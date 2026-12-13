@@ -25,8 +25,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 module.exports = async ({page, workspace}) => {
   await page.setContent('<title>portable-browser-ok</title>');
-  fs.writeFileSync(path.join(workspace, 'ready'), await page.title());
-  const end = Date.now() + 90000;
+  const marker = path.join(workspace, 'ready');
+  fs.writeFileSync(marker + '.tmp', await page.title());
+  fs.renameSync(marker + '.tmp', marker);
+  const end = Date.now() + 180000;
   while (!fs.existsSync(path.join(workspace, 'release'))) {
     if (Date.now() > end) throw new Error('Browser release timed out');
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -232,12 +234,14 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
         preview(2)
 
         if check_browser:
+            browser_work = browser_work / f"browser-{start_first}-{close_first}"
+            browser_work.mkdir()
             task = browser_work / "hold.cjs"
             task.write_text(BROWSER_TASK, encoding="ascii")
             args = [str(windows / "WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-NonInteractive",
                     "-ExecutionPolicy", "Bypass", "-File", str(root / "tool/automation/start-browser.ps1"),
                     "-TaskAuthorized", "-Workspace", str(browser_work), "-TaskScript", str(task),
-                    "-TaskTimeoutSec", "150"]
+                    "-TaskTimeoutSec", "240"]
             owner = launch(args)
             owner.until(lambda: (browser_work / "ready").is_file(), "shared Chromium task", timeout=120)
             require((browser_work / "ready").read_text() == "portable-browser-ok", "Chromium page did not run")
@@ -245,9 +249,6 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             contender = launch(args)
             refused = contender.finish(1, timeout=35)
             require(b"Browser state is in use" in refused, "Second browser failed outside the shared lock")
-            (browser_work / "release").touch()
-            require(b"portable-browser-ok" in owner.finish(), "Original browser did not finish")
-            require(not exclusive_lock_held(root / ".codex-browser.instance.lock"), "Browser lock leaked")
 
         for name in (close_first, "google" if close_first == "codex" else "codex"):
             child = clients[name]
@@ -268,8 +269,20 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
                 require(clients[other].proc.poll() is None and exclusive_lock_held(locks[other]),
                         f"Closing {name} affected the surviving {other}")
                 preview(2)
+            if check_browser:
+                require(owner.proc.poll() is None and exclusive_lock_held(root / ".codex-browser.instance.lock"),
+                        f"Closing {name} interrupted the shared browser")
+        if check_browser:
+            # Neither adapter owns this task. Keep it active with both clients
+            # gone: cleanup must still refuse it, then the same page must answer.
+            preview(2)
+            (browser_work / "release").touch()
+            require(b"portable-browser-ok" in owner.finish(), "Original browser did not finish")
+            require(not exclusive_lock_held(root / ".codex-browser.instance.lock"), "Browser lock leaked")
         preview(0)
-        print(f"PASS start={start_first} first_close={close_first} browser_contention={check_browser}", flush=True)
+        survival = "passed" if check_browser else "not-run"
+        print(f"PASS start={start_first} first_close={close_first} browser_contention={check_browser} "
+              f"survives_both_exits={survival}", flush=True)
 
 
 def main():
@@ -308,7 +321,7 @@ def main():
         env["PSModuleAnalysisCachePath"] = str(work / "module-analysis")
         for start in ("codex", "google"):
             for close in ("codex", "google"):
-                check_scenario(root, env, work, start, close, start == close == "codex")
+                check_scenario(root, env, work, start, close, start == close)
 
 
 if __name__ == "__main__":

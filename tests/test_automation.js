@@ -141,6 +141,12 @@ test('browser configuration reuses only the package-local persistent state', () 
       bypass: 'localhost,127.0.0.1,[::1],model.invalid',
     });
     assert.ok(!proxied.launchOptions.args.includes('--no-proxy-server'));
+    const secure = 'https://127.0.0.1:7843';
+    const google = bridge.browserConfiguration(fixture, executable, false, {
+      ...environment, HTTP_PROXY:secure, HTTPS_PROXY:secure, ALL_PROXY:secure, NO_PROXY:'localhost,127.0.0.1,::1',
+    });
+    assert.deepEqual(google.launchOptions.proxy, {server:secure, bypass:'localhost,127.0.0.1,[::1]'});
+    assert.ok(!google.launchOptions.args.includes('--no-proxy-server'));
     assert.equal(first.launchOptions.downloadsPath, path.join(state, 'downloads'));
     assert.ok(first.launchOptions.args.includes(`--disk-cache-dir=${path.join(state, 'cache')}`));
     assert.ok(first.launchOptions.args.includes(`--crash-dumps-dir=${path.join(state, 'crashes')}`));
@@ -159,6 +165,9 @@ test('browser proxy parsing is explicit, rejects ambiguity and never reveals rej
   assert.equal(bridge.browserProxy({}), null);
   assert.deepEqual(bridge.browserProxy({ALL_PROXY:'socks5h://[::1]:1080'}), {server:'socks5://[::1]:1080'});
   assert.deepEqual(bridge.browserProxy({HTTP_PROXY:'http://127.0.0.1:80'}), {server:'http://127.0.0.1'});
+  assert.deepEqual(bridge.browserProxy({HTTPS_PROXY:'https://[::1]:8443'}), {server:'https://[::1]:8443'});
+  assert.deepEqual(bridge.browserProxy({HTTPS_PROXY:'https://proxy.invalid:443'}), {server:'https://proxy.invalid'});
+  assert.throws(() => bridge.browserProxy({HTTPS_PROXY:'https://u:synthetic-secret@host:9'}), /Invalid browser proxy/);
   assert.throws(() => bridge.browserProxy({HTTP_PROXY:'http://a:1', HTTPS_PROXY:'http://b:2'}), /Conflicting/);
   for (const value of ['https://synthetic-secret@host:9','http://u:synthetic-secret@host:9/path','socks5://u:synthetic-secret@host:9']) {
     assert.throws(() => bridge.browserProxy({ALL_PROXY:value}), error => /Invalid browser proxy/.test(error.message) && !error.message.includes('synthetic-secret'));

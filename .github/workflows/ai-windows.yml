@@ -12,6 +12,12 @@ on:
       - '启动AI.bat'
       - 'tool/antigravity/**'
       - 'tool/antigravity-*'
+      - 'tool/automation/browser-bridge.js'
+      - 'tool/automation/portable-automation.ps1'
+      - 'tool/automation/start-browser.ps1'
+      - 'tests/check_ai_parallel.py'
+      - 'tests/test_automation.js'
+      - 'tests/test_automation_process.ps1'
       - '检查隔离.*'
       - '清理缓存.*'
       - 'tests/test_cleanup*'
@@ -120,6 +126,8 @@ jobs:
       - name: Additional dispatcher, isolation, cleanup and automation regressions
         if: always() && steps.smoke.outcome == 'success'
         run: |
+          .\tool\node\node.exe --test tests/test_automation.js
+          if ($LASTEXITCODE) { throw 'Browser and automation tests failed' }
           python -X utf8 tests/test_ai_dispatcher.py
           if ($LASTEXITCODE) { throw 'AI dispatcher tests failed' }
           foreach ($test in 'test_cleanup_partial_failure','test_automation_process','test_isolation_link_boundaries') {

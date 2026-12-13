@@ -121,8 +121,13 @@ try {
         $mixed = New-AutomationStartInfo -Root $root -FilePath $node -WorkingDirectory $fixture -SessionDirectory $fixture
         if ($mixed.EnvironmentVariables.ContainsKey('HTTP_PROXY')) { throw 'Google proxy leaked into Codex task.' }
         Remove-Item Env:CODEX_HOME,Env:CODEX_INSTALL_DIR
-        $google = New-AutomationStartInfo -Root $root -FilePath $node -WorkingDirectory $fixture -SessionDirectory $fixture
-        if ($google.EnvironmentVariables['HTTP_PROXY'] -cne $env:HTTP_PROXY) { throw 'Google proxy missing.' }
+        foreach ($scheme in 'http','https','socks5') {
+            $env:HTTP_PROXY = $env:HTTPS_PROXY = $env:ALL_PROXY = $scheme + '://127.0.0.1:65432'
+            $google = New-AutomationStartInfo -Root $root -FilePath $node -WorkingDirectory $fixture -SessionDirectory $fixture
+            foreach ($name in 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY') {
+                if ($google.EnvironmentVariables[$name] -cne $env:HTTP_PROXY) { throw 'Google proxy changed.' }
+            }
+        }
         Write-Output 'PASS explicit proxy missing address rejected and SOCKS/direct selection preserved'
     } finally {
         foreach ($key in $saved.Keys) {

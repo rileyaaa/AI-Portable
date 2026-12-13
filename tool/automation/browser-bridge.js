@@ -93,7 +93,7 @@ function browserProxy(environment) {
   try {
     const url = new URL(values[0]);
     const protocol = url.protocol === 'socks5h:' ? 'socks5:' : url.protocol;
-    if (!['http:', 'socks5:'].includes(protocol) || !url.hostname ||
+    if (!['http:', 'https:', 'socks5:'].includes(protocol) || !url.hostname ||
         (url.pathname && url.pathname !== '/') || url.search || url.hash ||
         (protocol === 'socks5:' && !url.port)) throw new Error('invalid');
     const result = {server: protocol + '//' + url.host};
