@@ -143,12 +143,12 @@ def hidden_input():
     handle = wintypes.HANDLE(msvcrt.get_osfhandle(sys.stdin.fileno()))
     mode = wintypes.DWORD()
     if not kernel.GetConsoleMode(handle, ctypes.byref(mode)) or not kernel.SetConsoleMode(handle, mode.value & ~4):
-        raise PortableError("无法关闭输入回显，请使用 Windows 交互终端登录。")
+        raise PortableError("无法关闭输入回显，请使用 Windows 交互终端登录。[AGY-ECHO]")
     try:
         yield
     finally:
         if not kernel.SetConsoleMode(handle, mode.value):
-            raise PortableError("无法恢复输入模式，请重新打开启动器。")
+            raise PortableError("无法恢复输入模式，请重新打开启动器。[AGY-RESTORE]")
 
 
 def local_path(base, relative):
@@ -250,12 +250,15 @@ class Session:
                    "Bypass", "-File", str(script)]
         command.append("-Offline")
         try:
+            # This is a noninteractive hash check. Never attach the verifier to
+            # the user's terminal or let it consume pending input.
             result = subprocess.run(command, env=self.environment(), cwd=self.root,
-                                    stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=VERIFY_SECONDS)
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=VERIFY_SECONDS)
         except subprocess.TimeoutExpired:
             raise PortableError("Google CLI 离线校验超时，请检查磁盘后重试。") from None
         if result.returncode:
-            raise PortableError("内置 Google CLI 缺失或校验失败，请重新解压完整便携包。")
+            raise PortableError("内置 Google CLI 缺失或校验失败，请重新解压完整便携包。[AGY-VERIFY]")
         ordinary(self.exe)
         if not self.exe.is_file():
             raise PortableError("缺少已校验的 cores/antigravity/agy.exe。")
@@ -291,7 +294,7 @@ class Session:
 
     def login(self):
         if not interactive_console():
-            say("Google 手动登录需要交互终端。打开 Antigravity 菜单，选择 Google 登录。")
+            say("Google 手动登录需要交互终端。打开 Antigravity 菜单，选择 Google 登录。[AGY-TTY]")
             return 2
         self.prepare()
         while True:
@@ -535,6 +538,6 @@ if __name__ == "__main__":
     except PortableError as exc:
         say(str(exc))
         sys.exit(2)
-    except OSError:
-        say("Windows 无法启动便携组件或保存设置。")
+    except OSError as exc:
+        say(f"Windows 无法启动便携组件或保存设置。[AGY-OS-{getattr(exc, 'winerror', None) or exc.errno}]")
         sys.exit(2)

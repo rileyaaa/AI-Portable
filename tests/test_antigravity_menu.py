@@ -150,6 +150,8 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.kwargs["timeout"], menu.VERIFY_SECONDS)
         self.assertIn("-Offline", run.call_args.args[0])
+        for stream in ("stdin", "stdout", "stderr"):
+            self.assertEqual(run.call_args.kwargs[stream], subprocess.DEVNULL)
         self.assertFalse(self.session.verified)
 
     def test_managed_file_arguments_cannot_escape_project(self):

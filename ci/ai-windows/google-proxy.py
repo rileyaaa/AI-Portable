@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import re
 import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -52,6 +54,10 @@ def console(root, events, hit):
                                           ("retry", "重新获取授权网址"), ("failed", "Failed to start")):
                         if phrase.encode() in visible:
                             milestones.add(label)
+                    for tag in re.findall(rb"AGY-(?:VERIFY|ECHO|RESTORE|TTY|OS-[0-9]+)", visible):
+                        milestones.add(tag.decode("ascii"))
+                    if b"Ctrl+C" in visible:
+                        milestones.add("notice")
                     if b"https://accounts.google.com/" in visible:
                         ready.set()
                         buf = b""
@@ -68,17 +74,16 @@ def console(root, events, hit):
         check(kernel.InitializeProcThreadAttributeList(attrs, 1, 0, c.byref(size)), "attribute list")
         check(kernel.UpdateProcThreadAttribute(attrs, 0, 0x20016, terminal, c.sizeof(handle), None, None), "terminal attribute")
         startup = Startup(cb=c.sizeof(Startup), attributes=c.addressof(attrs))
-        cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
-        # CI stdout is a pipe. Explicitly use the attached console for all
-        # three streams, without changing the terminal policy in the adapter.
-        line = c.create_unicode_buffer(
-            f'"{cmd}" /d /s /c "echo CONSOLE_READY>CON & 启动AI.bat --antigravity login <CON >CON 2>&1"')
+        # Reopen the pseudoconsole devices for both reading and writing like
+        # a normal terminal. cmd redirection opens one-way handles instead.
+        line = c.create_unicode_buffer(subprocess.list2cmdline(
+            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--attached"]))
         kernel.GetStdHandle.restype = handle
         saved = {key: kernel.GetStdHandle(key) for key in (-10, -11, -12)}
         try:
             for key in saved:
                 check(kernel.SetStdHandle(key, None), "detach runner stream")
-            check(kernel.CreateProcessW(cmd, line, None, None, False, 0x80000, None, str(root),
+            check(kernel.CreateProcessW(sys.executable, line, None, None, False, 0x80000, None, str(root),
                                         c.byref(startup), c.byref(process)), "launch BAT")
         finally:
             for key, original in saved.items():
@@ -154,6 +159,13 @@ if __name__ == "__main__":
     root = Path(os.environ["AI_ROOT"])
     check(os.environ.get("GITHUB_ACTIONS") == "true" and root.is_relative_to(Path(os.environ["RUNNER_TEMP"]))
           and not (root / ".git").exists() and c.sizeof(handle) == 8, "disposable x64 runner only")
+    if sys.argv[1:] == ["--attached"]:
+        cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
+        with (os.fdopen(os.open("CONIN$", os.O_RDWR | os.O_BINARY), "r+b", buffering=0) as keyboard,
+              os.fdopen(os.open("CONOUT$", os.O_RDWR | os.O_BINARY), "r+b", buffering=0) as display):
+            display.write(b"CONSOLE_READY\r\n")
+            sys.exit(subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", "login"],
+                                     stdin=keyboard, stdout=display, stderr=display, cwd=root))
     for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "GEMINI_HOME", "CODEX_HOME"):
         os.environ[key] = os.environ["PROBE_EMPTY_HOME"]
     os.environ.update(NO_PROXY="*", ALL_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
