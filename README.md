@@ -44,7 +44,7 @@
 
 完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。从源码构建需完整检出 Git LFS，详见 [开发说明](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md)。
 
-菜单 1 开始，2 继续，3 列出会话，4 手动登录，5 查状态，6 切换账号，7 退出账号，8 设置模型、思考等级及运行模式，9 设置代理，W 选择或创建 work 下的项目目录，I 检查环境。已保存的工作目录失效时，检查和会话会先提示按 W 重选，不会自动切换到 work 根目录或要求重新授权。模型按 Google 账号可用名称填写，留空使用官方默认。启动请求官方 `--sandbox`，实际权限由 CLI 和 Windows 决定。Google 代理也传给授权的任务子进程，浏览器任务仅支持 HTTP 和 SOCKS5。代理与偏好写入 `antigravity/home/menu.json`。仅提供 Google 官方账号，未接入 API、第三方网关或导入账号。
+菜单 1 开始，2 继续，3 列出会话，4 手动登录，5 查状态，6 切换账号，7 退出账号，8 设置模型、思考等级及运行模式，9 设置代理，W 选择或创建 work 下的项目目录，I 检查环境。已保存的工作目录失效时，检查和会话会先提示按 W 重选，不会自动切换到 work 根目录或要求重新授权。模型按 Google 账号可用名称填写，留空使用官方默认。启动请求官方 `--sandbox`，实际权限由 CLI 和 Windows 决定。Google 代理也传给授权的任务子进程，自动化浏览器支持 HTTP、HTTPS 和 SOCKS5；HTTPS 和 SOCKS5 代理地址不接受用户名或密码。代理与偏好写入 `antigravity/home/menu.json`。仅提供 Google 官方账号，未接入 API、第三方网关或导入账号。
 
 Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。`--add-dir` 使用当前工作项目下已存在的相对目录，`--settings` 和 `--log-file` 使用该项目内的相对文件名。`--json-schema` 可以是内联 JSON Schema 或项目内已有的相对文件。启动时检查 Google 个人目录中的链接。工作目录、账号配置和日志请勿用联接或硬链接指向包外。代理仅用于 CLI 及支持该设置的子程序，手动授权网页使用你所选浏览器自己的网络设置。关闭代理会清除继承的代理变量。
 

@@ -18,6 +18,7 @@ callers that build their own argv (they must pass -env:UserInstallation too).
 import contextlib
 import os
 import platform
+import re
 import socket
 import subprocess
 from collections.abc import Iterable
@@ -87,9 +88,21 @@ def _portable_tool(relative: str) -> Path:
     return candidate
 
 
+def _office_scope(root: Path) -> Path:
+    # Standalone and Codex keep their original layout. Only a launcher session
+    # name may be reused, never a caller-supplied directory or a previous root.
+    if Path(os.environ.get("ANTIGRAVITY_PORTABLE_ROOT", "")) != root:
+        return Path()
+    private = Path("antigravity/tmp")
+    session = Path(os.environ.get("TEMP", ""))
+    if session.parent == root / private and re.fullmatch(r"[0-9a-f]{32}", session.name):
+        private /= session.name
+    return private / "office-tools"
+
+
 def _portable_temp_dir() -> Path:
     root = _portable_root()
-    target = root / "tmp" / "office"
+    target = root / _office_scope(root) / "tmp" / "office"
     # Validate every existing component before creating anything.  Otherwise a
     # pre-existing root\tmp junction could redirect mkdir() outside the package.
     cursor = root
@@ -111,7 +124,7 @@ def _portable_temp_dir() -> Path:
 def get_soffice_executable() -> str:
     return str(_portable_tool("tool/office/libreoffice/program/soffice.exe"))
 
-def _portable_state_dir(root: Path, relative: str) -> Path:
+def _portable_state_dir(root: Path, relative: Path) -> Path:
     target = root / relative
     cursor = root
     for part in target.relative_to(root).parts:
@@ -134,6 +147,7 @@ def get_soffice_env() -> dict:
     }
     env = {name: value for name, value in os.environ.items() if name in allowed_host}
     root = _portable_root()
+    scope = _office_scope(root)
     state_paths = {
         "HOME": "home-runtime", "USERPROFILE": "home-runtime",
         "APPDATA": "appdata", "LOCALAPPDATA": "localappdata",
@@ -143,9 +157,12 @@ def get_soffice_env() -> dict:
         "XDG_DATA_HOME": "home-runtime/.local/share",
         "XDG_STATE_HOME": "home-runtime/.local/state",
     }
-    env.update({key: str(_portable_state_dir(root, relative))
+    env.update({key: str(_portable_state_dir(root, scope / relative))
                 for key, relative in state_paths.items()})
     portable_tmp = _portable_temp_dir()
+    if scope.parts:
+        for key in state_paths:
+            Path(env[key]).mkdir(parents=True, exist_ok=True)
     exact_scrub = {
         "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "AZURE_OPENAI_API_KEY",
         "GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",

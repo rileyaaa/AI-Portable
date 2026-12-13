@@ -257,6 +257,58 @@ class HelperRelocationTests(unittest.TestCase):
                     self.assertTrue(Path(child[key]).is_relative_to(self.new), key)
                 self.assertNotIn("OPENAI_API_KEY", child)
 
+    def test_antigravity_office_helpers_keep_state_and_scratch_separate(self):
+        keys = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+                "ALLUSERSPROFILE", "PUBLIC", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+                "XDG_DATA_HOME", "XDG_STATE_HOME", "TEMP", "TMP", "TMPDIR")
+        private = self.new / "antigravity/tmp"
+        first, second = private / ("1" * 32), private / ("2" * 32)
+        for directory in (first, second):
+            directory.mkdir(parents=True)
+        for relative in HELPERS:
+            module = self.load_helper(relative)
+            builder = getattr(module, "portable_subprocess_env", None) or getattr(module, "get_soffice_env", None)
+            if builder is None:
+                continue
+            scratch = getattr(module, "portable_temp_dir", None) or module._portable_temp_dir
+            # This is a Windows package. Avoid the unrelated Linux AF_UNIX
+            # loader when exercising path selection on a non-Windows host.
+            scope = (mock.patch.object(module, "_needs_shim", return_value=False)
+                     if os.name != "nt" and hasattr(module, "_needs_shim") else contextlib.nullcontext())
+            with self.subTest(helper=relative), scope, \
+                    mock.patch.dict(os.environ, {"ANTIGRAVITY_PORTABLE_ROOT": ""}):
+                original = builder()
+                self.assertEqual(Path(original["TEMP"]), self.new / "tmp/office")
+                for session in (first, second):
+                    inherited = {"ANTIGRAVITY_PORTABLE_ROOT": str(self.new), "TEMP": str(session)}
+                    with mock.patch.dict(os.environ, inherited):
+                        child = builder()
+                        self.assertEqual(Path(child["TEMP"]), scratch())
+                        for key in keys:
+                            self.assertNotEqual(original[key], child[key])
+                            self.assertTrue(Path(child[key]).is_relative_to(session), key)
+                            self.assertTrue(Path(child[key]).is_dir(), key)
+                for stale in (self.old, self.new / "work", private / "not-a-session"):
+                    with self.forbid_path_reads(stale), mock.patch.dict(os.environ, {
+                            "ANTIGRAVITY_PORTABLE_ROOT": str(self.new), "TEMP": str(stale)}):
+                        self.assertTrue(scratch().is_relative_to(private))
+                self.assertEqual(builder(), original)
+
+    def test_antigravity_office_scratch_rejects_redirected_session(self):
+        session = self.new / "antigravity/tmp" / ("a" * 32)
+        session.parent.mkdir(parents=True)
+        self.symlink(self.old, session, directory=True)
+        for relative in HELPERS:
+            module = self.load_helper(relative)
+            scratch = getattr(module, "portable_temp_dir", None) or getattr(module, "_portable_temp_dir", None)
+            if scratch is None:
+                continue
+            with self.subTest(helper=relative), self.forbid_path_reads(self.old), mock.patch.dict(os.environ, {
+                    "ANTIGRAVITY_PORTABLE_ROOT": str(self.new), "TEMP": str(session)}):
+                with self.assertRaises(self.error_type(module)):
+                    scratch()
+        self.assertFalse((self.old / "tmp").exists())
+
     def test_office_child_state_links_rejected_before_temp_creation(self):
         for relative in HELPERS:
             module = self.load_helper(relative)

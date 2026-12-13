@@ -1,4 +1,5 @@
 """Synthetic-profile regressions for the one-way Antigravity discovery adapters."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -55,6 +56,60 @@ class Discovery(unittest.TestCase):
         stamp = stub.stat().st_mtime_ns
         self.sync()
         self.assertEqual(stamp, stub.stat().st_mtime_ns)
+
+    def test_long_real_world_names_keep_the_skill_id_valid(self):
+        for length in range(1, 65):
+            for index in range(1, length - 1):
+                name = "a" * index + "-" + "b" * (length - index - 1)
+                generated = skills.adapter_name(name)
+                self.assertTrue(skills.valid_id(generated), (name, generated))
+                if length <= 52:
+                    self.assertEqual(generated, "antigravity-" + name)
+        name = "customer-account-reconciliation-job-quarterly-report-2026"
+        self.source(name)
+        self.sync()
+        self.assertIn("name: " + self.output(name).parent.name, self.output(name).read_text())
+
+    def test_long_skill_upgrade_migrates_only_unchanged_managed_folders(self):
+        installed, pending, cases = {}, {}, {}
+        for case in ("ordinary", "edited", "deleted", "occupied", "extra", "pending"):
+            name = "customer-account-reconciliation-job-quarterly-report-" + case
+            self.source(name)
+            suffix = hashlib.sha256(name.encode()).hexdigest()[:15]
+            old = self.target / ("antigravity-" + name[:36] + "-" + suffix) / "SKILL.md"
+            new = self.target / ("antigravity-" + name[:35] + "-" + suffix) / "SKILL.md"
+            old.parent.mkdir(parents=True)
+            legacy = ("---\nname: " + old.parent.name + "\ndescription: old\n---\n").encode()
+            old.write_bytes(legacy)
+            (pending if case == "pending" else installed)[name] = skills.fingerprint(old)
+            cases[case] = old, new
+            if case == "edited":
+                old.write_bytes(b"custom")
+            elif case == "deleted":
+                old.unlink()
+            elif case == "occupied":
+                new.parent.mkdir()
+                new.write_bytes(b"own skill")
+            elif case == "extra":
+                old.with_name("notes.txt").write_bytes(b"personal")
+        skills.save_state(self.profile / ".portable-skills.json", installed, pending)
+        for _ in range(2):
+            self.sync()
+            for case, (old, new) in cases.items():
+                if case in ("ordinary", "pending"):
+                    self.assertFalse(old.parent.exists())
+                    self.assertIn("name: " + new.parent.name, new.read_text())
+                elif case == "occupied":
+                    self.assertTrue(old.exists())
+                    self.assertEqual(new.read_bytes(), b"own skill")
+                else:
+                    self.assertFalse(new.parent.exists())
+                    if case == "edited":
+                        self.assertEqual(old.read_bytes(), b"custom")
+                    elif case == "deleted":
+                        self.assertFalse(old.exists())
+                    else:
+                        self.assertEqual(old.with_name("notes.txt").read_bytes(), b"personal")
 
     def test_updates_remove_only_owned_content_and_respect_edits_and_deletions(self):
         items = {name: self.source(name) for name in ("added", "edited", "deleted", "removed", "foreign")}

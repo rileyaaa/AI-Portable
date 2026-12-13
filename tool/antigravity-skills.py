@@ -90,10 +90,13 @@ def valid_id(name):
             and name not in RESERVED)
 
 
-def adapter_name(name):
+def adapter_name(name, *, legacy=False):
     if len(PREFIX + name) <= 64:
         return PREFIX + name
-    return PREFIX + name[:36] + "-" + hashlib.sha256(name.encode()).hexdigest()[:15]
+    stem = name[:36]
+    if not legacy:
+        stem = stem.rstrip("-")
+    return PREFIX + stem + "-" + hashlib.sha256(name.encode()).hexdigest()[:15]
 
 
 def guide(name, description):
@@ -206,7 +209,13 @@ def sync(root, profile):
         installed, interrupted = load_state(state)
 
         def destination(name):
-            return target / adapter_name(name) / "SKILL.md"
+            current = target / adapter_name(name)
+            previous = target / adapter_name(name, legacy=True)
+            # Resolve interrupted writes and user edits against the original
+            # folder before considering migration to a valid single-hyphen ID.
+            if previous != current and check(previous, directory=True, missing=True):
+                return previous / "SKILL.md"
+            return current / "SKILL.md"
 
         # Recover completed writes from a previously interrupted batch. A different
         # on-disk digest is an independent user file or edit and is never adopted.
@@ -228,6 +237,14 @@ def sync(root, profile):
             if name not in source:
                 pending[name] = None
             else:
+                current = target / adapter_name(name)
+                if path.parent != current:
+                    # Only the single, byte-identical managed guide may move.
+                    # A personal destination, extra file or deletion wins.
+                    if (observed is None or check(current, directory=True, missing=True)
+                            or any(item != path for item in path.parent.iterdir())):
+                        continue
+                    path.parent.rename(current)
                 desired = hashlib.sha256(source[name]).hexdigest()
                 if desired != observed:
                     pending[name] = desired

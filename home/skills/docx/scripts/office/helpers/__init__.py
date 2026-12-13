@@ -157,12 +157,24 @@ def portable_file(relative: str) -> Path:
     return resolved
 
 
+def _office_scope(root: Path) -> Path:
+    # Standalone and Codex keep their original layout. Only a launcher session
+    # name may be reused, never a caller-supplied directory or a previous root.
+    if Path(os.environ.get("ANTIGRAVITY_PORTABLE_ROOT", "")) != root:
+        return Path()
+    private = Path("antigravity/tmp")
+    session = Path(os.environ.get("TEMP", ""))
+    if session.parent == root / private and re.fullmatch(r"[0-9a-f]{32}", session.name):
+        private /= session.name
+    return private / "office-tools"
+
+
 def portable_temp_dir(category: str = "office") -> Path:
     root = portable_root()
     rel = Path(category)
     if rel.anchor or ".." in rel.parts:
         raise RuntimeError(f"invalid package-local temporary category: {category}")
-    target = root / "tmp" / rel
+    target = root / _office_scope(root) / "tmp" / rel
     cursor = root
     for part in target.relative_to(root).parts:
         cursor = cursor / part
@@ -245,6 +257,7 @@ def portable_subprocess_env() -> dict[str, str]:
         git_injection = upper.startswith("GIT_CONFIG_KEY_") or upper.startswith("GIT_CONFIG_VALUE_")
         if upper in exact_scrub or secret_like or git_injection or upper.startswith("GIT_"):
             env.pop(name, None)
+    scope = _office_scope(root)
     state_paths = {
         "HOME": "home-runtime", "USERPROFILE": "home-runtime",
         "APPDATA": "appdata", "LOCALAPPDATA": "localappdata",
@@ -255,9 +268,12 @@ def portable_subprocess_env() -> dict[str, str]:
         "XDG_STATE_HOME": "home-runtime/.local/state",
     }
     # Direct helper calls cannot rely on the launcher checking these paths.
-    env.update({key: str(resolve_portable_path(root / relative, kind="dir"))
+    env.update({key: str(resolve_portable_path(root / scope / relative, kind="dir"))
                 for key, relative in state_paths.items()})
     tmp = portable_temp_dir("office")
+    if scope.parts:
+        for key in state_paths:
+            Path(env[key]).mkdir(parents=True, exist_ok=True)
     env["TEMP"] = str(tmp)
     env["TMP"] = str(tmp)
     env["TMPDIR"] = str(tmp)
