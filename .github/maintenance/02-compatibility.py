@@ -200,11 +200,18 @@ def source_check(root: Path) -> dict:
     for name in REQUIRED - {"cores/codex/codex-package.json"}:
         check(name + " filter=lfs diff=lfs merge=lfs -text" in attributes,
               "Native binary not Git LFS-tracked: " + name)
-    # The sole development workflow builds artifacts without publishing.
+    # The read-only integration job and owner-dispatched LFS import have separate permissions.
     workflow_dir = root / ".github/workflows"
     check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
-          {item.name for item in workflow_dir.iterdir()} == {"ai-windows.yml"},
+          {item.name for item in workflow_dir.iterdir()} == {"ai-windows.yml", "import-antigravity.yml"},
           "Unexpected workflow set")
+    importer = txt(root, ".github/workflows/import-antigravity.yml")
+    check(importer.split("on:\n", 1)[1].startswith("  workflow_dispatch:\n") and
+          not re.search(r"^  (?:push|schedule|pull_request(?:_target)?|workflow_run):", importer, re.M) and
+          all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
+                                      "github.actor == github.repository_owner", "github.ref == 'refs/heads/main'",
+                                      "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
+          "Unexpected manual CLI import workflow")
     workflow = txt(root, ".github/workflows/ai-windows.yml")
     check("contents: read" in workflow and "contents: write" not in workflow and
           "--ai-development" in workflow, "Expected read-only development workflow")

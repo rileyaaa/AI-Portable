@@ -13,7 +13,7 @@
 | 要找的内容 | 相对便携包根目录的位置 |
 | --- | --- |
 | OpenAI Codex 主程序 | [cores/codex/](cores/codex/) 下的 `codex.exe` |
-| Google Antigravity 主程序 | [cores/antigravity/](cores/antigravity/) 下的 `agy.exe`，完整包内置，公开源码仅保存版本和摘要 |
+| Google Antigravity 主程序 | [cores/antigravity/](cores/antigravity/) 下的 `agy.exe`，完整包内置，分支是否已入库以该目录中的 LFS 文件为准 |
 | 共用工具与浏览器 | `tool/` 存放工具箱，`b01/` 是 Chromium 的短路径目录 |
 | 共用技能与扩展 | `home/skills/` 是技能源，`home/plugins/` 保留原有扩展和启用限制 |
 | Codex 个人数据 | `home/`、`sqlite/`、`login_json/`，保留原有配置和登录路径 |
@@ -42,7 +42,7 @@
 
 源码保留目录占位文件。打包时仅移除清单指定的空占位文件，保留 Codex 所需的 codex-resources 目录。首次启动 Codex 会生成 login_json 等目录。
 
-完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。公开源码不含 Google 二进制，源码构建见 [开发说明](DEVELOPMENT.md)。
+完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。分支未包含 Google 二进制时由构建机取得，详见 [开发说明](DEVELOPMENT.md)。
 
 菜单 1 开始，2 继续，3 列出会话，4 手动登录，5 查状态，6 切换账号，7 退出账号，8 设置模型、思考等级及运行模式，9 设置代理，W 选择或创建 work 下的项目目录，I 检查环境。模型按 Google 账号可用名称填写，留空使用官方默认。启动请求官方 `--sandbox`，实际权限由 CLI 和 Windows 决定。Google 代理也传给授权的任务子进程，浏览器任务仅支持 HTTP 和 SOCKS5。代理与偏好写入 `antigravity/home/menu.json`。仅提供 Google 官方账号，未接入 API、第三方网关或导入账号。
 
