@@ -55,7 +55,7 @@ AI_REQUIRED = RUNTIME_FILES | {
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/install-antigravity.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
-    "cores/codex/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
+    "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
     "tool/node/node.exe", "b01/chrome.exe", "README.md",
 }
 HOME_SOURCE_FILES = {
@@ -189,7 +189,7 @@ def unique_windows_names(names: list[str]) -> None:
             parent = parent.rpartition("/")[0]
 
 
-def google_input(root: Path, *, tracked: bool) -> Path:
+def google_input(root: Path) -> Path:
     ordinary(root / "cores", directory=True)
     ordinary(root / "cores/antigravity", directory=True)
     path = root / AGY_MEMBER
@@ -197,14 +197,13 @@ def google_input(root: Path, *, tracked: bool) -> Path:
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha512").hexdigest() != AGY_PIN["sha512"]:
             raise ValueError("Google CLI build input digest mismatch")
-        if tracked:
-            stream.seek(0)
-            oid = hashlib.file_digest(stream, "sha256").hexdigest()
-            pointer = LFS_HEADER + f"\noid sha256:{oid}\nsize {path.stat().st_size}\n".encode()
-            ref = "HEAD:" + AGY_MEMBER
-            if (int(git(root, "cat-file", "-s", ref)) != len(pointer)
-                    or git(root, "cat-file", "blob", ref) != pointer):
-                raise ValueError("Google CLI requires a matching Git LFS pointer")
+        stream.seek(0)
+        oid = hashlib.file_digest(stream, "sha256").hexdigest()
+        pointer = LFS_HEADER + f"\noid sha256:{oid}\nsize {path.stat().st_size}\n".encode()
+        ref = "HEAD:" + AGY_MEMBER
+        if (int(git(root, "cat-file", "-s", ref)) != len(pointer)
+                or git(root, "cat-file", "blob", ref) != pointer):
+            raise ValueError("Google CLI requires a matching Git LFS pointer")
     return path
 
 
@@ -238,7 +237,7 @@ def clean_checkout(root: Path) -> tuple[str, int, list[str]]:
                 raise ValueError("Release requires a normal, fully checked-out Git index.")
     for name in names:
         if name == AGY_MEMBER:
-            google_input(root, tracked=True)
+            google_input(root)
             continue
         with package_file(root, name).open("rb") as stream:
             if stream.read(128).startswith(LFS_HEADER):
@@ -360,6 +359,15 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
 
 def require_ai_members(names) -> None:
     members = set(names)
+    if CHERRY_LEGACY in members:
+        raise ValueError("Obsolete Cherry helper in AI package")
+    for name in members:
+        parts = name.casefold().split("/")
+        if (set(parts) & {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".vs"}
+                or parts[-1] in {"thumbs.db", "desktop.ini", ".ds_store"}
+                or parts[-1].endswith((".log", ".pyc", ".pyo", ".pdb", ".dmp", ".tmp", ".bak",
+                                       ".partial", ".orig", ".swp", ".trace", ".rej", ".whl", "~"))):
+            raise ValueError("Unexpected debug or temporary file in AI package: " + name)
     if members & AI_SCAFFOLD:
         raise ValueError("Source scaffolding in AI package")
     core_inputs = RUNTIME_FILES | {AGY_LOCK, "cores/codex/runtime-manifest.json",
@@ -512,7 +520,11 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
     # Resolve the actual runtime and tag before applying the .175-only policy.
     # The legacy helper is not a runtime/browser/OCR dependency. Preserve the
     # unversioned selector for callers and the prior order of normal checks.
+    if not ai_development and AGY_MEMBER in source_names:
+        raise ValueError("Build this unified checkout with --ai-development --version r1.")
     if ai_development:
+        if AGY_MEMBER not in source_names:
+            raise ValueError("Missing tracked Google CLI. Restore the pinned Git LFS object.")
         # The verified CLI enters the archive exactly once, after dependency staging.
         source_names = [name for name in source_names if name != AGY_MEMBER]
     names, excluded = customer_files(source_names)
@@ -526,7 +538,9 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
             if package_file(root, name).stat().st_size:
                 raise ValueError("Nonempty source placeholder: " + name)
             excluded[name] = "Empty source directory placeholder"
-        names = [name for name in names if name not in AI_SCAFFOLD]
+        if CHERRY_LEGACY in names:
+            excluded[CHERRY_LEGACY] = "Obsolete optional Cherry helper retained in source only"
+        names = [name for name in names if name not in excluded]
         require_ai_members(names)
         if json.loads(package_file(root, AGY_LOCK).read_bytes()) != AGY_PIN:
             raise ValueError("Antigravity build input differs from the pinned Google identity.")
@@ -557,6 +571,12 @@ def httpx_build_helper(root, source_names, commit):
     import runpy
     functions = runpy.run_path(str(helper))
     functions["validate_build_inputs"](root, source_names, commit, lambda *args: git(root, *args))
+    if AGY_MEMBER in source_names:
+        # The unified build never needs an index lookup or a download after checkout.
+        for wheel in functions["vendor_input_identity"]()["wheels"]:
+            name = ".github/build-inputs/httpx/" + wheel["url"].rsplit("/", 1)[1]
+            if name not in source_names or hashlib.sha256(package_file(root, name).read_bytes()).hexdigest() != wheel["sha256"]:
+                raise ValueError("Missing or changed tracked wheel: " + name)
     return functions
 
 
@@ -650,9 +670,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     names, excluded, ocr_identity, manifest, browser, version = release_inputs(
         root, source_names, version, ai_development)
     if ai_development:
-        # Never admit a runtime directory or arbitrary untracked files to source selection. Only the exact
-        # pinned Google object can enter as a separate, verified build input.
-        google = root / AGY_MEMBER if AGY_MEMBER in source_names else google_input(root, tracked=False)
+        google = root / AGY_MEMBER
     source_customer_names = set(names)
     httpx = httpx_build_helper(root, source_names, commit)
     if wheel_dir is not None:
@@ -662,6 +680,8 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         if not wheel_dir.is_relative_to(root / "tmp") or wheel_dir == root / "tmp":
             raise ValueError("Offline wheels must be in a dedicated package tmp directory.")
         check_root(wheel_dir)
+    elif ai_development and httpx is not None:
+        wheel_dir = root / ".github/build-inputs/httpx"
     scratch = root / "tmp"
     try:
         ordinary(scratch, directory=True)
@@ -734,7 +754,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         }
         if ai_development:
             metadata["product"] = "AI Portable"
-            metadata["google_input"] = "git-lfs" if AGY_MEMBER in source_names else "verified-build-input"
+            metadata["google_input"] = "git-lfs"
             metadata["antigravity"] = {**AGY_PIN, "delivery": "bundled"}
         if build_inputs is not None:
             metadata["httpx_build_inputs"] = build_inputs
@@ -780,7 +800,7 @@ def main() -> None:
         httpx_build_helper(root, source_names, commit)
         result = {"source_commit": commit, "codex_version": manifest["version"],
                   "browser_version": browser["browserVersion"],
-                  "file_count": len(names), "source_file_count": len(source_names),
+                  "file_count": len(names) + int(args.ai_development), "source_file_count": len(source_names),
                   "excluded_file_count": len(excluded)}
         if args.ai_development:
             result.update(product="AI Portable", package_kind="development",

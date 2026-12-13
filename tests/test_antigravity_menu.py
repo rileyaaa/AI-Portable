@@ -130,6 +130,28 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(stale.menu(), 0)
         self.assertEqual(stale.work, self.work)
 
+    def test_missing_workspace_does_not_lock_out_account_or_redirect_tasks(self):
+        menu.Preferences(workspace="removed").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with patch.object(stale, "prepare"), patch.object(menu.subprocess, "run", return_value=Mock(returncode=0)) as run:
+            for argv in (["login", "--status"], ["logout"], ["--version"]):
+                self.assertEqual(stale.native(argv), 0)
+                self.assertEqual(run.call_args.kwargs["cwd"], self.work)
+                self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_PORTABLE_WORK"], str(self.work))
+            with self.assertRaises(menu.PortableError):
+                stale.native(["--continue"])
+            self.assertEqual(run.call_count, 3)
+
+    def test_offline_verifier_has_a_deadline_and_never_launches_on_timeout(self):
+        with (patch.dict(os.environ, SystemRoot=str(self.root)),
+              patch.object(menu.subprocess, "run", side_effect=subprocess.TimeoutExpired("verify", 120)) as run,
+              self.assertRaisesRegex(menu.PortableError, "校验超时")):
+            self.session.native(["--version"])
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.kwargs["timeout"], menu.VERIFY_SECONDS)
+        self.assertIn("-Offline", run.call_args.args[0])
+        self.assertFalse(self.session.verified)
+
     def test_project_boundaries(self):
         for unsafe in ("../outside", r"C:\external", r"\\host\share", "p:alt", "a/NUL", "a/b."):
             with self.subTest(path=unsafe), self.assertRaises(menu.PortableError):

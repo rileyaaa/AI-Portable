@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/ai-windows.yml', 'ci/ai-windows/**', 'cores/**', 'tool/package-release.py', 'tests/test_release_package.py']
+    paths: ['.github/workflows/ai-windows.yml', 'ci/ai-windows/**', 'cores/**', '.github/build-inputs/**', 'tool/httpx-build-inputs.json', 'tool/release-httpx-inputs.py', 'tool/package-release.py', 'tests/test_release_package.py']
 permissions:
   contents: read
 jobs:
@@ -26,11 +26,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'LFS pointers' }
           git lfs fsck --objects HEAD
           if ($LASTEXITCODE) { throw 'LFS objects' }
-          $tracked = git ls-files -- cores/antigravity/agy.exe
-          if ($LASTEXITCODE) { throw 'Cannot determine Google CLI source' }
-          $options = @()
-          if ($tracked) { $options = @('-Offline') }
-          powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/install-antigravity.ps1 @options
+          git ls-files --error-unmatch -- cores/antigravity/agy.exe cores/codex/codex.exe
+          if ($LASTEXITCODE) { throw 'Missing tracked core' }
+          powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/install-antigravity.ps1 -Offline
           if ($LASTEXITCODE) { throw 'Pinned Google CLI preparation failed' }
           $raw = python -X utf8 tool/package-release.py --ai-development --version r1
           if ($LASTEXITCODE) { throw 'Package build failed' }

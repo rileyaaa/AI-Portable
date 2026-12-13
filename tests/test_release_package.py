@@ -149,13 +149,13 @@ class ReleasePackageTests(unittest.TestCase):
             for blob in (sample, pointer.replace(b"oid", b"bad"), pointer):
                 with self.subTest(blob=blob), patch.object(release, "git", side_effect=[str(len(blob)), blob]):
                     if blob == pointer:
-                        self.assertEqual(release.google_input(self.root, tracked=True), self.root / release.AGY_MEMBER)
+                        self.assertEqual(release.google_input(self.root), self.root / release.AGY_MEMBER)
                     else:
                         with self.assertRaisesRegex(ValueError, "matching Git LFS pointer"):
-                            release.google_input(self.root, tracked=True)
+                            release.google_input(self.root)
             self.write(release.AGY_MEMBER, pointer)
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
-                release.google_input(self.root, tracked=True)
+                release.google_input(self.root)
 
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
@@ -180,11 +180,20 @@ class ReleasePackageTests(unittest.TestCase):
         for name in release.AI_SCAFFOLD:
             self.write(name, b"")
         self.write(release.AGY_LOCK, json.dumps(release.AGY_PIN).encode())
+        self.write(release.CHERRY_LEGACY, b"legacy")
+        self.write(".gitattributes", b"cores/antigravity/agy.exe filter=lfs diff=lfs merge=lfs -text\n")
+        self.git("lfs", "install", "--local")
         self.commit()
         private = ("antigravity/home/menu.json", "cores/antigravity/agy.exe", "cores/antigravity/.agy-download-fixture.partial",
                    ".antigravity.instance.lock")
         for name in private:
             self.write(name, b"untracked synthetic runtime data")
+        self.write(release.AGY_MEMBER, sample)
+        with self.assertRaisesRegex(ValueError, "Missing tracked Google CLI"):
+            release.build_release(self.root, "r1", ai_development=True)
+        self.git("add", "--", release.AGY_MEMBER)
+        self.git("commit", "-qm", "Synthetic Google LFS object")
+        self.write(release.AGY_MEMBER, b"broken")
         with self.assertRaisesRegex(ValueError, "Google CLI build input digest mismatch"):
             release.build_release(self.root, "r1", ai_development=True)
         self.write(release.AGY_MEMBER, sample)
@@ -193,7 +202,8 @@ class ReleasePackageTests(unittest.TestCase):
         info = json.loads(Path(built["manifest"]).read_bytes())
         self.assertEqual(info["package_kind"], "development")
         self.assertEqual(info["antigravity"], {**release.AGY_PIN, "delivery": "bundled"})
-        self.assertEqual(info["google_input"], "verified-build-input")
+        self.assertEqual(info["google_input"], "git-lfs")
+        self.assertNotIn(release.CHERRY_LEGACY, info["files"])
         self.assertTrue(release.AI_SCAFFOLD.isdisjoint(info["files"]))
         self.assertTrue(all((self.root / name).is_file() for name in release.AI_SCAFFOLD))
         self.assertIn("cores/codex/codex-resources/.gitkeep", info["files"])
@@ -209,7 +219,8 @@ class ReleasePackageTests(unittest.TestCase):
         for name in private:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Private runtime state"):
                 release.safe_name(name)
-        for invalid in ("启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
+        for invalid in ("debug.LOG", "tool/trace.dmp", "tool/debug.pdb", "tool/x.whl", "tool/temp.tmp",
+                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
                         "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
@@ -485,16 +496,22 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertIn("Release build cleanup also failed: PermissionError", primary.__notes__)
 
     def test_customer_selection_keeps_actual_runtime_and_documentation(self):
-        # Read names only from Git, never recurse through local user state.
+        # Exercise the real AI selector; agy.exe is added only after verifying the LFS input.
         names = [name.decode("utf-8") for name in release.git(ROOT, "ls-files", "-z").split(b"\0") if name]
-        included, excluded = release.customer_files(names)
+        self.assertIn(release.AGY_MEMBER, names)
+        release.google_input(ROOT)
+        included, excluded, *_ = release.release_inputs(ROOT, names, release.AI_REVISION, True)
+        self.assertNotIn(release.AGY_MEMBER, included)
+        included.append(release.AGY_MEMBER)
+        self.assertTrue(release.AI_SCAFFOLD <= excluded.keys())
+        self.assertIn(release.CHERRY_LEGACY, excluded)
         self.assertEqual(set(included) | set(excluded), set(names))
         self.assertTrue(set(included).isdisjoint(excluded))
         self.assertNotIn("codex-exec-server.exe", included)
         self.assertTrue((PROJECT_DOCS | MODE_COPIES | CONVERTER_RUNTIME | release.RUNTIME_FILES
                          | {"env.ps1", "run-codex.ps1", "tool/setup-tools.ps1", "cores/codex/runtime-manifest.json"})
                         .issubset(included))
-        self.assertTrue({name for name in names if name.endswith(".bat")}.issubset(included))
+        self.assertTrue({name for name in names if name.endswith(".bat") and name != release.CHERRY_LEGACY}.issubset(included))
         self.assertTrue({".gitignore", ".gitattributes", "tool/package-release.py",
                          "tests/test_release_package.py", "DEVELOPMENT.md",
                          "tool/httpx-build-inputs.json", "tool/release-httpx-inputs.py",
@@ -505,9 +522,9 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertFalse({".ac-trigger", "development.md", "development-history-through-08ce8f92.md"}
                          & {name.casefold() for name in included})
         # Preserve all pinned tool payloads, functional skills and their licenses.
-        self.assertEqual({name for name in names if name.startswith(("home/skills/", "home/plugins/"))},
+        self.assertEqual({name for name in names if name.startswith(("home/skills/", "home/plugins/"))} - release.AI_SCAFFOLD,
                          {name for name in included if name.startswith(("home/skills/", "home/plugins/"))})
-        self.assertEqual({name for name in names if name.startswith("tool/")}
+        self.assertEqual({name for name in names if name.startswith("tool/")} - release.AI_SCAFFOLD
                          - {"tool/package-release.py", "tool/httpx-build-inputs.json", "tool/release-httpx-inputs.py"},
                          {name for name in included if name.startswith("tool/")})
         for name in ("env.local.ps1", "home/auth.json", "tests/../home/auth.json"):

@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 BACK = 80
 LOGIN_SECONDS = 600
 STATUS_SECONDS = 20
+VERIFY_SECONDS = 120
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
 # As in Gp's fixed CLI argument parser, prompt/option values are opaque.
@@ -207,8 +208,11 @@ class Session:
         command = [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                    "Bypass", "-File", str(script)]
         command.append("-Offline")
-        result = subprocess.run(command, env=self.environment(), cwd=self.root,
-                                stdin=subprocess.DEVNULL, stdout=sys.stderr)
+        try:
+            result = subprocess.run(command, env=self.environment(), cwd=self.root,
+                                    stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=VERIFY_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise PortableError("Google CLI 离线校验超时，请检查磁盘后重试。") from None
         if result.returncode:
             raise PortableError("内置 Google CLI 缺失或校验失败，请重新解压完整便携包。")
         ordinary(self.exe)
@@ -217,14 +221,19 @@ class Session:
         self.verified = True
 
     def native(self, args, *, quiet=False, timeout=None):
-        if self.unavailable:
+        # Account management and version checks do not require a live project.
+        # Never silently redirect a task or a resume to a different workspace.
+        independent = args[:1] in (["login"], ["logout"]) or (len(args) == 1 and args[0] in HELP_FLAGS)
+        cwd = self.base if independent else self.work
+        ordinary(cwd)
+        if not independent and (self.unavailable or not cwd.is_dir()):
             raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
-        ordinary(self.work)
         self.prepare()
         kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                   "stderr": subprocess.DEVNULL} if quiet else {}
-        return subprocess.run([str(self.exe), *args], cwd=self.work, env=self.environment(),
-                              timeout=timeout, **kwargs).returncode
+        env = self.environment()
+        env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
+        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout, **kwargs).returncode
 
     def status(self):
         try:
@@ -366,9 +375,13 @@ class Session:
             found = shutil.which(program, path=env["PATH"])
             if not found or Path(found) != expected:
                 raise PortableError(f"{program} 未解析至包内工具。")
-            if subprocess.run([str(expected), "--version"], cwd=self.work, env=env,
-                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS).returncode:
+            try:
+                result = subprocess.run([str(expected), "--version"], cwd=self.base, env=env,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
+            except subprocess.TimeoutExpired:
+                raise PortableError(f"{program} 版本检查超时。") from None
+            if result.returncode:
                 raise PortableError(f"{program} 版本检查失败。")
         self.prepare(offline=True)
         print("cores/antigravity/agy.exe 官方摘要已校验。")

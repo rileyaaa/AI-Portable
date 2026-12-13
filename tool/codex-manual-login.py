@@ -22,7 +22,7 @@ def authorization_url(value):
         raise LoginError("官方客户端返回的授权网址无效。")
     try:
         endpoint = urlsplit(value)
-        redirects = parse_qs(endpoint.query).get("redirect_uri", [])
+        redirects = parse_qs(endpoint.query, keep_blank_values=True).get("redirect_uri", [])
         callback = urlsplit(redirects[0]) if len(redirects) == 1 else None
         valid = (
             endpoint.scheme == "https" and endpoint.netloc == "auth.openai.com"

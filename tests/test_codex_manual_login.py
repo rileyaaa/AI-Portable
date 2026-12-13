@@ -87,7 +87,7 @@ class ManualLoginTests(unittest.TestCase):
             self.assertEqual(self.messages[-1]["params"], {"loginId": "fixture-id"})
 
     def test_rejects_unexpected_issuer_and_callback(self):
-        candidates = [URL.replace("auth.openai.com", "example.test"), URL.replace("127.0.0.1", "example.test"),
+        candidates = [URL + "&redirect_uri=", URL.replace("auth.openai.com", "example.test"), URL.replace("127.0.0.1", "example.test"),
                       URL.replace("/oauth/authorize", "/oauth/other"), URL.replace("1455", "0")]
         for url in candidates:
             with self.subTest(url=url), self.assertRaises(login.LoginError):

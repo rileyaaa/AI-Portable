@@ -20,7 +20,7 @@ m = json.loads((folder / "release-manifest.json").read_text(encoding="utf-8"))
 if m["source_commit"] != os.environ["GITHUB_SHA"] or m["package_kind"] != "development":
     raise ValueError("Artifact identity mismatch")
 archive = folder / "AI-Portable-r1-windows-x64.zip"
-if m["antigravity"]["delivery"] != "bundled":
+if m["google_input"] != "git-lfs" or m["antigravity"]["delivery"] != "bundled":
     raise ValueError("Google CLI must be present on first launch")
 shutil.copyfile(Path(os.environ["BUILT"]) / archive.name, archive)
 with archive.open("rb") as stream:
@@ -29,6 +29,11 @@ if f"{digest}  {archive.name}" not in (folder / "SHA256SUMS").read_text().splitl
     raise ValueError("Local ZIP differs from published checksum")
 runpy.run_path("tool/package-release.py")["verify_zip"](
     archive, m["files"], codex_version=m["codex_version"], ai_development=True)
+for name in ("cores/codex/codex.exe", "cores/antigravity/agy.exe"):
+    with Path(name).open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != m["files"][name]["sha256"]:
+            raise ValueError("Packed core differs from checkout: " + name)
+print("PASS both packed core digests match LFS checkout")
 dest = base / "移动 测试"
 dest.mkdir()
 with zipfile.ZipFile(archive) as z:
