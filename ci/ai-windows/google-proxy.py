@@ -38,6 +38,7 @@ def console(root, events, hit):
     process = Process()
     attrs = None
     ready = threading.Event()
+    milestones = set()
 
     def drain():
         buf = b""
@@ -46,6 +47,11 @@ def console(root, events, hit):
                 if not ready.is_set():
                     buf = (buf + chunk)[-32768:]
                     visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf).replace(b"\r", b"").replace(b"\n", b"")
+                    for label, phrase in (("console", "CONSOLE_READY"), ("no-tty", "需要交互终端"),
+                                          ("echo-error", "无法关闭输入回显"), ("start", "复制下方完整网址"),
+                                          ("retry", "重新获取授权网址"), ("failed", "Failed to start")):
+                        if phrase.encode() in visible:
+                            milestones.add(label)
                     if b"https://accounts.google.com/" in visible:
                         ready.set()
                         buf = b""
@@ -55,8 +61,6 @@ def console(root, events, hit):
     try:
         check(kernel.CreatePseudoConsole((50 << 16) | 512, handle(msvcrt.get_osfhandle(reader)),
                                          handle(msvcrt.get_osfhandle(screen)), 0, c.byref(terminal)) == 0, "ConPTY")
-        os.close(reader)
-        os.close(screen)
         threading.Thread(target=drain, daemon=True).start()
         size = c.c_size_t()
         kernel.InitializeProcThreadAttributeList(None, 1, 0, c.byref(size))
@@ -65,13 +69,29 @@ def console(root, events, hit):
         check(kernel.UpdateProcThreadAttribute(attrs, 0, 0x20016, terminal, c.sizeof(handle), None, None), "terminal attribute")
         startup = Startup(cb=c.sizeof(Startup), attributes=c.addressof(attrs))
         cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
-        line = c.create_unicode_buffer(f'"{cmd}" /d /c 启动AI.bat --antigravity login')
-        check(kernel.CreateProcessW(cmd, line, None, None, False, 0x80000, None, str(root),
-                                    c.byref(startup), c.byref(process)), "launch BAT")
+        # CI stdout is a pipe. Explicitly use the attached console for all
+        # three streams, without changing the terminal policy in the adapter.
+        line = c.create_unicode_buffer(
+            f'"{cmd}" /d /s /c "echo CONSOLE_READY>CON & 启动AI.bat --antigravity login <CON >CON 2>&1"')
+        kernel.GetStdHandle.restype = handle
+        saved = {key: kernel.GetStdHandle(key) for key in (-10, -11, -12)}
+        try:
+            for key in saved:
+                check(kernel.SetStdHandle(key, None), "detach runner stream")
+            check(kernel.CreateProcessW(cmd, line, None, None, False, 0x80000, None, str(root),
+                                        c.byref(startup), c.byref(process)), "launch BAT")
+        finally:
+            for key, original in saved.items():
+                kernel.SetStdHandle(key, handle(original))
+            os.close(reader)
+            os.close(screen)
         until = time.monotonic() + 80
         while not ready.wait(.2):
-            check(kernel.WaitForSingleObject(handle(process.process), 0) == 258, "login exited before URL")
-            check(time.monotonic() < until, "no Google link on interactive console")
+            if kernel.WaitForSingleObject(handle(process.process), 0) != 258:
+                rc = c.c_uint32()
+                kernel.GetExitCodeProcess(handle(process.process), c.byref(rc))
+                raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
+            check(time.monotonic() < until, f"no Google link on interactive console: {sorted(milestones)}")
         print("PASS interactive BAT displayed Google URL", flush=True)
         time.sleep(1)
         events.set()
@@ -98,6 +118,7 @@ def console(root, events, hit):
 def probe(root, scheme, marker):
     config = root / "antigravity/home/menu.json"
     check(not config.exists(), "requires fresh preferences")
+    print("Testing Google login via", scheme, flush=True)
     sent, hit = threading.Event(), threading.Event()
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
