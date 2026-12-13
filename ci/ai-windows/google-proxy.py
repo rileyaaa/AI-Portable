@@ -163,6 +163,8 @@ def paired_login(root, action, sent, hit):
     def alive(client):
         check(kernel.WaitForSingleObject(client[1], 0) == 258, "Other login did not survive")
 
+    mode = root / "home/mode"
+    before = mode.read_bytes() if mode.is_file() else None
     if action == "login":
         with console(root, "codex-login") as codex, console(root, action) as google:
             alive(codex)
@@ -175,7 +177,8 @@ def paired_login(root, action, sent, hit):
             reject_google(google, sent, hit)
             alive(codex)
             cancel_codex(codex)
-    for name in ("auth.json", "auth-browser.json", "auth-account-json.json"):
+    check((mode.read_bytes() if mode.is_file() else None) == before, "Cancelled Codex login changed account mode")
+    for name in ("auth.json", "auth-browser.json", "auth-account-json.json", "auth-transition.block"):
         check(not (root / "home" / name).exists(), "Unexpected Codex login state")
     print("PASS dual BAT authorization waits and independent exits, first:",
           "Codex" if action == "login" else "Google", flush=True)

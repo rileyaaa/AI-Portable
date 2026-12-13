@@ -1500,6 +1500,7 @@ $CodexAuthDisplay = "API/env.ps1"
 $UseAccountJsonLogin = $false
 $UseBrowserLogin = $false
 $BrowserLoginRequired = $false
+$ExplicitBrowserLogin = $false
 $ActiveAuthPath = Join-Path $env:CODEX_HOME "auth.json"
 $AccountJsonAuthPath = Join-Path $env:CODEX_HOME "auth-account-json.json"
 $BrowserAuthPath = Join-Path $env:CODEX_HOME "auth-browser.json"
@@ -1694,6 +1695,64 @@ function Repair-CodexAuthTransition {
         Write-Warning 'An unfinished authentication transition was recovered; ambiguous active credentials were preserved separately.'
     }
     Complete-CodexAuthTransition
+}
+
+function Test-CodexInteractiveLogin {
+    # An explicit terminal login may replace a stale local snapshot. Routine
+    # startup, status, redirected runs and noninteractive callers still reuse it.
+    if ($script:CodexRootCommand -ne 'login' -or @($CodexLaunchArgs)[1] -ceq 'status' -or
+        -not $StartupInteractiveEnabled -or
+        -not [Environment]::UserInteractive -or [Environment]::GetCommandLineArgs() -contains '-NonInteractive') {
+        return $false
+    }
+    try {
+        return -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected -or [Console]::IsErrorRedirected)
+    } catch { return $false }
+}
+
+function Invoke-CodexFreshLogin {
+    param([string]$Flow, [switch]$Explicit)
+    $previous = $null
+    if ($Explicit) {
+        # All preflight checks are done. Keep the old mode and snapshots
+        # committed until the human completes authorization. A forced stop
+        # must leave any ambiguous active file out of normal startup recovery.
+        Start-CodexAuthTransition
+        try {
+            if (Test-Path -LiteralPath $ActiveAuthPath) {
+                Assert-PortableRegularInputFile 'previous active auth' $ActiveAuthPath
+                $previous = $ActiveAuthPath + '.invalid-transition-' + [Guid]::NewGuid().ToString('N')
+                Assert-PortablePath 'auth rollback' $previous
+                [IO.File]::Move($ActiveAuthPath, $previous)
+            }
+        } catch {
+            Complete-CodexAuthTransition
+            throw
+        }
+    }
+    $confirmed = $false
+    try {
+        $rc = Invoke-CodexOfficialAccountLogin -Flow $Flow
+        if ($rc -ne 0) { return $rc }
+        if (-not (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt)) { return 1 }
+        $confirmed = $true
+    } finally {
+        if ($Explicit -and -not $confirmed) {
+            # Quarantine a partial response before restoring the previous file.
+            Repair-CodexAuthTransition
+            if ($previous) {
+                Assert-PortableRegularInputFile 'auth rollback' $previous
+                Assert-PortablePath 'restore active auth' $ActiveAuthPath
+                [IO.File]::Move($previous, $ActiveAuthPath)
+            }
+        }
+    }
+    Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath -FreshLogin
+    Clear-CodexLogoutBlockAfterFreshLogin 'browser'
+    if ($Explicit) { Write-CodexAuthMode 'browser' }
+    Complete-CodexAuthTransition
+    if ($previous) { Remove-PortableAuthStateFile -Path $previous -Name 'completed auth rollback' }
+    return 0
 }
 
 function Get-CodexLogoutBlockPath {
@@ -2656,18 +2715,23 @@ if (-not $ShowStartupMenu) {
             foreach ($name in @("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_BASE_URL")) {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
             }
-            Start-CodexAuthTransition
-            if (-not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)) {
-                Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
-            } else {
+            $ExplicitBrowserLogin = Test-CodexInteractiveLogin
+            if ($ExplicitBrowserLogin) {
                 $BrowserLoginRequired = $true
-                Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
+            } else {
+                Start-CodexAuthTransition
+                if (-not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)) {
+                    Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
+                } else {
+                    $BrowserLoginRequired = $true
+                    Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
+                }
             }
         }
         "api" { }
     }
     # menu 在带参数时临时使用 API，但不覆盖用户上次明确选择的模式。
-    if ($ConfiguredAuthMode -ne "menu") { Write-CodexAuthMode $EffectiveAuthMode }
+    if ($ConfiguredAuthMode -ne "menu" -and -not $ExplicitBrowserLogin) { Write-CodexAuthMode $EffectiveAuthMode }
     if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
 }
 
@@ -3737,16 +3801,13 @@ if ($UseBrowserLogin -and $BrowserLoginRequired -and $script:CodexRootCommand -e
 }
 
 if ($UseBrowserLogin -and $BrowserLoginRequired) {
-    $BrowserLoginExitCode = Invoke-CodexOfficialAccountLogin -Flow $BrowserLoginFlow
-    if (($BrowserLoginExitCode -ne 0) -or -not (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt)) {
+    $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit:$ExplicitBrowserLogin
+    if ($BrowserLoginExitCode -ne 0) {
         Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
         if ($BrowserLoginExitCode -eq 130) { exit 130 }
         Write-Host '重新运行 login 可重试；如需设备码，可显式运行 login --device-auth。' -ForegroundColor Yellow
         exit 1
     }
-    Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath -FreshLogin
-    Clear-CodexLogoutBlockAfterFreshLogin 'browser'
-    Complete-CodexAuthTransition
     Write-Host "官方账号登录凭证已独立保存：$BrowserAuthPath" -ForegroundColor Green
 }
 

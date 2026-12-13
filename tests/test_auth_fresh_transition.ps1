@@ -17,13 +17,15 @@ if ($BaselineCommit) {
 }
 if ($errors.Count) { throw 'Launcher parse failed.' }
 $definitions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst]},$true))
-foreach ($name in @('Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile',
+$helpers=@('Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile',
     'Test-CodexAuthFile','Write-PortableNewUtf8File','Move-TemporaryFileIntoPlace',
     'Move-InvalidCodexAuthFile','Copy-CodexAuthAtomic','Read-CodexAuthMode','Write-CodexAuthMode',
     'Remove-PortableAuthStateFile','Test-CodexAuthTransitionPending','Start-CodexAuthTransition',
     'Complete-CodexAuthTransition','Repair-CodexAuthTransition','Get-CodexLogoutBlockPath',
     'Test-CodexLogoutBlocked','Set-CodexLogoutBlock','Clear-CodexLogoutBlockAfterFreshLogin',
-    'Backup-LegacyAccountJsonAuthForBrowser')) {
+    'Backup-LegacyAccountJsonAuthForBrowser')
+if (-not $BaselineCommit) { $helpers+=@('Invoke-CodexFreshLogin','Test-CodexInteractiveLogin') }
+foreach ($name in $helpers) {
     $nodes=@($definitions | Where-Object {$_.Name -eq $name})
     if ($nodes.Count -ne 1) { throw ('Missing production function: '+$name) }
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -66,7 +68,7 @@ try {
     # external client or login service.
     $menuStart=$normalized.IndexOf('$SelectedAuthMode = if ($UseAccountJsonLogin)')
     $menuEnd=$normalized.IndexOf('$ReasoningMenu = Get-ModelReasoningMenuInfo',$menuStart)
-    $cliStart=$normalized.IndexOf('if ($ConfiguredAuthMode -ne "menu") { Write-CodexAuthMode $EffectiveAuthMode }')
+    $cliStart=$normalized.IndexOf('if ($ConfiguredAuthMode -ne "menu"', $menuEnd)
     if ($menuStart -lt 0 -or $menuEnd -le $menuStart -or $cliStart -lt 0) { throw 'Commit tail not found.' }
     $menuCommit=[scriptblock]::Create($normalized.Substring($menuStart,$menuEnd-$menuStart))
     # CLI tail ends at the closing brace on a line of its own, after either
@@ -84,6 +86,7 @@ try {
     $freshLogin=[scriptblock]::Create($loginNodes[0].Extent.Text)
     $script:LoginCalls=0
     $script:FailSnapshot=$false
+    $ExplicitBrowserLogin=$false
     function Invoke-CodexOfficialAccountLogin {
         param([string]$Flow)
         if ($Flow -cne 'device_auth') { throw 'Original default login flow changed.' }
@@ -162,6 +165,90 @@ try {
         -not (Test-CodexLogoutBlocked 'browser') -and $script:LoginCalls -eq 2) 'Successful fresh login did not commit normally.'
     Assert-Case ((Read-Auth $AccountJsonAuthPath) -ceq $json) 'Successful fresh login changed unrelated snapshot.'
     Write-Output 'PASS existing snapshot restore, failed durable write recovery and successful fresh-login commit'
+    # Only the CLI's browser-selection logic, not the environment changes above it.
+    $switches=@($ast.FindAll({
+        param($n)
+        $n -is [Management.Automation.Language.SwitchStatementAst] -and
+            $n.Condition.Extent.Text -ceq '$EffectiveAuthMode'
+    },$true))
+    if ($switches.Count -ne 1) { throw 'Missing CLI mode selection.' }
+    $branches=@($switches[0].Clauses | Where-Object { $_.Item1.Value -ceq 'browser' })
+    if ($branches.Count -ne 1) { throw 'Missing CLI browser branch.' }
+    $tail=$branches[0].Item2.Statements[-2..-1]
+    if ($tail[0].Left.Extent.Text -cne '$ExplicitBrowserLogin' -or
+        $tail[1].Clauses[0].Item1.Extent.Text -cne '$ExplicitBrowserLogin') { throw 'Unexpected CLI browser selection.' }
+    $selectBrowser=[scriptblock]::Create(($tail[0].Extent.Text + "`n" + $tail[1].Extent.Text))
+    $script:CodexRootCommand='login'
+    $StartupInteractiveEnabled=$true
+    $CodexLaunchArgs=@('login','status')
+    Assert-Case (-not (Test-CodexInteractiveLogin)) 'Status is a local query, never a reauthorization request.'
+    $CodexLaunchArgs=@('login')
+    $StartupInteractiveEnabled=$false
+    Assert-Case (-not (Test-CodexInteractiveLogin)) 'Noninteractive setting was ignored.'
+    $StartupInteractiveEnabled=$true
+    $script:CodexRootCommand='resume'
+    Assert-Case (-not (Test-CodexInteractiveLogin)) 'An ordinary resume requested reauthorization.'
+    $script:CodexRootCommand='login'
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected -or
+        [Environment]::GetCommandLineArgs() -contains '-NonInteractive') {
+        Assert-Case (-not (Test-CodexInteractiveLogin)) 'Redirected invocation requested reauthorization.'
+    }
+    function Test-CodexInteractiveLogin { return $script:TerminalLogin }
+    $script:TerminalLogin=$false
+    $BrowserLoginRequired=$ExplicitBrowserLogin=$false
+    . $selectBrowser
+    & $cliCommit
+    Assert-Case (-not $BrowserLoginRequired -and -not (Test-CodexAuthTransitionPending) -and
+        (Read-Auth $ActiveAuthPath) -ceq $browser) 'Redirected or normal startup did not reuse saved account.'
+    $script:TerminalLogin=$true
+    Put-Auth $ActiveAuthPath $json
+    Write-CodexAuthMode 'account_json'
+    . $selectBrowser
+    & $cliCommit
+    Assert-Case ($BrowserLoginRequired -and $ExplicitBrowserLogin -and (Read-CodexAuthMode) -ceq 'account_json' -and
+        (Read-Auth $ActiveAuthPath) -ceq $json -and -not (Test-CodexAuthTransitionPending)) 'Explicit terminal login reused old account or changed selection too early.'
+    # The native process is replaced by a script emitting only synthetic
+    # states. Exercise cancellation, malformed completion and a real rollback.
+    $nextBrowser=$browser.Replace('synthetic-browser','synthetic-replacement')
+    $script:attempts=0
+    function Invoke-CodexOfficialAccountLogin {
+        param([string]$Flow)
+        $script:attempts++
+        Assert-Case ($Flow -ceq $script:testFlow -and (Test-CodexAuthTransitionPending) -and
+            -not (Test-Path -LiteralPath $ActiveAuthPath)) 'Official attempt used wrong flow or saw an old active file.'
+        switch ($script:outcome) {
+            'cancel' { return 130 }
+            'missing' { return 0 }
+            'invalid' { Put-Auth $ActiveAuthPath $api; return 0 }
+            'partial' { Put-Auth $ActiveAuthPath $nextBrowser; return 1 }
+            'exception' { throw 'Synthetic unavailable service.' }
+            'ok' { Put-Auth $ActiveAuthPath $nextBrowser; return 0 }
+            default { throw 'Unknown fixture.' }
+        }
+    }
+    foreach ($testFlow in @('manual_url','device_auth')) {
+        foreach ($outcome in @('cancel','missing','invalid','partial','exception')) {
+            $expected = if ($script:outcome -eq 'cancel') { 130 } else { 1 }
+            try {
+                $rc=Invoke-CodexFreshLogin -Explicit -Flow $script:testFlow
+                Assert-Case ($rc -eq $expected -and $script:outcome -ne 'exception') 'Unconfirmed login succeeded or cancellation status changed.'
+            } catch {
+                if ($_.Exception.Message -cne 'Synthetic unavailable service.' -or $script:outcome -ne 'exception') { throw }
+            }
+            Assert-Case (-not (Test-CodexAuthTransitionPending) -and
+                (Read-Auth $ActiveAuthPath) -ceq $json -and (Read-CodexAuthMode) -ceq 'account_json' -and
+                (Read-Auth $BrowserAuthPath) -ceq $browser -and (Read-Auth $AccountJsonAuthPath) -ceq $json) 'Unconfirmed login changed prior credentials or mode.'
+        }
+    }
+    $beforeCount=@(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count
+    $script:testFlow=$BrowserLoginFlow='manual_url'
+    $script:outcome='ok'
+    & $freshLogin
+    Assert-Case ($script:attempts -eq 11 -and (Read-CodexAuthMode) -ceq 'browser' -and
+        (Read-Auth $BrowserAuthPath) -ceq $nextBrowser -and (Read-Auth $ActiveAuthPath) -ceq $nextBrowser -and
+        (Read-Auth $AccountJsonAuthPath) -ceq $json -and -not (Test-CodexAuthTransitionPending) -and
+        @(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count -eq $beforeCount) 'Successful login retained stale state or affected the JSON account.'
+    Write-Output 'PASS explicit login reauthorization, 10 cancellation and rollback paths, and saved account retention'
 } finally {
     $env:CODEX_HOME=$oldHome
     if (Test-Path -LiteralPath $Root) {
