@@ -2,7 +2,7 @@
 
 ## 2026-12-13 重置后重新进入 Google 菜单
 
-- `-CleanAll` 仍是明确选择的旧版重置。只有这个路径会重建共用技能根目录，避免先开 Google 时在技能同步阶段退出；不还原或覆盖用户技能。默认清缓存及 `-PreserveSkills` 的保留规则不变。`tests/test_cleanup_partial_failure.ps1` 同时检查自定义技能、修改过的共享技能、Google 个人指引及重置后的真实同步。
+- `-CleanAll` 仍是明确选择的旧版重置。重置时重建空的共用技能根目录。对于已被旧版本重置的包，Google 启动时也能在原有 home 内补回空目录，保留用户修改和个人指引；不重装技能或替换同名文件。默认清缓存及 `-PreserveSkills` 的保留规则不变。`tests/test_cleanup_partial_failure.ps1` 同时检查自定义技能、修改过的共享技能、Google 个人指引及重置后的真实同步。
 - 已保存工作区不可访问时保留原选项，菜单可按 W 重选；继续任务不会退回另一个目录。Windows 原有回归组纳入 `test_isolated_skill_imports.py`。18 个文档入口检查的是用法提示或明确的可选依赖缺失提示，不代表已执行格式转换。
 
 ## 手动授权网址验收

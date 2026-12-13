@@ -194,7 +194,12 @@ def sync(root, profile):
         raise ValueError("Expected this package's antigravity/home profile")
     mkdir(profile)
     with exclusive(profile / ".portable-skills.lock"):
-        source = discover(root / "home/skills")
+        # Older resets deleted the directory itself. Google may start before Codex
+        # recreates it; never repopulate guides or overwrite a conflicting file.
+        shared = root / "home/skills"
+        check(shared.parent, directory=True)
+        mkdir(shared)
+        source = discover(shared)
         target = profile / ".gemini/config/skills"
         mkdir(target)
         state = profile / ".portable-skills.json"

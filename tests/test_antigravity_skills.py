@@ -80,6 +80,32 @@ class Discovery(unittest.TestCase):
         self.sync()
         self.assertEqual(self.output("edited").read_text(), "customized discovery")
 
+    def test_google_first_after_a_legacy_reset_preserves_personal_guides(self):
+        original = self.source("xlsx")
+        self.sync()
+        personal = self.target / "personal/SKILL.md"
+        personal.parent.mkdir()
+        personal.write_text("user guide")
+        self.output("xlsx").write_text("user edit")
+        # Older explicit resets removed the root itself, not only its children.
+        original.unlink()
+        original.parent.rmdir()
+        self.src.rmdir()
+        self.sync()
+        self.assertEqual(list(self.src.iterdir()), [])
+        self.assertEqual(personal.read_text(), "user guide")
+        self.assertEqual(self.output("xlsx").read_text(), "user edit")
+        self.source("xlsx", "Reinstalled")
+        self.sync()
+        self.assertEqual(self.output("xlsx").read_text(), "user edit")
+
+    def test_recovery_does_not_replace_an_existing_file(self):
+        self.src.rmdir()
+        self.src.write_text("not a directory")
+        with self.assertRaises(ValueError):
+            self.sync()
+        self.assertEqual(self.src.read_text(), "not a directory")
+
     def test_recover_after_adapter_write_before_final_state_save(self):
         self.source("custom")
         save = skills.save_state
