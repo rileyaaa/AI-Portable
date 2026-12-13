@@ -211,7 +211,7 @@ $env:APK_LAB_JOBS_DIR = Join-Path $Root 'work\apk-jobs'
 # 预览和取消不创建运行目录；只在确认执行后重建必要的安全骨架。
 $PluginKeep = Join-Path $Root 'home\plugins\.keep'
 function Restore-CleanupSkeleton {
-    foreach ($dir in @('home','home\plugins')) {
+    foreach ($dir in @('home','home\plugins','home\skills')) {
         $dirPath = Join-Path $Root $dir
         Assert-PackagePath $dirPath
         New-Item -ItemType Directory -Force -Path $dirPath | Out-Null
@@ -716,6 +716,7 @@ if ($FullReset) {
 } else {
     Write-Host '  仅清已识别的双核心和浏览器可重建缓存；保留本地对话、认证、配置、浏览器 Cookies / 网站登录和未明确选择的用户资料。'
 }
+if (-not $PreserveSkills) { Write-Host '注意：会删除 home\skills 下的内置技能、用户修改和自定义技能；要保留请使用 -PreserveSkills。' -ForegroundColor Red }
 if (-not $PreserveWork) { Write-Host "注意：本次会清理 work 工作区中的项目文件。" -ForegroundColor Red }
 
 $plan=@(); $grand=0L

@@ -93,6 +93,7 @@ with Path(output).open("xb") as target:
     $persistent=@(
         'antigravity\home\menu.json','antigravity\home\.gemini\config\synthetic-account',
         'antigravity\home\.gemini\config\skills\personal\SKILL.md',
+        'antigravity\home\.gemini\config\skills\antigravity-xlsx\SKILL.md',
         'antigravity\home\.gemini\antigravity-cli\synthetic.db','antigravity\cache\unknown.txt',
         'home\auth.json','home\auth-account-json.json','home\auth-browser.json',
         'home\auth-transition.block','home\logout-browser.block','home\logout-account_json.block',
@@ -108,6 +109,8 @@ with Path(output).open("xb") as target:
     $config=Put-FixtureFile 'home\config.toml' 'sandbox_mode = "danger-full-access"'
     $work=Put-FixtureFile 'work\keep.txt' 'synthetic work'
     $skills=Put-FixtureFile 'home\skills\keep.txt' 'synthetic skill'
+    $editedGuide=Put-FixtureFile 'home\skills\xlsx\SKILL.md' "---`nname: xlsx`ndescription: user edit`n---`nCustomized"
+    $customGuide=Put-FixtureFile 'home\skills\custom\SKILL.md' "---`nname: custom`ndescription: personal`n---`nUser guide"
     $plugins=Put-FixtureFile 'home\plugins\keep.txt' 'synthetic plugin'
     $market=Put-FixtureFile 'home\.agents\plugins\keep.txt' 'synthetic marketplace'
     $cookie=Put-FixtureFile 'cache\browser\profile\synthetic-cookie' 'synthetic browser state'
@@ -132,7 +135,7 @@ with Path(output).open("xb") as target:
         $session=Put-FixtureFile 'home\sessions\synthetic.jsonl' 'synthetic local session'
         $history=Put-FixtureFile 'home\history.jsonl' 'synthetic local history'
         $defaultBefore=@{}
-        foreach ($path in @($config,$work,$skills,$plugins,$market,$cookie,$log,$session,$history)) {
+        foreach ($path in @($config,$work,$skills,$editedGuide,$customGuide,$plugins,$market,$cookie,$log,$session,$history)) {
             $defaultBefore[$path]=[IO.File]::ReadAllText($path)
         }
         $exit=Run-Cleaner '-WhatIf'
@@ -166,9 +169,18 @@ with Path(output).open("xb") as target:
     Assert-Case ($exit -eq 0 -and -not [IO.File]::Exists($blocked)) 'Existing cleanup cannot recover after release of busy file.'
     Assert-Bootstrap
     Assert-Persistent
+    foreach ($path in @($editedGuide,$customGuide)) {
+        Assert-Case ([IO.File]::ReadAllText($path) -ceq $defaultBefore[$path]) 'PreserveSkills changed a custom guide.'
+    }
     $exit=Run-Cleaner '-Yes -CleanAll'
     Assert-Case ($exit -eq 0) 'Explicit full cleanup failed.'
-    foreach ($path in @($work,$skills,$plugins,$market)) {Assert-Case (-not [IO.File]::Exists($path)) 'Explicit full cleanup no longer removes selected assets.'}
+    # Antigravity synchronizes shared skills before displaying even the login menu.
+    Assert-Case ([IO.Directory]::Exists((Join-Path $fixture 'home\skills'))) 'Reset removed the shared skill root.'
+    $sync = Join-Path $fixture 'tool\antigravity-skills.py'
+    Copy-Item -LiteralPath (Join-Path $root 'tool\antigravity-skills.py') -Destination $sync
+    & (Join-Path $root 'tool\python\python.exe') -I -B -X utf8 $sync (Join-Path $fixture 'antigravity\home')
+    Assert-Case ($LASTEXITCODE -eq 0) 'Antigravity skill discovery failed after reset.'
+    foreach ($path in @($work,$skills,$editedGuide,$customGuide,$plugins,$market)) {Assert-Case (-not [IO.File]::Exists($path)) 'Explicit full cleanup no longer removes selected assets.'}
     Assert-Bootstrap
     Assert-Persistent
     Write-Output 'PASS preview, cleanup after release, explicit CleanAll, persistent auth/identity/recovery and original bootstrap policy'

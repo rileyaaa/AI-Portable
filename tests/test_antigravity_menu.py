@@ -204,6 +204,23 @@ class GoogleMenuTest(unittest.TestCase):
                 stale.native(["--continue"])
             self.assertEqual(run.call_count, 3)
 
+    def test_inaccessible_workspace_allows_reselection_without_redirecting_tasks(self):
+        (self.work / "projects").write_text("no longer a directory", encoding="utf-8")
+        for err in (None, PermissionError("unavailable")):
+            with self.subTest(err=err):
+                menu.Preferences(workspace="projects/old").save(self.session.config)
+                with patch.object(menu, "project", wraps=menu.project, side_effect=err):
+                    stale = menu.Session(self.root, self.home, self.work)
+                self.assertTrue(stale.unavailable)
+                with patch.object(stale, "prepare", side_effect=AssertionError):
+                    with self.assertRaisesRegex(menu.PortableError, "按 W"):
+                        stale.dispatch(["--continue"])
+                    with patch("builtins.input", side_effect=["w", "new", "q"]):
+                        self.assertEqual(stale.menu(), 0)
+                self.assertEqual(stale.work, self.work / "new")
+                self.assertFalse(stale.unavailable)
+                self.assertEqual(menu.Preferences.read(stale.config).workspace, "new")
+
     def test_missing_workspace_cannot_report_healthy_or_start_reauthentication(self):
         self.session.native = Mock(return_value=1)
         self.session.work = self.work / "missing"

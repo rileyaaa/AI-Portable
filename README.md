@@ -288,7 +288,7 @@ Go、uv 系列和可再生 Python 字节码仍不包含在默认包中。已恢�
 .\tool\automation\start-browser.ps1 -Check
 ```
 
-Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；默认清缓存不删除它。需要完整重置可先用 `清理缓存.bat -CleanAll -WhatIf` 看范围摘要（并非逐路径清单），再明确执行；`-CleanWork`、`-CleanSkills`、`-CleanPlugins` 只额外选中各自类别。活动期间拒绝并行操作。
+Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；默认清缓存不删除它。`-CleanAll` 是显式重置，不是日常清缓存：会删除 Codex 会话、历史、共享浏览器登录与下载，重建 Codex 配置，默认也删除工作文件、插件、内置和自定义技能。可分别用 `-PreserveWork`、`-PreservePlugins`、`-PreserveSkills` 保留这三类资料。不会重置 Google 个人目录。需要完整重置可先用 `清理缓存.bat -CleanAll -WhatIf` 看范围摘要（并非逐路径清单），再明确执行；`-CleanWork`、`-CleanSkills`、`-CleanPlugins` 只额外选中各自类别。活动期间拒绝并行操作。
 
 Android Platform Tools 37.0.1 随包放在 `tool/android/platform-tools/`，不是完整 SDK；这个独立目录不加入默认 PATH。使用非 ADB 工具时，从包根在 PowerShell 中指定包内程序路径，不调用宿主同名工具，例如：
 

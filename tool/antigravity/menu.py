@@ -242,7 +242,8 @@ class Session:
         try:
             self.work = project(self.base, self.prefs.workspace)
             self.unavailable = False
-        except PortableError:
+        except (PortableError, OSError):
+            # A moved or temporarily inaccessible project must not block W or account commands.
             self.unavailable = True
         self.exe = root / "cores/antigravity/agy.exe"
         self.verified = False
