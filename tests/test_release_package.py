@@ -140,6 +140,23 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.checked_overlay_names(names, added, old|{"README.md"})
 
+    def test_tracked_google_requires_both_official_digest_and_matching_pointer(self):
+        sample = b"MZ-google-test"
+        self.write(release.AGY_MEMBER, sample)
+        pointer = (release.LFS_HEADER + b"\noid sha256:" + hashlib.sha256(sample).hexdigest().encode()
+                   + f"\nsize {len(sample)}\n".encode())
+        with patch.dict(release.AGY_PIN, sha512=hashlib.sha512(sample).hexdigest()):
+            for blob in (sample, pointer.replace(b"oid", b"bad"), pointer):
+                with self.subTest(blob=blob), patch.object(release, "git", side_effect=[str(len(blob)), blob]):
+                    if blob == pointer:
+                        self.assertEqual(release.google_input(self.root, tracked=True), self.root / release.AGY_MEMBER)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "matching Git LFS pointer"):
+                            release.google_input(self.root, tracked=True)
+            self.write(release.AGY_MEMBER, pointer)
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                release.google_input(self.root, tracked=True)
+
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
         for name in release.AI_REQUIRED:
@@ -160,6 +177,8 @@ class ReleasePackageTests(unittest.TestCase):
         pins = patch.dict(release.AGY_PIN, sha512=hashlib.sha512(sample).hexdigest())
         pins.start()
         self.addCleanup(pins.stop)
+        for name in release.AI_SCAFFOLD:
+            self.write(name, b"")
         self.write(release.AGY_LOCK, json.dumps(release.AGY_PIN).encode())
         self.commit()
         private = ("antigravity/home/menu.json", "cores/antigravity/agy.exe", "cores/antigravity/.agy-download-fixture.partial",
@@ -174,6 +193,12 @@ class ReleasePackageTests(unittest.TestCase):
         info = json.loads(Path(built["manifest"]).read_bytes())
         self.assertEqual(info["package_kind"], "development")
         self.assertEqual(info["antigravity"], {**release.AGY_PIN, "delivery": "bundled"})
+        self.assertEqual(info["google_input"], "verified-build-input")
+        self.assertTrue(release.AI_SCAFFOLD.isdisjoint(info["files"]))
+        self.assertTrue(all((self.root / name).is_file() for name in release.AI_SCAFFOLD))
+        self.assertIn("cores/codex/codex-resources/.gitkeep", info["files"])
+        with self.assertRaisesRegex(ValueError, "Source scaffolding"):
+            release.require_ai_members(set(info["files"]) | {"login_json/.gitkeep"})
         self.assertTrue(release.AI_REQUIRED.issubset(info["files"]))
         self.assertTrue((set(private) - {release.AGY_MEMBER}).isdisjoint(info["files"]))
         with zipfile.ZipFile(built["archive"]) as z:

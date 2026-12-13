@@ -42,6 +42,14 @@ AGY_PIN = {
     "sha512": "63eefc00e67f8ccde8a0d24abcb1af4a6ebb275f81391ffd2d6393f67048e53"
               "68b4bcfa3fcf8eeb73ab219a8ca4ac03fc56eae12ac1154f2507805cc9a0bd4ab",
 }
+# Empty source scaffolding only. The core's codex-resources directory is required.
+AI_SCAFFOLD = frozenset("""
+.agents/.gitkeep .codex/.gitkeep home/.keep home/plugins/.keep
+home/plugins/.remote-plugin-install-staging/.gitkeep login_json/.gitkeep
+tool/android/cli/.gitkeep tool/android/cli/bin/.gitkeep
+tool/git/.gitkeep tool/git/bin/.gitkeep tool/git/cmd/.gitkeep
+tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
+""".split())
 AI_REQUIRED = RUNTIME_FILES | {
     "启动AI.bat", "启动Codex-维护模式.bat", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
@@ -181,6 +189,25 @@ def unique_windows_names(names: list[str]) -> None:
             parent = parent.rpartition("/")[0]
 
 
+def google_input(root: Path, *, tracked: bool) -> Path:
+    ordinary(root / "cores", directory=True)
+    ordinary(root / "cores/antigravity", directory=True)
+    path = root / AGY_MEMBER
+    ordinary(path)
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha512").hexdigest() != AGY_PIN["sha512"]:
+            raise ValueError("Google CLI build input digest mismatch")
+        if tracked:
+            stream.seek(0)
+            oid = hashlib.file_digest(stream, "sha256").hexdigest()
+            pointer = LFS_HEADER + f"\noid sha256:{oid}\nsize {path.stat().st_size}\n".encode()
+            ref = "HEAD:" + AGY_MEMBER
+            if (int(git(root, "cat-file", "-s", ref)) != len(pointer)
+                    or git(root, "cat-file", "blob", ref) != pointer):
+                raise ValueError("Google CLI requires a matching Git LFS pointer")
+    return path
+
+
 def clean_checkout(root: Path) -> tuple[str, int, list[str]]:
     check_root(root)
     ordinary(root / ".git", directory=True)
@@ -194,7 +221,8 @@ def clean_checkout(root: Path) -> tuple[str, int, list[str]]:
         header, raw_name = record.split(b"\t", 1)
         mode, kind, _ = header.split()
         name = raw_name.decode("utf-8")
-        safe_name(name)
+        if name != AGY_MEMBER:
+            safe_name(name)
         if kind != b"blob" or mode not in (b"100644", b"100755"):
             raise ValueError("Links and submodules cannot be released: " + name)
         names.append(name)
@@ -204,10 +232,14 @@ def clean_checkout(root: Path) -> tuple[str, int, list[str]]:
     for record in git(root, "ls-files", "-v", "-z").split(b"\0"):
         if record:
             flag, name = record[:1], record[2:].decode("utf-8")
-            safe_name(name)
+            if name != AGY_MEMBER:
+                safe_name(name)
             if flag != b"H":
                 raise ValueError("Release requires a normal, fully checked-out Git index.")
     for name in names:
+        if name == AGY_MEMBER:
+            google_input(root, tracked=True)
+            continue
         with package_file(root, name).open("rb") as stream:
             if stream.read(128).startswith(LFS_HEADER):
                 raise ValueError("Unhydrated Git LFS pointer: " + name)
@@ -328,6 +360,8 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
 
 def require_ai_members(names) -> None:
     members = set(names)
+    if members & AI_SCAFFOLD:
+        raise ValueError("Source scaffolding in AI package")
     core_inputs = RUNTIME_FILES | {AGY_LOCK, "cores/codex/runtime-manifest.json",
                                    "cores/codex/codex-resources/.gitkeep"}
     for path in members:
@@ -478,6 +512,9 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
     # Resolve the actual runtime and tag before applying the .175-only policy.
     # The legacy helper is not a runtime/browser/OCR dependency. Preserve the
     # unversioned selector for callers and the prior order of normal checks.
+    if ai_development:
+        # The verified CLI enters the archive exactly once, after dependency staging.
+        source_names = [name for name in source_names if name != AGY_MEMBER]
     names, excluded = customer_files(source_names)
     ocr = ocr_distribution_identity(root, names)
     manifest = runtime_identity(root, names)
@@ -485,6 +522,11 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
     if ai_development:
         if (version, manifest["version"]) != (AI_REVISION, AI_CODEX_VERSION):
             raise ValueError(f"AI Portable development requires revision {AI_REVISION} and Codex {AI_CODEX_VERSION}.")
+        for name in AI_SCAFFOLD.intersection(names):
+            if package_file(root, name).stat().st_size:
+                raise ValueError("Nonempty source placeholder: " + name)
+            excluded[name] = "Empty source directory placeholder"
+        names = [name for name in names if name not in AI_SCAFFOLD]
         require_ai_members(names)
         if json.loads(package_file(root, AGY_LOCK).read_bytes()) != AGY_PIN:
             raise ValueError("Antigravity build input differs from the pinned Google identity.")
@@ -610,13 +652,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     if ai_development:
         # Never admit a runtime directory or arbitrary untracked files to source selection. Only the exact
         # pinned Google object can enter as a separate, verified build input.
-        ordinary(root / "cores", directory=True)
-        ordinary(root / "cores/antigravity", directory=True)
-        google = root / AGY_MEMBER
-        ordinary(google)
-        with google.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha512").hexdigest() != AGY_PIN["sha512"]:
-                raise ValueError("Google CLI build input digest mismatch")
+        google = root / AGY_MEMBER if AGY_MEMBER in source_names else google_input(root, tracked=False)
     source_customer_names = set(names)
     httpx = httpx_build_helper(root, source_names, commit)
     if wheel_dir is not None:
@@ -698,6 +734,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         }
         if ai_development:
             metadata["product"] = "AI Portable"
+            metadata["google_input"] = "git-lfs" if AGY_MEMBER in source_names else "verified-build-input"
             metadata["antigravity"] = {**AGY_PIN, "delivery": "bundled"}
         if build_inputs is not None:
             metadata["httpx_build_inputs"] = build_inputs

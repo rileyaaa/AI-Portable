@@ -43,7 +43,7 @@ python tool/package-release.py --ai-development --version r1 --check
 python tool/package-release.py --ai-development --version r1
 ```
 
-Windows 集成工作流在开发分支修改 `.github/workflows/ai-windows.yml` 或 `ci/ai-windows/` 后运行。构建阶段从 Google 取得固定版本并校验，打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
+Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores 或打包器及其测试后运行。公开源码由构建机从 Google 获取固定版本并校验。若有相应许可且分支已跟踪 Google CLI，构建机强制离线，打包器核对 Git LFS 指针、文件大小、SHA-256 和官方 SHA-512。清单 google_input 分别记录 verified-build-input 或 git-lfs。打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
 
 首次整包 [160dbe6 的 Windows 运行](https://github.com/rileyaaa/Portable/actions/runs/48984781636) 与 Linux 按同一提交重建的 SHA-256 均为 `2dc070c4c1fbbadfb20a95a252e4ce1448148caaaa7845f787c17cef1416d8e2`，9,153 个文件，564,157,245 字节。该轮在解压后遇到 WinPS 读取无 BOM 中文命令的问题。第二轮发现干净目录的 Codex 版本查询依赖未配置的 API Key。以上为历史开发证据，不代表之后提交的工件。
 
