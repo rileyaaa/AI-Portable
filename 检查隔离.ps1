@@ -99,7 +99,8 @@ if ($PromptHostScan -and -not $ScanHostResidue) {
 function Get-FixedPackageDirectoryState {
     param([string]$DirectoryRoot,[string]$Relative)
     # Only fixed names under the root already checked by this script's bootstrap.
-    if ($Relative -cnotmatch '^(?:[a-z][a-z0-9_-]*|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))(?:\\(?:[a-z][a-z0-9_-]*|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets)))*$') {
+    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|@npmcli|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
+    if ($Relative -cnotmatch ('\A' + $segmentPattern + '(?:\\' + $segmentPattern + ')*\z')) {
         return 'UNVERIFIABLE'
     }
     $current=$DirectoryRoot
@@ -230,6 +231,24 @@ function Get-InvalidSharedRuntimeFiles {
         'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
         'tool/antigravity-skills.py', 'tool/antigravity-skills.ps1', 'tool/codex-manual-login.py',
         'tool/python/python.exe', 'tool/python/python314.dll', 'tool/python/python314._pth',
+        'tool/portable-extension-toml.py',
+        'tool/portable-adb.py',
+        'tool/socks-http-bridge.py',
+        'tool/python/_portable_skill.py',
+        'tool/python/python314.zip',
+        'tool/python/Lib/site-packages/yaml/__init__.py',
+        'tool/bin/portable-python-cli.py',
+        'tool/bin/pip.cmd',
+        'tool/bin/pip3.cmd',
+        'tool/python/Lib/site-packages/pip/__init__.py',
+        'tool/node/node_modules/corepack/dist/corepack.js',
+        'tool/node/node_modules/corepack/dist/lib/corepack.cjs',
+        'tool/node/node_modules/corepack/package.json',
+        'tool/node/node_modules/npm/package.json',
+        'tool/node/node_modules/npm/bin/npm-cli.js',
+        'tool/node/node_modules/npm/bin/npx-cli.js',
+        'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/index.js',
+        'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js',
         'tool/node/node.exe', 'tool/node/portable-npm.js', 'tool/node/corepack.cmd', 'tool/node/npm.cmd',
         'tool/node/npx.cmd', 'tool/android/platform-tools/adb.exe', 'tool/automation/portable-automation.ps1',
         'tool/automation/start-browser.ps1', 'tool/automation/browser-bridge.js',

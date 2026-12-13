@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -156,6 +157,23 @@ class ReleasePackageTests(unittest.TestCase):
             self.write(release.AGY_MEMBER, pointer)
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 release.google_input(self.root)
+
+    def test_required_package_inputs_cover_every_fixed_runtime_check(self):
+        source = (ROOT / "检查隔离.ps1").read_text(encoding="utf-8-sig")
+        block = source.split("function Get-InvalidSharedRuntimeFiles {", 1)[1].split(
+            "foreach ($member in $required)", 1)[0]
+        checks = set(re.findall(r"'([^'\n]+)'", block))
+        for name in ("tool/python/python314.zip", "tool/python/Lib/site-packages/yaml/__init__.py",
+                     "tool/bin/portable-python-cli.py", "tool/portable-extension-toml.py",
+                     "tool/portable-adb.py", "tool/socks-http-bridge.py",
+                     "tool/node/node_modules/npm/bin/npm-cli.js", "tool/node/node_modules/corepack/dist/corepack.js"):
+            with self.subTest(name=name):
+                self.assertIn(name, checks)
+        # Chromium DLL coverage lives in the browser inventory, not the small
+        # synthetic browser used by this suite.
+        for name in sorted(checks - {"b01/chrome.dll"}):
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
+                release.require_ai_members(release.AI_REQUIRED - {name})
 
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.

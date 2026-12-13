@@ -1,5 +1,9 @@
 # 开发与维护记录
 
+## 2026-12-13 双核心运行依赖验证
+
+补齐 Python 标准库、技能 YAML 解析、pip 启动、Node 包管理器、Codex 配置转换、代理和 ADB 守卫等固定文件检查。打包器与隔离检测必须同时覆盖，缺项时拒绝交付或显示告警；浏览器 DLL 由独立清单校验。用 `tests/test_release_package.py` 逐项移除必需文件，并在 Windows 解压副本中临时移走代表性文件测试 BAT。Google 工作目录失效时，离线检查和任务在登录前停止；仍可手动管理账号和重新选择工作目录。
+
 ## Google 登录与便携检查
 
 对照 [Google CLI 参考](https://antigravity.google/docs/cli/reference/) 和固定版本 1.5.29 的参数说明：`--project` 是名称或 ID，与 W 切换本地目录无关；`--json-schema` 可内联或读取项目文件。`tests/test_antigravity_menu.py` 用临时目录与模拟状态覆盖路径边界、交互续谈手动授权、取消、状态异常和非交互提示词。提示词即使是 `-h` 也不应当作帮助跳过登录状态检查。

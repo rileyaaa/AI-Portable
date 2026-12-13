@@ -287,14 +287,20 @@ class Session:
             raise PortableError("缺少已校验的 cores/antigravity/agy.exe。")
         self.verified = True
 
+    def require_workspace(self):
+        ordinary(self.work)
+        if self.unavailable or not self.work.is_dir():
+            raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
+
     def native(self, args, *, quiet=False, timeout=None):
         # Account management and version checks do not require a live project.
         # Never silently redirect a task or a resume to a different workspace.
         independent = args[:1] in (["login"], ["logout"]) or (len(args) == 1 and args[0] in HELP_FLAGS)
         cwd = self.base if independent else self.work
-        ordinary(cwd)
-        if not independent and (self.unavailable or not cwd.is_dir()):
-            raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
+        if independent:
+            ordinary(cwd)
+        else:
+            self.require_workspace()
         self.prepare()
         kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                   "stderr": subprocess.DEVNULL} if quiet else {}
@@ -356,6 +362,9 @@ class Session:
         return 2
 
     def authorized(self, interactive):
+        # A removed saved directory cannot be repaired by logging in. Explicit
+        # account management is still available via the base work directory.
+        self.require_workspace()
         status = self.status()
         if status == 1 and interactive:
             return self.login()
@@ -400,6 +409,7 @@ class Session:
 
     def check(self):
         """Offline diagnostics never starts agy or accesses an account."""
+        self.require_workspace()
         env = self.environment()
         if any(key.upper().startswith("CODEX_") for key in env):
             raise PortableError("Antigravity 子进程仍含 Codex 专属环境变量。")

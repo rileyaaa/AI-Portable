@@ -48,7 +48,9 @@ for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "COD
         moved.rename(core)
 print("PASS each missing core reported independently without downloads")
 
-for member in ("b01/chrome.exe", "tool/python/python.exe",
+for member in ("b01/chrome.exe", "tool/python/python.exe", "tool/python/python314.zip",
+               "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
+               "tool/node/node_modules/npm/bin/npm-cli.js",
                "tool/automation/playwright/node_modules/playwright/index.js"):
     path = root / member
     moved = path.with_name(uuid.uuid4().hex)

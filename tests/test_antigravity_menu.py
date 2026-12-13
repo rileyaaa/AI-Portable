@@ -204,6 +204,20 @@ class GoogleMenuTest(unittest.TestCase):
                 stale.native(["--continue"])
             self.assertEqual(run.call_count, 3)
 
+    def test_missing_workspace_cannot_report_healthy_or_start_reauthentication(self):
+        self.session.native = Mock(return_value=1)
+        self.session.work = self.work / "missing"
+        with patch.object(self.session, "login", side_effect=AssertionError), \
+                patch.object(menu, "interactive_console", return_value=True):
+            for argv in (["--antigravity-check"], ["--continue"]):
+                with self.subTest(argv=argv), self.assertRaisesRegex(menu.PortableError, "按 W"):
+                    self.session.dispatch(argv)
+        self.session.native.assert_not_called()
+        menu.Preferences(workspace="moved").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with self.assertRaisesRegex(menu.PortableError, "按 W"):
+            stale.check()
+
     def test_offline_verifier_has_a_deadline_and_never_launches_on_timeout(self):
         with (patch.dict(os.environ, SystemRoot=str(self.root)),
               patch.object(menu.subprocess, "run", side_effect=subprocess.TimeoutExpired("verify", 120)) as run,
