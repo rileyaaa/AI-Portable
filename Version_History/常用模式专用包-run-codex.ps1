@@ -3041,6 +3041,13 @@ function New-RuntimeModelInstructions {
     param([string]$OriginalPath, [string]$ModelSlug)
 
     $runtimePath = Join-Path $env:CODEX_HOME "codex-runtime-instructions.generated.md"
+    # An older helper could persist the generated output as its own input.
+    # Preserve that source instead of rewriting and growing it on every launch.
+    if (-not [string]::IsNullOrWhiteSpace($OriginalPath) -and
+        [IO.Path]::GetFullPath($OriginalPath).Equals([IO.Path]::GetFullPath($runtimePath), [StringComparison]::OrdinalIgnoreCase)) {
+        Write-Host "CODEX_MODEL_INSTRUCTIONS_FILE 使用了运行时生成文件名。请先将个人指令另存为其他文件并更新设置。" -ForegroundColor Red
+        exit 3
+    }
     if ([string]::IsNullOrWhiteSpace($OriginalPath) -or -not (Test-Path -LiteralPath $OriginalPath -PathType Leaf)) {
         # Derived state from an older model/instruction selection must not survive a switch back to defaults.
         Remove-PortableDerivedStateFile -Path $runtimePath -Label "stale runtime model instructions"

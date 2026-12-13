@@ -39,6 +39,23 @@ for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNO
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
 
+# Match actual launcher refusals, not just a synthetic inspection result.
+# These paths must be absent in this relocated package. Never reuse, read,
+# overwrite or remove a pre-existing file. Both placeholders stay empty.
+for blocked in ("home/.env", "tool/node/install_tools.bat"):
+    placeholder = root / blocked
+    with placeholder.open("xb"):
+        pass
+    try:
+        run("检查隔离.bat", "-PackageOnly", "PACKAGE_STATE_INVALID=" + blocked,
+            "PACKAGE_CHECK=WARN", "HOST_RESIDUE_SCOPE=NOT_SCANNED")
+        run("启动AI.bat", "--version", blocked.replace("/", "\\"), success=False)
+        if not placeholder.is_file() or placeholder.stat().st_size:
+            raise AssertionError("launcher or inspection changed an empty marker")
+    finally:
+        placeholder.unlink()
+print("PASS isolation warnings match Codex startup refusals without reading settings")
+
 # A normal file at this path prevents run-codex from preparing PSModulePath.
 # Work only on the disposable extraction, after all launcher processes exit.
 modules = root / "cache/powershell/modules"

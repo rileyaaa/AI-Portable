@@ -212,6 +212,14 @@ def update_env_local(env_local: Path, md_filename: str, root: Path, *, dry_run: 
         _atomic_write_text(env_local, updated, encoding=encoding, root=root)
     return changed
 
+def report(message: str) -> None:
+    # Redirected Windows output may use a legacy code page even when the
+    # filesystem supports the full name. Only escape the human-readable report.
+    try:
+        print(message)
+    except UnicodeEncodeError:
+        print(message.encode("ascii", errors="backslashreplace").decode("ascii"))
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Install portable Codex model instructions persistently")
     parser.add_argument("--file", "-f", required=True, help="Complete replacement instruction file inside this portable package")
@@ -224,6 +232,8 @@ def main() -> int:
     home = resolve_codex_home(args)
     md_name = validate_output_name(args.name)
     md_path = (home / md_name).absolute()
+    if home == root / "home" and md_name.casefold() == "codex-runtime-instructions.generated.md":
+        raise SystemExit("This name is reserved for generated runtime instructions. Choose another --name.")
     env_local = (root / "env.local.ps1").absolute()
     for target in (md_path, env_local):
         if not lexical_under(target, root):
@@ -237,11 +247,11 @@ def main() -> int:
     # The actual update rereads them rather than overwriting a stale snapshot.
     update_env_local(env_local, persisted_path, root, dry_run=True)
     if args.dry_run:
-        print(f"Package root : {root}")
-        print(f"CODEX_HOME   : {home}")
-        print(f"Write MD     : {md_path}")
-        print(f"Persist via  : {env_local}")
-        print(f"Set value    : CODEX_MODEL_INSTRUCTIONS_FILE={persisted_path}")
+        report(f"Package root : {root}")
+        report(f"CODEX_HOME   : {home}")
+        report(f"Write MD     : {md_path}")
+        report(f"Persist via  : {env_local}")
+        report(f"Set value    : CODEX_MODEL_INSTRUCTIONS_FILE={persisted_path}")
         return 0
 
     home.mkdir(parents=True, exist_ok=True)
@@ -286,8 +296,8 @@ def main() -> int:
     finally:
         if backup is not None and not preserve_backup:
             backup.unlink(missing_ok=True)
-    print(f"Wrote {md_path}")
-    print(f"env.local.ps1 {'updated' if changed else 'already current'}: {env_local}")
+    report(f"Wrote {md_path}")
+    report(f"env.local.ps1 {'updated' if changed else 'already current'}: {env_local}")
     print("The launcher will persist this setting across regenerated home/config.toml files.")
     return 0
 

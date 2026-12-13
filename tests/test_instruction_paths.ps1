@@ -136,7 +136,7 @@ try {
     $FixtureCreated = $true
     $WorkerPath = Join-Path $FixtureRoot 'worker.ps1'
     [IO.File]::WriteAllText($WorkerPath, $WorkerSource, (New-Object Text.UTF8Encoding($true)))
-    foreach ($Case in @('ordinary', 'hardlink', 'symlink')) {
+    foreach ($Case in @('ordinary', 'collision', 'hardlink', 'symlink')) {
         $CaseRoot = Join-Path $FixtureRoot $Case
         $PackageRoot = Join-Path $CaseRoot 'package'
         $HomeDirectory = Join-Path $PackageRoot 'home'
@@ -146,7 +146,8 @@ try {
         $InputPath = Join-Path $HomeDirectory 'instructions.md'
         $GeneratedPath = Join-Path $HomeDirectory 'codex-runtime-instructions.generated.md'
         $Marker = 'Synthetic instruction marker for ' + $Case
-        if ($Case -eq 'ordinary') {
+        if ($Case -eq 'collision') { $InputPath = $GeneratedPath }
+        if ($Case -in @('ordinary', 'collision')) {
             [IO.File]::WriteAllText($InputPath, $Marker, (New-Object Text.UTF8Encoding($false)))
         } else {
             $ExternalTarget = Join-Path $CaseRoot 'external-source.txt'
@@ -178,6 +179,8 @@ try {
             if (-not $GeneratedText.Contains($Marker) -or -not $GeneratedText.Contains('fixture-model')) {
                 throw 'Ordinary instructions did not retain input and runtime model identity'
             }
+        } elseif ($Case -eq 'collision') {
+            if ([IO.File]::ReadAllText($InputPath) -cne $Marker) { throw 'User source was replaced by generated instructions.' }
         } elseif (Test-Path -LiteralPath $GeneratedPath) {
             throw "$Case unexpectedly generated model instructions"
         }

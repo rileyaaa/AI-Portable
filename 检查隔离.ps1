@@ -210,7 +210,7 @@ function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
 # Missing first-run settings are normal. A directory or link occupying the
 # same name is not. Inspect metadata only; never open these state files.
 foreach ($relative in @(
-    'home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
+    'env.local.ps1','home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
     'antigravity\home\menu.json','antigravity\home\.gitconfig','antigravity\home\.npmrc',
     'antigravity\home\.node_repl_history','antigravity\cache\npm\global.npmrc',
     'antigravity\home\.gemini\antigravity-cli\settings.json','antigravity\home\.gemini\config\mcp_config.json',
@@ -221,6 +221,19 @@ foreach ($relative in @(
         $PackageWarnings = $true
         Write-Output ('PACKAGE_STATE_INVALID=' + $relative.Replace('\','/'))
     }
+}
+
+# run-codex refuses these even when they are ordinary files. Check the
+# fixed slots only: never load settings, execute the installer or remove them.
+foreach ($relative in @('home\.env','tool\node\install_tools.bat')) {
+    try {
+        if ($null -eq (Get-CheckedPackageFile -Relative $relative -Optional)) { continue }
+    } catch {
+        # A link, wrong type or unverifiable path must not look absent.
+    }
+    $PackageWarnings = $true
+    Write-Output ('PACKAGE_STATE_INVALID=' + $relative.Replace('\','/'))
+    Write-Host "  警告：Codex 启动时要求此路径不存在，请检查：$relative" -ForegroundColor Yellow
 }
 
 Write-Host '离线核心校验（不启动 AI）：' -ForegroundColor Green

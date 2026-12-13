@@ -10,6 +10,8 @@ public sealed class Probe : IDisposable {
     readonly FileSystemWatcher watcher;
     public readonly ConcurrentQueue<string> events = new ConcurrentQueue<string>();
     public volatile bool failed;
+    string firstFailure;
+    int failures;
     public Probe(string dir) {
         watcher = new FileSystemWatcher(dir);
         watcher.InternalBufferSize = 65536;
@@ -18,13 +20,38 @@ public sealed class Probe : IDisposable {
         watcher.Changed += Record;
         watcher.Deleted += Record;
         watcher.Renamed += (s,e) => { events.Enqueue(e.OldFullPath); Record(s,e); };
-        watcher.Error += (s,e) => { failed = true; };
+        watcher.Error += (s,e) => RecordFailure(e);
         watcher.EnableRaisingEvents = true;
     }
+    // Emit only a fixed category. Exception text and paths can contain user data.
+    public void RecordFailure(ErrorEventArgs e) {
+        Exception error = e == null ? null : e.GetException();
+        string category = error is InternalBufferOverflowException ? "buffer_overflow"
+                        : error is System.ComponentModel.Win32Exception ? "win32"
+                        : error is IOException ? "io" : "unknown";
+        System.Threading.Interlocked.CompareExchange(ref firstFailure, category, null);
+        System.Threading.Interlocked.Increment(ref failures);
+        failed = true;
+    }
+    public string FirstError { get { return firstFailure; } }
+    public int Errors { get { return failures; } }
+    public bool Listening { get { return watcher.EnableRaisingEvents; } }
     void Record(object sender, FileSystemEventArgs e) { events.Enqueue(e.FullPath); }
     public void Dispose() { watcher.Dispose(); }
 }
 '@
+function Assert-HostObservation($Watchers) {
+    $streams = @('control','profile','programdata')
+    if ($Watchers.Count -ne $streams.Count) { throw 'Host observation incomplete: missing observer' }
+    for ($i=0; $i -lt $streams.Count; $i++) {
+        $probe = $Watchers[$i]
+        if ($null -eq $probe) { throw "Host observation incomplete: missing $($streams[$i]) observer" }
+        if ($probe.failed -or !$probe.Listening) {
+            $cause = if ($probe.failed) { $probe.FirstError } else { 'not_listening' }
+            throw "Host observation incomplete: stream=$($streams[$i]) cause=$cause errors=$($probe.Errors) events=$($probe.events.Count)"
+        }
+    }
+}
 $root = $env:AI_ROOT
 $fake = Join-Path $env:RUNNER_TEMP ('host-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fake)
@@ -97,7 +124,7 @@ try {
     Invoke-Managed '--antigravity --log-file ../outside.log --version' -1
     if (Test-Path (Join-Path $root 'outside.log')) { throw 'Escaped log path' }
     Start-Sleep -Milliseconds 800
-    if ($watch.failed -contains $true) { throw 'Host observation incomplete' }
+    Assert-HostObservation $watch
     if ($watch[0].events.Count -lt 2 -or @($watch[0].events | Where-Object { $_ -ne $canary }).Count -or
         @(Get-ChildItem -Force -LiteralPath $fake).Count) { throw 'Inherited path write or missed control' }
     foreach ($obs in $watch[1..2]) {
@@ -110,6 +137,7 @@ try {
         if ((Get-FileHash -LiteralPath (Join-Path $root $file.Name)).Hash -ne $file.Value.sha256) { throw 'Runtime drift' }
     }
     if ((Get-FileHash "$root\cores\antigravity\agy.exe" -Algorithm SHA512).Hash -ne $lock.sha512) { throw 'Google runtime drift' }
+    Assert-HostObservation $watch
     Write-Host 'PASS inherited paths, selected host directories and runtime integrity'
 } finally {
     foreach ($probe in $watch) { $probe.Dispose() }

@@ -49,6 +49,32 @@ class InstructionInstallerTests(unittest.TestCase):
         except (NotImplementedError, OSError) as error:
             self.skipTest("Symlink fixture unavailable: " + type(error).__name__)
 
+    def test_unrepresentable_report_path_does_not_turn_a_commit_into_an_error(self):
+        name = "新版-\U0001f4d4"
+        for encoding in ("cp950", "cp1252", "utf-8"):
+            root = self.base / (encoding + " " + name)
+            shutil.copytree(self.root, root)
+            module = self.load(root)
+            for dry in (True, False):
+                with self.subTest(encoding=encoding, dry=dry):
+                    argv = [str(HELPER), "--file", "input.md", "--name", name]
+                    if dry:
+                        argv.append("--dry-run")
+                    with io.TextIOWrapper(io.BytesIO(), encoding=encoding) as output, \
+                            mock.patch("sys.argv", argv), contextlib.redirect_stdout(output), \
+                            mock.patch.dict(os.environ, {"CODEX_HOME": str(root / "home")}):
+                        self.assertEqual(module.main(), 0)
+                        output.flush()
+                        report = output.buffer.getvalue().decode(encoding)
+                    self.assertIn(name if encoding == "utf-8" else r"\U0001f4d4", report)
+                    target = root / "home" / (name + ".md")
+                    local = root / "env.local.ps1"
+                    if dry:
+                        self.assertFalse(target.exists() or local.exists())
+                    else:
+                        self.assertEqual(target.read_bytes(), b"Synthetic instructions only.\n")
+                        self.assertIn(name + ".md", local.read_text(encoding="utf-8-sig"))
+
     def test_ordinary_dry_run_creates_no_state(self):
         module = self.load()
         self.assertEqual(module.package_root(), self.root)
@@ -194,6 +220,19 @@ class InstructionInstallerTests(unittest.TestCase):
         saved = (self.root / "env.local.ps1").read_text(encoding="utf-8-sig")
         expected = os.path.relpath(self.root / "alternate home/synthetic.md", self.root / "home")
         self.assertIn("$env:CODEX_MODEL_INSTRUCTIONS_FILE = '" + expected + "'", saved)
+
+    def test_reserved_runtime_destination_never_becomes_a_persistent_source(self):
+        target = self.root / "home/codex-runtime-instructions.generated.md"
+        target.parent.mkdir()
+        target.write_bytes(b"old user instructions")
+        for name in (target.name, target.stem.upper(), target.name.swapcase()):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "reserved"):
+                self.run_main(self.load(), "--name", name)
+        self.assertEqual(target.read_bytes(), b"old user instructions")
+        self.assertFalse((self.root / "env.local.ps1").exists())
+        # The name is reserved only in the launcher's actual output directory.
+        self.assertEqual(self.run_main(self.load(), "--name", target.name, "--codex-dir", "docs"), 0)
+        self.assertEqual(target.read_bytes(), b"old user instructions")
 
     def test_existing_input_hardlink_rejection_is_preserved(self):
         os.link(self.root / "input.md", self.base / "input-copy.md")
