@@ -109,7 +109,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 | `启动AI.bat` | 日常受限启动。无参数默认显示菜单；带参数可执行 `exec`、`resume` 等允许的客户端命令。 |
 | `检查login_json.bat` | 检查 `login_json` 中待导入账号，生成包内 CSV 报告；会访问认证服务，网络失败不代表账号可删除；输入不可读、无法解析或指定索引不存在时保留原文件，不按失效凭证删除。 |
 | `检查隔离.bat` | 离线核对 Codex 清单和各运行文件、Google CLI 摘要，检查双核心状态、共享工具入口（Python、Node、Playwright、ADB 等），并按清单核对 Playwright 导入所需文件（含 browsers.json）、Chromium 主程序、主 DLL、独立 fd、rg、jq、7-Zip 主程序、配套 DLL 和授权文本的 SHA-256。静态检查不代表这些工具已执行。首次启动前允许缺少按需生成的目录和设置文件；若 menu.json、env.local.ps1 等固定文件被目录或链接占用，或存在 Codex 启动时拒绝的 home/.env、tool/node/install_tools.bat，会报告 PACKAGE_STATE_INVALID。这里只检查路径，不读取内容或删除文件。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主位置（包括 .gemini、.antigravity、.agy、Antigravity、OpenAI 和 ms-playwright 等，同名路径可能来自其他安装），默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
-| `清理缓存.bat` | 默认按路径和文件名识别两端的 Python 字节码、pip HTTP、npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧 Node 编译缓存、共享 Chromium 独立磁盘缓存中符合已知 Simple Cache 文件头和结构的记录，以及浏览器运行目录下的 npm 下载缓存；未识别的格式（含 Blockfile）不清理；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
+| `清理缓存.bat` | 默认按路径和文件名识别两端的 Python 字节码、pip HTTP、npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧 Node 编译缓存、共享 Chromium 缓存中同时符合已知 Simple 索引和记录格式的文件，以及浏览器运行目录下的 npm 下载缓存；索引缺失、无法识别或混有 Blockfile 数据的目录不清理；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
 
 命令行示例，在包根打开终端：
 
@@ -143,7 +143,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 | `work` | 默认项目工作区。 |
 | `home`、`sqlite` | Codex 配置、认证、会话和数据库状态；不要公开或整目录迁移给他人。 |
 | `login_json` | 待导入的账号文件与检查报告，按凭据管理。 |
-| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；默认清理仅选 cache 子目录中可识别的磁盘缓存记录，保留 profile、网站登录和下载，只有明确完整重置才按原规则清理。 |
+| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；默认清理仅选 cache 子目录中经索引和文件结构双重确认的 Simple 记录，保留 profile、网站登录和下载，只有明确完整重置才按原规则清理。 |
 | `cache`、`tmp`、`home-runtime`、`appdata` 等 | 包内缓存、临时文件及工具用户状态；部分路径会进一步指向本次会话目录。 |
 | `tool`、`home/skills`、`home/plugins` | 工具、技能和插件。变量或目录存在不代表对应工具已安装。 |
 | `Version_History` | 常用/YOLO 两份 env.ps1 配置模板，以及独立账号格式转换子项目。 |
@@ -292,7 +292,7 @@ Go、uv 系列和可再生 Python 字节码仍不包含在默认包中。已恢�
 .\tool\automation\start-browser.ps1 -Check
 ```
 
-Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；默认清缓存不删除它。`-CleanAll` 是显式重置，不是日常清缓存：会删除 Codex 会话、历史、共享浏览器登录与下载，重建 Codex 配置，默认也删除工作文件、插件、内置和自定义技能。可分别用 `-PreserveWork`、`-PreservePlugins`、`-PreserveSkills` 保留这三类资料。不会重置 Google 个人目录。需要完整重置可先用 `清理缓存.bat -CleanAll -WhatIf` 看范围摘要（并非逐路径清单），再明确执行；`-CleanWork`、`-CleanSkills`、`-CleanPlugins` 只额外选中各自类别。活动期间拒绝并行操作。
+Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；默认清缓存会保留浏览器个人资料和整库式 HTTP 缓存（Blockfile）。`-CleanAll` 是显式重置，不是日常清缓存：会删除 Codex 会话、历史、共享浏览器登录与下载，重建 Codex 配置，默认也删除工作文件、插件、内置和自定义技能。可分别用 `-PreserveWork`、`-PreservePlugins`、`-PreserveSkills` 保留这三类资料。不会重置 Google 个人目录。需要完整重置可先用 `清理缓存.bat -CleanAll -WhatIf` 看范围摘要（并非逐路径清单），再明确执行；`-CleanWork`、`-CleanSkills`、`-CleanPlugins` 只额外选中各自类别。活动期间拒绝并行操作。
 
 Android Platform Tools 37.0.1 随包放在 `tool/android/platform-tools/`，不是完整 SDK；这个独立目录不加入默认 PATH。使用非 ADB 工具时，从包根在 PowerShell 中指定包内程序路径，不调用宿主同名工具，例如：
 

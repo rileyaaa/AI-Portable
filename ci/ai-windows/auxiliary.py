@@ -350,7 +350,26 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
     def planned(output):
         return {name for name in contents if Path(name).name.encode() in output}
 
-    if planned(preview) != set(known):
+    if planned(preview):
+        raise AssertionError("Orphaned Simple records selected without an index")
+    marker = root / http / "index"
+    identity = struct.pack("<QIIII", 0xfcfb6d1ba7725c30, 9, 0, 0, 0)
+    with marker.open("xb") as f:
+        owned.append(marker)
+        f.write(identity[:-1])
+    if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")):
+        raise AssertionError("Incomplete Simple index was accepted")
+    with marker.open("ab") as f:
+        f.write(identity[-1:])
+    segment = root / http / ("f_" + key[:6])
+    with segment.open("xb"):
+        pass
+    try:
+        if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")):
+            raise AssertionError("Mixed cache folder was not skipped")
+    finally:
+        segment.unlink()
+    if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")) != set(known):
         raise AssertionError("Chromium cache preview selected the wrong files")
     # Adding a junction anywhere in this cache must exclude the entire tree,
     # including otherwise eligible records. Detach only the test-owned link.
@@ -377,9 +396,11 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
             raise AssertionError("missed synthetic cache " + item)
     if not all((root / item).read_bytes() == contents.get(item, key.encode()) for item in keep):
         raise AssertionError("preservation failure")
+    if marker.read_bytes() != identity:
+        raise AssertionError("Simple cache marker was modified")
     if any(p.exists() for p in records):
         raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
-    print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, junction skipped")
+    print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, orphan, truncated, mixed and junction skipped")
     print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
 finally:
     for p in owned:

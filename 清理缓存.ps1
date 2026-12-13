@@ -582,6 +582,40 @@ function Get-PortableCleanupTargets {
     }
 }
 
+function Test-ChromiumSimpleIndex($Item) {
+    # Chromium 158 FakeIndexData for an ordinary, unencrypted Simple HTTP cache.
+    # A record header alone cannot distinguish a live cache from leftover files.
+    $reader = $null
+    try {
+        $path = [IO.Path]::Combine($Item.DirectoryName, 'index')
+        if (-not (Test-IsUnderDirectory -Path $path -Directory $Root) -or
+            (Test-IsProtectedPath $path)) { return $false }
+        $marker = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($marker.PSIsContainer -or $marker.Name -cne 'index' -or $marker.Length -ne 24 -or
+            ($marker.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::ReadOnly)) -ne 0 -or
+            ($marker.PSObject.Properties['LinkType'] -and $marker.LinkType) -or
+            ([string]$marker.Mode).Contains('l')) { return $false }
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($path))
+        return ($reader.BaseStream.Length -eq 24 -and
+            $reader.ReadUInt64() -eq [Convert]::ToUInt64('fcfb6d1ba7725c30',16) -and
+            $reader.ReadUInt32() -eq 9 -and $reader.ReadUInt32() -eq 0 -and
+            $reader.ReadUInt32() -eq 0 -and $reader.ReadUInt32() -eq 0)
+    } catch { return $false }
+    finally { if ($null -ne $reader) { $reader.Dispose() } }
+}
+
+function Get-ChromiumBlockfileFolders($Snapshot) {
+    # Scan once per snapshot, not once per record. A mixed folder is ambiguous
+    # even with a valid Simple marker. Do not exclude independent sibling caches.
+    $mixed = @{}
+    foreach ($item in ($Snapshot.Files + $Snapshot.Directories)) {
+        if ($item.Name -match '\A(?:data_[0-9]+|f_[0-9a-f]{6,})\z') {
+            $mixed[[IO.Path]::GetDirectoryName($item.FullName)] = $true
+        }
+    }
+    return $mixed
+}
+
 function Test-ChromiumSimpleRecord($Item) {
     # Limit the existing name/path allowlist to known Simple Cache layouts.
     # Inspect fixed-size metadata only. Never read the key or cached payload.
@@ -643,7 +677,7 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
             }
             # Simple Cache records only, never profile, downloads, cookies or site storage.
             if ($relative -cnotmatch '^(?:Default/)?(?:Cache/)?Cache_Data/[0-9a-f]{16}_[01s]$') { return $false }
-            return (Test-ChromiumSimpleRecord $Item)
+            return ((Test-ChromiumSimpleIndex $Item) -and (Test-ChromiumSimpleRecord $Item))
         }
         'pip-http' {
             if ($relative -cnotmatch '^([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9]{56})(?:\.body)?$') { return $false }
@@ -673,7 +707,9 @@ function Get-RebuildableCacheItems([string]$Directory,[string]$Kind) {
         Write-Host ("[跳过] 无法安全扫描缓存：{0}（{1}）" -f (Format-CleanupRelativePath $Directory),$reason) -ForegroundColor Yellow
         return
     }
+    if ($Kind -eq 'chromium-http') { $mixed = Get-ChromiumBlockfileFolders $snapshot }
     foreach ($file in @($snapshot.Files)) {
+        if ($Kind -eq 'chromium-http' -and $file.Name -cne 'index' -and $mixed.ContainsKey($file.DirectoryName)) { continue }
         if (Test-RebuildableCacheLeaf $file $Directory $Kind) { $file }
     }
 }
@@ -829,7 +865,15 @@ if ($FullReset) {
 if (-not $FullReset) {
     try {
         foreach ($row in $plan) {
+            if ($row.Kind -eq 'chromium-http') {
+                $snapshot = Get-SafeTreeSnapshot $row.Path
+                if (-not $snapshot.Safe) { throw 'Cleanup snapshot changed.' }
+                $mixed = Get-ChromiumBlockfileFolders $snapshot
+            }
             foreach ($entry in $row.Items) {
+                if ($row.Kind -eq 'chromium-http' -and $mixed.ContainsKey([IO.Path]::GetDirectoryName($entry.FullName))) {
+                    throw 'Cache layout changed.'
+                }
                 if (-not (Test-FrozenCleanupEntry $entry $row.Path $row.Kind)) { throw 'Cleanup snapshot changed.' }
             }
         }

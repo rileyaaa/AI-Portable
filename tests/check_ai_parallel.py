@@ -8,6 +8,7 @@ import http.server
 import json
 import re
 import stat
+import struct
 import tomllib
 import os
 from pathlib import Path
@@ -283,6 +284,7 @@ def observe_cache(root, version, clean):
                 "Unexpected link in disposable browser state")
     retained = {local_state: hashlib.sha256(local_state.read_bytes()).digest()}
     block_index = False
+    block_folder = None
     blocks = sqlite = markers = total = 0
     simple = []
 
@@ -304,6 +306,9 @@ def observe_cache(root, version, clean):
             if ((name == "index" and magic == 0xc103cac3) or
                     (re.fullmatch(r"data_[0-9]+", name) and magic == 0xc104cac3)):
                 block_index |= name == 'index'
+                if name == 'index' and folder.relative_to(state / "cache").as_posix() in (
+                        "Cache_Data", "Cache/Cache_Data", "Default/Cache_Data", "Default/Cache/Cache_Data"):
+                    block_folder = folder
                 blocks += 1
             sqlite += header == b"SQLite format 3\x00"
             if (re.fullmatch(r"[0-9a-f]{16}_[01s]", name)
@@ -311,7 +316,22 @@ def observe_cache(root, version, clean):
                 simple.append(path)
             else:
                 retained[path] = digest
-    report = clean()
+    if block_folder is None:
+        report = clean()
+    else:
+        # A valid-looking leftover Simple entry must survive in an actual
+        # Blockfile folder. Remove only our own probe before the next start.
+        sentinel = block_folder / (os.urandom(8).hex() + "_1")
+        fixture = (struct.pack("<QIIII", 0xfcfb6d1ba7725c30, 5, 1, 0, 0) + b"k" +
+                   struct.pack("<QIIII", 0xf4fa6f45970d41d8, 0, 0, 0, 0))
+        with sentinel.open("xb") as stream:
+            stream.write(fixture)
+        try:
+            report = clean()
+            require(sentinel.read_bytes() == fixture, "Cleanup changed a Simple lookalike in a Blockfile folder")
+            print("PASS mixed Blockfile: Simple lookalike preserved", flush=True)
+        finally:
+            sentinel.unlink(missing_ok=True)
     if block_index and not simple:
         require(b"CHROMIUM_BLOCKFILE=RETAINED" in report, "Cleanup did not disclose retained Blockfile cache")
     for path, digest in retained.items():

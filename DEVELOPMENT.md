@@ -1,5 +1,11 @@
 # 开发与维护记录
 
+## 2026-12-14 保护混用缓存格式时留下的文件
+
+- 旧版即使识别到整库式 Blockfile，仍会选中同一目录里外形像 Simple 的遗留文件。默认清理现要求同目录存在可读的普通 `index`，符合 Chromium 158 的 [24 字节标志结构](https://github.com/chromium/chromium/blob/158.0.8127.88/net/disk_cache/simple/simple_version_upgrade.h#L81-L99)和 [Simple 后端 v9](https://github.com/chromium/chromium/blob/158.0.8127.88/net/disk_cache/simple/simple_backend_version.h#L21-L34)，只接受无实验、未加密的格式，且记录本身仍须通过原有检查。索引不删除。混有 `data_N` 或 `f_六位以上十六进制数` 的目录单独跳过。确认后、删除前再次核对布局；索引和候选记录在逐项删除时再检查。
+- Linux PowerShell 7 用清理器实际函数测试 25 项，修复前失败 21 项，修复后全部通过；合成的两个独立目录中 4 条已知记录正常删除。另用临时目录运行 Windows 用例中的测试逻辑（模拟文件属性），实测旧版误删混合目录的测试文件，修复版保留，已有同名文件不重用。Windows 用例仅在一次性测试副本内添加临时样本，分别检查真实 Blockfile 目录和合成 Simple 目录，不读取真实用户资料。
+- 不更改浏览器启动路径，不把整库清理试验接入日常清理。旧目录内文件的归属无法逐一证明；识别到 Blockfile 时保留并提示，浏览器仍可能直接命中该缓存。
+
 ## 2026-12-14 诊断启动阻塞与保护个人指令
 
 - 补查 Codex 启动时拒绝的 home/.env 和 tool/node/install_tools.bat，以及根目录 env.local.ps1 的类型。前两者出现或无法确认时报告 PACKAGE_STATE_INVALID；后者允许缺少或为普通文件。只核对路径元数据，不加载设置、不改清理范围。Windows 回归只在临时解压目录独占创建空标记，核对检查报告和实际启动拒绝提示，不接管已有文件。
