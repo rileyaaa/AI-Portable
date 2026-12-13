@@ -75,6 +75,7 @@ on:
       - 'tool/release-httpx-inputs.py'
       - 'tool/package-release.py'
       - 'tests/test_release_package.py'
+      - 'tests/test_artifact_readback.py'
       - 'tests/test_candidate_windows_trace.py'
       - 'tests/test_ai_dispatcher.py'
       - 'tests/test_mode_copies.py'
@@ -124,7 +125,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
@@ -158,7 +159,8 @@ jobs:
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
           }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: AI-Portable-verification
           path: |
@@ -167,15 +169,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - name: Require a single upload ID and SHA-256 before artifact lookup
+        env:
+          UPLOAD_ID: ${{ steps.upload.outputs.artifact-id }}
+          UPLOAD_SHA256: ${{ steps.upload.outputs.artifact-digest }}
+        run: python -X utf8 ci/ai-windows/readback.py preflight
+      - name: Fetch this attempt's verification archive by ID
+        id: fetch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 2
+        continue-on-error: true
         with:
-          name: AI-Portable-verification
-          path: ${{ runner.temp }}/readback
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/verification-first
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Allow one delayed lookup only if no payload arrived
+        if: success() && steps.fetch.outcome == 'failure'
+        run: |
+          python -X utf8 ci/ai-windows/readback.py before-retry
+          if ($LASTEXITCODE) { throw 'Refusing to retry a partial or invalid download' }
+          Write-Host '::warning::Artifact lookup failed before any payload arrived. Retrying the same upload ID once in 10 seconds.'
+          Start-Sleep -Seconds 10
+      - name: Retry the same verification archive ID in a clean directory
+        if: success() && steps.fetch.outcome == 'failure'
+        id: retry
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 2
+        with:
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/verification-retry
+          skip-decompress: true
+          digest-mismatch: error
       - name: Revalidate uploaded checksums against the local ZIP and relocate to a Unicode path
         env:
           BUILT: ${{ steps.build.outputs.output }}
-        run: |
-          python -X utf8 ci/ai-windows/readback.py
+          UPLOAD_ID: ${{ steps.upload.outputs.artifact-id }}
+          UPLOAD_SHA256: ${{ steps.upload.outputs.artifact-digest }}
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          RETRY_OUTCOME: ${{ steps.retry.outcome }}
+        run: python -X utf8 ci/ai-windows/readback.py
       - name: Check bundled native startup, inherited paths, host write notifications and blocked updates
         id: smoke
         timeout-minutes: 10
