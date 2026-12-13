@@ -150,8 +150,37 @@ function assertDefaultBrowserExecutable(root, executable, {launch = false} = {})
   }
 }
 
-function verifyBrowserFile(file, pin) {
-  const wrong = () => new Error('Pinned Chromium ' + path.basename(file) + ' is incomplete or has changed; restore it from a verified package.');
+// Both driver entry points use these fixed package-relative imports. The
+// dependency inventory supplies hashes, not filenames or a browser selection.
+function checkPlaywright(root) {
+  const base = 'tool/automation/';
+  const modules = base + 'playwright/node_modules/';
+  checkTree(root, path.join(root, modules));
+  const read = name => JSON.parse(fs.readFileSync(checkedPath(root, base + name), 'utf8'));
+  const lock = read('versions.json');
+  const inventory = read('dependency-manifest.json');
+  const version = lock?.playwright;
+  if (typeof version !== 'string' || !version || lock.playwrightMcp !== version ||
+      lock.mcpImplementation !== 'playwright-core')
+    throw new Error('Unexpected Playwright version');
+  for (const name of ['playwright', 'playwright-core']) {
+    if (inventory?.officialPackages?.[name]?.version !== version)
+      throw new Error('Unexpected Playwright version');
+    const entries = ['package.json', 'index.js'];
+    if (name === 'playwright-core')
+      entries.push('browsers.json', 'lib/bootstrap.js', 'lib/coreBundle.js', 'lib/utilsBundle.js');
+    for (const entry of entries) {
+      const relative = modules + name + '/' + entry;
+      const file = checkedPath(root, relative);
+      verifyBrowserFile(file, {size:fs.statSync(file).size, sha256:inventory.files?.[relative]}, 'Playwright');
+      if (entry === 'package.json' && JSON.parse(fs.readFileSync(file, 'utf8'))?.version !== version)
+        throw new Error('Unexpected Playwright version');
+    }
+  }
+}
+
+function verifyBrowserFile(file, pin, component = 'Chromium') {
+  const wrong = () => new Error('Pinned ' + component + ' ' + path.basename(file) + ' is incomplete or has changed; restore it from a verified package.');
   if (!Number.isSafeInteger(pin?.size) || pin.size <= 0 || typeof pin.sha256 !== 'string' ||
       !/^[a-f0-9]{64}$/.test(pin.sha256)) throw wrong();
   const fd = fs.openSync(file, 'r');
@@ -400,8 +429,7 @@ async function main() {
   if (!['headed', 'headless'].includes(process.argv[4]))
     throw new Error('Invalid browser launch arguments');
   const browser = browserConfiguration(root, executable, headed);
-  const dependencies = path.join(__dirname, 'playwright', 'node_modules');
-  checkTree(root, dependencies);
+  checkPlaywright(root);
   process.chdir(workspace);
   // The existing standalone MCP package is a thin re-export of this API.
   // Keep the same policy transport and owned context for stable Playwright.
@@ -439,7 +467,7 @@ async function main() {
   } catch (error) { await shutdown(); throw error; }
 }
 
-module.exports = {allowedTools, checkedPath, checkTree, browserProxy, createMcpOutputDirectory, browserConfiguration, checkBrowserTrees, createBrowserOwner, validateToolCall, PolicyTransport};
+module.exports = {allowedTools, checkedPath, checkTree, checkPlaywright, browserProxy, createMcpOutputDirectory, browserConfiguration, checkBrowserTrees, createBrowserOwner, validateToolCall, PolicyTransport};
 if (require.main === module) main().catch(error => {
   process.stderr.write(`Portable browser: ${error.message}\n`);
   process.exitCode = 1;

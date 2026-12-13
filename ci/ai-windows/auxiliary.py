@@ -62,6 +62,25 @@ finally:
         parked.rename(modules)
 print("PASS ordinary file blocking the Codex module path is reported without replacement")
 
+# Test a wrong state file type without reading or replacing preferences.
+settings = root / "antigravity/home/menu.json"
+settings.parent.mkdir(parents=True, exist_ok=True)
+parked = settings.with_name(uuid.uuid4().hex)
+had_settings = settings.is_file()
+if had_settings:
+    settings.rename(parked)
+try:
+    settings.mkdir()
+    try:
+        run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=OK",
+            "PACKAGE_STATE_INVALID=antigravity/home/menu.json", "PACKAGE_CHECK=WARN")
+    finally:
+        settings.rmdir()
+finally:
+    if had_settings:
+        parked.rename(settings)
+print("PASS Google menu settings blocked by a directory are reported without replacement")
+
 # Keep the PE header and size intact. A shape check alone must not pass
 # a changed shared tool even though both provider cores are still valid.
 shared = [root / "tool/bin" / (name + ".exe") for name in ("fd", "rg", "jq")]
@@ -101,20 +120,22 @@ subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
                cwd=root / "work", check=True, timeout=90, stdin=subprocess.DEVNULL)
 
 
-def browser_launch_guard(expected):
+def browser_launch_guard(expected, *, driver=False):
     """Exercise only the bundled Node preflight; never create a Chromium process here."""
     probe = """
     const path = require('node:path');
     const root = process.argv[1];
     const bridge = require(path.join(root, 'tool/automation/browser-bridge.js'));
     try {
-        bridge.checkBrowserTrees(root, path.join(root, 'b01/chrome.exe'));
+        if (process.argv[3] === 'driver') bridge.checkPlaywright(root);
+        else bridge.checkBrowserTrees(root, path.join(root, 'b01/chrome.exe'));
         process.exitCode = 2;
     } catch (error) {
         if (!error.message.startsWith(process.argv[2])) process.exitCode = 3;
     }
     """
-    subprocess.run([str(root / "tool/node/node.exe"), "-e", probe, str(root.resolve()), expected],
+    subprocess.run([str(root / "tool/node/node.exe"), "-e", probe, str(root.resolve()), expected,
+                    "driver" if driver else "browser"],
                    cwd=root / "work", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                    stderr=subprocess.STDOUT, timeout=60, check=True)
 
@@ -131,13 +152,14 @@ try:
     for path, payload in original.items():
         path.write_bytes(payload[:-1] + bytes([payload[-1] ^ 1]))
     browser_launch_guard("Pinned Chromium icudtl.dat ")
+    browser_launch_guard("Pinned Playwright index.js ", driver=True)
     run("检查隔离.bat", "-PackageOnly", "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED",
         "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
         *(f"SHARED_RUNTIME_MISSING_OR_INVALID={p.relative_to(root).as_posix()}" for p in shared))
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS shared fd, rg, jq, 7-Zip files, Playwright, Chromium data and seven embedded import digest checks")
+print("PASS shared tools, Playwright pre-import guard, Chromium data and seven embedded import digest checks")
 
 # A stale browser revision can coexist with intact payload hashes.
 browser_inventory = root / "tool/automation/browser-manifest.json"

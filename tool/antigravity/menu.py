@@ -77,9 +77,15 @@ class Preferences:
                 raise PortableError("代理应为 http、https 或 socks5 的 主机:端口。")
         return self
 
+    @staticmethod
+    def check_path(path):
+        ordinary(path)
+        if path.exists() and not path.is_file():
+            raise PortableError("antigravity/home/menu.json 应为普通文件，请检查同名目录。")
+
     @classmethod
     def read(cls, path):
-        ordinary(path)
+        cls.check_path(path)
         try:
             with path.open(encoding="utf-8-sig") as stream:
                 return cls(**json.load(stream)).validate()
@@ -90,7 +96,7 @@ class Preferences:
 
     def save(self, path):
         self.validate()
-        ordinary(path)
+        self.check_path(path)
         handle, name = tempfile.mkstemp(dir=path.parent, prefix=".menu-", suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
@@ -337,7 +343,8 @@ def check_shared_resources(root, env):
             verify(name, pin["sha256"])
         deps = read_manifest("tool/automation/dependency-manifest.json")
         if (not isinstance(versions["playwright"], str) or not versions["playwright"]
-                or versions["playwrightMcp"] != versions["playwright"]):
+                or versions["playwrightMcp"] != versions["playwright"]
+                or versions["mcpImplementation"] != "playwright-core"):
             raise PortableError("Playwright 与 MCP 版本不符。")
         for package in ("playwright", "playwright-core"):
             if deps["officialPackages"][package]["version"] != versions["playwright"]:
@@ -345,6 +352,8 @@ def check_shared_resources(root, env):
             for entry in ("package.json", "index.js"):
                 name = modules + package + "/" + entry
                 verify(name, deps["files"][name])
+                if entry == "package.json" and read_manifest(name)["version"] != versions["playwright"]:
+                    raise PortableError("Playwright 安装版本与包内清单不符。")
         # Required during the ordinary require("playwright") import, even with a custom executable.
         name = modules + "playwright-core/browsers.json"
         verify(name, deps["files"][name])

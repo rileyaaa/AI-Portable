@@ -258,6 +258,56 @@ test('close or disposal during a shared pending launch rejects stale acquisition
   }
 });
 
+test('Playwright startup rejects same-size driver damage and inconsistent versions before importing', () => {
+  const scratch = bridge.checkedPath(root, 'tmp', {directory:true, missing:true});
+  fs.mkdirSync(scratch, {recursive:true});
+  const fixture = fs.mkdtempSync(path.join(scratch, 'driver-pin-test-'));
+  const base = 'tool/automation/';
+  const modules = base + 'playwright/node_modules/';
+  const inputs = ['playwright/package.json', 'playwright/index.js', 'playwright-core/package.json',
+    'playwright-core/index.js', 'playwright-core/browsers.json', 'playwright-core/lib/bootstrap.js',
+    'playwright-core/lib/coreBundle.js', 'playwright-core/lib/utilsBundle.js'].map(name => modules + name);
+  try {
+    const check = () => bridge.checkPlaywright(fixture);
+    for (const name of [...inputs, base + 'versions.json', base + 'dependency-manifest.json']) {
+      const file = path.join(fixture, name);
+      fs.mkdirSync(path.dirname(file), {recursive:true});
+      fs.copyFileSync(bridge.checkedPath(root, name), file);
+    }
+    check();
+    for (const name of inputs) {
+      const file = path.join(fixture, name);
+      const bytes = fs.readFileSync(file);
+      bytes[bytes.length - 1] ^= 1;
+      fs.writeFileSync(file, bytes);
+      bridge.checkTree(fixture, path.join(fixture, modules)); // structure still intact
+      assert.throws(check, /Pinned Playwright /, name);
+      fs.copyFileSync(path.join(root, name), file);
+    }
+    const lock = path.join(fixture, base, 'versions.json');
+    const meta = path.join(fixture, base, 'dependency-manifest.json');
+    const versions = JSON.parse(fs.readFileSync(lock, 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(meta, 'utf8'));
+    const wrong = '0.0.0-test';
+    for (const change of [{playwrightMcp:wrong}, {playwright:''}, {mcpImplementation:'other'}]) {
+      fs.writeFileSync(lock, JSON.stringify({...versions, ...change}));
+      assert.throws(check, /Unexpected Playwright version/);
+    }
+    fs.writeFileSync(lock, JSON.stringify(versions));
+    manifest.officialPackages['playwright-core'].version = wrong;
+    fs.writeFileSync(meta, JSON.stringify(manifest));
+    assert.throws(check, /Unexpected Playwright version/);
+    // Matching stale manifests must not override the installed packages.
+    manifest.officialPackages.playwright.version = wrong;
+    fs.writeFileSync(meta, JSON.stringify(manifest));
+    fs.writeFileSync(lock, JSON.stringify({...versions, playwright:wrong, playwrightMcp:wrong}));
+    assert.throws(check, /Unexpected Playwright version/);
+    fs.copyFileSync(path.join(root, base, 'versions.json'), lock);
+    fs.copyFileSync(path.join(root, base, 'dependency-manifest.json'), meta);
+    check();
+  } finally { fs.rmSync(fixture, {recursive:true, force:true}); }
+});
+
 test('default Chromium checks startup DLLs and runtime data on every launch, not just its EXE', () => {
   const scratch = bridge.checkedPath(root, 'tmp', {directory:true, missing:true});
   fs.mkdirSync(scratch, {recursive:true});
@@ -591,6 +641,7 @@ test('a disconnected client during browser_close reports transport failure witho
 });
 
 test('real pinned MCP initializes and lists filtered tools without browser startup', async () => {
+  bridge.checkPlaywright(root);
   const {tools: {createConnection}} = require('../tool/automation/playwright/node_modules/playwright-core/lib/coreBundle');
   const server = await createConnection({
     browser: {browserName: 'chromium', isolated: true}, capabilities: [], saveSession: false,

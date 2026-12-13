@@ -188,14 +188,41 @@ foreach ($relative in @(
     }
 }
 
-function Get-CheckedPackageFile([string]$Relative) {
+function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
     $parent = ([string](Split-Path -Parent $Relative)).Replace('/','\')
-    if ($parent -and (Get-FixedPackageDirectoryState $Root $parent) -ne 'DIRECTORY') { throw 'Unsafe parent' }
-    $item = Get-Item -LiteralPath (Join-Path $Root $Relative) -Force -ErrorAction Stop
+    if ($parent) {
+        $state = Get-FixedPackageDirectoryState $Root $parent
+        if ($Optional -and $state -eq 'MISSING') { return }
+        if ($state -ne 'DIRECTORY') { throw 'Unsafe parent' }
+    }
+    try {
+        $item = Get-Item -LiteralPath (Join-Path $Root $Relative) -Force -ErrorAction Stop
+    } catch {
+        if ($Optional -and $_.CategoryInfo.Category -eq [System.Management.Automation.ErrorCategory]::ObjectNotFound -and
+            $_.FullyQualifiedErrorId -ceq 'PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand') { return }
+        throw
+    }
     if ($item.PSIsContainer -or $item.LinkType -or ([string]$item.Mode).Contains('l') -or
         ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe package file' }
     return $item.FullName
 }
+
+# Missing first-run settings are normal. A directory or link occupying the
+# same name is not. Inspect metadata only; never open these state files.
+foreach ($relative in @(
+    'home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
+    'antigravity\home\menu.json','antigravity\home\.gitconfig','antigravity\home\.npmrc',
+    'antigravity\home\.node_repl_history','antigravity\cache\npm\global.npmrc',
+    'antigravity\home\.gemini\antigravity-cli\settings.json','antigravity\home\.gemini\config\mcp_config.json',
+    'cache\browser\runtime\npmrc','cache\browser\runtime\npm-globalrc','cache\browser\runtime\ps-module-cache')) {
+    try {
+        [void](Get-CheckedPackageFile -Relative $relative -Optional)
+    } catch {
+        $PackageWarnings = $true
+        Write-Output ('PACKAGE_STATE_INVALID=' + $relative.Replace('\','/'))
+    }
+}
+
 Write-Host '离线核心校验（不启动 AI）：' -ForegroundColor Green
 try {
     # Read only the release digest from the launcher. Do not execute it.
@@ -354,11 +381,19 @@ function Get-InvalidSharedRuntimeFiles {
                     $package = $member.Split('/')[4]
                     $sha = $playwright.files.$member
                     if ($automation.playwright -isnot [string] -or -not $automation.playwright -or
-                        $automation.playwrightMcp -cne $automation.playwright -or
+                        $automation.mcpImplementation -isnot [string] -or $automation.mcpImplementation -cne 'playwright-core' -or
+                        $automation.playwrightMcp -isnot [string] -or $automation.playwrightMcp -cne $automation.playwright -or
+                        $playwright.officialPackages.$package.version -isnot [string] -or
                         $playwright.officialPackages.$package.version -cne $automation.playwright -or
                         $sha -isnot [string] -or $sha -cnotmatch '^[a-f0-9]{64}$' -or
                         (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $sha) {
                         throw 'Playwright version or payload mismatch'
+                    }
+                    if ($member.EndsWith('/package.json')) {
+                        $installed = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+                        if ($installed.version -isnot [string] -or $installed.version -cne $automation.playwright) {
+                            throw 'Playwright installed version mismatch'
+                        }
                     }
                 }
                 if ($member.StartsWith('b01/')) {

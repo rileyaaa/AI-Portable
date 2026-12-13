@@ -248,17 +248,21 @@ class ReleasePackageTests(unittest.TestCase):
         versions = json.loads((ROOT / release.AUTOMATION_VERSIONS).read_bytes())
         payload = {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (ROOT / release.PLAYWRIGHT_TREE).rglob("*") if path.is_file()}
-        release.check_ai_playwright_pins(inventory, versions, payload)
+        installed = {key: json.loads((ROOT / name).read_bytes()) for key, name in release.PLAYWRIGHT_PACKAGES.items()}
+        release.check_ai_playwright_pins(inventory, versions, payload, installed)
+        for key in installed:
+            with self.subTest(wrong_package=key), self.assertRaisesRegex(ValueError, "Playwright"):
+                release.check_ai_playwright_pins(inventory, versions, payload, {**installed, key: {"version": "0.0.0"}})
         for name in payload:
             with self.subTest(drift=name), self.assertRaisesRegex(ValueError, "Playwright"):
-                release.check_ai_playwright_pins(inventory, versions, {**payload, name: "0" * 64})
+                release.check_ai_playwright_pins(inventory, versions, {**payload, name: "0" * 64}, installed)
         for bad in ({}, {**payload, release.PLAYWRIGHT_TREE + "extra.js": "0" * 64}):
             with self.assertRaisesRegex(ValueError, "Playwright"):
-                release.check_ai_playwright_pins(inventory, versions, bad)
-        for broken in (None, {}, dict(versions, playwrightMcp="0.0.0"),
+                release.check_ai_playwright_pins(inventory, versions, bad, installed)
+        for broken in (None, {}, dict(versions, playwrightMcp="0.0.0"), dict(versions, mcpImplementation="wrong"),
                        dict(versions, playwright="0.0.0", playwrightMcp="0.0.0")):
             with self.assertRaisesRegex(ValueError, "Playwright"):
-                release.check_ai_playwright_pins(inventory, broken, payload)
+                release.check_ai_playwright_pins(inventory, broken, payload, installed)
 
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
@@ -267,7 +271,9 @@ class ReleasePackageTests(unittest.TestCase):
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
         versions = json.loads((self.root / release.AUTOMATION_VERSIONS).read_bytes())
-        versions.update(playwright="1.0.0", playwrightMcp="1.0.0")
+        versions.update(playwright="1.0.0", playwrightMcp="1.0.0", mcpImplementation="playwright-core")
+        for name in release.PLAYWRIGHT_PACKAGES.values():
+            self.write(name, b'{"version":"1.0.0"}')
         self.write(release.AUTOMATION_VERSIONS, json.dumps(versions).encode())
         driver_files = {name: hashlib.sha256((self.root / name).read_bytes()).hexdigest()
                         for name in release.AI_REQUIRED if name.startswith(release.PLAYWRIGHT_TREE)}

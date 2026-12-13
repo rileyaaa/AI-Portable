@@ -470,7 +470,7 @@ try {
     foreach ($relative in @('env.ps1', 'run-codex.ps1', '清理缓存.ps1', 'tool/portable-process.ps1',
         'tool/automation/portable-automation.ps1', 'tool/automation/start-browser.ps1',
         'tool/automation/browser-task.js', 'tool/automation/browser-bridge.js',
-        'tool/automation/versions.json', 'tool/automation/browser-manifest.json', 'tool/node/node.exe',
+        'tool/automation/versions.json', 'tool/automation/dependency-manifest.json', 'tool/automation/browser-manifest.json', 'tool/node/node.exe',
         'Version_History/AI account format conversion/index.html',
         'Version_History/AI account format conversion/app/app.js',
         'Version_History/AI account format conversion/app/converter.js')) {

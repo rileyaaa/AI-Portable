@@ -299,6 +299,19 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.login(), 130)
         self.assertEqual(self.session.native.call_count, 1)
 
+    def test_menu_preferences_cannot_be_a_directory_or_be_replaced(self):
+        config = self.session.config
+        config.mkdir()
+        sentinel = config / "retain.txt"
+        sentinel.write_bytes(b"retain")
+        for operation in (lambda: menu.Session(self.root, self.home, self.work),
+                          lambda: self.session.save(menu.Preferences(model="new"))):
+            with self.subTest(operation=operation), self.assertRaisesRegex(menu.PortableError, r"menu\.json"):
+                operation()
+            self.assertEqual(sentinel.read_bytes(), b"retain")
+            self.assertEqual(list(self.home.iterdir()), [config])
+            self.assertEqual(self.session.prefs, menu.Preferences())
+
     def test_preferences_roundtrip_without_changing_upstream_state(self):
         self.session.save(menu.Preferences("example model", "high", "plan", "socks5://[::1]:1080"))
         self.assertEqual(menu.Preferences.read(self.session.config), self.session.prefs)
@@ -352,7 +365,7 @@ class GoogleMenuTest(unittest.TestCase):
             runtime[name] = hashlib.sha256(data).hexdigest()
         inventory = put("tool/cli-versions.json", json.dumps(dict(pins, tools=cli, runtime_sha256=runtime)).encode())
         browser = {"version": "1.2.3.4", "revision": "5"}
-        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0", mcpImplementation="playwright-core")
         heads = {}
         for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll",
                      "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"):
@@ -366,8 +379,9 @@ class GoogleMenuTest(unittest.TestCase):
         for entry in ("playwright/index.js", "playwright/package.json", "playwright-core/index.js",
                       "playwright-core/package.json", "playwright-core/browsers.json", "playwright-core/lib/bootstrap.js",
                       "playwright-core/lib/coreBundle.js", "playwright-core/lib/utilsBundle.js"):
-            put(modules + entry, entry.encode())
-            files[modules + entry] = hashlib.sha256(entry.encode()).hexdigest()
+            data = b'{"version":"1.0.0"}' if entry.endswith("/package.json") else entry.encode()
+            put(modules + entry, data)
+            files[modules + entry] = hashlib.sha256(data).hexdigest()
         manifest("dependency-manifest.json", files=files,
                  officialPackages={p: {"version": "1.0.0"} for p in ("playwright", "playwright-core")})
 
@@ -384,11 +398,11 @@ class GoogleMenuTest(unittest.TestCase):
         manifest("browser-manifest.json", **payload)
         for key, pin in (("version", "browserVersion"), ("revision", "revision")):
             for invalid in (None, "", 5):
-                manifest("versions.json", browser={**browser, key: invalid}, playwright="1.0.0", playwrightMcp="1.0.0")
+                manifest("versions.json", browser={**browser, key: invalid}, playwright="1.0.0", playwrightMcp="1.0.0", mcpImplementation="playwright-core")
                 manifest("browser-manifest.json", **{**payload, pin: invalid})
                 with self.subTest(bad_pin=pin, value=invalid), self.assertRaises(menu.PortableError):
                     check()
-        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0", mcpImplementation="playwright-core")
         manifest("browser-manifest.json", **payload)
         for name in menu.SHARED_COMMAND_FILES:
             path = self.root / name
@@ -425,11 +439,25 @@ class GoogleMenuTest(unittest.TestCase):
                 inventory.write_bytes(json.dumps(dict(pins, tools=cli, runtime_sha256=bad)).encode())
                 check()
         inventory.write_bytes(saved)
-        for engine, mcp in (("1.0.1", "1.0.1"), ("1.0.0", "1.0.1")):
-            manifest("versions.json", browser=browser, playwright=engine, playwrightMcp=mcp)
+        for engine, mcp, impl in (("1.0.1", "1.0.1", "playwright-core"), ("1.0.0", "1.0.1", "playwright-core"),
+                                  ("1.0.0", "1.0.0", "wrong")):
+            manifest("versions.json", browser=browser, playwright=engine, playwrightMcp=mcp, mcpImplementation=impl)
             with self.assertRaises(menu.PortableError):
                 check()
-        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0", mcpImplementation="playwright-core")
+        check()
+        for key in ("playwright", "playwright-core"):
+            package_file = modules + key + "/package.json"
+            old = (self.root / package_file).read_bytes()
+            wrong = b'{"version":"0.9.0"}'
+            put(package_file, wrong)
+            manifest("dependency-manifest.json", files={**files, package_file: hashlib.sha256(wrong).hexdigest()},
+                     officialPackages={p: {"version": "1.0.0"} for p in ("playwright", "playwright-core")})
+            with self.subTest(installed=key), self.assertRaisesRegex(menu.PortableError, "安装版本"):
+                check()
+            put(package_file, old)
+        manifest("dependency-manifest.json", files=files,
+                 officialPackages={p: {"version": "1.0.0"} for p in ("playwright", "playwright-core")})
         check()
         skills.rmdir()
         skills.write_bytes(b"not a directory")

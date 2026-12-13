@@ -15,7 +15,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
-PARENT = re.compile(r"(?:^|,\s*)Parent PID:\s*([0-9]+)(?:\D|$)", re.I)
+PARENT = re.compile(r"(?:^|,\s*)Parent PID:\s*([0-9]+)([^,]*)", re.I)
+CHILD = re.compile(r"^\s*PID:\s*([0-9]+)(?=\s*(?:,|$))", re.I)
 MUTATIONS = {
     "WriteFile", "SetRenameInformationFile", "SetDispositionInformationFile",
     "SetLinkInformationFile", "SetEndOfFileInformationFile",
@@ -23,7 +24,6 @@ MUTATIONS = {
     "RegSetValue", "RegCreateKey", "RegDeleteValue", "RegDeleteKey",
     "RegSetKeySecurity", "RegRenameKey", "SetSecurityFile",
 }
-STARTS = {"Process Start", "Process Create"}
 EXIT = "Process Exit"
 
 
@@ -50,7 +50,12 @@ def check(rows, package, seed, system_images, positive):
     positive = canonical(positive)
     if not within(positive, package):
         raise ValueError("Positive control must be owned by the package")
-    live = set()
+    # Give each parent lifetime its own identity: a later reuse of the
+    # numeric PID cannot explain a missing child in an earlier lifetime.
+    live = {}
+    serial = 0
+    awaiting_start = {}
+    started_first = {}
     started = set()
     seeded = False
     positive_seen = False
@@ -60,16 +65,43 @@ def check(rows, package, seed, system_images, positive):
         result = row["Result"]
         path = row["Path"]
         detail = row["Detail"]
-        if op in STARTS:
-            # Process Create is often emitted on the *parent* PID; only
-            # Process Start establishes the child identity and ordering.
-            if op != "Process Start":
-                continue
+        # Do not attribute activity before a matching Start to a process
+        # whose identity is still unknown. A later Start cannot repair it.
+        if pid in awaiting_start and (op in MUTATIONS or op in {"CreateFile", "Process Create", "Load Image", EXIT}):
+            counts["process_order_unproved"] += 1
+        if op == "Process Create":
+            # This event belongs to the parent. It is evidence that a child
+            # should appear, not authority to attribute that PID's writes.
+            if pid in live and result == "SUCCESS":
+                m = CHILD.match(detail)
+                child = int(m[1]) if m else 0
+                if not child or child in awaiting_start:
+                    counts["child_start_unverified"] += 1
+                elif started_first.get(child) == live[pid]:
+                    del started_first[child]
+                elif child in live:
+                    counts["child_start_unverified"] += 1
+                else:
+                    awaiting_start[child] = live[pid]
+            continue
+        if op == "Process Start":
             m = PARENT.search(detail)
             ppid = int(m[1]) if m else None
+            if m and m[2].strip():  # A number prefix such as "101a" is not a PID.
+                if ppid in live:
+                    counts["process_order_unproved"] += 1
+                ppid = None
             if pid in live:
                 counts["process_order_unproved"] += 1
-            live.discard(pid)
+            live.pop(pid, None)
+            started_first.pop(pid, None)
+            # The first Start for this PID must match the same parent lifetime.
+            # A later recycled PID must never cancel an ambiguous earlier start.
+            if pid in awaiting_start:
+                if awaiting_start.pop(pid) != live.get(ppid):
+                    counts["child_start_unverified"] += 1
+            elif ppid in live:
+                started_first[pid] = live[ppid]
             if pid == seed and not seeded:
                 seeded = True
             elif ppid not in live:
@@ -78,15 +110,17 @@ def check(rows, package, seed, system_images, positive):
                 continue
             if ppid is None:
                 counts["process_order_unproved"] += 1
-            live.add(pid)
+            serial += 1
+            live[pid] = serial
             started.add(pid)
         if pid not in live:
             continue
         if op == EXIT:
-            live.discard(pid)
+            del live[pid]
+            started_first.pop(pid, None)
             continue
         counts["owned_events"] += 1
-        if op in STARTS or op == "Load Image":
+        if op in {"Process Start", "Load Image"}:
             try:
                 resolved = canonical(path)
             except ValueError:
@@ -130,12 +164,16 @@ def check(rows, package, seed, system_images, positive):
                 counts["unresolved_mutation_target"] += 1
             elif not within(target, package):
                 counts["outside_write"] += 1
-    blockers = {"process_order_unproved","unresolved_image","host_image","outside_write",
-                "outside_attempt","unresolved_mutation_target"}
+    if awaiting_start:
+        counts["child_start_unverified"] += len(awaiting_start)
+    lifetimes = (seeded and not live and not counts["process_order_unproved"] and
+                 not counts["child_start_unverified"])
+    blockers = {"unresolved_image", "host_image", "outside_write",
+                "outside_attempt", "unresolved_mutation_target"}
     return {
         "pids": len(started), "counts": dict(counts), "positive_seen": positive_seen,
-        "trace_has_complete_lifetimes": seeded and not live,
-        "fail": not seeded or bool(live) or not positive_seen or any(counts[k] for k in blockers),
+        "trace_has_complete_lifetimes": lifetimes,
+        "fail": not lifetimes or not positive_seen or any(counts[k] for k in blockers),
     }
 
 
@@ -156,8 +194,9 @@ def main():
             raise ValueError("The trace is not a supported Process Monitor CSV")
         result = check(rows,args.package,args.seed_pid,args.trusted_system_image,args.positive_write)
     result["capture_completeness_reviewed"] = args.capture_completeness_reviewed
+    result["fail"] = result["fail"] or not args.capture_completeness_reviewed
     print(json.dumps(result, sort_keys=True))
-    return int(result["fail"] or not args.capture_completeness_reviewed)
+    return int(result["fail"])
 
 
 if __name__ == "__main__":

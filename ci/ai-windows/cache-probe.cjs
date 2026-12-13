@@ -13,9 +13,10 @@ async function main(root, phase) {
     throw new Error('Not the disposable cache lab');
 
   const automation = path.join(root, 'tool/automation');
-  const {chromium} = require(path.join(automation, 'playwright/node_modules/playwright'));
   const manifest = require(path.join(automation, 'browser-manifest.json'));
-  const {browserConfiguration, checkedPath, checkBrowserTrees} = require(path.join(automation, 'browser-bridge'));
+  const {browserConfiguration, checkedPath, checkBrowserTrees, checkPlaywright} = require(path.join(automation, 'browser-bridge'));
+  checkPlaywright(root);
+  const {chromium} = require(path.join(automation, 'playwright/node_modules/playwright'));
   const exe = path.join(root, 'b01/chrome.exe');
   const state = path.join(root, 'cache/browser');
   const dedicated = path.join(state, 'http-lab-v1');

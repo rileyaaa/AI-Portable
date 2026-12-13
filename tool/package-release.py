@@ -483,17 +483,24 @@ PLAYWRIGHT_INVENTORY = "tool/automation/dependency-manifest.json"
 AUTOMATION_VERSIONS = "tool/automation/versions.json"
 
 
-def check_ai_playwright_pins(inventory, versions, payload: dict[str, str]) -> None:
+PLAYWRIGHT_PACKAGES = {name: PLAYWRIGHT_TREE + "node_modules/" + name + "/package.json"
+                       for name in ("playwright", "playwright-core")}
+
+
+def check_ai_playwright_pins(inventory, versions, payload: dict[str, str], installed: dict) -> None:
     # Read only names selected by the packager, never paths supplied by the inventory.
     # The separately recorded dependency manifest must describe the entire shipped tree.
     if (not isinstance(inventory, dict) or inventory.get("files") != payload
             or not isinstance(versions, dict) or not isinstance(versions.get("playwright"), str)
-            or not versions["playwright"] or versions.get("playwrightMcp") != versions["playwright"]):
+            or not versions["playwright"] or versions.get("playwrightMcp") != versions["playwright"]
+            or versions.get("mcpImplementation") != "playwright-core"):
         raise ValueError("Playwright inventory differs from the AI package.")
     packages = inventory.get("officialPackages")
-    for name in ("playwright", "playwright-core"):
+    for name in PLAYWRIGHT_PACKAGES:
         if (not isinstance(packages, dict) or not isinstance(packages.get(name), dict)
-                or packages[name].get("version") != versions["playwright"]):
+                or packages[name].get("version") != versions["playwright"]
+                or not isinstance(installed.get(name), dict)
+                or installed[name].get("version") != versions["playwright"]):
             raise ValueError("Unexpected Playwright version: " + name)
 
 
@@ -526,12 +533,13 @@ def verify_zip(archive: Path, files: dict, *, codex_version: str | None = None,
                 raise ValueError("Shared runtime inventory too large.")
             check_ai_runtime_pins(json.loads(zipped.read(inventory)), files)
             if any(zipped.getinfo(prefix + entry).file_size > CHUNK
-                   for entry in (PLAYWRIGHT_INVENTORY, AUTOMATION_VERSIONS)):
+                   for entry in (PLAYWRIGHT_INVENTORY, AUTOMATION_VERSIONS, *PLAYWRIGHT_PACKAGES.values())):
                 raise ValueError("Playwright inventory too large.")
             check_ai_playwright_pins(
                 json.loads(zipped.read(prefix + PLAYWRIGHT_INVENTORY)),
                 json.loads(zipped.read(prefix + AUTOMATION_VERSIONS)),
                 {name: info["sha256"] for name, info in files.items() if name.startswith(PLAYWRIGHT_TREE)},
+                {key: json.loads(zipped.read(prefix + name)) for key, name in PLAYWRIGHT_PACKAGES.items()},
             )
         for name, expected in files.items():
             info = zipped.getinfo(prefix + name)
@@ -676,7 +684,9 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
                 with package_file(root, name).open("rb") as stream:
                     playwright[name] = digest_stream(stream)
         check_ai_playwright_pins(json.loads(package_file(root, PLAYWRIGHT_INVENTORY).read_bytes()),
-                                 json.loads(package_file(root, AUTOMATION_VERSIONS).read_bytes()), playwright)
+                                 json.loads(package_file(root, AUTOMATION_VERSIONS).read_bytes()), playwright,
+                                 {k: json.loads(package_file(root, p).read_bytes())
+                                  for k, p in PLAYWRIGHT_PACKAGES.items()})
         if json.loads(package_file(root, AGY_LOCK).read_bytes()) != AGY_PIN:
             raise ValueError("Antigravity build input differs from the pinned Google identity.")
     else:
