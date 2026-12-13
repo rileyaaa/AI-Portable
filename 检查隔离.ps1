@@ -296,11 +296,13 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
-        'b01/chrome.dll', 'b01/chrome_elf.dll'
+        'b01/chrome.dll', 'b01/chrome_elf.dll',
+        'b01/icudtl.dat', 'b01/resources.pak', 'b01/v8_context_snapshot.bin'
     )
     $cli = $null
     $playwright = $null
     $automation = $null
+    $inventory = $null
     foreach ($member in $required) {
         try {
             $file = Get-CheckedPackageFile ($member.Replace('/','\'))
@@ -354,9 +356,19 @@ function Get-InvalidSharedRuntimeFiles {
                     }
                 }
                 if ($member.StartsWith('b01/')) {
-                    $inventory = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\browser-manifest.json')) | ConvertFrom-Json
+                    if ($null -eq $inventory) {
+                        $inventory = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\browser-manifest.json')) | ConvertFrom-Json
+                    }
+                    if ($null -eq $automation) {
+                        $automation = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\versions.json')) | ConvertFrom-Json
+                    }
                     $pin = $inventory.files.$member
                     if ($inventory.schemaVersion -ne 2 -or $inventory.payloadDirectory -cne 'b01' -or
+                        $inventory.browserVersion -isnot [string] -or -not $inventory.browserVersion -or
+                        $inventory.revision -isnot [string] -or -not $inventory.revision -or
+                        $automation.browser.version -isnot [string] -or $automation.browser.revision -isnot [string] -or
+                        $inventory.browserVersion -cne $automation.browser.version -or
+                        $inventory.revision -cne $automation.browser.revision -or
                         $null -eq $pin -or $pin.size -ne $stream.Length -or $pin.sha256 -cnotmatch '^[a-f0-9]{64}$') {
                         throw 'Invalid browser inventory'
                     }

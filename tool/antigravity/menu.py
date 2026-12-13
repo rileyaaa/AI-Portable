@@ -324,10 +324,13 @@ def check_shared_resources(root, env):
         versions = read_manifest("tool/automation/versions.json")
         browser = read_manifest("tool/automation/browser-manifest.json")
         if (browser["schemaVersion"] != 2 or browser["payloadDirectory"] != "b01"
+                or not isinstance(browser["browserVersion"], str) or not browser["browserVersion"]
+                or not isinstance(browser["revision"], str) or not browser["revision"]
                 or browser["browserVersion"] != versions["browser"]["version"]
                 or browser["revision"] != versions["browser"]["revision"]):
             raise PortableError("浏览器版本与包内清单不符。")
-        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll"):
+        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll",
+                     "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"):
             pin = browser["files"][name]
             if type(pin["size"]) is not int or pin["size"] != required_file(name).stat().st_size:
                 raise PortableError(f"浏览器文件大小不符：{name}")

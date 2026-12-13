@@ -82,6 +82,7 @@ shared.extend(root / "tool/python/Lib/site-packages" / name
               for name in ("pymupdf/extra.py", "pymupdf4llm/__init__.py", "pymupdf4llm/helpers/pymupdf_rag.py"))
 driver_registry = "tool/automation/playwright/node_modules/playwright-core/browsers.json"
 shared.extend((root / driver_registry, root / "tool/automation/playwright/node_modules/playwright/index.js"))
+shared.extend(root / "b01" / name for name in ("icudtl.dat", "resources.pak", "v8_context_snapshot.bin"))
 original = {path: path.read_bytes() for path in shared}
 try:
     for path, payload in original.items():
@@ -92,7 +93,20 @@ try:
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS shared fd, rg, jq, 7-Zip files, Playwright and seven embedded import digest checks")
+print("PASS shared fd, rg, jq, 7-Zip files, Playwright, Chromium data and seven embedded import digest checks")
+
+# A stale browser revision can coexist with intact payload hashes.
+browser_inventory = root / "tool/automation/browser-manifest.json"
+original_browser = browser_inventory.read_bytes()
+try:
+    changed = json.loads(original_browser)
+    changed["revision"] = "0"
+    browser_inventory.write_text(json.dumps(changed), encoding="utf-8")
+    run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
+        "SHARED_RUNTIME_MISSING_OR_INVALID=b01/chrome.exe")
+finally:
+    browser_inventory.write_bytes(original_browser)
+print("PASS browser revision mismatch rejected without starting Chromium")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.
@@ -112,7 +126,7 @@ print("PASS each missing core reported independently without downloads")
 
 for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "tool/bin/pip.cmd",
                "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll",
-               "b01/chrome.exe", "b01/chrome_elf.dll", "tool/python/python.exe", "tool/python/python314.zip",
+               "b01/chrome.exe", "b01/chrome_elf.dll", "b01/icudtl.dat", "tool/python/python.exe", "tool/python/python314.zip",
                "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
                "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
                "tool/automation/playwright/node_modules/playwright/index.js", driver_registry):
@@ -129,7 +143,7 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
         if not member.isascii() and (len(reported) != 1 or not reported[0].endswith(Path(member).suffix.encode())):
             raise AssertionError("expected one missing entry: " + member)
         if member in (driver_registry, "tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js", "b01/chrome_elf.dll",
-                      "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll"):
+                      "b01/icudtl.dat", "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll"):
             google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
                                      "--antigravity", "--antigravity-check"], cwd=root,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -354,7 +354,8 @@ class GoogleMenuTest(unittest.TestCase):
         browser = {"version": "1.2.3.4", "revision": "5"}
         manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
         heads = {}
-        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll"):
+        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll",
+                     "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"):
             data = ("MZ " + name).encode()
             put(name, data)
             heads[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
@@ -380,6 +381,14 @@ class GoogleMenuTest(unittest.TestCase):
             manifest("browser-manifest.json", **{**payload, **invalid})
             with self.subTest(invalid=invalid), self.assertRaises(menu.PortableError):
                 check()
+        manifest("browser-manifest.json", **payload)
+        for key, pin in (("version", "browserVersion"), ("revision", "revision")):
+            for invalid in (None, "", 5):
+                manifest("versions.json", browser={**browser, key: invalid}, playwright="1.0.0", playwrightMcp="1.0.0")
+                manifest("browser-manifest.json", **{**payload, pin: invalid})
+                with self.subTest(bad_pin=pin, value=invalid), self.assertRaises(menu.PortableError):
+                    check()
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
         manifest("browser-manifest.json", **payload)
         for name in menu.SHARED_COMMAND_FILES:
             path = self.root / name

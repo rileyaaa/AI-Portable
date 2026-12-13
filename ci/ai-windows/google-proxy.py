@@ -52,6 +52,7 @@ def console(root, action):
     process = Process()
     attrs = None
     ready = threading.Event()
+    login_changed = threading.Event()
     milestones = set()
 
     def drain():
@@ -73,6 +74,10 @@ def console(root, action):
                     if check_url(buf):
                         ready.set()
                         buf = b""
+                elif codex:
+                    buf = (buf + chunk)[-2048:]
+                    if "已结束上次登录".encode() in buf or "已取消官方账号登录".encode() in buf:
+                        login_changed.set()
         except OSError:
             pass
 
@@ -112,6 +117,12 @@ def console(root, action):
         provider = "Codex" if codex else "Google"
         print(f"PASS interactive BAT displayed {provider} URL with required fields", action, flush=True)
         time.sleep(1)
+        if codex:
+            # Exercise Page Down / Insert in this disposable ConPTY only.
+            os.write(writer, b"\x1b[6~\x1b[2~")
+            check(not login_changed.wait(3) and kernel.WaitForSingleObject(handle(process.process), 0) == 258,
+                  "Navigation cancelled or restarted the Codex login")
+            print("PASS Codex manual wait survived console navigation", flush=True)
         yield writer, handle(process.process)
     finally:
         if terminal.value:

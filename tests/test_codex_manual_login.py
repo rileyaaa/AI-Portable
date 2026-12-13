@@ -88,6 +88,33 @@ class ManualLoginTests(unittest.TestCase):
             self.assertEqual(self.messages[-1]["method"], "account/login/cancel")
             self.assertEqual(self.messages[-1]["params"], {"loginId": "fixture-id"})
 
+    def test_extended_console_keys_are_not_cancel_or_retry(self):
+        from collections import deque
+        from types import SimpleNamespace
+
+        for prefix in ("\0", "\xe0"):
+            for code in ("\x51", "\x52"):
+                with self.subTest(prefix=ord(prefix), code=ord(code)):
+                    keys = deque([prefix, code, "Q", "r", "\x1b"])
+                    crt = SimpleNamespace(kbhit=lambda: bool(keys), getwch=keys.popleft)
+                    with (patch.object(login, "os", SimpleNamespace(name="nt")),
+                          patch.object(sys.stdin, "isatty", return_value=True),
+                          patch.dict(sys.modules, msvcrt=crt)):
+                        self.assertEqual([login.console_key() for _ in range(5)], ["", "q", "r", "\x1b", ""])
+                        keys.append("\xe0")
+                        self.assertEqual(login.console_key(), "")  # lone Unicode character, no blocking read
+
+    def test_only_complete_percent_escapes_and_fields_reach_the_console(self):
+        for suffix in ("%", "%2", "%ZZ", "...", "&", "&not-a-field", "&hint=%FF"):
+            with self.subTest(suffix=suffix):
+                with self.assertRaises(login.LoginError):
+                    self.run_peer("invalid-url", URL + suffix, login_timeout=0.25)
+                self.assertNotIn(URL + suffix, self.output)
+                self.assertEqual(self.messages[-1]["method"], "account/login/cancel")
+        intact = URL + "&hint=hello%20world%25"
+        self.run_peer("success", intact)
+        self.assertIn(intact, self.output)
+
     def test_partial_or_ambiguous_official_url_is_not_displayed(self):
         endpoint, query = URL.split("?")
         for field in query.split("&"):

@@ -1,5 +1,15 @@
 # 开发与维护记录
 
+## 2026-12-14 双端浏览器离线检查
+
+- 只校验三个执行文件时，缺少 ICU 数据、V8 快照或共用资源包仍会误报正常。隔离检查和 Antigravity 离线检查现在同时核对固定清单内 `icudtl.dat`、`v8_context_snapshot.bin`、`resources.pak` 的大小与 SHA-256。浏览器版本和修订号须与自动化工具的版本清单一致。
+- 本地合成样本覆盖缺失、空文件、等长改写与版本不符。Windows 回归仅在一次性解压目录检验损坏、缺失与清单错配，不联网修复。静态核对不等于实际启动成功；另用双开回归验证真实 Chromium。
+
+## 2026-12-14 手动登录等待与完整网址
+
+- Codex 等待授权时按 Page Down 或 Insert，不应当作 Q 取消或 R 重试。按 [Microsoft 的扩展键读取约定](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/getch-getwch)处理前缀与后续[扫描码](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input)，不阻塞等待第二个字符。离线测试覆盖两种前缀与真实热键，Windows BAT 回归在独立伪终端向等待中的实例发送导航键，再按 Q 正常取消。
+- 入口和 Windows 可见链接检查均拒绝残缺的百分号转义、截断省略号、缺少等号的查询项以及无效 UTF-8。对正常网址只校验，不改写。仅验证手动登录入口，不代表原生 TUI 登录过期或账号授权成功。
+
 ## 2026-12-14 双开回归：真实 HTTP 缓存与站点状态
 
 - 仅在 Windows Actions 的全新 ZIP 副本，用同一台仅监听 127.0.0.1 随机端口的静态服务器跨两次浏览器启动。页面不缓存，只允许同源连接；大小两种可缓存资源各取两次，核对完整内容与服务端实际请求数。沿用原包内启动参数，不启用路由拦截，不强制指定缓存后端。

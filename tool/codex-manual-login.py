@@ -2,6 +2,7 @@
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -20,9 +21,12 @@ class RetryLogin(Exception):
 def authorization_url(value):
     if not isinstance(value, str) or not value.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in value):
         raise LoginError("官方客户端返回的授权网址无效。")
+    # Match the same complete, copyable query required by the Windows console probe.
+    if re.search(r"%(?![0-9a-fA-F]{2})|[.]{3}$", value):
+        raise LoginError("官方客户端返回的授权网址不完整。")
     try:
         endpoint = urlsplit(value)
-        fields = parse_qs(endpoint.query, keep_blank_values=True)
+        fields = parse_qs(endpoint.query, keep_blank_values=True, strict_parsing=True, errors="strict")
         redirects = fields.get("redirect_uri", [])
         callback = urlsplit(redirects[0]) if len(redirects) == 1 else None
         valid = (
@@ -85,7 +89,14 @@ def console_key():
     if os.name == "nt" and sys.stdin.isatty():
         import msvcrt
         if msvcrt.kbhit():
-            return msvcrt.getwch().lower()
+            char = msvcrt.getwch()
+            # Extended keys arrive as a prefix plus a scan code, not two
+            # hotkeys. Page Down (0x51) and Insert (0x52) look like Q and R.
+            if char in ("\x00", "\xe0"):
+                if msvcrt.kbhit():  # do not block on a lone Unicode character
+                    msvcrt.getwch()
+                return ""
+            return char.lower()
     return ""
 
 
