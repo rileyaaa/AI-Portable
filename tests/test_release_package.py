@@ -192,11 +192,12 @@ class ReleasePackageTests(unittest.TestCase):
         lock = (ROOT / "tool/python-packages.lock.txt").read_text(encoding="utf-8-sig")
         version, = re.findall(r"^pip==([^\s]+)", lock, re.MULTILINE)
         self.assertIn(f"tool/python/Lib/site-packages/pip-{version}.dist-info/entry_points.txt", commands)
-        # A regenerated inventory could itself omit one of the required DLLs.
-        dlls = {"b01/chrome.dll", "b01/chrome_elf.dll"}
-        self.assertTrue(dlls <= checks)
+        # Regenerating a partial inventory must not drop runtime files from the package contract.
+        startup = {"b01/chrome.exe", "b01/chrome.dll", "b01/chrome_elf.dll",
+                   "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"}
+        self.assertTrue(startup <= checks)
         inventory = json.loads((ROOT / "tool/automation/browser-manifest.json").read_bytes())
-        self.assertTrue(dlls <= inventory["files"].keys())
+        self.assertTrue(startup <= inventory["files"].keys())
         for name in sorted(checks):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
@@ -276,7 +277,7 @@ class ReleasePackageTests(unittest.TestCase):
         }).encode())
         browser = "tool/automation/browser-manifest.json"
         lock = json.loads((self.root / browser).read_bytes())
-        for name in ("b01/chrome.dll", "b01/chrome_elf.dll"):
+        for name in sorted(item for item in release.AI_REQUIRED if item.startswith("b01/") and item not in lock["files"]):
             payload = (self.root / name).read_bytes()
             lock["files"][name] = {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
             lock["fileCount"] += 1
@@ -352,7 +353,8 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Playwright"):
             release.verify_zip(self.root / "drift.zip", records, ai_development=True)
         # An empty source file still has a valid SHA in its generated manifest.
-        for name in ("检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd"):
+        for name in ("检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd",
+                     "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"):
             records = {**info["files"], name: {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}}
             damaged = self.root / "synthetic.zip"
             with zipfile.ZipFile(built["archive"]) as source, zipfile.ZipFile(damaged, "w") as target:

@@ -1,5 +1,11 @@
 # 开发与维护记录
 
+## 2026-12-14 打包约束与 Windows 浏览器实测
+
+- 补齐打包器与运行时诊断的约束：ICU、V8 快照和共用资源包都是开发 ZIP 的必需项；缺文件与空文件都应拒绝。回归使用独立合成的 Git LFS 仓库和解压清单。
+- [Windows #49134195358](https://github.com/rileyaaa/Portable/actions/runs/49134195358) 在包内 Chromium 158.0.8127.88 观察到 5 个 Blockfile 索引或数据文件、0 个 Simple 记录。默认清理后两项 HTTP 资源仍然命中；现在明确显示 `CHROMIUM_BLOCKFILE=RETAINED`，不按文件名拆删数据库，不启动浏览器。
+- 另在 Actions 一次性副本用三个独占锁、隔离空白 profile 与[官方缓存操作](https://chromedevtools.github.io/devtools-protocol/tot/Network/#method-clearBrowserCache)测量清后读取、混放文件与原 profile 是否保留。仅用于合成流量，不接入用户清理器；不代表账号实测、任意用户目录安全或磁盘空间已全部回收。
+
 ## 2026-12-14 双端浏览器离线检查
 
 - 只校验三个执行文件时，缺少 ICU 数据、V8 快照或共用资源包仍会误报正常。隔离检查和 Antigravity 离线检查现在同时核对固定清单内 `icudtl.dat`、`v8_context_snapshot.bin`、`resources.pak` 的大小与 SHA-256。浏览器版本和修订号须与自动化工具的版本清单一致。

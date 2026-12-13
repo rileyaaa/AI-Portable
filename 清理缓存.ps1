@@ -626,6 +626,21 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
         'pyc' { return $Item.Name -cmatch '^.+\.cpython-314(?:\.opt-[12])?\.pyc$' }
         'node-compile' { return $relative -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}$' }
         'chromium-http' {
+            # Windows Chromium may use a single Blockfile database instead of Simple.
+            # Never select its index or any data segment for file-by-file removal.
+            if ($Item.Name -ceq 'index' -and $Item.Length -ge 4) {
+                $reader = $null
+                try {
+                    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Item.FullName))
+                    if ($reader.ReadUInt32() -eq [Convert]::ToUInt32('c103cac3',16)) {
+                        [Console]::WriteLine('CHROMIUM_BLOCKFILE=RETAINED')
+                        Write-Host '[保留] 检测到 Chromium 整体式 HTTP 缓存。为避免损坏或误删，本次不拆除其索引及数据文件。' -ForegroundColor Yellow
+                    }
+                } catch [IO.IOException] { return $false }
+                  catch [UnauthorizedAccessException] { return $false }
+                finally { if ($null -ne $reader) { $reader.Dispose() } }
+                return $false
+            }
             # Simple Cache records only, never profile, downloads, cookies or site storage.
             if ($relative -cnotmatch '^(?:Default/)?(?:Cache/)?Cache_Data/[0-9a-f]{16}_[01s]$') { return $false }
             return (Test-ChromiumSimpleRecord $Item)

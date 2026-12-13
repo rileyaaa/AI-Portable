@@ -36,7 +36,15 @@ module.exports = async ({page, context, workspace}) => {
     await page.evaluate(async ({assets, resumed}) => {
       const key = 'portable-smoke';
       if (localStorage.getItem(key) !== (resumed ? 'keep' : null)) throw new Error('Site state mismatch');
-      if (!resumed) localStorage.setItem(key, 'keep');
+      const stored = await caches.open(key);
+      if (!resumed) {
+        localStorage.setItem(key, 'keep');
+        document.cookie = 'portable_smoke=keep; Path=/; Max-Age=3600; SameSite=Strict';
+        await stored.put('/site-owned', new Response('keep'));
+      }
+      const saved = await stored.match('/site-owned');
+      if (!document.cookie.split('; ').includes('portable_smoke=keep') || !saved || await saved.text() !== 'keep')
+        throw new Error('Persistent cookie or Cache Storage changed');
       for (const [name, size] of Object.entries(assets)) {
         for (let i = 0; i < 2; ++i) {
           const result = await fetch('/' + name, {credentials:'omit', redirect:'error',
@@ -274,6 +282,7 @@ def observe_cache(root, version, clean):
         require(not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
                 "Unexpected link in disposable browser state")
     retained = {local_state: hashlib.sha256(local_state.read_bytes()).digest()}
+    block_index = False
     blocks = sqlite = markers = total = 0
     simple = []
 
@@ -294,6 +303,7 @@ def observe_cache(root, version, clean):
             magic = int.from_bytes(header[:4], "little")
             if ((name == "index" and magic == 0xc103cac3) or
                     (re.fullmatch(r"data_[0-9]+", name) and magic == 0xc104cac3)):
+                block_index |= name == 'index'
                 blocks += 1
             sqlite += header == b"SQLite format 3\x00"
             if (re.fullmatch(r"[0-9a-f]{16}_[01s]", name)
@@ -301,7 +311,9 @@ def observe_cache(root, version, clean):
                 simple.append(path)
             else:
                 retained[path] = digest
-    clean()
+    report = clean()
+    if block_index and not simple:
+        require(b"CHROMIUM_BLOCKFILE=RETAINED" in report, "Cleanup did not disclose retained Blockfile cache")
     for path, digest in retained.items():
         with path.open("rb") as stream:
             require(hashlib.file_digest(stream, "sha256").digest() == digest,
@@ -437,6 +449,90 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
               f"survives_both_exits={survival}", flush=True)
 
 
+def snapshot_profile(profile):
+    # Only the CI-created profile. Never log its paths or contents.
+    snapshot = {}
+    for path in profile.rglob("*"):
+        info = path.lstat()
+        require(not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT, "Linked browser state")
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Unexpected browser state")
+        with path.open("rb") as stream:
+            snapshot[path] = hashlib.file_digest(stream, "sha256").digest()
+    require(profile / "Local State" in snapshot, "Missing original browser profile")
+    return snapshot
+
+
+def probe_official_cache_clear(root, env, work, origin):
+    """Test Chromium's operation only against this clean Windows runner's synthetic traffic."""
+    runner = Path(os.environ["RUNNER_TEMP"])
+    require(root == runner / "双开 验收" / "AI-Portable" and not (root / ".git").exists(),
+            "Cache experiment requires the disposable copy")
+    cache = root / "cache/browser/cache"
+    profile = root / "cache/browser/profile"
+    index = [p for p in cache.rglob("index") if cache_file(p)[0][:4] == bytes.fromhex("c3ca03c1")]
+    if len(index) != 1:
+        print("BLOCKFILE_PROBE=NOT_RUN unsupported layout", flush=True)
+        return
+    layout = index[0].parent.relative_to(cache).as_posix()
+    known = {"Default/Cache/Cache_Data", "Cache/Cache_Data", "Cache_Data", "Default/Cache_Data"}
+    location = layout if layout in known else "other"
+    before = snapshot_profile(profile)
+    lab = root / "tmp/http-probe"
+    lab.mkdir(parents=True)
+    ci = Path(__file__).resolve().parents[1] / "ci/ai-windows"
+    shutil.copyfile(ci / "cache-probe.cjs", lab / "probe.cjs")
+    (lab / "synthetic-only").touch(exist_ok=False)
+    # Deliberately measure collateral behavior, not just HTTP misses. Do not put
+    # anything here except in the clean-runner profile containing synthetic data.
+    decoy = index[0].parent / "non_cache_fixture.txt"
+    with decoy.open("xb") as out:
+        out.write(b"retain")
+    shell = Path(env["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    ps = [str(shell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]
+    probe = Child(ps + [str(ci / "cache-probe.ps1"), str(root), str(lab)], root,
+                  {**env, "GITHUB_ACTIONS": "true", "RUNNER_TEMP": str(runner)})
+    locks = [root / name for name in (".codex-portable.instance.lock", ".antigravity.instance.lock",
+                                       ".codex-browser.instance.lock")]
+    try:
+        probe.proc.stdin.close()
+        probe.until(lambda: (lab / "ready").is_file(), "offline empty-profile startup", timeout=120)
+        require(all(exclusive_lock_held(p) for p in locks), "Cache probe missing package locks")
+        (lab / "proceed").touch(exist_ok=False)
+        probe.finish(timeout=100)
+    finally:
+        probe.close()
+    require(not any(exclusive_lock_held(p) for p in locks), "Cache probe leaked locks")
+    activity = json.loads((lab / "done").read_bytes())
+    require(activity["requests"] == 0, "Unexpected page traffic during cache-only command")
+    require(before == snapshot_profile(profile), "Isolated clear changed persistent profile")
+    intact = decoy.is_file() and decoy.read_bytes() == b"retain"
+    print(f"BLOCKFILE_PROBE layout={location} profile_unchanged=true decoy_retained={intact} "
+          f"page_requests=0 denied_loopback={activity['denied']}", flush=True)
+
+    port, hits = origin
+    initial = hits.copy()
+    cold = work / "after-clear"
+    cold.mkdir()
+    (cold / "release").touch()
+    script = cold / "read.cjs"
+    options = {"port": port, "assets": CACHE_ASSETS, "resumed": True}
+    script.write_text(BROWSER_TASK.replace("PROBE_SETTINGS", json.dumps(options)), encoding="ascii")
+    owner = Child(ps + [str(root / "tool/automation/start-browser.ps1"), "-TaskAuthorized",
+                        "-Workspace", str(cold), "-TaskScript", str(script), "-TaskTimeoutSec", "90"], root, env)
+    try:
+        owner.proc.stdin.close()
+        owner.finish(timeout=135)
+    finally:
+        owner.close()
+    require((cold / "ready").read_text() == "portable-browser-ok", "Cold read did not finish")
+    small, large = (hits[name] - initial[name] for name in ("small", "large"))
+    print(f"BLOCKFILE_PROBE after_clear small_hits={small} large_hits={large} "
+          "cookie_local_storage_cache_storage=retained", flush=True)
+    require((small, large) == (1, 1), "Chromium did not demonstrate cold then warm HTTP reads")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -475,6 +571,8 @@ def main():
             for start in ("codex", "google"):
                 for close in ("codex", "google"):
                     check_scenario(root, env, work, start, close, start == close, origin)
+            if origin is not None:
+                probe_official_cache_clear(root, env, work, origin)
 
 
 if __name__ == "__main__":
