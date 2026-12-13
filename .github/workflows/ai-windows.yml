@@ -42,6 +42,14 @@ on:
       - 'tests/test_cli_model_options.ps1'
       - 'tests/test_launcher_argument_boundaries.ps1'
       - 'tool/codex-manual-login.py'
+      - 'login-json.ps1'
+      - 'login-json-http.py'
+      - '检查login_json.bat'
+      - 'tests/test_codex_manual_login.py'
+      - 'tests/test_browser_login_flow.ps1'
+      - 'tests/test_auth_*.ps1'
+      - 'tests/test_login_*'
+      - 'tests/fixtures/login-url-contract.json'
       - 'tool/httpx-build-inputs.json'
       - 'tool/release-httpx-inputs.py'
       - 'tool/package-release.py'
@@ -114,7 +122,12 @@ jobs:
           )
           .\tool\python\python.exe -I -B -X utf8 tests/test_pdf_library.py -v @pdfCases
           if ($LASTEXITCODE) { throw 'PDF conversion and ZIP checks failed' }
-          foreach ($test in 'test_browser_login_flow','test_antigravity_core','test_auth_snapshot_type','test_auth_fresh_transition') {
+          $offlineLoginCases = @(
+              'test_browser_login_flow','test_antigravity_core','test_auth_snapshot_type','test_auth_fresh_transition',
+              'test_login_json_containers','test_login_result_consistency','test_login_input_errors','test_login_refresh_quota',
+              'test_login_cache_replay','test_auth_credential_structure','test_login_scan_state'
+          )
+          foreach ($test in $offlineLoginCases) {
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
           }

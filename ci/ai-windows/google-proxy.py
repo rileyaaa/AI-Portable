@@ -60,7 +60,7 @@ def console(root, events, hit, action):
                         milestones.add(tag.decode("ascii"))
                     if b"Ctrl+C" in visible:
                         milestones.add("notice")
-                    if check_url(buf):
+                    if check_url(buf, streaming=True):
                         ready.set()
                         buf = b""
         except OSError:

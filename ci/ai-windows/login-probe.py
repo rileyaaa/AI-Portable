@@ -12,27 +12,32 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 
-def has_google_signin_url(output):
-    """Return only a boolean. Never forward a URL or include it in a failure."""
-    # Ignore terminal decoration, including invisible OSC hyperlink targets.
+def has_google_signin_url(output, *, streaming=False):
+    """Recognize a visible link; do not return or log any part of its contents."""
     visible = re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)", b"", output)
     visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", visible)
-    # Match both plain lines and soft wraps. Never glue the following
-    # "Enter code" prompt to the last query parameter of a wrapped URL.
-    lines = visible.splitlines()
-    for n in range(len(lines)):
-        joined = b"".join(lines[max(0, n - 15):n + 1])
-        for raw in re.findall(rb"https://accounts\.google\.com/[\x21-\x7e]+", joined):
-            try:
-                url = urlsplit(raw.decode("ascii"))
-                fields = parse_qs(url.query, keep_blank_values=True)
-            except ValueError:
-                continue
-            if (url.path in ("/o/oauth2/v2/auth", "/o/oauth2/auth")
-                    and fields.get("response_type") == ["code"]
-                    and all(len(fields.get(key, [])) == 1 and fields[key][0].strip()
-                            for key in ("client_id", "redirect_uri", "scope"))):
-                return True
+    # The CLI and ConPTY can split a long link over several reads or rows.
+    # A blank row or a prompt label separates the link from the next message.
+    # Reassemble first: a prefix may already contain all four required fields.
+    lines = visible.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    blocks = re.sub(rb"\n(?=\n|[^\s&%=?]+[ \t])", b"\t", lines)
+    joined = blocks.replace(b"\n", b"")
+    for match in re.finditer(rb"https://accounts\.google\.com/[^ \t]+", joined):
+        if streaming and match.end() == len(joined):
+            continue  # a partial read, not a visible terminator
+        raw = match[0]
+        if re.search(rb"[^\x21-\x7e]|%(?![0-9a-fA-F]{2})|[.]{3}$", raw):
+            continue
+        try:
+            url = urlsplit(raw.decode("ascii"))
+            fields = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict")
+        except ValueError:
+            continue
+        if (url.path in ("/o/oauth2/v2/auth", "/o/oauth2/auth")
+                and fields.get("response_type") == ["code"]
+                and all(len(fields.get(key, [])) == 1 and fields[key][0].strip()
+                        for key in ("client_id", "redirect_uri", "scope"))):
+            return True
     return False
 
 
@@ -66,7 +71,7 @@ def google(root, ready, release, env):
         buf = b""
         while chunk := child.stdout.read1(8192):
             buf = (buf + chunk)[-65536:]
-            if not observed.is_set() and has_google_signin_url(buf):
+            if not observed.is_set() and has_google_signin_url(buf, streaming=True):
                 observed.set()
 
     thread = threading.Thread(target=consume, daemon=True)

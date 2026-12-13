@@ -118,6 +118,27 @@ class ManualLoginTests(unittest.TestCase):
             for broken in (query.replace(field, b""), query + b"&" + field):
                 self.assertFalse(check(base + broken))
 
+    def test_google_probes_wait_for_visible_link_boundary_across_partial_reads(self):
+        check = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+        url = (b"https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture&redirect_uri=example%3A%2Fcallback"
+               b"&response_type=code&scope=openid%20profile%20email&state=inert")
+        prompt = b"\r\nEnter code: "
+        for width in (38, 58, 120, 512):
+            wrapped = b"\r\n".join(url[i:i + width] for i in range(0, len(url), width))
+            for end in range(1, len(wrapped) + 1):
+                with self.subTest(width=width, end=end):
+                    self.assertFalse(check(wrapped[:end], streaming=True))
+            for boundary in (prompt, b"\n\n", b"\nCode: ", b"\r\nPaste code here: "):
+                self.assertTrue(check(wrapped + boundary, streaming=True))
+        for continuation in (b"https://example", b"urn:test"):
+            wrapped = url + b"\r\n" + continuation
+            self.assertFalse(check(wrapped, streaming=True))
+            self.assertFalse(check(wrapped + b"&scope=duplicate" + prompt, streaming=True))
+            self.assertTrue(check(wrapped + prompt, streaming=True))
+        for broken in (url + b"\r\n&scope=duplicate", url + b"%2", url + b"&", url[:-5] + b"...",
+                       url[:-5] + b"\xe2\x80\xa6", b"\x1b]8;;" + url + b"\x1b\\Sign in\x1b]8;;\x1b\\"):
+            self.assertFalse(check(broken + prompt, streaming=True))
+
     def test_rejects_unexpected_issuer_and_callback(self):
         candidates = [URL + "&redirect_uri=", URL.replace("auth.openai.com", "example.test"), URL.replace("127.0.0.1", "example.test"),
                       URL.replace("/oauth/authorize", "/oauth/other"), URL.replace("1455", "0")]

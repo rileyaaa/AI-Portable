@@ -79,8 +79,10 @@ $parsed=[DateTimeOffset]::Parse($cred.Expires)
 Assert-Case ($parsed -ge $before.AddSeconds(3599) -and $parsed -le [DateTimeOffset]::UtcNow.AddSeconds(3600)) 'Server lifetime not used.'
 Write-Output 'PASS refreshed canonical and existing alias tokens, explicit expiry and expired marker'
 $nested=New-TestCredential '{"access_token":"synthetic-a","refresh_token":"synthetic-r","account_id":"synthetic-account"}' '{"expires":"2020-01-01T00:00:00Z","credentials":[{"note":"sibling"}]}'
+# Compare with the parsed parent; PowerShell 7 can deserialize ISO dates as DateTime.
+$parentBefore=($nested.RootJson | ConvertTo-Json -Depth 16 -Compress)
 $null=Refresh-Credential -Path $path -Credential $nested
-Assert-Case ($nested.Json.expires -and $nested.Json.expires -eq $nested.Expires -and $nested.RootJson.expires -ceq $oldExpiry -and $nested.RootJson.credentials[0].note -ceq 'sibling') 'Shared parent expiry or sibling changed.'
+Assert-Case ($nested.Json.expires -and $nested.Json.expires -eq $nested.Expires -and $parentBefore -ceq ($nested.RootJson | ConvertTo-Json -Depth 16 -Compress) -and $nested.RootJson.credentials[0].note -ceq 'sibling') 'Shared parent expiry or sibling changed.'
 Write-Output 'PASS refresh overrides stale parent fallback on selected entry only'
 $script:Response.Json=[pscustomobject]@{access_token='synthetic-access-only'}
 $null=Refresh-Credential -Path $path -Credential $cred
