@@ -236,7 +236,9 @@ function Find-CodexPortableModelInstructions {
         [void]$InstructionCandidates.Add((Join-Path $Script:CodexPortableRoot ($Name + "-unrestricted.md")))
         [void]$InstructionCandidates.Add((Join-Path $Script:CodexPortableRoot ("Version_History\" + $Name + "-unrestricted.md")))
     }
-    $PortableInstructionsFile = Get-ChildItem -LiteralPath @($InstructionCandidates) -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    # A same-named directory is not an instruction file. Never enumerate its contents.
+    $PortableInstructionsFile = Get-Item -LiteralPath @($InstructionCandidates) -ErrorAction SilentlyContinue |
+        Where-Object { -not $_.PSIsContainer } | Select-Object -First 1
     return $(if ($null -eq $PortableInstructionsFile) { "" } else { $PortableInstructionsFile.FullName })
 }
 

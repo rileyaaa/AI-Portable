@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -26,12 +27,12 @@ class Dispatcher(unittest.TestCase):
                 "(ConvertTo-Json -InputObject $record -Compress))\n"
                 "if ($args.Count) { exit 17 }; exit 80\n", encoding="utf-8-sig")
 
-    def invoke(self, *args, feed=""):
+    def invoke(self, *args, feed="", cwd=None, env=None):
         result = self.dir / "seen.json"
         result.unlink(missing_ok=True)
         proc = subprocess.run([POWERSHELL, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
                                "-File", str(self.entry), *args], input=feed.encode(), capture_output=True,
-                              cwd=self.dir, timeout=20)
+                              cwd=cwd or self.dir, env=env, timeout=20)
         if proc.returncode not in (0, 17, 80):
             self.fail(proc.stderr.decode(errors="replace"))
         record = json.loads(result.read_text(encoding="utf-8-sig")) if result.exists() else None
@@ -47,6 +48,51 @@ class Dispatcher(unittest.TestCase):
         for flags, provider in (([], "codex"), (["--codex"], "codex"), (["--antigravity"], "antigravity")):
             args = ["exec", "一 二", "--antigravity", "--codex", "a&b", "x=y"]
             self.assertEqual(self.invoke(*flags, *args), (17, dict(provider=provider, argv=args)))
+
+    def test_moved_legacy_settings_survive_instruction_install(self):
+        old = self.dir / "Codex Portable 舊"
+        moved = self.dir / "AI 新版 [2026] O'Neil"
+        (old / "tool").mkdir(parents=True)
+        for name in ("run-ai.ps1", "run-antigravity.ps1", "run-codex.ps1"):
+            shutil.copyfile(self.dir / name, old / name)
+        for name in ("env.ps1", "tool/codex-instruct.py"):
+            shutil.copyfile(ROOT / name, old / name)
+        # Run the real settings loader before the inert Codex adapter.
+        adapter = old / "run-codex.ps1"
+        adapter.write_text(
+            ". (Join-Path $PSScriptRoot 'env.ps1')\n"
+            "if ($env:CODEX_AUTH_MODE -cne 'last' -or $env:CODEX_MODEL -cne 'fixture' -or "
+            "$env:PORTABLE_TEST_LABEL -cne $env:EXPECTED_LABEL -or "
+            "$env:CODEX_INSTALL_DIR -ne $PSScriptRoot -or "
+            "$env:CODEX_MODEL_INSTRUCTIONS_FILE -cne $env:EXPECTED_FILE) { throw 'settings mismatch' }\n"
+            + adapter.read_text(encoding="utf-8-sig"), encoding="utf-8-sig")
+        label = "舊\u2028跨\u2029行\x85文字"
+        settings = ("$env:CODEX_AUTH_MODE = 'last'\r\n$env:CODEX_MODEL = 'fixture'\r\n"
+                    f"$env:PORTABLE_TEST_LABEL = '{label}'\r\n"
+                    "$env:CODEX_MODEL_INSTRUCTIONS_FILE = 'old.md' # keep this\r\n")
+        (old / "env.local.ps1").write_bytes(settings.encode())
+        (old / "input.md").write_bytes(b"fixture only")
+        old.rename(moved)
+        old.mkdir()
+        sentinel = old / "env.local.ps1"
+        sentinel.write_bytes(b"# untouched")
+        self.dir, self.entry = moved, moved / "run-ai.ps1"
+        env = dict(os.environ, CODEX_INSTALL_DIR=str(old), CODEX_HOME=str(moved / "home"),
+                   EXPECTED_LABEL=label, EXPECTED_FILE="old.md")
+        codex = (17, dict(provider="codex", argv=["--version"]))
+        self.assertEqual(self.invoke("--version", cwd=old, env=env), codex)
+        subprocess.run([sys.executable, "-IB", "-X", "utf8", str(moved / "tool/codex-instruct.py"),
+                        "-f", "input.md", "-n", "新 O'Neil"], cwd=old, env=env,
+                       check=True, capture_output=True, timeout=20)
+        env["EXPECTED_FILE"] = "新 O'Neil.md"
+        self.assertEqual(self.invoke("--CoDeX", "--version", cwd=old, env=env), codex)
+        self.assertEqual(self.invoke("--AnTiGrAvItY", "--version", cwd=old, env=env),
+                         (17, dict(provider="antigravity", argv=["--version"])))
+        self.assertEqual((moved / "home" / env["EXPECTED_FILE"]).read_bytes(), b"fixture only")
+        self.assertEqual((moved / "env.local.ps1").read_bytes(),
+                         settings.replace("old.md", "新 O''Neil.md").encode())
+        self.assertEqual(list(old.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_bytes(), b"# untouched")
 
 
 if __name__ == "__main__":

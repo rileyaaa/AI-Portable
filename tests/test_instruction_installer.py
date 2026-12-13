@@ -81,6 +81,52 @@ class InstructionInstallerTests(unittest.TestCase):
         self.assertEqual(sentinel.read_text(), "SENTINEL - do not read or overwrite")
         self.assertFalse((old / "home").exists())
 
+    def test_edit_only_the_instruction_value_preserving_mixed_settings_bytes(self):
+        module = self.load()
+        local = self.root / "env.local.ps1"
+        prefix = "$env:LABEL = '新\u2028舊\u2029字\x85元\v值'  \r\n# other\r"
+        suffix = "\t# keep this note\n$env:CODEX_MODEL='fixture'  \r\n\r\n"
+        key = "$env:CODEX_MODEL_INSTRUCTIONS_FILE = "
+        for encoding in ("utf-8", "utf-8-sig"):
+            with self.subTest(encoding=encoding):
+                original = prefix + key + "'old # O''Neil.md'" + suffix
+                expected = prefix + key + "'test # O''Neil.md'" + suffix
+                local.write_bytes(original.encode(encoding))
+                self.assertTrue(module.update_env_local(local, "test # O'Neil.md", self.root))
+                self.assertEqual(local.read_bytes(), expected.encode(encoding))
+                self.assertFalse(module.update_env_local(local, "test # O'Neil.md", self.root))
+
+    def test_deduplicate_mixed_case_assignments_without_losing_user_notes(self):
+        local = self.root / "env.local.ps1"
+        local.write_bytes(b'  $ENV:codex_model_instructions_file  = "old#one.md"  # first\r\n'
+                          b"$env:CODEX_MODEL_INSTRUCTIONS_FILE = 'old#two.md' # second")
+        self.assertEqual(self.run_main(self.load()), 0)
+        saved = local.read_bytes()
+        self.assertEqual(saved.lower().count(b"codex_model_instructions_file"), 1)
+        self.assertIn(b"'synthetic.md'  # first\r\n", saved)
+        self.assertTrue(saved.endswith(b"# second"))
+
+    def test_append_settings_preserves_nonterminated_last_user_row(self):
+        local = self.root / "env.local.ps1"
+        original = b"# user note\r\n$env:CODEX_MODEL='fixture'  "
+        local.write_bytes(original)
+        self.assertEqual(self.run_main(self.load()), 0)
+        data = local.read_bytes()
+        self.assertTrue(data.startswith(original + b"\r\n"))
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+
+    def test_unrecognized_assignment_keeps_both_original_files(self):
+        local = self.root / "env.local.ps1"
+        original = b"$env:CODEX_MODEL_INSTRUCTIONS_FILE = 'legacy.md' EXTRA_USER_DATA"
+        local.write_bytes(original)
+        target = self.prepare_existing_instructions()
+        content = target.read_bytes()
+        with self.assertRaises(SystemExit) as error:
+            self.run_main(self.load())
+        self.assertNotIn("EXTRA_USER_DATA", str(error.exception))
+        self.assertEqual(local.read_bytes(), original)
+        self.assertEqual(target.read_bytes(), content)
+
     def test_linked_ancestor_rejected_before_marker_probe(self):
         alias = self.base / "linked parent"
         self.symlink(self.base, alias, directory=True)
@@ -282,12 +328,12 @@ class InstructionInstallerTests(unittest.TestCase):
         original = target.read_bytes()
         local = self.root / "env.local.ps1"
         local.write_bytes(b"# Synthetic local settings.\n")
-        read_text = Path.read_text
+        read_bytes = Path.read_bytes
         def unreadable(path, *args, **kwargs):
             if path == local:
                 raise PermissionError("Synthetic config read failure")
-            return read_text(path, *args, **kwargs)
-        with mock.patch.object(Path, "read_text", autospec=True, side_effect=unreadable):
+            return read_bytes(path, *args, **kwargs)
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=unreadable):
             with self.assertRaises(PermissionError):
                 self.run_main(self.load())
         self.assertEqual(target.read_bytes(), original)

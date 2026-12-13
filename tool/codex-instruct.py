@@ -171,45 +171,45 @@ def read_utf8_ps1(path: Path, root: Path) -> str:
         return ""
     _reject_existing_hardlink(path, "env.local.ps1")
     try:
-        return path.read_text(encoding="utf-8-sig")
+        # Keep the user's BOM and exact line endings; text mode normalizes CRLF.
+        return path.read_bytes().decode("utf-8")
     except UnicodeDecodeError as exc:
         raise SystemExit(f"env.local.ps1 must be UTF-8 (BOM optional): {path}") from exc
 
 def update_env_local(env_local: Path, md_filename: str, root: Path, *, dry_run: bool = False) -> bool:
     """Persist exactly one launcher-interface assignment without touching other secrets."""
-    content = read_utf8_ps1(env_local, root)
+    original = read_utf8_ps1(env_local, root)
+    content = original.removeprefix("\ufeff")
     value = md_filename.replace("'", "''")
     target = f"$env:CODEX_MODEL_INSTRUCTIONS_FILE = '{value}'"
-    lines = content.splitlines()
-    output: list[str] = []
+    # Match Import-CodexPortableLocalEnv: NEL, VT and Unicode line/paragraph
+    # separators are legal *inside* values, not new assignments.
+    parts = re.split(r"(\r\n|\r|\n)", content)
     replaced = False
-    changed = False
-    assignment_re = re.compile(r"^\s*\$env:CODEX_MODEL_INSTRUCTIONS_FILE\s*=", re.IGNORECASE)
-    for line in lines:
-        stripped = line.strip()
-        if assignment_re.match(line):
-            if not replaced:
-                output.append(target)
-                replaced = True
-                if stripped != target:
-                    changed = True
-            else:
-                changed = True
+    key = re.compile(r"^(\s*)(?ai:\$env:CODEX_MODEL_INSTRUCTIONS_FILE)\s*=\s*")
+    literal = re.compile(r"""(?:'(?:''|[^'])*'|"[^"]*")(\s*(?:#.*)?)""")
+    for index in range(0, len(parts), 2):
+        match = key.match(parts[index])
+        if not match:
             continue
-        output.append(line)
+        value_match = literal.fullmatch(parts[index], match.end())
+        if not value_match:
+            raise SystemExit("Invalid CODEX_MODEL_INSTRUCTIONS_FILE assignment; settings left unchanged.")
+        # Deduplicate assignments, not the user's notes. A # inside quotes
+        # belongs to the old filename, not to the trailing comment.
+        parts[index] = match[1] + ("" if replaced else target) + value_match[1]
+        replaced = True
+    updated = "".join(parts)
     if not replaced:
-        if output and output[-1].strip():
-            output.append("")
-        output.append("# Managed by tool/codex-instruct.py; relative to portable CODEX_HOME.")
-        output.append(target)
-        changed = True
+        newline = parts[1] if len(parts) > 1 else "\n"
+        if content and not content.endswith(("\n", "\r")):
+            updated += newline
+        updated += "# Managed by tool/codex-instruct.py; relative to portable CODEX_HOME." + newline
+        updated += target + newline
+    changed = updated != content
     if changed and not dry_run:
-        _atomic_write_text(
-            env_local,
-            "\n".join(output).rstrip() + "\n",
-            encoding="utf-8-sig",
-            root=root,
-        )
+        encoding = "utf-8-sig" if not original or original.startswith("\ufeff") else "utf-8"
+        _atomic_write_text(env_local, updated, encoding=encoding, root=root)
     return changed
 
 def main() -> int:
