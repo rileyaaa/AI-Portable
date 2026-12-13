@@ -232,7 +232,9 @@ def check_file_options(args, work):
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
 
 
-SHARED_RUNTIMES = {"tool/node/node.exe"} | {
+SHARED_RUNTIMES = {
+    "tool/node/node.exe", "tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
+} | {
     "tool/python/" + name for name in """
     python.exe python3.dll python314.dll python314._pth python314.zip
     vcruntime140.dll vcruntime140_1.dll _ctypes.pyd libffi-8.dll libcrypto-3.dll
@@ -291,7 +293,7 @@ def check_shared_resources(root, env):
         # File paths come from the launcher, never from editable inventory data.
         runtime = cli["runtime_sha256"]
         if not isinstance(runtime, dict) or runtime.keys() != SHARED_RUNTIMES:
-            raise PortableError("共享 Python、Node 运行库清单不完整。")
+            raise PortableError("共享工具与运行库清单不完整。")
         for name in sorted(SHARED_RUNTIMES):
             verify(name, runtime[name])
         versions = read_manifest("tool/automation/versions.json")

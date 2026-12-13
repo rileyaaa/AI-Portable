@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import uuid
 
 root = Path(os.environ["AI_ROOT"])
@@ -46,6 +47,29 @@ for path in shared:
     if not re.search(rb"(?<![0-9.])" + re.escape(version.encode("ascii")) + rb"(?![0-9.])", probe.stdout):
         raise AssertionError("unexpected CLI version: " + path.name)
 print("PASS shared fd, rg and jq native versions")
+
+# 7z can fall back to an installed copy of the DLL. Check the library path
+# it actually reports and complete a Unicode round trip in our own workspace.
+archiver = root / "tool/bin/7z.exe"
+library = archiver.with_suffix(".dll")
+with tempfile.TemporaryDirectory(dir=root / "work") as scratch:
+    def seven(*args):
+        return subprocess.run([str(archiver), *args], cwd=scratch, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, check=True).stdout
+
+    info = seven("i", "-sccUTF-8").decode("utf-8")
+    version = pins["runtime_versions"]["7zip"]
+    libs = re.findall(r"(?m)^[ \t]*[0-9]+ : ([0-9]+[.][0-9]+) : ([^\r\n]+)", info)
+    if (not re.search(r"7-Zip(?: \(.*?\))? " + re.escape(version) + r"\b", info)
+            or [(v, Path(p).resolve(strict=True)) for v, p in libs] != [(version, library.resolve(strict=True))]):
+        raise AssertionError("unexpected bundled 7-Zip version or library path")
+    sample = Path(scratch) / "压缩 归档.txt"
+    sample.write_bytes("AI Portable 中文".encode())
+    seven("a", "-t7z", "test.7z", sample.name)
+    if seven("x", "-so", "test.7z", sample.name) != sample.read_bytes():
+        raise AssertionError("bundled 7-Zip round trip failed")
+shared.extend((archiver, library, root / "tool/licenses/7zip/LICENSE.txt"))
+print("PASS bundled 7-Zip EXE, loaded DLL version and path, Unicode archive round trip")
 subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
                 str(Path(__file__).with_name("shared_runtime.py").resolve())],
                cwd=root / "work", check=True, timeout=90, stdin=subprocess.DEVNULL)
@@ -63,7 +87,7 @@ try:
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS independent fd, rg, jq and seven embedded import digest checks")
+print("PASS shared fd, rg, jq, 7-Zip files and seven embedded import digest checks")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.

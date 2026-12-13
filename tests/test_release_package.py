@@ -201,10 +201,19 @@ class ReleasePackageTests(unittest.TestCase):
                      "Lib/site-packages/pymupdf/__init__.py", "Lib/site-packages/pymupdf4llm/__init__.py",
                      "Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py"):
             self.assertIn("tool/python/" + name, required)
+        for name in ("tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt"):
+            self.assertIn(name, required)
+            self.assertEqual(required[name], hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
         files = {name: {"sha256": digest} for name, digest in required.items()}
+        tools = inventory["tools"]
+        files.update({row["windows_path"]: {"sha256": row["windows_sha256"]} for row in tools})
         release.check_ai_runtime_pins(inventory, files)
-        for name in required:
-            with self.subTest(changed=name), self.assertRaisesRegex(ValueError, "runtime inventory"):
+        for bad in (None, {}, [None], tools[1:], tools + [tools[0]],
+                    [dict(tools[0], windows_path=tools[1]["windows_path"]), *tools[1:]]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "CLI tool inventory"):
+                release.check_ai_runtime_pins(dict(inventory, tools=bad), files)
+        for name in files:
+            with self.subTest(changed=name), self.assertRaisesRegex(ValueError, "inventory"):
                 release.check_ai_runtime_pins(inventory, {**files, name: {"sha256": "0" * 64}})
         for bad in (None, {}, {"schemaVersion": 1}, dict(inventory, runtime_sha256={})):
             with self.assertRaisesRegex(ValueError, "runtime inventory"):
@@ -215,7 +224,10 @@ class ReleasePackageTests(unittest.TestCase):
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
-        self.write("tool/cli-versions.json", json.dumps({"schemaVersion": 1, "runtime_sha256": {
+        tools = [{"name": n, "windows_path": f"tool/bin/{n}.exe",
+                  "windows_sha256": hashlib.sha256((self.root / f"tool/bin/{n}.exe").read_bytes()).hexdigest()}
+                 for n in ("fd", "rg", "jq")]
+        self.write("tool/cli-versions.json", json.dumps({"schemaVersion": 1, "tools": tools, "runtime_sha256": {
             name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in release.AI_RUNTIMES
         }}).encode())
         metadata = json.loads((self.root / "cores/codex/codex-package.json").read_bytes())

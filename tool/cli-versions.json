@@ -37,12 +37,16 @@
     }
   ],
   "runtime_versions": {
+    "7zip": "26.06",
     "python": "3.14.10",
     "node": "26.14.0",
     "pymupdf": "1.26.6",
     "pymupdf4llm": "0.2.9"
   },
   "runtime_sha256": {
+    "tool/bin/7z.exe": "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+    "tool/bin/7z.dll": "500db9eb17f3c21b729ba41dd02ecfe1823da05028c7e4ba129084cc74cc364e",
+    "tool/licenses/7zip/LICENSE.txt": "519ac0a4bded9c18ea02e0afb71f663d8c47373bd9facd3ac96a79f51d77765d",
     "tool/node/node.exe": "14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623",
     "tool/python/python.exe": "d718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000",
     "tool/python/python3.dll": "7bb0a7df2d5cb829319dd8d122039843e2a762361bb5a61bb5d24ca34f4040b5",

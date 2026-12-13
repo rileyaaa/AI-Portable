@@ -99,7 +99,7 @@ if ($PromptHostScan -and -not $ScanHostResidue) {
 function Get-FixedPackageDirectoryState {
     param([string]$DirectoryRoot,[string]$Relative)
     # Only fixed names under the root already checked by this script's bootstrap.
-    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|@npmcli|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
+    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|7zip|@npmcli|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
     if ($Relative -cnotmatch ('\A' + $segmentPattern + '(?:\\' + $segmentPattern + ')*\z')) {
         return 'UNVERIFIABLE'
     }
@@ -227,6 +227,7 @@ Write-Output 'ANTIGRAVITY_CREDENTIAL_STORE=NOT_INSPECTED'
 # tool or infer filesystem paths from the browser inventory or user profiles.
 function Get-InvalidSharedRuntimeFiles {
     $embedded = @(
+        'tool/bin/7z.exe', 'tool/bin/7z.dll', 'tool/licenses/7zip/LICENSE.txt',
         'tool/node/node.exe', 'tool/python/python.exe', 'tool/python/python3.dll',
         'tool/python/python314.dll', 'tool/python/python314._pth', 'tool/python/python314.zip',
         'tool/python/vcruntime140.dll', 'tool/python/vcruntime140_1.dll',

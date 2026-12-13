@@ -1,5 +1,11 @@
 # 开发与维护记录
 
+## 2026-12-13 共用压缩工具和命令行校验
+
+- 按 [7-Zip 官方 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) 的 `7z2606-x64.exe`（SHA-256 `9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec`）解包核对。现有 7z.exe 和 7z.dll 与原件字节一致；授权文件更正为同一安装包中的 License.txt，不是 7-Zip Extra 的 7za.exe 文本。三份文件的摘要在 [cli-versions.json](tool/cli-versions.json)。
+- 解压后的 Windows 回归用 `7z i` 核实 DLL 来自当前包，再做中文文件名的压缩解压。不能只读 EXE 版本：[上游实现](https://github.com/ip7z/7zip/blob/26.06/CPP/7zip/UI/Common/LoadCodecs.cpp#L187-L207) 在缺少相邻 DLL 和组件目录时会查找已安装的目录。打包回读同时核对 fd、rg、jq 的包内路径及 SHA-256，不允许缺项或重名。
+- Codex 的无效登录选项返回上一级，不再误选 API 并覆盖 `home/mode`。根启动器与两份现行打包模板保持一致。
+
 ## 2026-12-13 PDF 转换依赖
 
 - 共用运行库清单补入 14 个 Python 模块（PyMuPDF 1.26.6、PyMuPDF4LLM 0.2.9）。同版本离线转换逐一移除 22 个 Python 文件，只有影响当前导入或转换的 14 个列为必需。Windows 在解压包内核对已加载的模块来源，缺少入口时不要创建空库。

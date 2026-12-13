@@ -52,7 +52,9 @@ tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
 """.split())
 AI_SOURCE_LAUNCHERS = {f"Version_History/{mode}专用包-run-codex.ps1" for mode in ("常用模式", "YOLO mode")}
 AI_MAINTAINER_FILES = {"tool/setup-tools.ps1", "tool/python-lock.py", "tool/refresh-python-cli-shims.py"}
-AI_RUNTIMES = {"tool/node/node.exe"} | {
+AI_RUNTIMES = {
+    "tool/node/node.exe", "tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
+} | {
     "tool/python/" + name for name in """
     python.exe python3.dll python314.dll python314._pth python314.zip
     vcruntime140.dll vcruntime140_1.dll _ctypes.pyd libffi-8.dll libcrypto-3.dll
@@ -455,6 +457,15 @@ def check_ai_runtime_pins(inventory, files: dict) -> None:
     if (not isinstance(inventory, dict) or inventory.get("schemaVersion") != 1
             or inventory.get("runtime_sha256") != {name: files[name]["sha256"] for name in AI_RUNTIMES}):
         raise ValueError("Shared runtime inventory differs from the AI package.")
+    tools = inventory.get("tools")
+    if not isinstance(tools, list) or not all(isinstance(row, dict) for row in tools):
+        raise ValueError("Malformed CLI tool inventory.")
+    for name in ("fd", "rg", "jq"):
+        matches = [row for row in tools if row.get("name") == name]
+        member = f"tool/bin/{name}.exe"
+        if (len(matches) != 1 or matches[0].get("windows_path") != member
+                or matches[0].get("windows_sha256") != files[member]["sha256"]):
+            raise ValueError("CLI tool inventory differs from the AI package: " + name)
 
 
 def verify_zip(archive: Path, files: dict, *, codex_version: str | None = None,

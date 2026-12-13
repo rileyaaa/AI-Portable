@@ -40,7 +40,8 @@ imports = {Path(m.__file__).resolve(strict=True) for n, m in tuple(sys.modules.i
 for name in inventory["runtime_sha256"]:
     if name.endswith(".py") and root / name not in imports:
         raise AssertionError("missing or non-package PDF import: " + name)
-    if not name.endswith((".pyd", ".dll")):
+    # 7z.dll is loaded by the archive tool, not this Python interpreter.
+    if not name.startswith("tool/python/") or not name.endswith((".pyd", ".dll")):
         continue
     matches = loaded.get(Path(name).name.casefold(), [])
     if len(matches) != 1 or matches[0].resolve(strict=True) != root / name:
