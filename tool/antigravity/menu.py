@@ -499,7 +499,8 @@ def check_profile(home):
     while pending:
         with os.scandir(pending.pop()) as entries:
             for entry in entries:
-                info = entry.stat(follow_symlinks=False)
+                # Windows DirEntry.stat reports st_nlink=0 even on ordinary files.
+                info = os.stat(entry.path, follow_symlinks=False)
                 if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
                         or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
                     raise PortableError("Google 个人目录含链接，请检查 antigravity/home。")

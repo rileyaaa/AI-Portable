@@ -164,6 +164,13 @@ class GoogleMenuTest(unittest.TestCase):
         menu.check_file_options(["--project", ".", "--settings=settings.json", "--log-file", "trace.log"], self.work)
         menu.check_file_options(["-p", "--log-file", "--", "--project=.."], self.work)
 
+    def test_normal_profile_with_settings_and_skill_guides_is_accepted(self):
+        folder = self.home / ".gemini/config/skills/test"
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text("guide")
+        self.session.prefs.save(self.session.config)
+        menu.check_profile(self.home)
+
     def test_rejects_nested_linked_profile_and_log_without_touching_target(self):
         folder = self.home / ".gemini/antigravity-cli"
         folder.mkdir(parents=True)
