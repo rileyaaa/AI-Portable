@@ -8,6 +8,7 @@ import ctypes
 import hashlib
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 
@@ -75,19 +76,30 @@ def windows_paths():
 
 
 def validate_local(root, env, native_temp):
-    home = root / "home-runtime"
+    google = "ANTIGRAVITY_PORTABLE_ROOT" in env
+    if google:
+        if any(name.upper().startswith("CODEX_") for name in env):
+            raise ValueError("mixed adapter environment")
+        home = root / "antigravity/home"
+        paths = {"ANTIGRAVITY_PORTABLE_ROOT": root, "ANTIGRAVITY_PORTABLE_HOME": home,
+                 "ANTIGRAVITY_PORTABLE_ANDROID_TOOLS": root / "tool/android/platform-tools",
+                 "HOME": home}
+    else:
+        home = root / "home-runtime"
+        paths = {"CODEX_INSTALL_DIR": root}
     android = home / ".android"
-    paths = {"CODEX_INSTALL_DIR": root, "USERPROFILE": home,
-             "ANDROID_USER_HOME": android, "ANDROID_SDK_HOME": home,
-             "ADB_VENDOR_KEYS": android / "adbkey"}
+    paths.update(USERPROFILE=home, ANDROID_USER_HOME=android, ANDROID_SDK_HOME=home,
+                 ADB_VENDOR_KEYS=android / "adbkey")
     for name, expected in paths.items():
         actual = local_path(root, env.get(name))
         if not same(actual, expected):
             raise ValueError("configured path mismatch")
-        ordinary(actual, name != "ADB_VENDOR_KEYS", allow_missing=True)
+        ordinary(actual, name != "ADB_VENDOR_KEYS", allow_missing=not google or name == "ADB_VENDOR_KEYS")
     if any(name in env for name in STRIP):
         raise ValueError("inherited ADB server selection")
     tmp = local_path(root, env.get("TEMP"))
+    if google and (not same(tmp.parent, root / "antigravity/tmp") or not re.fullmatch("[0-9a-f]{32}", tmp.name)):
+        raise ValueError("unexpected Antigravity session directory")
     for name in ("TMP", "TMPDIR"):
         if not same(local_path(root, env.get(name)), tmp):
             raise ValueError("temp alias mismatch")
@@ -95,7 +107,7 @@ def validate_local(root, env, native_temp):
         raise ValueError("native temp mismatch")
     ordinary(tmp, True)
     log = env.get("ANDROID_ADB_LOG_PATH")
-    if log and not same(local_path(root, log), tmp / "adb.log"):
+    if (google or log) and not same(local_path(root, log), tmp / "adb.log"):
         raise ValueError("log path mismatch")
     ordinary(tmp / "adb.log", False, allow_missing=True)
     ordinary(android / "adbkey.pub", False, allow_missing=True)

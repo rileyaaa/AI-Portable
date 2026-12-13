@@ -284,6 +284,27 @@ def check_shared_resources(root, env):
         raise PortableError("共享资源或校验清单缺失、损坏，请重新解压完整便携包。") from exc
 
 
+def adb_preflight(root, env):
+    """Check the adapter layout and pinned binary, never the device or an ADB server."""
+    helper = root / "tool/portable-adb.py"
+    ordinary(helper)
+    if not helper.is_file():
+        raise PortableError("缺少 ADB 离线检查脚本。")
+    try:
+        result = subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", str(helper), "--check"],
+                                cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        raise PortableError("ADB 配置检查无法完成。") from None
+    # Both documented returns confirm configuration, but neither permits
+    # native launch. A silent zero or an unknown exit is never success.
+    blocked = {3: "BLOCKED_PROFILE", 4: "BLOCKED_NATIVE_UNVALIDATED"}.get(result.returncode)
+    expected = f"ADB_GUARD={blocked} config=PASS temp=PASS native=NOT_RUN"
+    if not blocked or result.stdout.strip() != expected.encode("ascii"):
+        raise PortableError("ADB 配置或工具校验失败。")
+    return expected
+
+
 class Session:
     def __init__(self, root, home, work):
         self.root = root
@@ -519,6 +540,7 @@ class Session:
                 raise PortableError(f"{program} 版本检查超时。") from None
             if result.returncode:
                 raise PortableError(f"{program} 版本检查失败。")
+        print(adb_preflight(self.root, env))
         self.prepare(offline=True)
         print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")

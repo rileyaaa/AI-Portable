@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -272,6 +273,76 @@ class OfficeOutputBoundaryTests(unittest.TestCase):
         invoke(upper, "second")
         with ZipFile(upper) as archive:
             self.assertEqual(archive.read("[Content_Types].xml"), ElementTree.tostring(types))
+
+    def test_docx_comment_cli_reopens_legacy_parts_and_rejects_duplicate_ids(self):
+        script = ROOT / "home/skills/docx/scripts/comment.py"
+        word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        w14 = "http://schemas.microsoft.com/office/word/2010/wordml"
+        source, output = self.package / "有註解.docx", self.package / "copy.docx"
+
+        def invoke(*args, expected=0):
+            env = os.environ.copy()
+            # Windows CI runs the bundled ._pth interpreter unmodified. On a
+            # POSIX host load the same package-local pure-Python XML parser.
+            if os.name != "nt":
+                env["PYTHONPATH"] = str(ROOT / "tool/python/Lib/site-packages")
+            result = subprocess.run([sys.executable, "-B", str(script), *map(str, args)],
+                                    cwd=self.package, capture_output=True, timeout=20, env=env)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+        with ZipFile(source, "w") as archive:
+            write_docx_inventory(archive)
+            archive.writestr("word/document.xml", f'<w:document xmlns:w="{word}"><w:body>'
+                             '<w:p><w:r><w:commentReference w:id="3"/></w:r></w:p></w:body></w:document>')
+        invoke(source, "old", "--id", 3)
+        with ZipFile(source) as archive:
+            parts = {name: archive.read(name) for name in archive.namelist()}
+        # Use noncanonical prefixes in the three existing extension parts too.
+        for name in ("commentsExtended", "commentsIds", "commentsExtensible"):
+            key = f"word/{name}.xml"
+            parts[key] = ElementTree.tostring(ElementTree.fromstring(parts[key]))
+        for case in ("missing-w14", "renamed", "foreign", "utf16"):
+            with self.subTest(case=case):
+                prefix = "w" if case == "missing-w14" else "alt"
+                other = 'xmlns:w="urn:other" xmlns:w14="urn:foreign"' if case == "foreign" else ""
+                ext = "" if case == "missing-w14" else f'xmlns:v="{w14}" v:paraId="00112233"'
+                old = (f'<{prefix}:comments xmlns:{prefix}="{word}" {other}>'
+                       f'<{prefix}:comment {prefix}:id="03" {prefix}:author="A"><{prefix}:p {ext}>'
+                       f'<{prefix}:r><{prefix}:t>old</{prefix}:t></{prefix}:r></{prefix}:p>'
+                       f'</{prefix}:comment></{prefix}:comments>')
+                parts["word/comments.xml"] = old.encode("utf-16" if case == "utf16" else "utf-8")
+                with ZipFile(source, "w") as archive:
+                    for name, content in parts.items():
+                        archive.writestr(name, content)
+                original = source.read_bytes()
+                opts = [] if case == "missing-w14" else ["--parent", 3]
+                invoke(source, "new & <text>", "-o", output, *opts)
+                self.assertEqual(source.read_bytes(), original)
+                with ZipFile(output) as archive:
+                    comments = ElementTree.fromstring(archive.read("word/comments.xml"))
+                    self.assertEqual([c.get(f"{{{word}}}id") for c in comments], ["03", "4"])
+                    self.assertIn("new & <text>", "".join(comments[1].itertext()))
+                    if opts:
+                        extended = ElementTree.fromstring(archive.read("word/commentsExtended.xml"))
+                        self.assertEqual(extended[-1].get(
+                            "{http://schemas.microsoft.com/office/word/2012/wordml}paraIdParent"), "00112233")
+                invoke(output, "reply", "--parent", 4)
+                saved = output.read_bytes()
+                invoke(source, "conflict", "--id", 3, "-o", output, expected=1)
+                self.assertEqual(output.read_bytes(), saved)
+                self.assertEqual(source.read_bytes(), original)
+
+        # An unpacked input must also survive a late malformed extension.
+        unpacked = self.package / "unpacked"
+        parts["word/commentsExtensible.xml"] = b"<unexpected/>"
+        for filename, content in parts.items():
+            path = unpacked / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        invoke(unpacked, "invalid", expected=1)
+        self.assertEqual({p.relative_to(unpacked).as_posix(): p.read_bytes()
+                          for p in unpacked.rglob("*") if p.is_file()}, parts)
 
     def test_excel_counts_cell_error_type_not_error_like_text(self):
         try:

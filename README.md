@@ -301,7 +301,7 @@ Android Platform Tools 37.0.1 随包放在 `tool/android/platform-tools/`，不�
 
 以上仅为路径和调用示例，不代表 Windows 实际执行已验证，也不代表没有包外写入。
 
-ADB 仍只允许包内受保护检查 `tool\python\python.exe -I -B tool\portable-adb.py --check`。原生 ADB 仍未完成安全 profile / 设备 / 进程与文件清理验收，不把退出 2/3/4 或版本字符串视作可运行授权。通用 OCR、完整 SDK/JDK、Appium、LibreOffice、Pandoc 等未预置；课件简中 OCR 备援是独立例外。
+Antigravity 菜单 I 也会核对自己的临时目录和工具摘要。看到「config=PASS temp=PASS native=NOT_RUN」只代表配置与临时目录通过，不代表可以连接设备。ADB 仍只允许包内受保护检查 `tool\python\python.exe -I -B tool\portable-adb.py --check`。原生 ADB 仍未完成安全 profile / 设备 / 进程与文件清理验收，不把退出 2/3/4 或版本字符串视作可运行授权。通用 OCR、完整 SDK/JDK、Appium、LibreOffice、Pandoc 等未预置；课件简中 OCR 备援是独立例外。
 
 ### 升级已有便携包
 

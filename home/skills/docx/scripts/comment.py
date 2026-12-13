@@ -24,7 +24,6 @@ After running, add markers to word/document.xml so the comment is visible:
 
 import argparse
 import random
-import shutil
 import sys
 import tempfile
 import zipfile
@@ -103,39 +102,42 @@ def _encode_smart_quotes(text: str) -> str:
     return text
 
 
-def _append_xml(xml_path: Path, root_tag: str, content: str) -> None:
-    dom = defusedxml.minidom.parseString(xml_path.read_text(encoding="utf-8"))
-    root = dom.getElementsByTagName(root_tag)[0]
+def _comment_part(path: Path, tag: str):
+    source = path if path.exists() else TEMPLATE_DIR / path.name
+    dom = defusedxml.minidom.parseString(source.read_bytes())
+    root = dom.documentElement
+    prefix, local = tag.split(":")
+    if (root.namespaceURI, root.localName) != (NS[prefix], local):
+        raise ValueError(f"Invalid comment part: {path.name}")
+    return dom
+
+
+def _appended_xml(dom, content: str) -> bytes:
+    root = dom.documentElement
     ns_attrs = " ".join(f'xmlns:{k}="{v}"' for k, v in NS.items())
-    wrapper_dom = defusedxml.minidom.parseString(f"<root {ns_attrs}>{content}</root>")
-    for child in wrapper_dom.documentElement.childNodes:  
-        if child.nodeType == child.ELEMENT_NODE:
-            root.appendChild(dom.importNode(child, True))
-    output = _encode_smart_quotes(dom.toxml(encoding="UTF-8").decode("utf-8"))
-    xml_path.write_text(output, encoding="utf-8")
+    wrapper = defusedxml.minidom.parseString(f"<root {ns_attrs}>{content}</root>")
+    for child in wrapper.documentElement.childNodes:
+        if child.nodeType != child.ELEMENT_NODE:
+            continue
+        node = dom.importNode(child, True)
+        # importNode does not import ancestor namespace declarations. Keep
+        # conflicting bindings on existing comments intact by scoping new ones.
+        prefixes = ("w", "w14") if child.prefix == "w" else (child.prefix,)
+        for prefix in prefixes:
+            if root.getAttribute(f"xmlns:{prefix}") != NS[prefix]:
+                node.setAttribute(f"xmlns:{prefix}", NS[prefix])
+        root.appendChild(node)
+    return _encode_smart_quotes(dom.toxml(encoding="UTF-8").decode("utf-8")).encode("utf-8")
 
 
-def _find_para_id(comments_path: Path, comment_id: int) -> str | None:
-    dom = defusedxml.minidom.parseString(comments_path.read_text(encoding="utf-8"))
-    for c in dom.getElementsByTagName("w:comment"):
-        if c.getAttribute("w:id") == str(comment_id):
-            for p in c.getElementsByTagName("w:p"):
-                if pid := p.getAttribute("w14:paraId"):
-                    return pid
-    return None
-
-
-def _next_comment_id(comments_path: Path) -> int:
-    if not comments_path.exists():
-        return 0
-    dom = defusedxml.minidom.parseString(comments_path.read_text(encoding="utf-8"))
-    ids = []
-    for c in dom.getElementsByTagName("w:comment"):
-        try:
-            ids.append(int(c.getAttribute("w:id")))
-        except ValueError:
-            pass
-    return (max(ids) + 1) if ids else 0
+def _comment_index(dom):
+    comments = {}
+    for item in dom.documentElement.getElementsByTagNameNS(NS["w"], "comment"):
+        number = int(item.getAttributeNS(NS["w"], "id"))
+        if number in comments:
+            raise ValueError(f"Duplicate comment ID {number}")
+        comments[number] = item
+    return comments
 
 
 def _get_next_rid(relationships) -> int:
@@ -275,60 +277,48 @@ def add_comment(
             raise FileNotFoundError(f"Missing DOCX part: {part}")
 
     comments = word / "comments.xml"
+    dom = _comment_part(comments, "w:comments")
+    index = _comment_index(dom)
     if comment_id is None:
-        comment_id = _next_comment_id(comments)
+        comment_id = max(index, default=-1) + 1
+    elif comment_id in index:
+        raise ValueError(f"Duplicate comment ID {comment_id}")
 
-    parent_para = None
+    parent_attr = ""
     if parent_id is not None:
-        parent_para = _find_para_id(comments, parent_id) if comments.exists() else None
-        if not parent_para:
+        if parent_id not in index:
             raise ValueError(f"parent comment {parent_id} not found")
+        paragraphs = index[parent_id].getElementsByTagNameNS(NS["w"], "p")
+        parent_para = next((p.getAttributeNS(NS["w14"], "paraId") for p in paragraphs
+                            if p.getAttributeNS(NS["w14"], "paraId")), None)
+        if not parent_para:
+            raise ValueError(f"parent comment {parent_id} has no paragraph ID")
+        escaped = xml_escape(parent_para, {'"': "&quot;"})
+        parent_attr = f' w15:paraIdParent="{escaped}"'
 
     para_id, durable_id = _generate_hex_id(), _generate_hex_id()
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    _ensure_comment_relationships(unpacked_dir)
-    _ensure_comment_content_types(unpacked_dir)
-    if not comments.exists():
-        shutil.copy(TEMPLATE_DIR / "comments.xml", comments)
-    _append_xml(
-        comments,
-        "w:comments",
-        COMMENT_XML.format(
+    ext = word / "commentsExtended.xml"
+    ids = word / "commentsIds.xml"
+    extensible = word / "commentsExtensible.xml"
+    # Prepare every part before touching an unpacked document. In particular,
+    # a malformed legacy extension must not leave a half-added comment.
+    updates = {
+        comments: _appended_xml(dom, COMMENT_XML.format(
             id=comment_id, author=author, date=ts, initials=initials,
             para_id=para_id, text=text,
-        ),
-    )
-
-    ext = word / "commentsExtended.xml"
-    if not ext.exists():
-        shutil.copy(TEMPLATE_DIR / "commentsExtended.xml", ext)
-    if parent_para is not None:
-        _append_xml(
-            ext, "w15:commentsEx",
-            f'<w15:commentEx w15:paraId="{para_id}" w15:paraIdParent="{parent_para}" w15:done="0"/>',
-        )
-    else:
-        _append_xml(
-            ext, "w15:commentsEx",
-            f'<w15:commentEx w15:paraId="{para_id}" w15:done="0"/>',
-        )
-
-    ids = word / "commentsIds.xml"
-    if not ids.exists():
-        shutil.copy(TEMPLATE_DIR / "commentsIds.xml", ids)
-    _append_xml(
-        ids, "w16cid:commentsIds",
-        f'<w16cid:commentId w16cid:paraId="{para_id}" w16cid:durableId="{durable_id}"/>',
-    )
-
-    extensible = word / "commentsExtensible.xml"
-    if not extensible.exists():
-        shutil.copy(TEMPLATE_DIR / "commentsExtensible.xml", extensible)
-    _append_xml(
-        extensible, "w16cex:commentsExtensible",
-        f'<w16cex:commentExtensible w16cex:durableId="{durable_id}" w16cex:dateUtc="{ts}"/>',
-    )
+        )),
+        ext: _appended_xml(_comment_part(ext, "w15:commentsEx"),
+                           f'<w15:commentEx w15:paraId="{para_id}"{parent_attr} w15:done="0"/>'),
+        ids: _appended_xml(_comment_part(ids, "w16cid:commentsIds"),
+                           f'<w16cid:commentId w16cid:paraId="{para_id}" w16cid:durableId="{durable_id}"/>'),
+        extensible: _appended_xml(_comment_part(extensible, "w16cex:commentsExtensible"),
+                                  f'<w16cex:commentExtensible w16cex:durableId="{durable_id}" w16cex:dateUtc="{ts}"/>'),
+    }
+    _ensure_comment_relationships(unpacked_dir)
+    _ensure_comment_content_types(unpacked_dir)
+    for path, payload in updates.items():
+        path.write_bytes(payload)
 
     action = "reply" if parent_id is not None else "comment"
     return comment_id, para_id, f"Added {action} id={comment_id} (paraId={para_id})"
