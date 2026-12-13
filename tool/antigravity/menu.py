@@ -243,7 +243,7 @@ class Session:
     def prepare(self, *, offline=False):
         if self.verified and not offline:
             return
-        script = self.root / "tool" / "install-antigravity.ps1"
+        script = self.root / "tool" / "antigravity-core.ps1"
         ordinary(script)
         shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         command = [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",

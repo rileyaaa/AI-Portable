@@ -9,18 +9,6 @@ $toolsDir = Join-Path $root 'cores/antigravity'
 $bin = $toolsDir
 $exe = Join-Path $bin 'agy.exe'
 $bytes = [Text.Encoding]::UTF8.GetBytes("synthetic fixture, never executed")
-$script:downloads = 0
-$script:behavior = 'success'
-function Receive-AntigravityCore {
-    param([string]$Url, [IO.Stream]$Destination)
-    $script:downloads++
-    $Destination.Write($bytes, 0, $bytes.Length)
-    switch ($script:behavior) {
-        'interrupted' { throw 'synthetic connection failure' }
-        'truncated' { $Destination.SetLength(1) }
-        'race' { [IO.File]::WriteAllText($exe, 'independent publisher') }
-    }
-}
 function Assert-Fails {
     param([scriptblock]$Action, [string]$Expected)
     try { & $Action }
@@ -29,11 +17,6 @@ function Assert-Fails {
         return
     }
     throw "Expected a failure matching $Expected"
-}
-function Assert-CleanDownload {
-    if (@(Get-ChildItem -LiteralPath $bin -Force -Filter '*.partial').Count) {
-        throw 'A failed download left staging files behind.'
-    }
 }
 try {
     [void][IO.Directory]::CreateDirectory($toolsDir)
@@ -44,31 +27,15 @@ try {
     finally { $sha.Dispose() }
     $pinPath = Join-Path $toolsDir 'antigravity-core.json'
     [IO.File]::WriteAllText($pinPath, ($pin | ConvertTo-Json))
-    Assert-Fails { Resolve-AntigravityCore $root -Offline } 'offline'
-    if ([IO.File]::Exists($exe) -or $downloads) { throw 'Offline check performed setup.' }
-    foreach ($mode in @('interrupted', 'truncated')) {
-        $script:behavior = $mode
-        Assert-Fails { Resolve-AntigravityCore $root } 'connection failure|SHA-512 mismatch'
-        if ([IO.File]::Exists($exe)) { throw 'Published a partial or incorrect download.' }
-        Assert-CleanDownload
-    }
-    $script:behavior = 'race'
+    Assert-Fails { Resolve-AntigravityCore $root } 'offline'
+    if ([IO.File]::Exists($exe)) { throw 'Missing core was replaced.' }
+    [IO.File]::WriteAllText($exe,'truncated')
     Assert-Fails { Resolve-AntigravityCore $root } 'SHA-512 mismatch'
-    if ([IO.File]::ReadAllText($exe) -ne 'independent publisher') { throw 'Overwrote another publisher.' }
-    Assert-CleanDownload
-    $callsBefore = $downloads
-    Assert-Fails { Resolve-AntigravityCore $root } 'SHA-512 mismatch'
-    if ($downloads -ne $callsBefore) { throw 'Tried to replace a damaged installed core.' }
-    [IO.File]::Delete($exe)
-    $script:behavior = 'success'
-    if ((Resolve-AntigravityCore $root) -cne $exe) { throw 'Incorrect resolved path.' }
-    Assert-CleanDownload
+    if ([IO.File]::ReadAllText($exe) -cne 'truncated') { throw 'Changed a damaged core.' }
+    [IO.File]::WriteAllBytes($exe,$bytes)
     $installed = [IO.File]::Open($exe, 'Open', 'Read', 'Read')
     try {
-        if ((Resolve-AntigravityCore $root -Offline) -cne $exe -or
-            (Resolve-AntigravityCore $root) -cne $exe -or $downloads -ne $callsBefore + 1) {
-            throw 'Normal or offline reuse redownloaded a running core.'
-        }
+        if ((Resolve-AntigravityCore $root) -cne $exe) { throw 'Cannot verify shared read-only executable.' }
     } finally { $installed.Dispose() }
     $pin.url = $pin.url.Replace('https:', 'http:')
     [IO.File]::WriteAllText($pinPath, ($pin | ConvertTo-Json))
@@ -84,10 +51,10 @@ try {
     } else {
         [void](New-Item -ItemType SymbolicLink -Path $link -Target $root)
     }
-    try { Assert-Fails { Resolve-AntigravityCore $link -Offline } 'Unsafe Antigravity path' }
+    try { Assert-Fails { Resolve-AntigravityCore $link } 'Unsafe Antigravity path' }
     finally { [IO.Directory]::Delete($link) }
 
-    'Antigravity installer fixture passed.'
+    'Bundled Antigravity verifier fixture passed.'
 } finally {
     if ([IO.Directory]::Exists($fixture)) { [IO.Directory]::Delete($fixture, $true) }
 }

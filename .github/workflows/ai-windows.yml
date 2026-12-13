@@ -12,7 +12,14 @@ on:
       - '启动AI.bat'
       - 'tool/antigravity/**'
       - 'tool/antigravity-*'
-      - 'tool/install-antigravity.ps1'
+      - '检查隔离.*'
+      - '清理缓存.*'
+      - 'tests/test_cleanup*'
+      - 'tests/test_isolation*'
+      - 'tests/test_extension*'
+      - 'tests/test_permission_display.ps1'
+      - 'tests/test_cli_model_options.ps1'
+      - 'tests/test_launcher_argument_boundaries.ps1'
       - 'tool/codex-manual-login.py'
       - 'tool/httpx-build-inputs.json'
       - 'tool/release-httpx-inputs.py'
@@ -43,7 +50,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'LFS objects' }
           git ls-files --error-unmatch -- cores/antigravity/agy.exe cores/codex/codex.exe
           if ($LASTEXITCODE) { throw 'Missing tracked core' }
-          powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/install-antigravity.ps1 -Offline
+          powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/antigravity-core.ps1 -Offline
           if ($LASTEXITCODE) { throw 'Pinned Google CLI preparation failed' }
           $raw = python -X utf8 tool/package-release.py --ai-development --version r1
           if ($LASTEXITCODE) { throw 'Package build failed' }
@@ -120,6 +127,10 @@ jobs:
             if ($LASTEXITCODE) { throw $test }
           }
 
+      - name: Verify packaged cleanup and opt-in isolation BATs
+        if: always() && steps.native.outcome == 'success'
+        timeout-minutes: 8
+        run: python -X utf8 ci/ai-windows/auxiliary.py
       - name: Verify pinned native CLI model schema and feature compatibility
         if: always() && steps.smoke.outcome == 'success'
         timeout-minutes: 4
@@ -128,7 +139,7 @@ jobs:
         if: always() && steps.smoke.outcome == 'success'
         timeout-minutes: 9
         run: |
-          foreach ($test in 'test_launcher_argument_boundaries','test_runtime_preflight') {
+          foreach ($test in 'test_launcher_argument_boundaries','test_runtime_preflight','test_permission_display','test_cli_model_options','test_extension_policy','test_extension_migration') {
             Write-Host $test
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }

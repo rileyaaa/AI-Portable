@@ -9,10 +9,12 @@
 param(
     [switch]$Pause,
     [switch]$ScanHostResidue,
-    [switch]$PromptHostScan
+    [switch]$PromptHostScan,
+    [switch]$PackageOnly
 )
 
 $ErrorActionPreference = "Stop"
+if ($PackageOnly -and ($ScanHostResidue -or $PromptHostScan)) { throw "包内检查不能与宿主扫描同时指定。" }
 $Root = [System.IO.Path]::GetFullPath((Split-Path -Parent $MyInvocation.MyCommand.Path)).TrimEnd("\\")
 # Match the other direct PS1 entry points: validate the entry and every
 # ancestor before creating any runtime directory or reading package state.
@@ -97,7 +99,7 @@ if ($PromptHostScan -and -not $ScanHostResidue) {
 function Get-FixedPackageDirectoryState {
     param([string]$DirectoryRoot,[string]$Relative)
     # Only fixed names under the root already checked by this script's bootstrap.
-    if ($Relative -cnotmatch '^(?:[a-z][a-z_-]*|[.](?:agents|gemini))(?:\\(?:[a-z][a-z_-]*|[.](?:agents|gemini)))*$') {
+    if ($Relative -cnotmatch '^(?:[a-z][a-z0-9_-]*|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))(?:\\(?:[a-z][a-z0-9_-]*|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets)))*$') {
         return 'UNVERIFIABLE'
     }
     $current=$DirectoryRoot
@@ -144,7 +146,9 @@ Write-Host "这是启动初始化后的固定路径快照；初始化可能已�
 Write-Host "包根安全检查：" -ForegroundColor Green
 Write-Host "  OK  入口及包根祖先不含 hardlink/junction/symlink/reparse point"
 
-$KnownInside = @('home','logs','sqlite','login_json','tmp','work','cache','appdata','localappdata','programdata','home-runtime','tool')
+$KnownInside = @('cores\codex','cores\codex\codex-resources','cores\codex\codex-path','cores\antigravity',
+    'home','home\skills','tool','tool\python','tool\node','tool\automation','b01',
+    'tmp','cache','appdata','localappdata','programdata','home-runtime')
 $KnownInsideStates = @{}
 $PackageWarnings = $false
 Write-Host ""
@@ -156,33 +160,65 @@ foreach ($relative in $KnownInside) {
     if ($state -ne 'DIRECTORY') { $PackageWarnings=$true }
 }
 
-# These directories are absent on a Codex-only installation. Never create a
-# Google profile or open its settings, sessions or credentials during a check.
-Write-Host 'Antigravity 可选目录与本地核心检查：' -ForegroundColor Green
-foreach ($relative in @('antigravity\home','antigravity\home\.gemini',
-                         'antigravity\home\.gemini\config\skills','antigravity\appdata',
-                         'antigravity\cache','antigravity\tmp')) {
+# State directories are created on demand. Inspect only metadata for these
+# fixed paths, including each ancestor. Never enumerate credentials or history.
+Write-Host '按需生成的专属目录和共享浏览器目录：' -ForegroundColor Green
+foreach ($relative in @(
+    'work','logs','sqlite','login_json','home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
+    'cache\browser','cache\browser\profile','cache\browser\cache','cache\browser\runtime','cache\browser\downloads','cache\browser\crashes',
+    'antigravity\home','antigravity\home\.gemini','antigravity\home\.gemini\antigravity-cli',
+    'antigravity\home\.gemini\config\skills','antigravity\home\.android','antigravity\tmp',
+    'antigravity\appdata\roaming','antigravity\appdata\local','antigravity\appdata\program',
+    'antigravity\appdata\config','antigravity\appdata\data','antigravity\appdata\state','antigravity\appdata\dotnet',
+    'antigravity\cache\xdg','antigravity\cache\npm','antigravity\cache\npm-prefix','antigravity\cache\node',
+    'antigravity\cache\pip','antigravity\cache\pycache','antigravity\cache\python-userbase',
+    'antigravity\cache\corepack','antigravity\cache\playwright','antigravity\cache\gradle',
+    'antigravity\cache\pyinstaller','antigravity\cache\matplotlib','antigravity\cache\nuget',
+    'antigravity\cache\nuget-http','antigravity\cache\nuget-plugins')) {
     $state = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative $relative
+    if ($state -eq 'MISSING') { continue }
     Write-FixedPackageDirectoryState -Path (Join-Path $Root $relative) -State $state -Optional
-    if ($state -in @('WRONG_TYPE','UNVERIFIABLE')) { $PackageWarnings = $true }
+    if ($state -ne 'DIRECTORY') { $PackageWarnings = $true }
 }
-$binState = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'cores\antigravity'
+
+function Get-CheckedPackageFile([string]$Relative) {
+    $parent = Split-Path -Parent $Relative
+    if ($parent -and (Get-FixedPackageDirectoryState $Root $parent) -ne 'DIRECTORY') { throw 'Unsafe parent' }
+    $item = Get-Item -LiteralPath (Join-Path $Root $Relative) -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or $item.LinkType -or ([string]$item.Mode).Contains('l') -or
+        ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe package file' }
+    return $item.FullName
+}
+Write-Host '离线核心校验（不启动 AI）：' -ForegroundColor Green
 try {
-    if ($binState -in @('WRONG_TYPE','UNVERIFIABLE')) { throw 'Unsafe Google core directory' }
-    if ($binState -eq 'DIRECTORY' -and (Test-Path -LiteralPath (Join-Path $Root 'cores\antigravity\agy.exe') -ErrorAction Stop)) {
-        if ($KnownInsideStates['tool'] -ne 'DIRECTORY') { throw 'Unsafe tool directory' }
-        $helper = Get-Item -LiteralPath (Join-Path $Root 'tool\antigravity-core.ps1') -Force -ErrorAction Stop
-        if ($helper.PSIsContainer -or $helper.LinkType -or ([string]$helper.Mode).Contains('l') -or
-            ($helper.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe core verifier' }
-        . $helper.FullName
-        [void](Resolve-AntigravityCore -Root $Root -Offline)
-        Write-Output 'ANTIGRAVITY_CORE=VERIFIED'
-    } else {
-        Write-Output 'ANTIGRAVITY_CORE=NOT_INSTALLED'
+    # Read only the release digest from the launcher. Do not execute it.
+    $launcher = [IO.File]::ReadAllText((Get-CheckedPackageFile 'run-codex.ps1'))
+    $pins = [regex]::Matches($launcher, '(?m)^\$ExpectedRuntimeManifestSha256 = "([a-fA-F0-9]{64})"\r?$')
+    $manifestPath = Get-CheckedPackageFile 'cores\codex\runtime-manifest.json'
+    if ($pins.Count -ne 1 -or (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash -ne $pins[0].Groups[1].Value) {
+        throw 'Codex manifest mismatch'
     }
+    $runtime = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+    foreach ($entry in $runtime.files.PSObject.Properties) {
+        if ($entry.Name -cnotmatch '^cores/codex/(?:codex-path/)?[a-z0-9-]+\.(?:exe|json)$') { throw 'Unexpected runtime path' }
+        $file = Get-CheckedPackageFile ($entry.Name.Replace('/','\'))
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.Value.sha256) { throw 'Codex file mismatch' }
+    }
+    Write-Output 'CODEX_CORE=VERIFIED'
+} catch {
+    $PackageWarnings = $true
+    Write-Output 'CODEX_CORE=UNVERIFIABLE'
+    Write-Host '无法验证 cores\codex 的清单或运行组件，请检查完整包。' -ForegroundColor Yellow
+}
+try {
+    $helper = Get-CheckedPackageFile 'tool\antigravity-core.ps1'
+    . $helper
+    [void](Resolve-AntigravityCore -Root $Root)
+    Write-Output 'ANTIGRAVITY_CORE=VERIFIED'
 } catch {
     $PackageWarnings = $true
     Write-Output 'ANTIGRAVITY_CORE=UNVERIFIABLE'
+    Write-Host '无法验证 cores\antigravity 的清单或 agy.exe，请检查完整包。' -ForegroundColor Yellow
 }
 Write-Output 'ANTIGRAVITY_CREDENTIAL_STORE=NOT_INSPECTED'
 
@@ -275,10 +311,15 @@ if ($ScanHostResidue) {
         throw 'Host residue enumeration incomplete: known folder unavailable.'
     }
     $targets=New-Object System.Collections.Generic.List[string]
-    foreach($pair in @(@($ActualUserProfile,'.codex'),@($ActualUserProfile,'.openai'),@($ActualUserProfile,'.agents\plugins'),@($ActualUserProfile,'plugins'),@($ActualAppData,'OpenAI'),@($ActualLocalAppData,'OpenAI'),@($ActualLocalAppData,'Programs\OpenAI\Codex'))){
+    foreach($pair in @(
+        @($ActualUserProfile,'.gemini'),@($ActualUserProfile,'.antigravity'),@($ActualUserProfile,'.agy'),
+        @($ActualAppData,'Antigravity'),@($ActualLocalAppData,'Antigravity'),
+        @($ActualAppData,'Google\Antigravity'),@($ActualLocalAppData,'Google\Antigravity'),
+        @($ActualLocalAppData,'Programs\Antigravity'),@($ActualLocalAppData,'ms-playwright'),
+        @($ActualUserProfile,'.codex'),@($ActualUserProfile,'.openai'),@($ActualUserProfile,'.agents\plugins'),@($ActualUserProfile,'plugins'),@($ActualAppData,'OpenAI'),@($ActualLocalAppData,'OpenAI'),@($ActualLocalAppData,'Programs\OpenAI\Codex'))){
         if(-not [string]::IsNullOrWhiteSpace([string]$pair[0])){$t=Join-Path $pair[0] $pair[1]; if(-not (Test-IsUnderDirectory -Path $t -Directory $Root)){$targets.Add($t)|Out-Null}}
     }
-    foreach($p in $targets|Select-Object -Unique){if(Test-Path -LiteralPath $p -ErrorAction Stop){$FoundHostResidue=$true;Write-Host "  发现包外残留：$p" -ForegroundColor Yellow}else{Write-Host "  未发现：$p"}}
+    foreach($p in $targets|Select-Object -Unique){if(Test-Path -LiteralPath $p -ErrorAction Stop){$FoundHostResidue=$true;Write-Host "  发现包外同名路径（来源未知）：$p" -ForegroundColor Yellow}else{Write-Host "  未发现：$p"}}
     $RootDrive=[IO.Path]::GetPathRoot($Root); $driveCache=Join-Path $RootDrive 'Microsoft\Windows\PowerShell\StartupProfileData-NonInteractive'
     if(-not (Test-IsUnderDirectory -Path $driveCache -Directory $Root) -and (Test-Path -LiteralPath $driveCache -ErrorAction Stop)){$FoundHostResidue=$true;Write-Host "  发现盘根 PowerShell 缓存：$driveCache" -ForegroundColor Yellow}
 } else {
@@ -290,7 +331,8 @@ if ($ScanHostResidue) {
 }
 
 Write-Host ""
-if ($FoundHostResidue) { Write-Host "已发现宿主残留；本脚本只报告，不删除包外内容。" -ForegroundColor Yellow }
+if ($PackageWarnings) { Write-Output 'PACKAGE_CHECK=WARN' } else { Write-Output 'PACKAGE_CHECK=OK' }
+if ($FoundHostResidue) { Write-Host "已发现宿主同名路径，可能来自已有安装；本脚本只报告，不删除包外内容。" -ForegroundColor Yellow }
 elseif ($ScanHostResidue -and $PackageWarnings) { Write-Host "宿主常见残留未发现；包内仍有警告。" -ForegroundColor Yellow }
 elseif ($ScanHostResidue) { Write-Host "宿主常见残留未发现。" -ForegroundColor Green }
 elseif ($PackageWarnings) { Write-Host "包内检查完成，但有警告；宿主未扫描。" -ForegroundColor Yellow }

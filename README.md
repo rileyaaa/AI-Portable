@@ -102,16 +102,26 @@
 
 交互界面、`resume` 和 `fork` 默认附带官方 `--no-daemon`，使用当前进程内的服务。0.166.0 共享后台服务禁止把状态目录放在其 CLI 包内，因此本包采用此模式保留包内 `home`；文字、Agent 和 Code Mode 仍可使用，共享后台服务功能不启用。若使用旧包遇到 `CODEX_HOME must be outside the source CLI package`，API 模式可临时通过 `.\启动AI.bat --portable-auth api --no-daemon` 启动；沿用此前已保存的认证使用 `--portable-auth last`，它不等同于 API 模式。恢复会话在相同参数后加 `resume --last`。
 
-## 五个 BAT 入口
+## 四个 BAT 入口
 
 | 文件 | 用途与注意事项 |
 | --- | --- |
 | `启动AI.bat` | 日常受限启动。无参数默认显示菜单；带参数可执行 `exec`、`resume` 等允许的客户端命令。 |
 | `检查login_json.bat` | 检查 `login_json` 中待导入账号，生成包内 CSV 报告；会访问认证服务，网络失败不代表账号可删除；输入不可读、无法解析或指定索引不存在时保留原文件，不按失效凭证删除。 |
-| `检查隔离.bat` | 报告初始化后的包内固定路径快照，区分正常目录、缺少、不是目录、无法验证。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主残留位置，默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
-| `清理缓存.bat` | 默认只清可重建的 Python 字节码、pip HTTP 和 npm 下载缓存；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
+| `检查隔离.bat` | 离线核对 Codex 清单和各运行文件、Google CLI 摘要，并检查双核心状态和共享浏览器目录。首次启动前尚未生成的状态目录允许缺少。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主位置（包括 .gemini、.antigravity、.agy、Antigravity、OpenAI 和 ms-playwright 等，同名路径可能来自其他安装），默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
+| `清理缓存.bat` | 默认按路径和文件名识别两端的 Python 字节码、pip HTTP、npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧 Node 编译缓存和共享 Chromium 独立磁盘缓存记录；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
 
 命令行示例，在包根打开终端：
+
+```powershell
+.\检查隔离.bat -PackageOnly
+.\检查隔离.bat -ScanHostResidue
+.\清理缓存.bat -WhatIf
+```
+
+第二行会明确授权本次宿主路径检查。报告中的 `PACKAGE_CHECK` 表示包内检查结果，宿主检查范围另见 `HOST_RESIDUE_SCOPE`。三条命令互相独立。
+
+启动示例：
 
 ```powershell
 .\启动AI.bat exec "检查当前项目"
@@ -131,7 +141,7 @@
 | `work` | 默认项目工作区。 |
 | `home`、`sqlite` | Codex 配置、认证、会话和数据库状态；不要公开或整目录迁移给他人。 |
 | `login_json` | 待导入的账号文件与检查报告，按凭据管理。 |
-| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；任务退出与默认清缓存均保留，只有明确完整重置才按原规则清理。 |
+| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；默认清理仅选 cache 子目录中可识别的磁盘缓存记录，保留 profile、网站登录和下载，只有明确完整重置才按原规则清理。 |
 | `cache`、`tmp`、`home-runtime`、`appdata` 等 | 包内缓存、临时文件及工具用户状态；部分路径会进一步指向本次会话目录。 |
 | `tool`、`home/skills`、`home/plugins` | 工具、技能和插件。变量或目录存在不代表对应工具已安装。 |
 | `Version_History` | 常用/YOLO 两份 env.ps1 配置模板，以及独立账号格式转换子项目。 |

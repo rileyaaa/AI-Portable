@@ -1,5 +1,5 @@
 ﻿# ============================================================
-# [codex-clean-cache] Codex Portable - 缓存 / 运行残留清理脚本
+# [codex-clean-cache] AI Portable - 缓存 / 运行残留清理脚本
 # 默认只清可重建缓存；额外状态必须明确传入 Clean 开关。
 # 参数：-CleanSkills -CleanWork -CleanPlugins -CleanAll -Preserve* -WhatIf -Yes
 # ============================================================
@@ -39,7 +39,7 @@ while ($bootstrapAncestors.Count -gt 0) {
 
 foreach ($g in @('run-ai.ps1', 'run-codex.ps1', 'env.ps1')) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $g))) {
-        Write-Host "[安全终止] 当前目录不像 Codex 便携包（缺少 $g），未删除任何文件。" -ForegroundColor Red
+        Write-Host "[安全终止] 当前目录不像 AI 便携包（缺少 $g），未删除任何文件。" -ForegroundColor Red
         exit 1
     }
 }
@@ -546,15 +546,31 @@ function Get-PortableCleanupTargets {
         }
         return
     }
-    foreach ($target in @(
-        @('cache\pycache','pyc'),
-        @('cache\pip\http-v2','pip-http'),
-        @('cache\npm\_cacache\index-v5','npm-index'),
-        @('cache\npm\_cacache\content-v2\sha512','npm-content')
-    )) {
-        [pscustomobject]@{Relative=$target[0]; Kind=$target[1]}
-        [pscustomobject]@{Relative=('antigravity\' + $target[0]); Kind=$target[1]}
+    # Only the known cache subtrees of Codex session-state directories.
+    # Never remove the session itself or treat arbitrary tmp children as cache.
+    $prefixes = @('cache','antigravity\cache')
+    $tmp = Join-Path $Root 'tmp'
+    Assert-PackagePath $tmp
+    if (Test-Path -LiteralPath $tmp -PathType Container -ErrorAction Stop) {
+        foreach ($entry in Get-ChildItem -LiteralPath $tmp -Filter 'session-state-*' -Force -Directory -ErrorAction Stop) {
+            if ($entry.Name -cmatch '^session-state-[0-9a-f]{32}$') {
+                Assert-PackagePath $entry.FullName
+                $prefixes += 'tmp\' + $entry.Name
+            }
+        }
     }
+    foreach ($prefix in $prefixes) {
+        foreach ($target in @(
+            @('pycache','pyc'),
+            @('pip\http-v2','pip-http'),
+            @('npm\_cacache\index-v5','npm-index'),
+            @('npm\_cacache\content-v2\sha512','npm-content')
+        )) {
+            [pscustomobject]@{Relative=($prefix + '\' + $target[0]); Kind=$target[1]}
+        }
+    }
+    [pscustomobject]@{Relative='antigravity\cache\node'; Kind='node-compile'}
+    [pscustomobject]@{Relative='cache\browser\cache'; Kind='chromium-http'}
     if (-not $KeepSkills) { [pscustomobject]@{Relative='home\skills'; Kind='explicit'} }
     if (-not $KeepWork) { [pscustomobject]@{Relative='work'; Kind='explicit'} }
     if (-not $KeepPlugins) {
@@ -574,6 +590,11 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
     $relative = (Resolve-FullPath $Item.FullName).Substring((Resolve-FullPath $Directory).Length + 1).Replace('\','/')
     switch ($Kind) {
         'pyc' { return $Item.Name -cmatch '^.+\.cpython-314(?:\.opt-[12])?\.pyc$' }
+        'node-compile' { return $relative -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}$' }
+        'chromium-http' {
+            # Simple Cache records only, never profile, downloads, cookies or site storage.
+            return $relative -cmatch '^(?:Default/)?(?:Cache/)?Cache_Data/[0-9a-f]{16}_[01s]$'
+        }
         'pip-http' {
             if ($relative -cnotmatch '^([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9]{56})(?:\.body)?$') { return $false }
             return $Matches[6].StartsWith(($Matches[1]+$Matches[2]+$Matches[3]+$Matches[4]+$Matches[5]),[StringComparison]::Ordinal)
@@ -688,9 +709,9 @@ Write-Host ("  Skills  ：" + $(if ($PreserveSkills) {'保留'} else {'清理'})
 Write-Host ("  work    ：" + $(if ($PreserveWork) {'保留'} else {'清理'}))
 Write-Host ("  Plugins ：" + $(if ($PreservePlugins) {'保留'} else {'清理'}))
 if ($FullReset) {
-    Write-Host '  显式完整重置：清理本地对话、历史、工具资料及浏览器 Cookies / 网站登录；保留受保护认证/规则。' -ForegroundColor Red
+    Write-Host '  旧版重置范围：Codex 对话、历史、工具资料和共享浏览器网站登录。保留受保护认证和规则，不处理 antigravity 目录。' -ForegroundColor Red
 } else {
-    Write-Host '  仅清已识别的可重建缓存；保留本地对话、认证、配置、浏览器 Cookies / 网站登录和未明确选择的用户资料。'
+    Write-Host '  仅清已识别的双核心和浏览器可重建缓存；保留本地对话、认证、配置、浏览器 Cookies / 网站登录和未明确选择的用户资料。'
 }
 if (-not $PreserveWork) { Write-Host "注意：本次会清理 work 工作区中的项目文件。" -ForegroundColor Red }
 

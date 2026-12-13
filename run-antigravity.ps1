@@ -19,7 +19,7 @@ $session = $null
 try {
     foreach ($file in @('tool\portable-process.ps1','tool\antigravity-skills.ps1',
         'tool\antigravity\menu.py','tool\antigravity-core.ps1','cores\antigravity\antigravity-core.json',
-        'tool\install-antigravity.ps1','tool\python\python.exe','tool\node\node.exe')) {
+        'tool\python\python.exe','tool\node\node.exe')) {
         [void](Assert-AutomationPath $Root (Join-Path $Root $file))
     }
     . (Join-Path $Root 'tool\portable-process.ps1')

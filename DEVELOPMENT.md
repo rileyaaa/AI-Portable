@@ -44,13 +44,19 @@ Google 个人目录检查用 os.stat(..., follow_symlinks=False) 获取真实硬
 
 手动升级器同步更新打包器和 Windows 策略回归中的 Codex 固定值。兼容检查只接受统一开发流程。Windows 写入探针给启动器传入带监测的模拟宿主目录，同时观察真实用户目录与 ProgramData 的产品相关路径。首次离线验证、版本、未登录状态、拒绝更新后复核两个核心摘要。此观察没有全盘进程归因能力，也不覆盖真实账号授权完成后的凭据写入。
 
+### 辅助入口与包体
+
+- 仅保留统一 AI 启动器。旧的整包写入选项直接拒绝。用户 MCP 和插件仍由配置及本次明确选择共同控制，保留旧配置迁移。两个模式的启动器副本仅留在源码，打包时验证逐字节一致后省略，配置模板仍随包提供。
+- Google 核心只使用已提交的 LFS 输入，`tool/antigravity-core.ps1` 仅做离线检查。维护者导入流程独立，启动用户无需重新下载。
+- `ci/ai-windows/auxiliary.py` 在搬迁后的解压包执行两个 BAT。校验两个核心、包内与显式宿主扫描、预览与清理，并以合成文件验证会话和浏览器资料保留。联合回归另测占用锁及清理部分失败。扫描结果只反映已知位置，不代表进程没有其他写入。
+
 ### 开发包验证
 
 在 Git LFS 已完整检出的源码目录运行下列命令。ZIP 内根目录为 `AI-Portable`，清单单独记录两个核心版本、便携修订和每个成员的摘要。
 
 ```powershell
 git lfs fsck --objects HEAD
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tool/install-antigravity.ps1 -Offline
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tool/antigravity-core.ps1 -Offline
 python tool/package-release.py --ai-development --version r1 --check
 python tool/package-release.py --ai-development --version r1
 ```
