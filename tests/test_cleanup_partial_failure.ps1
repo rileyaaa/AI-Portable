@@ -100,6 +100,10 @@ with Path(output).open("xb") as target:
         'home\auth.json.invalid-synthetic','home\config.toml.bak-0123456789abcdef0123456789abcdef',
         'tmp\codex-official-update-0123456789abcdef0123456789abcdef\recovery.txt'
     )
+    if (-not $BaselineCommit) {
+        $persistent += @('home-runtime\.android\adbkey','home-runtime\.android\adbkey.pub',
+                         'home-runtime\.npmrc','cache\npm\global.npmrc')
+    }
     foreach ($relative in $persistent) { [void](Put-FixtureFile $relative ('synthetic:'+$relative)) }
     $config=Put-FixtureFile 'home\config.toml' 'sandbox_mode = "danger-full-access"'
     $work=Put-FixtureFile 'work\keep.txt' 'synthetic work'

@@ -61,6 +61,7 @@ try {
         APPDATA='appdata\roaming'; LOCALAPPDATA='appdata\local'; PROGRAMDATA='appdata\program'
         XDG_CONFIG_HOME='appdata\config'; XDG_DATA_HOME='appdata\data'; XDG_STATE_HOME='appdata\state'
         XDG_CACHE_HOME='cache\xdg'; NPM_CONFIG_CACHE='cache\npm'; NPM_CONFIG_PREFIX='cache\npm-prefix'
+        PNPM_STORE_DIR='cache\pnpm-store'; NPM_CONFIG_STORE_DIR='cache\pnpm-store'; PNPM_CONFIG_STORE_DIR='cache\pnpm-store'
         PYTHONUSERBASE='cache\python-userbase'; PYTHONPYCACHEPREFIX='cache\pycache'; PIP_CACHE_DIR='cache\pip'
         NODE_COMPILE_CACHE='cache\node'; COREPACK_HOME='cache\corepack'; PLAYWRIGHT_BROWSERS_PATH='cache\playwright'
         PYINSTALLER_CONFIG_DIR='cache\pyinstaller'; MPLCONFIGDIR='cache\matplotlib'

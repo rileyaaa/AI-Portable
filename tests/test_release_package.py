@@ -226,8 +226,10 @@ class ReleasePackageTests(unittest.TestCase):
                         "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
-        with self.assertRaisesRegex(ValueError, "Missing AI Portable"):
-            release.require_ai_members(release.AI_REQUIRED - {"run-antigravity.ps1"})
+        for missing in ("run-antigravity.ps1", "tool/node/portable-npm.js",
+                        "tool/automation/playwright/node_modules/playwright/index.js", "tool/python/python314.dll"):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
+                release.require_ai_members(release.AI_REQUIRED - {missing})
         with self.assertRaisesRegex(ValueError, "revision r1"):
             release.build_release(self.root, "r2", ai_development=True)
         with self.assertRaisesRegex(ValueError, "--ai-development"):

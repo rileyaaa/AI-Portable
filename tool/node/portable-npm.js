@@ -37,8 +37,24 @@ function inside(root, candidate, {directory = false, required = false} = {}) {
   return absolute;
 }
 
+// A package can host both CLIs at once. Only recognize the exact profile
+// exported by run-antigravity.ps1; inherited paths never choose a new target.
+function isGoogleProfile(root, env) {
+  const keys = Object.keys(env);
+  const matches = (key, relative) => {
+    const names = keys.filter(name => name.toUpperCase() === key);
+    const value = names.length === 1 && env[names[0]];
+    return value && path.isAbsolute(value) && path.relative(path.join(root, relative), value) === '';
+  };
+  return !keys.some(name => name.toUpperCase() === 'CODEX_HOME') &&
+    matches('ANTIGRAVITY_PORTABLE_ROOT', '.') && matches('ANTIGRAVITY_PORTABLE_HOME', 'antigravity/home') &&
+    matches('HOME', 'antigravity/home') && matches('XDG_CACHE_HOME', 'antigravity/cache/xdg');
+}
+
 function portableEnvironment(root, inherited) {
   const env = {...inherited};
+  const google = isGoogleProfile(root, inherited);
+  const store = google ? 'antigravity/cache/pnpm-store' : 'cache/pnpm-store';
   const values = {
     HOME: 'home-runtime', USERPROFILE: 'home-runtime', APPDATA: 'appdata',
     LOCALAPPDATA: 'localappdata', PROGRAMDATA: 'programdata', ALLUSERSPROFILE: 'programdata',
@@ -48,7 +64,7 @@ function portableEnvironment(root, inherited) {
     NPM_CONFIG_CACHE: 'cache/npm', NPM_CONFIG_PREFIX: 'cache/npm-prefix',
     NPM_CONFIG_USERCONFIG: 'home-runtime/.npmrc', NPM_CONFIG_GLOBALCONFIG: 'cache/npm/global.npmrc',
     NODE_REPL_HISTORY: 'home-runtime/.node_repl_history',
-    NPM_CONFIG_STORE_DIR: 'cache/pnpm-store', PNPM_CONFIG_STORE_DIR: 'cache/pnpm-store',
+    NPM_CONFIG_STORE_DIR: store, PNPM_CONFIG_STORE_DIR: store, PNPM_STORE_DIR: store,
   };
   const files = new Set(['NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG', 'NODE_REPL_HISTORY']);
   // Preserve the main launcher's package-local session caches. A stale inherited
@@ -56,7 +72,7 @@ function portableEnvironment(root, inherited) {
   for (const [key, relative] of Object.entries(values)) {
     let value = path.join(root, relative);
     const inheritedName = Object.keys(inherited).find(name => name.toUpperCase() === key);
-    if (inheritedName && inherited[inheritedName]) {
+    if (inheritedName && inherited[inheritedName] && !(google && relative === store)) {
       const candidate = path.resolve(inherited[inheritedName]);
       const rel = path.relative(root, candidate);
       if (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) value = candidate;
@@ -81,7 +97,9 @@ function corepackEnvironment(root, inherited) {
   const cache = path.relative(root, env.XDG_CACHE_HOME).split(path.sep).join('/');
   const base = /^tmp\/session-state-[0-9a-f]{32}\/xdg-cache$/i.test(cache)
     ? env.XDG_CACHE_HOME : path.join(root, 'cache', 'xdg');
-  const home = inside(root, path.join(base, 'node', 'corepack'), {directory: true});
+  const selected = isGoogleProfile(root, inherited)
+    ? path.join(root, 'antigravity', 'cache', 'corepack') : path.join(base, 'node', 'corepack');
+  const home = inside(root, selected, {directory: true});
   inside(root, path.join(home, 'v1'), {directory: true});
   inside(root, path.join(home, 'lastKnownGood.json'));
   for (const key of Object.keys(env)) {

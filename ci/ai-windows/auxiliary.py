@@ -27,7 +27,7 @@ run("启动AI.bat", "--portable-maintenance", success=False)
 del os.environ["CODEX_PORTABLE_MAINTENANCE_LAUNCHER"]
 for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNOWN_PATHS_ONLY")):
     report = run("检查隔离.bat", option, "HOST_RESIDUE_SCOPE=" + scope, "HOST_WRITE_MONITOR=NOT_RUN",
-                 "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED", "PACKAGE_CHECK=OK")
+                 "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED", "SHARED_RUNTIME=OK", "PACKAGE_CHECK=OK")
     if option == "-ScanHostResidue" and not all(key in report for key in (b".gemini", b".antigravity", b"ms-playwright")):
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
@@ -48,6 +48,20 @@ for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "COD
         moved.rename(core)
 print("PASS each missing core reported independently without downloads")
 
+for member in ("b01/chrome.exe", "tool/python/python.exe",
+               "tool/automation/playwright/node_modules/playwright/index.js"):
+    path = root / member
+    moved = path.with_name(uuid.uuid4().hex)
+    path.rename(moved)
+    try:
+        run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=UNVERIFIABLE",
+            "SHARED_RUNTIME_MISSING_OR_INVALID=" + member, "PACKAGE_CHECK=WARN")
+        if path.exists():
+            raise AssertionError("inspection replaced " + member)
+    finally:
+        moved.rename(path)
+print("PASS missing shared entry points detected without starting or repairing them")
+
 # Use exclusively created synthetic files in the disposable Windows checkout.
 key = uuid.uuid4().hex
 session = f"tmp/session-state-{key}"
@@ -57,11 +71,16 @@ discard = [
     "antigravity/cache/pip/http-v2/a/b/c/d/e/abcde" + "c"*51 + ".body",
     f"antigravity/cache/node/v24.0.0-x64-{key[:8]}/{key[8:16]}",
     f"cache/browser/cache/Cache/Cache_Data/{key[:16]}_0",
+    "cache/browser/runtime/npm-cache/_cacache/index-v5/ab/cd/" + key + "a"*28,
+    "cache/browser/runtime/npm-cache/_cacache/content-v2/sha512/ab/cd/" + key + "a"*92,
 ]
 keep = [f"{session}/pycache/notes.txt", f"{session}/work.txt",
         f"tmp/session-state-local/pycache/{key}.cpython-314.pyc",
         f"cache/browser/profile/{key[:16]}_0", f"cache/browser/downloads/{key}.txt",
         f"cache/browser/cache/Cache/Cache_Data/{key[:16]}_0.bak",
+        "cache/browser/runtime/npm-cache/_cacache/index-v5/ab/cd/" + key + "a"*27,
+        f"cache/browser/runtime/npm-cache/{key}.npmrc",
+        f"home/skills/{key}/SKILL.md", f"antigravity/home/.gemini/config/skills/{key}/SKILL.md",
         f"home/sessions/{key}.jsonl", f"antigravity/home/.gemini/antigravity-cli/{key}.db",
         f"antigravity/cache/node/{key[:8]}", f"work/{key}.txt"]
 owned = []
@@ -82,6 +101,22 @@ try:
     env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR")}
     env.update(NODE_COMPILE_CACHE=str(node_dir), TEMP=str(root / "tmp"), TMP=str(root / "tmp"),
                HOME=str(root / "antigravity/home"), USERPROFILE=str(root / "antigravity/home"))
+    # Probe the wrapper shipped in this extraction, not the source checkout.
+    cache_probe = """
+const path = require("node:path");
+const root = process.cwd();
+const wrapper = require("./tool/node/portable-npm.js");
+const env = wrapper.corepackEnvironment(root, process.env);
+for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE_DIR", "PNPM_STORE_DIR"]) {
+  const leaf = field === "COREPACK_HOME" ? "corepack" : "pnpm-store";
+  if (env[field] !== path.join(root, "antigravity", "cache", leaf)) throw new Error(field);
+}
+"""
+    probe_env = dict(env, ANTIGRAVITY_PORTABLE_ROOT=str(root), ANTIGRAVITY_PORTABLE_HOME=env["HOME"],
+                     XDG_CACHE_HOME=str(root / "antigravity/cache/xdg"), COREPACK_HOME=str(root / "cache"))
+    probe_env.pop("NODE_COMPILE_CACHE")
+    subprocess.run([str(root / "tool/node/node.exe"), "-e", cache_probe], cwd=root, env=probe_env,
+                   timeout=30, check=True, stdin=subprocess.DEVNULL)
     subprocess.run([str(root / "tool/node/node.exe"), str(source)], cwd=root, env=env,
                    timeout=30, check=True, stdin=subprocess.DEVNULL)
     records = [p for p in node_dir.rglob("*") if p.is_file() and p not in before]
@@ -98,7 +133,7 @@ try:
         raise AssertionError("preservation failure")
     if any(p.exists() for p in records):
         raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
-    print("PASS BAT preview, bundled Node compile cache, 5 disposable cache records, 10 protected fixtures")
+    print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
 finally:
     for p in owned:
         p.unlink(missing_ok=True)

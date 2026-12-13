@@ -233,14 +233,14 @@ function Test-IsProtectedPath([string]$Path) {
     # Failed transactions retain these paths for recovery, not cache disposal.
     $full = Resolve-FullPath $Path
     $baseRoot = Resolve-FullPath $Root
-    if ($full.StartsWith($baseRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
-        $relative = $full.Substring($baseRoot.Length + 1)
+    if ($full.StartsWith($baseRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        $relative = $full.Substring($baseRoot.Length + 1).Replace('/','\')
         if ($relative -match '^tmp\\codex-official-update-[0-9a-f]{32}(\\|$)' -or
             $relative -match '^home\\[^\\]+\.bak-[0-9a-f]{32}$') { return $true }
     }
     foreach ($entry in $Protected) {
         $full = Resolve-FullPath $Path; $base = Resolve-FullPath $entry.Path
-        if ($full.Equals($base, [System.StringComparison]::OrdinalIgnoreCase) -or $full.StartsWith($base + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        if ($full.Equals($base, [System.StringComparison]::OrdinalIgnoreCase) -or $full.StartsWith($base + [IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
     }
     return $false
 }
@@ -249,7 +249,8 @@ $PersistentHomeFilePaths = @(
 ) | ForEach-Object { Resolve-FullPath (Join-Path $Root ('home\' + $_)) }
 # Persistent files must be visible to both the planner and the recursive
 # deletion guard. Do not execute env.ps1 or env.local.ps1 while cleaning.
-foreach ($relative in @('home-runtime\.npmrc','cache\npm\global.npmrc','home\portable-extensions.legacy.toml')) {
+foreach ($relative in @('home-runtime\.npmrc','cache\npm\global.npmrc','home\portable-extensions.legacy.toml',
+                        'home-runtime\.android\adbkey','home-runtime\.android\adbkey.pub')) {
     [void]$Protected.Add([pscustomobject]@{Name='Persistent configuration'; Path=(Join-Path $Root $relative)})
 }
 foreach ($path in $PersistentHomeFilePaths) {
@@ -305,7 +306,7 @@ function Test-ContainsProtectedPath([string]$Path) {
     $full = Resolve-FullPath $Path
     foreach ($entry in $Protected) {
         $base = Resolve-FullPath $entry.Path
-        if ($base.StartsWith($full + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        if ($base.StartsWith($full + [IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
     }
     return $false
 }
@@ -559,15 +560,17 @@ function Get-PortableCleanupTargets {
             }
         }
     }
+    # The browser supervisor places npm's cache under runtime, separately
+    # from both provider caches. Never include the runtime or its npmrc files.
+    $npmRoots = @('cache\browser\runtime\npm-cache')
     foreach ($prefix in $prefixes) {
-        foreach ($target in @(
-            @('pycache','pyc'),
-            @('pip\http-v2','pip-http'),
-            @('npm\_cacache\index-v5','npm-index'),
-            @('npm\_cacache\content-v2\sha512','npm-content')
-        )) {
-            [pscustomobject]@{Relative=($prefix + '\' + $target[0]); Kind=$target[1]}
-        }
+        [pscustomobject]@{Relative=($prefix + '\pycache'); Kind='pyc'}
+        [pscustomobject]@{Relative=($prefix + '\pip\http-v2'); Kind='pip-http'}
+        $npmRoots += $prefix + '\npm'
+    }
+    foreach ($npmRoot in $npmRoots) {
+        [pscustomobject]@{Relative=($npmRoot + '\_cacache\index-v5'); Kind='npm-index'}
+        [pscustomobject]@{Relative=($npmRoot + '\_cacache\content-v2\sha512'); Kind='npm-content'}
     }
     [pscustomobject]@{Relative='antigravity\cache\node'; Kind='node-compile'}
     [pscustomobject]@{Relative='cache\browser\cache'; Kind='chromium-http'}
@@ -746,7 +749,15 @@ if ($plan.Count -eq 0) {
 
 Write-Host ""
 Write-Host "将清理以下内容：" -ForegroundColor Yellow
-foreach ($row in $plan) { Write-Host ("  {0,-18} {1,5} 项  {2,12:N0} 字节" -f $row.Dir,$row.Count,$row.Size) }
+foreach ($row in $plan) {
+    $scope = if ($FullReset) { '完整重置' }
+             elseif ($row.Kind -eq 'explicit') { '手动选择' }
+             elseif ($row.Dir.StartsWith('cache\browser\')) { '共享浏览器' }
+             elseif ($row.Dir.StartsWith('antigravity\')) { 'Antigravity' }
+             elseif ($row.Dir.StartsWith('tmp\')) { 'Codex' }
+             else { '基础工具' }
+    Write-Host ("  [{0}] {1,-18} {2,5} 项  {3,12:N0} 字节" -f $scope,$row.Dir,$row.Count,$row.Size)
+}
 Write-Host ("  ---- 合计约 " + [math]::Round($grand / 1MB, 2) + " MB ----") -ForegroundColor Yellow
 if ($FullReset) {
     Write-Host '完整重置仅显示上方范围摘要：执行时会按原规则重新检查已选目录，并可能重建配置；不是逐路径清单。' -ForegroundColor Red

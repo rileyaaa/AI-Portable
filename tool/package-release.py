@@ -59,6 +59,14 @@ AI_REQUIRED = RUNTIME_FILES | {
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
     "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
     "tool/node/node.exe", "b01/chrome.exe", "README.md",
+    "tool/python/python314.dll", "tool/python/python314._pth", "tool/node/portable-npm.js",
+    "tool/node/corepack.cmd", "tool/node/npm.cmd", "tool/node/npx.cmd",
+    "tool/android/platform-tools/adb.exe", "tool/automation/portable-automation.ps1",
+    "tool/automation/start-browser.ps1", "tool/automation/browser-bridge.js",
+    "tool/automation/browser-task.js",
+    "tool/automation/playwright/node_modules/playwright/index.js",
+    "tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js",
+    "tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js",
 }
 HOME_SOURCE_FILES = {
     "home/.agents/plugins/marketplace.json",

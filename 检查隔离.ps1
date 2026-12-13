@@ -165,14 +165,14 @@ foreach ($relative in $KnownInside) {
 Write-Host '按需生成的专属目录和共享浏览器目录：' -ForegroundColor Green
 foreach ($relative in @(
     'work','logs','sqlite','login_json','home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
-    'cache\browser','cache\browser\profile','cache\browser\cache','cache\browser\runtime','cache\browser\downloads','cache\browser\crashes',
+    'cache\browser','cache\browser\profile','cache\browser\cache','cache\browser\runtime','cache\browser\runtime\npm-cache','cache\browser\downloads','cache\browser\crashes',
     'antigravity\home','antigravity\home\.gemini','antigravity\home\.gemini\antigravity-cli',
     'antigravity\home\.gemini\config\skills','antigravity\home\.android','antigravity\tmp',
     'antigravity\appdata\roaming','antigravity\appdata\local','antigravity\appdata\program',
     'antigravity\appdata\config','antigravity\appdata\data','antigravity\appdata\state','antigravity\appdata\dotnet',
     'antigravity\cache\xdg','antigravity\cache\npm','antigravity\cache\npm-prefix','antigravity\cache\node',
     'antigravity\cache\pip','antigravity\cache\pycache','antigravity\cache\python-userbase',
-    'antigravity\cache\corepack','antigravity\cache\playwright','antigravity\cache\gradle',
+    'antigravity\cache\corepack','antigravity\cache\pnpm-store','antigravity\cache\playwright','antigravity\cache\gradle',
     'antigravity\cache\pyinstaller','antigravity\cache\matplotlib','antigravity\cache\nuget',
     'antigravity\cache\nuget-http','antigravity\cache\nuget-plugins')) {
     $state = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative $relative
@@ -182,7 +182,7 @@ foreach ($relative in @(
 }
 
 function Get-CheckedPackageFile([string]$Relative) {
-    $parent = Split-Path -Parent $Relative
+    $parent = ([string](Split-Path -Parent $Relative)).Replace('/','\')
     if ($parent -and (Get-FixedPackageDirectoryState $Root $parent) -ne 'DIRECTORY') { throw 'Unsafe parent' }
     $item = Get-Item -LiteralPath (Join-Path $Root $Relative) -Force -ErrorAction Stop
     if ($item.PSIsContainer -or $item.LinkType -or ([string]$item.Mode).Contains('l') -or
@@ -221,6 +221,57 @@ try {
     Write-Host '无法验证 cores\antigravity 的清单或 agy.exe，请检查完整包。' -ForegroundColor Yellow
 }
 Write-Output 'ANTIGRAVITY_CREDENTIAL_STORE=NOT_INSPECTED'
+
+# Check fixed package entry points, not directory names alone. Never execute a
+# tool or infer filesystem paths from the browser inventory or user profiles.
+function Get-InvalidSharedRuntimeFiles {
+    $required = @(
+        '启动AI.bat', 'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
+        'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
+        'tool/antigravity-skills.py', 'tool/antigravity-skills.ps1', 'tool/codex-manual-login.py',
+        'tool/python/python.exe', 'tool/python/python314.dll', 'tool/python/python314._pth',
+        'tool/node/node.exe', 'tool/node/portable-npm.js', 'tool/node/corepack.cmd', 'tool/node/npm.cmd',
+        'tool/node/npx.cmd', 'tool/android/platform-tools/adb.exe', 'tool/automation/portable-automation.ps1',
+        'tool/automation/start-browser.ps1', 'tool/automation/browser-bridge.js',
+        'tool/automation/browser-task.js', 'tool/automation/playwright/node_modules/playwright/index.js',
+        'tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js',
+        'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
+        'b01/chrome.dll'
+    )
+    foreach ($member in $required) {
+        try {
+            $file = Get-CheckedPackageFile ($member.Replace('/','\'))
+            $stream = [IO.File]::OpenRead($file)
+            try {
+                if ($stream.Length -le 0) { throw 'Empty runtime file' }
+                if ($member -match '\.(exe|dll)$' -and ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90)) {
+                    throw 'Missing Windows payload'
+                }
+                if ($member.StartsWith('b01/')) {
+                    $inventory = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\browser-manifest.json')) | ConvertFrom-Json
+                    $pin = $inventory.files.$member
+                    if ($inventory.schemaVersion -ne 2 -or $inventory.payloadDirectory -cne 'b01' -or
+                        $null -eq $pin -or $pin.size -ne $stream.Length -or $pin.sha256 -cnotmatch '^[a-f0-9]{64}$') {
+                        throw 'Invalid browser inventory'
+                    }
+                    $stream.Position = 0
+                    if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pin.sha256) {
+                        throw 'Browser payload mismatch'
+                    }
+                }
+            } finally { $stream.Dispose() }
+        } catch { $member }
+    }
+}
+$invalidRuntime = @(Get-InvalidSharedRuntimeFiles)
+if ($invalidRuntime.Count) {
+    $PackageWarnings = $true
+    Write-Output 'SHARED_RUNTIME=UNVERIFIABLE'
+    Write-Host '以下启动器或共用工具文件缺失、内容不完整或路径异常：' -ForegroundColor Yellow
+    foreach ($member in $invalidRuntime) { Write-Output "SHARED_RUNTIME_MISSING_OR_INVALID=$member" }
+} else {
+    Write-Output 'SHARED_RUNTIME=OK'
+}
 
 function Test-LegacyOpenPyxlRootTemp($item) {
     if ($null -eq $item -or $item.PSIsContainer) { return $false }

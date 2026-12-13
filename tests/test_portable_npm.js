@@ -204,6 +204,30 @@ test('Corepack ignores ambient home/config and preserves the exact session cache
   assert.equal(fs.existsSync(hostile), false);
 });
 
+test('Antigravity Corepack and pnpm use the private launcher profile, not the shared fallback', t => {
+  const f = fixture(t);
+  const google = path.join(f.root, 'antigravity');
+  const profile = {
+    ANTIGRAVITY_PORTABLE_ROOT: f.root,
+    ANTIGRAVITY_PORTABLE_HOME: path.join(google, 'home'),
+    HOME: path.join(google, 'home'), XDG_CACHE_HOME: path.join(google, 'cache', 'xdg'),
+    COREPACK_HOME: path.join(f.root, 'cache', 'xdg', 'node', 'corepack'),
+  };
+  const env = corepackEnvironment(f.root, profile);
+  assert.equal(env.COREPACK_HOME, path.join(google, 'cache', 'corepack'));
+  for (const key of ['NPM_CONFIG_STORE_DIR', 'PNPM_CONFIG_STORE_DIR', 'PNPM_STORE_DIR']) {
+    assert.equal(env[key], path.join(google, 'cache', 'pnpm-store'));
+    assert.equal(portableEnvironment(f.root, {...profile, [key]: f.base})[key], env[key]);
+  }
+  for (const changed of [{ANTIGRAVITY_PORTABLE_ROOT: f.base}, {HOME: f.root},
+    {ANTIGRAVITY_PORTABLE_HOME: f.root}, {CODEX_HOME: path.join(f.root, 'home')}]) {
+    assert.equal(corepackEnvironment(f.root, {...profile, ...changed}).COREPACK_HOME, profile.COREPACK_HOME);
+  }
+  fs.mkdirSync(path.join(google, 'cache'), {recursive: true});
+  fs.symlinkSync(f.base, env.COREPACK_HOME, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => corepackEnvironment(f.root, profile), /must not contain links/);
+});
+
 test('Corepack refuses a linked cache target before launching upstream', t => {
   const f = fixture(t);
   const target = path.join(f.root, 'cache', 'xdg', 'node');

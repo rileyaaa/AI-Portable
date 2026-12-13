@@ -20,7 +20,7 @@ STATUS_SECONDS = 20
 VERIFY_SECONDS = 120
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
-# As in Gp's fixed CLI argument parser, prompt/option values are opaque.
+# The pinned CLI treats prompt and option values as opaque.
 VALUE_FLAGS = set("""
     --agent --add-dir --conversation --resume -r --effort --input-format -i
     --prompt-interactive --json-schema --log-file --mode --model --output-format
@@ -383,6 +383,7 @@ class Session:
         paths = """HOME USERPROFILE GEMINI_HOME APPDATA LOCALAPPDATA PROGRAMDATA ALLUSERSPROFILE
             TEMP TMP TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
             NPM_CONFIG_CACHE NPM_CONFIG_PREFIX PYTHONUSERBASE PYTHONPYCACHEPREFIX PIP_CACHE_DIR
+            NPM_CONFIG_STORE_DIR PNPM_CONFIG_STORE_DIR PNPM_STORE_DIR
             NODE_COMPILE_CACHE COREPACK_HOME PLAYWRIGHT_BROWSERS_PATH ANDROID_USER_HOME
             PYINSTALLER_CONFIG_DIR MPLCONFIGDIR DOTNET_CLI_HOME NUGET_PACKAGES
             NUGET_HTTP_CACHE_PATH NUGET_PLUGINS_CACHE_PATH GRADLE_USER_HOME ANDROID_SDK_HOME ANTIGRAVITY_PORTABLE_HOME""".split()
