@@ -12,6 +12,19 @@ on:
       - '启动AI.bat'
       - 'tool/cli-versions.json'
       - 'tool/node/node.exe'
+      - 'tool/node/portable-npm.js'
+      - 'tool/node/*.cmd'
+      - 'tool/node/*.ps1'
+      - 'tool/node/node_modules/npm/**'
+      - 'tool/node/node_modules/corepack/**'
+      - 'tool/bin/pip*.cmd'
+      - 'tool/bin/portable-python-cli.py'
+      - 'tool/python/Lib/site-packages/pip/**'
+      - 'tool/python/Lib/site-packages/pip-*.dist-info/entry_points.txt'
+      - 'tool/python-packages.lock.txt'
+      - 'tests/test_npm_entrypoints.ps1'
+      - 'tests/test_portable_npm.js'
+      - 'tests/test_pip_config_isolation.py'
       - 'tool/python/*.dll'
       - 'tool/python/*.pyd'
       - 'tool/python/python*'
@@ -102,7 +115,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
@@ -189,9 +202,11 @@ jobs:
         run: |
           .\tool\node\node.exe --test tests/test_automation.js
           if ($LASTEXITCODE) { throw 'Browser and automation tests failed' }
+          .\tool\node\node.exe --test tests/test_portable_npm.js
+          if ($LASTEXITCODE) { throw 'Portable npm tests failed' }
           python -X utf8 tests/test_ai_dispatcher.py
           if ($LASTEXITCODE) { throw 'AI dispatcher tests failed' }
-          foreach ($test in 'test_cleanup_partial_failure','test_automation_process','test_isolation_link_boundaries','test_proxy_address_config','test_proxy_bridge_lifetime') {
+          foreach ($test in 'test_npm_entrypoints','test_cleanup_partial_failure','test_automation_process','test_isolation_link_boundaries','test_proxy_address_config','test_proxy_bridge_lifetime') {
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
           }

@@ -1,5 +1,10 @@
 # 开发与维护记录
 
+## 2026-12-13 必需入口与包管理器
+
+- 补齐四个 BAT 和关联脚本的离线检查。统一包拒绝遗漏入口、必需文件为空；仅允许 Codex 资源占位文件保留为空。
+- Google 环境检查也要求 pip、npm、npx、Corepack 的 21 个现用入口或依赖文件存在、非空、类型正常。可编辑脚本不按第三方二进制摘要锁死。更新 pip 时需同步 lock 指向的 entry_points.txt 及检测脚本的固定目录。Windows 回归另测入口缺失、npm 命令与两个 pip 命令的缓存路径，不安装包或登录账号。
+
 ## 2026-12-13 共用压缩工具和命令行校验
 
 - 按 [7-Zip 官方 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) 的 `7z2606-x64.exe`（SHA-256 `9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec`）解包核对。现有 7z.exe 和 7z.dll 与原件字节一致；授权文件更正为同一安装包中的 License.txt，不是 7-Zip Extra 的 7za.exe 文本。三份文件的摘要在 [cli-versions.json](tool/cli-versions.json)。

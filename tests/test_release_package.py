@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import re
+import runpy
 from pathlib import Path
 import struct
 import subprocess
@@ -178,6 +179,18 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, checks)
         self.assertTrue(release.AI_RUNTIMES <= checks)
+        self.assertTrue({"启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat",
+                         "清理缓存.ps1", "检查login_json.bat"} <= checks)
+        google = runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))
+        commands = {name for name in release.AI_REQUIRED
+                    if name.startswith(("tool/bin/", "tool/node/", "tool/python/Lib/site-packages/pip/",
+                                         "tool/python/Lib/site-packages/pip-"))
+                    and not name.endswith((".exe", ".dll"))}
+        self.assertEqual(google["SHARED_COMMAND_FILES"], commands)
+        self.assertTrue(commands <= checks)
+        lock = (ROOT / "tool/python-packages.lock.txt").read_text(encoding="utf-8-sig")
+        version, = re.findall(r"^pip==([^\s]+)", lock, re.MULTILINE)
+        self.assertIn(f"tool/python/Lib/site-packages/pip-{version}.dist-info/entry_points.txt", commands)
         # Chromium DLL coverage lives in the browser inventory, not the small
         # synthetic browser used by this suite.
         for name in sorted(checks - {"b01/chrome.dll"}):
@@ -221,6 +234,7 @@ class ReleasePackageTests(unittest.TestCase):
 
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
+        self.write("cores/codex/codex-resources/.gitkeep", b"")
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
@@ -284,6 +298,16 @@ class ReleasePackageTests(unittest.TestCase):
         with zipfile.ZipFile(built["archive"]) as z:
             self.assertEqual(z.namelist(), ["AI-Portable/" + name for name in info["files"]])
             self.assertEqual(z.read("AI-Portable/cores/antigravity/agy.exe"), sample)
+        # An empty source file still has a valid SHA in its generated manifest.
+        for name in ("检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd"):
+            records = {**info["files"], name: {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}}
+            damaged = self.root / "synthetic.zip"
+            with zipfile.ZipFile(built["archive"]) as source, zipfile.ZipFile(damaged, "w") as target:
+                for member in source.namelist():
+                    target.writestr(member, b"" if member == release.AI_PREFIX + name else source.read(member))
+            with self.subTest(empty=name), self.assertRaisesRegex(ValueError, "Empty AI Portable input"):
+                release.verify_zip(damaged, records, ai_development=True)
+            damaged.unlink()
         with patch.dict(release.AGY_PIN, sha512="0" * 128), self.assertRaisesRegex(ValueError, "Bundled Google CLI"):
             release.verify_zip(Path(built["archive"]), info["files"], ai_development=True)
         for name in private:

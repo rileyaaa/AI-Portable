@@ -72,7 +72,7 @@ AI_RUNTIMES = {
     """.split()
 }
 AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
-    "启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
+    "启动AI.bat", "检查login_json.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
@@ -88,6 +88,11 @@ AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "tool/bin/pip.cmd",
     "tool/bin/pip3.cmd",
     "tool/python/Lib/site-packages/pip/__init__.py",
+    "tool/python/Lib/site-packages/pip-26.1.2.dist-info/entry_points.txt",
+    "tool/python/Lib/site-packages/pip/_internal/cli/main.py",
+    "tool/python/Lib/site-packages/pip/_internal/cli/main_parser.py",
+    "tool/python/Lib/site-packages/pip/_internal/commands/__init__.py",
+    "tool/python/Lib/site-packages/pip/_internal/exceptions.py",
     "tool/node/node_modules/corepack/dist/corepack.js",
     "tool/node/node_modules/corepack/dist/lib/corepack.cjs",
     "tool/node/node_modules/corepack/package.json",
@@ -498,6 +503,9 @@ def verify_zip(archive: Path, files: dict, *, codex_version: str | None = None,
             check_ai_runtime_pins(json.loads(zipped.read(inventory)), files)
         for name, expected in files.items():
             info = zipped.getinfo(prefix + name)
+            if (ai_development and name in AI_REQUIRED and not info.file_size
+                    and name != "cores/codex/codex-resources/.gitkeep"):
+                raise ValueError("Empty AI Portable input: " + name)
             if info.file_size != expected["size"]:
                 raise ValueError("Archive member size differs: " + name)
             with zipped.open(info) as stream:

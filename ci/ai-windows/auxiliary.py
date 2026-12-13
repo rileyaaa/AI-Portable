@@ -1,4 +1,5 @@
 """Exercise the shipped BATs in the relocated CI package, without an account."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
 import os
@@ -105,7 +106,8 @@ for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "COD
         moved.rename(core)
 print("PASS each missing core reported independently without downloads")
 
-for member in ("b01/chrome.exe", "tool/python/python.exe", "tool/python/python314.zip",
+for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "tool/bin/pip.cmd",
+               "b01/chrome.exe", "tool/python/python.exe", "tool/python/python314.zip",
                "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
                "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
                "tool/automation/playwright/node_modules/playwright/index.js"):
@@ -113,13 +115,49 @@ for member in ("b01/chrome.exe", "tool/python/python.exe", "tool/python/python31
     moved = path.with_name(uuid.uuid4().hex)
     path.rename(moved)
     try:
-        run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=UNVERIFIABLE",
-            "SHARED_RUNTIME_MISSING_OR_INVALID=" + member, "PACKAGE_CHECK=WARN")
+        # Legacy Windows PowerShell may substitute ? for Chinese characters
+        # when stdout is redirected. Remove just one file per clean baseline.
+        marker = "SHARED_RUNTIME_MISSING_OR_INVALID="
+        data = run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=UNVERIFIABLE",
+                   marker + (member if member.isascii() else ""), "PACKAGE_CHECK=WARN")
+        reported = [line for line in data.splitlines() if line.startswith(marker.encode())]
+        if not member.isascii() and (len(reported) != 1 or not reported[0].endswith(Path(member).suffix.encode())):
+            raise AssertionError("expected one missing entry: " + member)
+        if member in ("tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js"):
+            google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
+                                     "--antigravity", "--antigravity-check"], cwd=root,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=90)
+            if not google.returncode or member.encode() not in google.stdout:
+                raise AssertionError("Google missed unavailable manager component: " + member)
         if path.exists():
             raise AssertionError("inspection replaced " + member)
     finally:
         moved.rename(path)
 print("PASS missing shared entry points detected without starting or repairing them")
+
+# Exercise the extracted CMD shims and actual pip parser with two synthetic
+# launcher cache locations. No installation, network or real user profile.
+def verify_pip(entry, cache):
+    with tempfile.TemporaryDirectory(dir=root / "tmp") as tmp:
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "SystemDrive", "ComSpec", "PATHEXT")}
+        env.update(PATH=str(cmd.parent), HOME=tmp, USERPROFILE=tmp, APPDATA=tmp, LOCALAPPDATA=tmp,
+                   TEMP=tmp, TMP=tmp, TMPDIR=tmp, PIP_CACHE_DIR=str(cache), PIP_NO_INDEX="1",
+                   PIP_DISABLE_PIP_VERSION_CHECK="1")
+        check = subprocess.run([str(cmd), "/d", "/v:off", "/c", "tool\\bin\\" + entry, "cache", "dir"],
+                               cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=60, check=True)
+        if Path(check.stdout.decode("utf-8").strip()) != cache:
+            raise AssertionError("unexpected pip cache for " + entry)
+
+
+with tempfile.TemporaryDirectory(dir=root / "tmp", prefix="session-state-") as temp:
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        left = pool.submit(verify_pip, "pip.cmd", Path(temp) / "pip")
+        right = pool.submit(verify_pip, "pip3.cmd", root / "antigravity/cache/pip")
+        left.result()
+        right.result()
+print("PASS bundled pip and pip3 used distinct synthetic package caches")
 
 # Use exclusively created synthetic files in the disposable Windows checkout.
 key = uuid.uuid4().hex

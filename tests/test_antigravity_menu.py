@@ -337,6 +337,8 @@ class GoogleMenuTest(unittest.TestCase):
         skills = self.root / "home/skills"
         skills.mkdir(parents=True)
         adb = put("tool/android/platform-tools/adb.exe", b"MZsample")
+        for name in menu.SHARED_COMMAND_FILES:
+            put(name, b"synthetic entry")
         cli = []
         for tool in ("fd", "rg", "jq"):
             name = f"tool/bin/{tool}.exe"
@@ -372,6 +374,19 @@ class GoogleMenuTest(unittest.TestCase):
                 menu.check_shared_resources(self.root, env)
 
         check()
+        for name in menu.SHARED_COMMAND_FILES:
+            path = self.root / name
+            path.unlink()
+            with self.subTest(missing=name), self.assertRaises(menu.PortableError):
+                check()
+            path.mkdir()
+            with self.subTest(directory=name), self.assertRaises(menu.PortableError):
+                check()
+            path.rmdir()
+            path.touch()
+            with self.subTest(empty=name), self.assertRaises(menu.PortableError):
+                check()
+            path.write_bytes(b"synthetic entry")
         for name in (*runtime, *heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root),
                      "tool/cli-versions.json", *(entry["windows_path"] for entry in cli)):
             path = self.root / name

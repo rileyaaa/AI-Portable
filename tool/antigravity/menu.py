@@ -232,6 +232,24 @@ def check_file_options(args, work):
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
 
 
+# Public package-manager commands and their mandatory local adapters.
+# Editable scripts are checked for presence and type, not vendor hashes.
+SHARED_COMMAND_FILES = {
+    "tool/bin/pip.cmd", "tool/bin/pip3.cmd", "tool/bin/portable-python-cli.py",
+    "tool/python/Lib/site-packages/pip/__init__.py",
+    "tool/python/Lib/site-packages/pip-26.1.2.dist-info/entry_points.txt",
+    "tool/python/Lib/site-packages/pip/_internal/cli/main.py",
+    "tool/python/Lib/site-packages/pip/_internal/cli/main_parser.py",
+    "tool/python/Lib/site-packages/pip/_internal/commands/__init__.py",
+    "tool/python/Lib/site-packages/pip/_internal/exceptions.py",
+    "tool/node/portable-npm.js", "tool/node/npm.cmd", "tool/node/npx.cmd", "tool/node/corepack.cmd",
+    "tool/node/node_modules/corepack/dist/corepack.js", "tool/node/node_modules/corepack/dist/lib/corepack.cjs",
+    "tool/node/node_modules/corepack/package.json", "tool/node/node_modules/npm/package.json",
+    "tool/node/node_modules/npm/bin/npm-cli.js", "tool/node/node_modules/npm/bin/npx-cli.js",
+    "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/index.js",
+    "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js",
+}
+
 SHARED_RUNTIMES = {
     "tool/node/node.exe", "tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
 } | {
@@ -270,16 +288,21 @@ def check_shared_resources(root, env):
         ordinary(path)
         return json.loads(path.read_bytes())
 
-    def verify(name, expected):
+    def required_file(name):
         path = root / name
         ordinary(path)
         if not path.is_file() or path.stat().st_size == 0:
             raise PortableError(f"共享文件缺失或为空：{name}")
-        with path.open("rb") as stream:
+        return path
+
+    def verify(name, expected):
+        with required_file(name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise PortableError(f"共享文件校验失败：{name}")
 
     try:
+        for name in sorted(SHARED_COMMAND_FILES):
+            required_file(name)
         cli = read_manifest("tool/cli-versions.json")
         if cli["schemaVersion"] != 1 or not isinstance(cli["tools"], list):
             raise PortableError("共享命令行工具清单不适用。")

@@ -99,7 +99,7 @@ if ($PromptHostScan -and -not $ScanHostResidue) {
 function Get-FixedPackageDirectoryState {
     param([string]$DirectoryRoot,[string]$Relative)
     # Only fixed names under the root already checked by this script's bootstrap.
-    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|7zip|@npmcli|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
+    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|7zip|@npmcli|_internal|pip-26[.]1[.]2[.]dist-info|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
     if ($Relative -cnotmatch ('\A' + $segmentPattern + '(?:\\' + $segmentPattern + ')*\z')) {
         return 'UNVERIFIABLE'
     }
@@ -253,7 +253,8 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/python/Lib/site-packages/pymupdf4llm/versions_file.py'
     )
     $required = $embedded + @(
-        '启动AI.bat', 'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
+        '启动AI.bat', '检查login_json.bat', '清理缓存.bat', '清理缓存.ps1', '检查隔离.bat', '检查隔离.ps1',
+        'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
         'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
         'tool/antigravity-skills.py', 'tool/antigravity-skills.ps1', 'tool/codex-manual-login.py',
         'tool/portable-extension-toml.py',
@@ -266,6 +267,11 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/bin/pip.cmd',
         'tool/bin/pip3.cmd',
         'tool/python/Lib/site-packages/pip/__init__.py',
+        'tool/python/Lib/site-packages/pip-26.1.2.dist-info/entry_points.txt',
+        'tool/python/Lib/site-packages/pip/_internal/cli/main.py',
+        'tool/python/Lib/site-packages/pip/_internal/cli/main_parser.py',
+        'tool/python/Lib/site-packages/pip/_internal/commands/__init__.py',
+        'tool/python/Lib/site-packages/pip/_internal/exceptions.py',
         'tool/node/node_modules/corepack/dist/corepack.js',
         'tool/node/node_modules/corepack/dist/lib/corepack.cjs',
         'tool/node/node_modules/corepack/package.json',
