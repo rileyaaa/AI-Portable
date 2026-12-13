@@ -191,13 +191,12 @@ class ReleasePackageTests(unittest.TestCase):
         lock = (ROOT / "tool/python-packages.lock.txt").read_text(encoding="utf-8-sig")
         version, = re.findall(r"^pip==([^\s]+)", lock, re.MULTILINE)
         self.assertIn(f"tool/python/Lib/site-packages/pip-{version}.dist-info/entry_points.txt", commands)
-        # Chromium DLL coverage lives in the browser inventory, not the small
-        # synthetic browser used by this suite.
+        # A regenerated inventory could itself omit one of the required DLLs.
         dlls = {"b01/chrome.dll", "b01/chrome_elf.dll"}
         self.assertTrue(dlls <= checks)
         inventory = json.loads((ROOT / "tool/automation/browser-manifest.json").read_bytes())
         self.assertTrue(dlls <= inventory["files"].keys())
-        for name in sorted(checks - dlls):
+        for name in sorted(checks):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
 
@@ -248,6 +247,14 @@ class ReleasePackageTests(unittest.TestCase):
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
+        browser = "tool/automation/browser-manifest.json"
+        lock = json.loads((self.root / browser).read_bytes())
+        for name in ("b01/chrome.dll", "b01/chrome_elf.dll"):
+            payload = (self.root / name).read_bytes()
+            lock["files"][name] = {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+            lock["fileCount"] += 1
+            lock["uncompressedBytes"] += len(payload)
+        self.write(browser, json.dumps(lock).encode())
         tools = [{"name": n, "windows_path": f"tool/bin/{n}.exe",
                   "windows_sha256": hashlib.sha256((self.root / f"tool/bin/{n}.exe").read_bytes()).hexdigest()}
                  for n in ("fd", "rg", "jq")]

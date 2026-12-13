@@ -79,7 +79,7 @@ AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
     "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1",
-    "b01/chrome.exe", "README.md", "tool/node/portable-npm.js",
+    "b01/chrome.exe", "b01/chrome.dll", "b01/chrome_elf.dll", "README.md", "tool/node/portable-npm.js",
     "tool/portable-extension-toml.py",
     "tool/portable-adb.py",
     "tool/socks-http-bridge.py",

@@ -1,5 +1,11 @@
 # 开发与维护记录
 
+## 2026-12-13 同一入口的双登录回归
+
+- Windows 验证包在独立伪终端中两次运行 `启动AI.bat`。现有 HTTP 回环拒绝用例同时等待 Codex 与 Google 手动授权，交换启动和退出顺序；Codex 按 Q 取消，Google 只提交合成无效值至拒绝代理并拒绝重试。不记录终端原文、网址或账号，不代表已登录、真实会话过期再授权或标准用户环境通过。
+- 若观察到 `default-browser-agent.exe`，只读比对 [Mozilla 的 Windows 后台任务](https://firefox-source-docs.mozilla.org/toolkit/mozapps/defaultagent/default-browser-agent/index.html)最近运行时间。时间接近只作线索，不变更计划任务，也不豁免任何浏览器启动。
+- AI 开发包要求两项 Chromium DLL 即使更新后的浏览器清单漏列也不能缺少。Windows 工作流覆盖浏览器、ADB 配套 DLL、启动环境等关键输入的独立变更。未变更历史发行包。
+
 ## 2026-12-13 共用 Chromium 与 ADB 启动文件
 
 - Android Platform Tools 37.0.1 的 adb.exe 直接依赖 AdbWinApi.dll；[AOSP 说明](https://android.googlesource.com/platform/development/+/refs/heads/main/host/windows/usb/api/AdbWinApi.cpp#82)其 WinUSB 后端按条件加载同目录的 AdbWinUsbApi.dll。固定包保留三者并校验 SHA-256。ADB 预检只读取文件，保持原来的原生调用拦截，不代表已在真实设备执行。

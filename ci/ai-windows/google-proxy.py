@@ -3,6 +3,7 @@
 Only synthetic input, never sign in. A loopback listener rejects connections at
 the protocol greeting. No forwarding, TLS interception or terminal transcript.
 """
+from contextlib import contextmanager
 import ctypes as c
 import json
 import msvcrt
@@ -34,8 +35,17 @@ def check(value, label):
         raise RuntimeError(label)
 
 
-def console(root, events, hit, action):
-    check_url = runpy.run_path(str(Path(__file__).with_name("login-probe.py")))["has_google_signin_url"]
+@contextmanager
+def console(root, action):
+    codex = action == "codex-login"
+    checks = runpy.run_path(str(Path(__file__).with_name("login-probe.py")))
+    helper = runpy.run_path(str(root / "tool/codex-manual-login.py")) if codex else None
+
+    def check_url(buf):
+        if codex:
+            return checks["has_codex_signin_url"](buf, helper)
+        return checks["has_google_signin_url"](buf, streaming=True)
+
     reader, writer = os.pipe()
     output, screen = os.pipe()
     terminal = handle()
@@ -60,7 +70,7 @@ def console(root, events, hit, action):
                         milestones.add(tag.decode("ascii"))
                     if b"Ctrl+C" in visible:
                         milestones.add("notice")
-                    if check_url(buf, streaming=True):
+                    if check_url(buf):
                         ready.set()
                         buf = b""
         except OSError:
@@ -98,18 +108,11 @@ def console(root, events, hit, action):
                 rc = c.c_uint32()
                 kernel.GetExitCodeProcess(handle(process.process), c.byref(rc))
                 raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
-            check(time.monotonic() < until, f"no Google link on interactive console: {sorted(milestones)}")
-        print("PASS interactive BAT displayed Google URL with required fields", action, flush=True)
+            check(time.monotonic() < until, f"no {action} link on interactive console: {sorted(milestones)}")
+        provider = "Codex" if codex else "Google"
+        print(f"PASS interactive BAT displayed {provider} URL with required fields", action, flush=True)
         time.sleep(1)
-        events.set()
-        os.write(writer, b"synthetic-invalid-input\r")
-        if not hit.wait(35):
-            raise RuntimeError(f"no proxy greeting; stages {sorted(milestones)}")
-        # Decline the launcher's retry prompt. The terminal is disposable.
-        for _ in range(15):
-            if kernel.WaitForSingleObject(handle(process.process), 1000) == 0:
-                break
-            os.write(writer, b"\r")
+        yield writer, handle(process.process)
     finally:
         if terminal.value:
             kernel.ClosePseudoConsole(terminal)
@@ -121,6 +124,50 @@ def console(root, events, hit, action):
             kernel.CloseHandle(handle(process.process))
         os.close(writer)
         os.close(output)
+
+
+def cancel_codex(client):
+    writer, process = client
+    os.write(writer, b"q")
+    check(kernel.WaitForSingleObject(process, 20000) == 0, "Codex BAT cancellation timed out")
+    rc = c.c_uint32()
+    check(kernel.GetExitCodeProcess(process, c.byref(rc)) and rc.value == 130, f"Codex cancellation exit {rc.value}")
+
+
+def reject_google(client, sent, hit):
+    writer, process = client
+    sent.set()
+    os.write(writer, b"synthetic-invalid-input\r")
+    check(hit.wait(35), "No Google proxy greeting")
+    for _ in range(15):
+        if kernel.WaitForSingleObject(process, 1000) == 0:
+            return
+        os.write(writer, b"\r")  # decline retry, not a second sign-in
+    raise RuntimeError("Google BAT did not exit after declining retry")
+
+
+def paired_login(root, action, sent, hit):
+    # Exercise the same, unmodified BAT twice in distinct consoles. The direct
+    # app-server and agy tests do not cover launcher locks, routing or CONIN$.
+    def alive(client):
+        check(kernel.WaitForSingleObject(client[1], 0) == 258, "Other login did not survive")
+
+    if action == "login":
+        with console(root, "codex-login") as codex, console(root, action) as google:
+            alive(codex)
+            cancel_codex(codex)
+            alive(google)
+            reject_google(google, sent, hit)
+    else:
+        with console(root, action) as google, console(root, "codex-login") as codex:
+            alive(google)
+            reject_google(google, sent, hit)
+            alive(codex)
+            cancel_codex(codex)
+    for name in ("auth.json", "auth-browser.json", "auth-account-json.json"):
+        check(not (root / "home" / name).exists(), "Unexpected Codex login state")
+    print("PASS dual BAT authorization waits and independent exits, first:",
+          "Codex" if action == "login" else "Google", flush=True)
 
 
 def probe(root, scheme, marker, action="login"):
@@ -152,7 +199,11 @@ def probe(root, scheme, marker, action="login"):
         with config.open("x", encoding="utf-8") as stream:
             json.dump({"proxy": proxy}, stream)
         try:
-            console(root, sent, hit, action)
+            if scheme == "http":
+                paired_login(root, action, sent, hit)
+            else:
+                with console(root, action) as google:
+                    reject_google(google, sent, hit)
             print("PASS Google login reached rejecting proxy", scheme, flush=True)
         finally:
             config.unlink()
@@ -162,7 +213,7 @@ if __name__ == "__main__":
     root = Path(os.environ["AI_ROOT"])
     check(os.environ.get("GITHUB_ACTIONS") == "true" and root.is_relative_to(Path(os.environ["RUNNER_TEMP"]))
           and not (root / ".git").exists() and c.sizeof(handle) == 8, "disposable x64 runner only")
-    if sys.argv[1:] in (["--attached", "login"], ["--attached", "--continue"]):
+    if sys.argv[1:] in (["--attached", "login"], ["--attached", "--continue"], ["--attached", "codex-login"]):
         cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
         # Use native descriptors. WindowsConsoleIO rejects a bidirectional
         # file object even though Win32 console devices support both rights.
@@ -171,7 +222,8 @@ if __name__ == "__main__":
             os.write(display, b"CONSOLE_READY\r\n")
             keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
             try:
-                rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", sys.argv[2]],
+                args = ["--codex", "login"] if sys.argv[2] == "codex-login" else ["--antigravity", sys.argv[2]]
+                rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", *args],
                                      stdin=keyboard, stdout=display, stderr=display, cwd=root)
             finally:
                 os.close(keyboard)

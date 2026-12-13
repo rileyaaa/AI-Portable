@@ -118,6 +118,20 @@ class ManualLoginTests(unittest.TestCase):
             for broken in (query.replace(field, b""), query + b"&" + field):
                 self.assertFalse(check(base + broken))
 
+    def test_codex_bat_waits_for_complete_visible_url_before_cancel(self):
+        check = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_codex_signin_url"]
+        url = URL.encode() + b"&inert=" + b"a" * 650
+        prompt = "\r\n等待官方本机回调，最长 10 分钟。".encode()
+        for width in (38, 58, 120, 512):
+            wrapped = b"\r\n".join(url[i:i + width] for i in range(0, len(url), width))
+            for end in range(1, len(wrapped) + 1):
+                self.assertFalse(check(wrapped[:end], vars(login)))
+            self.assertTrue(check(b"\x1b[33m" + wrapped + b"\x1b[0m" + prompt, vars(login)))
+        for broken in (url + b"&state=duplicate", url + b"%2", url + b"&", url + b"...",
+                       url.replace(b"%2Fcallback", b"%2Fmissing"),
+                       b"\x1b]8;;" + url + b"\x1b\\Sign in\x1b]8;;\x1b\\"):
+            self.assertFalse(check(broken + prompt, vars(login)))
+
     def test_google_probes_wait_for_visible_link_boundary_across_partial_reads(self):
         check = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
         url = (b"https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture&redirect_uri=example%3A%2Fcallback"

@@ -12,10 +12,34 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 
+def visible_bytes(output):
+    """Only rendered text, never a terminal hyperlink target."""
+    visible = re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)", b"", output)
+    return re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", visible)
+
+
+def has_codex_signin_url(output, helper):
+    # Require the actual console terminator from the portable helper. The
+    # full URL and its parameters must never enter CI output or exceptions.
+    text = visible_bytes(output).replace(b"\r", b"").replace(b"\n", b"")
+    head, prompt, _ = text.partition("等待官方本机回调".encode())
+    if not prompt:
+        return False
+    _, prefix, suffix = head.rpartition(b"https://auth.openai.com/")
+    raw = (prefix + suffix).rstrip(b" ")
+    if not prefix or re.search(rb"[^\x21-\x7e]|%(?![0-9a-fA-F]{2})|[.]{3}$", raw):
+        return False
+    try:
+        parse_qs(urlsplit(raw.decode("ascii")).query, keep_blank_values=True, strict_parsing=True, errors="strict")
+        helper["authorization_url"](raw.decode("ascii"))
+    except (ValueError, helper["LoginError"]):
+        return False
+    return True
+
+
 def has_google_signin_url(output, *, streaming=False):
     """Recognize a visible link; do not return or log any part of its contents."""
-    visible = re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)", b"", output)
-    visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", visible)
+    visible = visible_bytes(output)
     # The CLI and ConPTY can split a long link over several reads or rows.
     # A blank row or a prompt label separates the link from the next message.
     # Reassemble first: a prefix may already contain all four required fields.

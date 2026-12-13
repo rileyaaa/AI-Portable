@@ -41,9 +41,23 @@ $sample = @(
     (Start-Record 5 100 1896 'firefox.exe')
     (Start-Record 6 101 999 'firefox.exe')
 )
+function Get-ScheduledTask([string]$TaskPath,[string]$TaskName,[string]$ErrorAction) {
+    if ($TaskPath -ne '\Mozilla\' -or $TaskName -ne '*Default Browser Agent*') { throw 'wrong scope' }
+    [pscustomobject]@{ TaskName='private-example' }
+}
+function Get-ScheduledTaskInfo($InputObject,[string]$ErrorAction) {
+    if ($InputObject.TaskName -ne 'private-example') { throw 'wrong task' }
+    [pscustomobject]@{ LastRunTime=[datetime]::FromFileTimeUtc(133000000000000001).ToLocalTime() }
+}
 $sample[1] | Add-Member -NotePropertyName SessionID -NotePropertyValue 0
 $sample[4] | Add-Member -NotePropertyName SessionID -NotePropertyValue 1
 $observed = @(Get-LoginProcessTrace -Starts $sample -ObserverId 5 -Baseline $baseline -ObserverSession 1)
+if ($observed.Count -ne 5 -or $observed[0] -notlike 'LOGIN_AGENT *task_last_run=within-5s *' -or
+    $observed -match 'private|never-print|X:' -or
+    (Get-LoginAgentSchedule ([datetime]::FromFileTimeUtc(133000000060000001))) -ne 'no-time-match') {
+    throw 'Unexpected agent correlation or redaction'
+}
+$observed = @($observed | Where-Object { $_ -like 'LOGIN_TRACE *' })
 if ($baseline.Count -ne 1 -or $observed.Count -ne 4 -or
     $observed[0] -notlike '*session=other *baseline:svchost.exe:1896>default-browser-agent.exe:7324>firefox.exe:3604' -or
     $observed[1] -notlike '*session=unknown *>firefox.exe:3604>firefox.exe:6476' -or
@@ -51,3 +65,6 @@ if ($baseline.Count -ne 1 -or $observed.Count -ne 4 -or
     $observed[3] -notlike '*unattributed:999>firefox.exe:101' -or
     $observed -match 'private|never-print|X:') { throw 'Unexpected baseline, session or PID reuse handling' }
 Write-Host 'PASS synthetic login trace: child, unknown, background, PID reuse, redaction, baseline and session'
+function Get-ScheduledTask([string]$TaskPath,[string]$TaskName,[string]$ErrorAction) { throw 'private-example' }
+if ((Get-LoginAgentSchedule ([datetime]::UtcNow)) -ne 'unavailable') { throw 'Unexpected schedule fallback' }
+Write-Host 'PASS scheduled agent correlation: matched, outside window, unavailable; browser events retained'

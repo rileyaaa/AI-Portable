@@ -46,6 +46,22 @@ function Get-LoginTraceBaseline {
     return $baseline
 }
 
+# Mozilla's scheduled proxy can also start Firefox. Correlate the known
+# agent's event with Task Scheduler, without printing paths, task IDs or
+# arguments. This never exempts a browser or changes a scheduled task.
+function Get-LoginAgentSchedule([datetime]$Stamp) {
+    try {
+        $tasks = @(Get-ScheduledTask -TaskPath '\Mozilla\' -TaskName '*Default Browser Agent*' -ErrorAction Stop)
+        foreach ($task in $tasks) {
+            $last = (Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop).LastRunTime
+            if ($last -and [math]::Abs(($last.ToUniversalTime()-$Stamp).TotalSeconds) -le 5) {
+                return 'within-5s'
+            }
+        }
+        return 'no-time-match'
+    } catch { return 'unavailable' }
+}
+
 function Get-LoginProcessTrace {
     param([object[]]$Starts, [int]$ObserverId, [string]$PackageRoot,
           [hashtable]$Baseline = @{}, [int]$ObserverSession = -1)
@@ -69,6 +85,11 @@ function Get-LoginProcessTrace {
         }
         $chain = $ancestor+'>'+ $name + ':' + $child
         $seen[$child] = $chain
+        if ($name -eq 'default-browser-agent.exe') {
+            $time = [datetime]::FromFileTimeUtc([long]$start.TIME_CREATED)
+            $timing = Get-LoginAgentSchedule $time
+            "LOGIN_AGENT utc=$($time.ToString('o')) task_last_run=$timing chain=$chain"
+        }
         if ($browser -or $provider) {
             $stamp = [datetime]::FromFileTimeUtc([long]$start.TIME_CREATED).ToString('o')
             $image = Get-LoginTraceImage $start $PackageRoot
