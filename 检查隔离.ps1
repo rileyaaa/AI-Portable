@@ -166,6 +166,9 @@ foreach ($relative in $KnownInside) {
 Write-Host '按需生成的专属目录和共享浏览器目录：' -ForegroundColor Green
 foreach ($relative in @(
     'work','logs','sqlite','login_json','home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
+    'home\archived_sessions','home-runtime\.android','localappdata\state',
+    'cache\powershell\modules','cache\xdg\node\corepack','cache\yarn','cache\pnpm',
+    'cache\pnpm-store','cache\gradle','cache\maven',
     'cache\browser','cache\browser\profile','cache\browser\cache','cache\browser\runtime','cache\browser\runtime\npm-cache','cache\browser\downloads','cache\browser\crashes',
     'antigravity\home','antigravity\home\.gemini','antigravity\home\.gemini\antigravity-cli',
     'antigravity\home\.gemini\config\skills','antigravity\home\.android','antigravity\tmp',
@@ -179,7 +182,10 @@ foreach ($relative in @(
     $state = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative $relative
     if ($state -eq 'MISSING') { continue }
     Write-FixedPackageDirectoryState -Path (Join-Path $Root $relative) -State $state -Optional
-    if ($state -ne 'DIRECTORY') { $PackageWarnings = $true }
+    if ($state -ne 'DIRECTORY') {
+        $PackageWarnings = $true
+        Write-Output ('PACKAGE_STATE_INVALID=' + $relative.Replace('\','/'))
+    }
 }
 
 function Get-CheckedPackageFile([string]$Relative) {

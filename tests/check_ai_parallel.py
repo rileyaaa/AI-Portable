@@ -449,88 +449,120 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
               f"survives_both_exits={survival}", flush=True)
 
 
-def snapshot_profile(profile):
-    # Only the CI-created profile. Never log its paths or contents.
+def snapshot_lab_tree(folder):
+    # Only the CI-created trees. Never log their paths or contents.
     snapshot = {}
-    for path in profile.rglob("*"):
+    for path in folder.rglob("*"):
         info = path.lstat()
         require(not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT, "Linked browser state")
         if stat.S_ISDIR(info.st_mode):
+            snapshot[path] = None
             continue
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Unexpected browser state")
         with path.open("rb") as stream:
             snapshot[path] = hashlib.file_digest(stream, "sha256").digest()
-    require(profile / "Local State" in snapshot, "Missing original browser profile")
+    require(snapshot, "Missing browser state")
     return snapshot
 
 
 def probe_official_cache_clear(root, env, work, origin):
-    """Test Chromium's operation only against this clean Windows runner's synthetic traffic."""
+    """CI-only proof: never point cache eviction at the legacy tree or at a user's profile."""
     runner = Path(os.environ["RUNNER_TEMP"])
     require(root == runner / "双开 验收" / "AI-Portable" and not (root / ".git").exists(),
             "Cache experiment requires the disposable copy")
     cache = root / "cache/browser/cache"
     profile = root / "cache/browser/profile"
+    dedicated = root / "cache/browser/http-lab-v1"
+    require(not os.path.lexists(dedicated), "Never adopt an existing directory")
     index = [p for p in cache.rglob("index") if cache_file(p)[0][:4] == bytes.fromhex("c3ca03c1")]
     if len(index) != 1:
         print("BLOCKFILE_PROBE=NOT_RUN unsupported layout", flush=True)
         return
-    layout = index[0].parent.relative_to(cache).as_posix()
-    known = {"Default/Cache/Cache_Data", "Cache/Cache_Data", "Cache_Data", "Default/Cache_Data"}
-    location = layout if layout in known else "other"
-    before = snapshot_profile(profile)
     lab = root / "tmp/http-probe"
     lab.mkdir(parents=True)
     ci = Path(__file__).resolve().parents[1] / "ci/ai-windows"
     shutil.copyfile(ci / "cache-probe.cjs", lab / "probe.cjs")
     (lab / "synthetic-only").touch(exist_ok=False)
-    # Deliberately measure collateral behavior, not just HTTP misses. Do not put
-    # anything here except in the clean-runner profile containing synthetic data.
+    # Clearing the old directory itself removed this file in #49138453074.
     decoy = index[0].parent / "non_cache_fixture.txt"
     with decoy.open("xb") as out:
         out.write(b"retain")
+    legacy = snapshot_lab_tree(cache)
     shell = Path(env["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     ps = [str(shell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]
-    probe = Child(ps + [str(ci / "cache-probe.ps1"), str(root), str(lab)], root,
-                  {**env, "GITHUB_ACTIONS": "true", "RUNNER_TEMP": str(runner)})
     locks = [root / name for name in (".codex-portable.instance.lock", ".antigravity.instance.lock",
                                        ".codex-browser.instance.lock")]
-    try:
-        probe.proc.stdin.close()
-        probe.until(lambda: (lab / "ready").is_file(), "offline empty-profile startup", timeout=120)
-        require(all(exclusive_lock_held(p) for p in locks), "Cache probe missing package locks")
-        (lab / "proceed").touch(exist_ok=False)
-        probe.finish(timeout=100)
-    finally:
-        probe.close()
-    require(not any(exclusive_lock_held(p) for p in locks), "Cache probe leaked locks")
-    activity = json.loads((lab / "done").read_bytes())
-    require(activity["requests"] == 0, "Unexpected page traffic during cache-only command")
-    require(before == snapshot_profile(profile), "Isolated clear changed persistent profile")
-    intact = decoy.is_file() and decoy.read_bytes() == b"retain"
-    print(f"BLOCKFILE_PROBE layout={location} profile_unchanged=true decoy_retained={intact} "
-          f"page_requests=0 denied_loopback={activity['denied']}", flush=True)
-
     port, hits = origin
+
+    def read_task(folder):
+        folder.mkdir()
+        (folder / "release").touch()
+        script = folder / "read.cjs"
+        options = {"port": port, "assets": CACHE_ASSETS, "resumed": True}
+        script.write_text(BROWSER_TASK.replace("PROBE_SETTINGS", json.dumps(options)), encoding="ascii")
+        return script
+
+    def trial(phase, expected):
+        initial = hits.copy()
+        if phase == "clear":
+            before = snapshot_lab_tree(profile)
+            require(profile / "Local State" in before, "Missing persistent profile")
+        else:
+            read_task(lab / phase)
+        probe = Child(ps + [str(ci / "cache-probe.ps1"), str(root), str(lab), phase], root,
+                      {**env, "GITHUB_ACTIONS": "true", "RUNNER_TEMP": str(runner)})
+        try:
+            probe.proc.stdin.close()
+            probe.until(lambda: (lab / (phase + ".ready")).is_file(), "locked probe: " + phase, timeout=120)
+            require(all(exclusive_lock_held(p) for p in locks), "Cache probe missing package locks")
+            (lab / (phase + ".proceed")).touch(exist_ok=False)
+            probe.finish(timeout=100)
+        finally:
+            probe.close()
+        require(not any(exclusive_lock_held(p) for p in locks), "Cache probe leaked locks")
+        activity = json.loads((lab / (phase + ".done")).read_bytes())
+        require(snapshot_lab_tree(cache) == legacy, "Dedicated experiment changed legacy cache or decoy")
+        if phase == "clear":
+            require(activity["requests"] == 0 and before == snapshot_lab_tree(profile),
+                    "Isolated clear contacted a page or changed persistent profile")
+        else:
+            require((lab / phase / "ready").read_text() == "portable-browser-ok", "Missing site-state checks")
+        small, large = (hits[name] - initial[name] for name in ("small", "large"))
+        print(f"BLOCKFILE_PROBE dedicated={phase} small_hits={small} large_hits={large} legacy_unchanged=true "
+              f"page_requests={activity['requests']} denied_loopback={activity['denied']}", flush=True)
+        require((small, large) == (expected, expected), "Unexpected dedicated HTTP cache result")
+
+    trial("create", 1)
+    trial("reopen", 0)
+    files = [file for file, digest in snapshot_lab_tree(dedicated).items() if digest is not None]
+    block = dedicated / "Default/Cache/Cache_Data"
+    require(block / "index" in files and cache_file(block / "index")[0][:4] == bytes.fromhex("c3ca03c1"),
+            "Unexpected candidate backend; no cleanup performed")
+    database = [p for p in files if p.parent == block]
+    bodies = sum(cache_file(p)[1] for p in database)
+    other = sum(not re.fullmatch(r"index|data_[0-9]+|f_[0-9a-fA-F]{6}", p.name) for p in database)
+    print(f"BLOCKFILE_PROBE database={len(database)} body_markers={bodies} "
+          f"other_database_names={other} files_elsewhere={len(files)-len(database)}", flush=True)
+    require(bodies >= 2 and other == 0, "Ambiguous candidate database; no cleanup performed")
+    trial("clear", 0)
+    trial("verify", 1)
+
+    # The ordinary launcher must still see the untouched original warm cache.
     initial = hits.copy()
-    cold = work / "after-clear"
-    cold.mkdir()
-    (cold / "release").touch()
-    script = cold / "read.cjs"
-    options = {"port": port, "assets": CACHE_ASSETS, "resumed": True}
-    script.write_text(BROWSER_TASK.replace("PROBE_SETTINGS", json.dumps(options)), encoding="ascii")
+    old = work / "original-cache"
+    script = read_task(old)
     owner = Child(ps + [str(root / "tool/automation/start-browser.ps1"), "-TaskAuthorized",
-                        "-Workspace", str(cold), "-TaskScript", str(script), "-TaskTimeoutSec", "90"], root, env)
+                        "-Workspace", str(old), "-TaskScript", str(script), "-TaskTimeoutSec", "90"], root, env)
     try:
         owner.proc.stdin.close()
         owner.finish(timeout=135)
     finally:
         owner.close()
-    require((cold / "ready").read_text() == "portable-browser-ok", "Cold read did not finish")
-    small, large = (hits[name] - initial[name] for name in ("small", "large"))
-    print(f"BLOCKFILE_PROBE after_clear small_hits={small} large_hits={large} "
+    require((old / "ready").read_text() == "portable-browser-ok" and initial == hits,
+            "Original browser route no longer warm")
+    require(decoy.is_file() and decoy.read_bytes() == b"retain", "Original decoy missing")
+    print("BLOCKFILE_PROBE legacy_warm=true decoy_retained=true "
           "cookie_local_storage_cache_storage=retained", flush=True)
-    require((small, large) == (1, 1), "Chromium did not demonstrate cold then warm HTTP reads")
 
 
 def main():

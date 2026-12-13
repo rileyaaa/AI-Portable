@@ -39,6 +39,29 @@ for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNO
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
 
+# A normal file at this path prevents run-codex from preparing PSModulePath.
+# Work only on the disposable extraction, after all launcher processes exit.
+modules = root / "cache/powershell/modules"
+modules.parent.mkdir(exist_ok=True)
+parked = modules.with_name(uuid.uuid4().hex)
+had_modules = modules.is_dir()
+if had_modules:
+    modules.rename(parked)
+try:
+    with modules.open("xb") as f:
+        f.write(b"ordinary fixture")
+    try:
+        run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=OK",
+            "PACKAGE_STATE_INVALID=cache/powershell/modules", "PACKAGE_CHECK=WARN")
+        if modules.read_bytes() != b"ordinary fixture":
+            raise AssertionError("inspection mutated blocked Codex state")
+    finally:
+        modules.unlink()
+finally:
+    if had_modules:
+        parked.rename(modules)
+print("PASS ordinary file blocking the Codex module path is reported without replacement")
+
 # Keep the PE header and size intact. A shape check alone must not pass
 # a changed shared tool even though both provider cores are still valid.
 shared = [root / "tool/bin" / (name + ".exe") for name in ("fd", "rg", "jq")]
@@ -76,6 +99,26 @@ print("PASS bundled 7-Zip EXE, loaded DLL version and path, Unicode archive roun
 subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
                 str(Path(__file__).with_name("shared_runtime.py").resolve())],
                cwd=root / "work", check=True, timeout=90, stdin=subprocess.DEVNULL)
+
+
+def browser_launch_guard(expected):
+    """Exercise only the bundled Node preflight; never create a Chromium process here."""
+    probe = """
+    const path = require('node:path');
+    const root = process.argv[1];
+    const bridge = require(path.join(root, 'tool/automation/browser-bridge.js'));
+    try {
+        bridge.checkBrowserTrees(root, path.join(root, 'b01/chrome.exe'));
+        process.exitCode = 2;
+    } catch (error) {
+        if (!error.message.startsWith(process.argv[2])) process.exitCode = 3;
+    }
+    """
+    subprocess.run([str(root / "tool/node/node.exe"), "-e", probe, str(root.resolve()), expected],
+                   cwd=root / "work", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                   stderr=subprocess.STDOUT, timeout=60, check=True)
+
+
 # Damage same-size imports on the disposable copy after embedded Python exits.
 shared.extend(root / "tool/python" / name for name in ("_ctypes.pyd", "_socket.pyd", "_ssl.pyd", "sqlite3.dll"))
 shared.extend(root / "tool/python/Lib/site-packages" / name
@@ -87,6 +130,7 @@ original = {path: path.read_bytes() for path in shared}
 try:
     for path, payload in original.items():
         path.write_bytes(payload[:-1] + bytes([payload[-1] ^ 1]))
+    browser_launch_guard("Pinned Chromium icudtl.dat ")
     run("检查隔离.bat", "-PackageOnly", "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED",
         "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
         *(f"SHARED_RUNTIME_MISSING_OR_INVALID={p.relative_to(root).as_posix()}" for p in shared))
@@ -102,11 +146,12 @@ try:
     changed = json.loads(original_browser)
     changed["revision"] = "0"
     browser_inventory.write_text(json.dumps(changed), encoding="utf-8")
+    browser_launch_guard("Unexpected Chromium payload revision")
     run("检查隔离.bat", "-PackageOnly", "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
         "SHARED_RUNTIME_MISSING_OR_INVALID=b01/chrome.exe")
 finally:
     browser_inventory.write_bytes(original_browser)
-print("PASS browser revision mismatch rejected without starting Chromium")
+print("PASS browser launch guard and diagnostics reject data or revision mismatch without starting Chromium")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.

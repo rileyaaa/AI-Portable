@@ -200,12 +200,15 @@ function Copy-SmokeCleanerInput([string]$Source) {
     if ($sourceFingerprint -cne $copyFingerprint) { throw 'Cleaner preview input differs from real cleanup input.' }
     return $sourceFingerprint
 }
-function Get-SmokeCleanerPlanFingerprint([string]$Output) {
-    $rows = @([regex]::Matches($Output,'(?m)^[ \t]+(?<dir>home|home-runtime|sqlite|appdata|localappdata|programdata|tmp|work|logs|cache|Microsoft)[ \t]+(?<count>[1-9][0-9]*)[ \t]+[^\r\n]+\r?$'))
+function Get-SmokeCleanerPlanFingerprint([string]$Output,[switch]$Synthetic) {
+    # The current cleaner prefixes each full-reset row with a localized scope.
+    # Match the ASCII brackets instead of depending on the console code page.
+    $rows = @([regex]::Matches($Output,'(?m)^[ \t]+\[[^\[\]\r\n]+\][ \t]+(?<dir>home|home-runtime|sqlite|appdata|localappdata|programdata|tmp|work|logs|cache|Microsoft)[ \t]+(?<count>[1-9][0-9]*)[ \t]+[^\r\n]+\r?$'))
     if ($Output -match 'CLEANUP_PLAN_FAILED|CLEANUP_CANCELLED' -or
         @($rows | Where-Object {$_.Groups['dir'].Value -ceq 'cache'}).Count -ne 1 -or
         @($rows | Where-Object {$_.Groups['dir'].Value -ceq 'tmp'}).Count -ne 1 -or
-        @($rows | Where-Object {$_.Groups['dir'].Value -ceq 'work'}).Count -ne 0) {
+        @($rows | Where-Object {$_.Groups['dir'].Value -ceq 'work'}).Count -ne 0 -or
+        ($Synthetic -and ($rows.Count -ne 2 -or @($rows | Where-Object {$_.Groups['count'].Value -cne '1'}).Count))) {
         throw 'Real cleaner plan did not cover cache and tmp while preserving work.'
     }
     [string[]]$lines = @($rows | ForEach-Object {$_.Value.Trim()})
@@ -312,12 +315,10 @@ function Invoke-SmokeStartupChild {
         # leave the existing stage window under observation without starting
         # anything else. Never pretend the preview child remained alive.
         if ($exitCode -ne 0 -or [regex]::Matches($stdout,'(?m)^CLEANUP_PREVIEW\r?$').Count -ne 1 -or
-            $stdout -match 'CLEANUP_PLAN_FAILED|CLEANUP_CANCELLED' -or
-            (-not $releaseCleaner -and [regex]::Matches($stdout,'(?m)^[ \t]+cache[ \t]+1[ \t]+').Count -ne 1) -or
-            (-not $releaseCleaner -and [regex]::Matches($stdout,'(?m)^[ \t]+tmp[ \t]+1[ \t]+').Count -ne 1) -or
-            $stdout -match '(?m)^[ \t]+work[ \t]+[0-9]+[ \t]+') {
+            $stdout -match 'CLEANUP_PLAN_FAILED|CLEANUP_CANCELLED') {
             throw ('Exact read-only cleaner control did not complete the expected cache/tmp plan; exit=' + $exitCode)
         }
+        if (-not $releaseCleaner) { [void](Get-SmokeCleanerPlanFingerprint $stdout -Synthetic) }
         [Console]::WriteLine(('R4_CLEANER_READONLY_EXIT=PASS utc_ms={0}' -f $childExitMs))
         if ($releaseCleaner -and $childExitMs -gt $CleanerPreviewDeadline) {
             throw 'Real cleaner preview exceeded its original absolute deadline.'
@@ -469,7 +470,7 @@ try {
     foreach ($relative in @('env.ps1', 'run-codex.ps1', '清理缓存.ps1', 'tool/portable-process.ps1',
         'tool/automation/portable-automation.ps1', 'tool/automation/start-browser.ps1',
         'tool/automation/browser-task.js', 'tool/automation/browser-bridge.js',
-        'tool/automation/versions.json', 'tool/node/node.exe',
+        'tool/automation/versions.json', 'tool/automation/browser-manifest.json', 'tool/node/node.exe',
         'Version_History/AI account format conversion/index.html',
         'Version_History/AI account format conversion/app/app.js',
         'Version_History/AI account format conversion/app/converter.js')) {
@@ -665,9 +666,9 @@ module.exports = async ({context}) => ({
     $cleanerFingerprint = ''
     if ($env:PORTABLE_TEST_CLEANER_TEMP_CONTRACT -ceq '1') {
         if (-not $isolationPhaseTrace) { throw 'Release TEMP contract requires the monitored browser entry.' }
-        # Both modes start with both ordinary locks already present and a
+        # Both modes start with all three ordinary locks already present and a
         # real tmp item. The actual browser cache/work are NOT substituted.
-        foreach ($lockName in @('.codex-portable.instance.lock','.codex-browser.instance.lock')) {
+        foreach ($lockName in @('.codex-portable.instance.lock','.antigravity.instance.lock','.codex-browser.instance.lock')) {
             $lock = Assert-AutomationPath -Root $fixture -Path (Join-Path $fixture $lockName) -MayNotExist
             if (-not (Test-Path -LiteralPath $lock)) {
                 $handle = [IO.File]::Open($lock,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)

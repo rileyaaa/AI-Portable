@@ -258,7 +258,7 @@ test('close or disposal during a shared pending launch rejects stale acquisition
   }
 });
 
-test('default Chromium checks both startup DLLs on every launch, not just its EXE', () => {
+test('default Chromium checks startup DLLs and runtime data on every launch, not just its EXE', () => {
   const scratch = bridge.checkedPath(root, 'tmp', {directory:true, missing:true});
   fs.mkdirSync(scratch, {recursive:true});
   const fixture = fs.mkdtempSync(path.join(scratch, 'launch-pin-test-'));
@@ -270,13 +270,23 @@ test('default Chromium checks both startup DLLs on every launch, not just its EX
     fs.mkdirSync(path.dirname(executable));
     fs.mkdirSync(path.dirname(manifest), {recursive:true});
     const files = {};
-    for (const name of ['b01/chrome.exe', 'b01/chrome_elf.dll', 'b01/chrome.dll']) {
+    for (const name of ['b01/chrome.exe', 'b01/chrome_elf.dll', 'b01/chrome.dll',
+                        'b01/icudtl.dat', 'b01/resources.pak', 'b01/v8_context_snapshot.bin']) {
       const data = Buffer.from('synthetic ' + name);
       files[name] = {size:data.length, sha256:createHash('sha256').update(data).digest('hex')};
       fs.writeFileSync(path.join(fixture, name), data);
     }
-    const save = () => fs.writeFileSync(manifest, JSON.stringify({schemaVersion:2, payloadDirectory:'b01', files}));
+    const lock = path.join(path.dirname(manifest), 'versions.json');
+    const browser = {version:'1.2.3.4', revision:'12345'};
+    const save = (extra = {}) => fs.writeFileSync(manifest, JSON.stringify({schemaVersion:2,
+      payloadDirectory:'b01', browserVersion:browser.version, revision:browser.revision, files, ...extra}));
     const check = () => bridge.checkBrowserTrees(fixture, executable);
+    fs.writeFileSync(lock, JSON.stringify({browser}));
+    for (const change of [{revision:'0'}, {revision:''}, {revision:12345}, {browserVersion:'1.2.3.5'},
+                          {browserVersion:null}]) {
+      save(change);
+      assert.throws(check, /Unexpected Chromium payload revision/);
+    }
     save();
     check();
     for (const [name, pin] of Object.entries(files)) {
@@ -287,6 +297,8 @@ test('default Chromium checks both startup DLLs on every launch, not just its EX
       fs.mkdirSync(file);
       assert.throws(check, /file type/);
       fs.rmdirSync(file);
+      fs.writeFileSync(file, Buffer.alloc(0));
+      assert.throws(check, /Pinned Chromium/);
       fs.writeFileSync(file, Buffer.alloc(pin.size));
       assert.throws(check, /Pinned Chromium/);
       fs.writeFileSync(file, original);

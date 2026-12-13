@@ -135,10 +135,17 @@ function assertDefaultBrowserExecutable(root, executable, {launch = false} = {})
   if (manifest.schemaVersion !== 2 || manifest.payloadDirectory !== 'b01')
     throw new Error('Unexpected Chromium payload inventory');
   verifyBrowserFile(executable, manifest.files?.['b01/chrome.exe']);
-  // Check the two startup DLLs at each real launch, not when starting
-  // an idle MCP service (chrome.dll alone is nearly 300 MiB).
+  // Verify the six required runtime inputs at real launch. Keep idle
+  // MCP startup cheap (chrome.dll alone is nearly 300 MiB).
   if (launch) {
-    for (const name of ['b01/chrome_elf.dll', 'b01/chrome.dll'])
+    const lock = checkedPath(root, path.join(root, 'tool', 'automation', 'versions.json'));
+    const {browser} = JSON.parse(fs.readFileSync(lock, 'utf8'));
+    if (typeof manifest.browserVersion !== 'string' || !manifest.browserVersion ||
+        typeof manifest.revision !== 'string' || !manifest.revision ||
+        manifest.browserVersion !== browser?.version || manifest.revision !== browser?.revision)
+      throw new Error('Unexpected Chromium payload revision');
+    for (const name of ['b01/chrome_elf.dll', 'b01/chrome.dll', 'b01/icudtl.dat',
+                        'b01/resources.pak', 'b01/v8_context_snapshot.bin'])
       verifyBrowserFile(checkedPath(root, name), manifest.files?.[name]);
   }
 }

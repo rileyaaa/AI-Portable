@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-14 隔离检查、Chromium 实际启动与专属缓存实验
+
+- 修复隔离快照漏报 Codex 的十处按需目录：归档会话、Android 用户目录、本地状态、PowerShell 模块、Corepack、Yarn、pnpm 与其存储区、Gradle、Maven。目录缺少时不报警；被普通文件占用或无法确认时报告 `PACKAGE_STATE_INVALID` 和警告。原先 `cache/powershell/modules` 被文件占用时 Codex 创建目录失败，检查却不报错。仅核对固定路径元数据，不读取账号和会话，不修改清理范围。
+- 实际 Task／MCP 启动内置浏览器前增加 ICU、资源包、V8 快照三项大小和 SHA-256 校验，并比对浏览器版本、修订号与版本锁。空闲服务不启动 Chromium，不增加对大型 DLL 的读取。Windows 检查在一次性副本中直接调用相同的启动前检查，不执行受损程序。
+- 修复旧浏览器验收：搬运浏览器清单，清理预览先备好 Codex、Antigravity、浏览器三把锁，按当前带范围标签的列表核对 tmp、cache 与 work 的保留。主机 Node 24 项通过，实际清理预览未改动三锁测试副本。
+- 仅在 Windows CI 一次性副本中实验[独立磁盘缓存目录](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/net/profile_network_context_service.cc)：新建专属空目录，使用同一合成 profile 和回环站点，验首次冷读、重启暖读、由独立空白配置清理、重开冷读、旧目录仍暖。清理期间核对原 profile 及旧缓存树摘要，旧目录混放文件和 Cookie、localStorage、Cache Storage 必须保留。仅试验，不修改正式启动参数或默认清理范围，不能据此判断用户目录归属。
+
 ## 2026-12-14 Codex 显式重新授权
 
 - 原先在终端执行 `login` 或 `login --device-auth` 时，只要旧快照结构完整，就直接报告就绪，不能借此重新授权。现在仅显式交互登录强制走指定的手动流程；常规启动、状态查询和非交互恢复不强制换号。

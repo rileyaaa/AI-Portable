@@ -1601,7 +1601,7 @@ def child_startup_comparison(control, actual, temp_context=None, same_environmen
 
 def create_cleaner_preview_fixture(root):
     # The single cleaner control exercises the exact shipped script and
-    # helper, including both locks and real enumeration up to -WhatIf.
+    # helper, including all three locks and real enumeration up to -WhatIf.
     # It is not another browser run, an artificially written mtime, a
     # modified source, or an additional count allowance.
     _, fixture, identity = browser_smoke_environment(root)
@@ -1627,6 +1627,7 @@ def create_cleaner_preview_fixture(root):
         inputs = {'run-ai.ps1': b'synthetic root marker; never executable',
                   '.codex-portable.instance.lock': b'',
                   '.codex-browser.instance.lock': b'',
+                  '.antigravity.instance.lock': b'',
                   'work/browser-smoke/smoke.png': b'synthetic preserved work',
                   'cache/browser/profile/state': b'synthetic browser profile',
                   'cache/browser/cache/entry': b'synthetic browser cache',
@@ -1643,7 +1644,7 @@ def create_cleaner_preview_fixture(root):
         verify_smoke_host(fixture, identity)
         print('R4_CLEANER_READONLY_INPUT=' + json.dumps({
             'path': fixture.relative_to(ROOT).as_posix(), 'source_sha256': source_hashes,
-            'synthetic_only': True, 'preexisting_locks': 2,
+            'synthetic_only': True, 'preexisting_locks': 3,
             'real_whatif': True, 'created_before_sampling': True}, sort_keys=True), flush=True)
         return fixture, identity
     except Exception:
