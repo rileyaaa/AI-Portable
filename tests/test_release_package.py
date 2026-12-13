@@ -336,6 +336,17 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(Path(built["archive"]).name, "AI-Portable-r1-windows-x64.zip")
         info = json.loads(Path(built["manifest"]).read_bytes())
         self.assertEqual(info["package_kind"], "development")
+        # The embedded interpreter ignores PYTHONHASHSEED; vary set iteration explicitly.
+        class ReverseScaffold(frozenset):
+            def intersection(self, names):
+                return sorted(super().intersection(names), reverse=True)
+
+        with patch.object(release, "AI_SCAFFOLD", ReverseScaffold(release.AI_SCAFFOLD)):
+            rebuilt = release.build_release(self.root, "r1", ai_development=True)
+        for key in ("archive", "manifest", "checksums"):
+            with self.subTest(reproducible=key):
+                self.assertEqual(Path(built[key]).read_bytes(), Path(rebuilt[key]).read_bytes())
+        self.assertEqual(list(info["excluded_files"]), sorted(info["excluded_files"]))
         self.assertEqual(info["antigravity"], {**release.AGY_PIN, "delivery": "bundled"})
         self.assertEqual(info["google_input"], "git-lfs")
         self.assertNotIn(release.CHERRY_LEGACY, info["files"])

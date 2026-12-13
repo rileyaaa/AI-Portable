@@ -676,6 +676,8 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
             excluded[name] = "Identical launcher retained in source only"
         if CHERRY_LEGACY in names:
             excluded[CHERRY_LEGACY] = "Obsolete optional Cherry helper retained in source only"
+        # Keep the receipt byte-stable across Python hash seeds, not only the ZIP.
+        excluded = dict(sorted(excluded.items()))
         names = [name for name in names if name not in excluded]
         require_ai_members(names)
         playwright = {}
