@@ -52,19 +52,26 @@ tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
 """.split())
 AI_SOURCE_LAUNCHERS = {f"Version_History/{mode}专用包-run-codex.ps1" for mode in ("常用模式", "YOLO mode")}
 AI_MAINTAINER_FILES = {"tool/setup-tools.ps1", "tool/python-lock.py", "tool/refresh-python-cli-shims.py"}
-AI_REQUIRED = RUNTIME_FILES | {
+AI_RUNTIMES = {"tool/node/node.exe"} | {
+    "tool/python/" + name for name in """
+    python.exe python3.dll python314.dll python314._pth python314.zip
+    vcruntime140.dll vcruntime140_1.dll _ctypes.pyd libffi-8.dll libcrypto-3.dll
+    _ssl.pyd libssl-3.dll select.pyd _socket.pyd _sqlite3.pyd sqlite3.dll
+    Lib/site-packages/pymupdf/_extra.pyd Lib/site-packages/pymupdf/_mupdf.pyd
+    Lib/site-packages/pymupdf/mupdfcpp64.dll
+    """.split()
+}
+AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
-    "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
-    "tool/node/node.exe", "b01/chrome.exe", "README.md",
-    "tool/python/python314.dll", "tool/python/python314._pth", "tool/node/portable-npm.js",
+    "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1",
+    "b01/chrome.exe", "README.md", "tool/node/portable-npm.js",
     "tool/portable-extension-toml.py",
     "tool/portable-adb.py",
     "tool/socks-http-bridge.py",
     "tool/python/_portable_skill.py",
-    "tool/python/python314.zip",
     "tool/python/Lib/site-packages/yaml/__init__.py",
     "tool/cli-versions.json", "tool/bin/fd.exe", "tool/bin/rg.exe", "tool/bin/jq.exe",
     "tool/bin/portable-python-cli.py",
@@ -431,6 +438,13 @@ def require_ai_members(names) -> None:
         raise ValueError("Development control cannot be archived: " + min(excluded))
 
 
+def check_ai_runtime_pins(inventory, files: dict) -> None:
+    # Compare the shipped inventory to the ZIP inputs, not a second checkout.
+    if (not isinstance(inventory, dict) or inventory.get("schemaVersion") != 1
+            or inventory.get("runtime_sha256") != {name: files[name]["sha256"] for name in AI_RUNTIMES}):
+        raise ValueError("Shared runtime inventory differs from the AI package.")
+
+
 def verify_zip(archive: Path, files: dict, *, codex_version: str | None = None,
                ai_development: bool = False) -> None:
     ordinary(archive)
@@ -454,6 +468,11 @@ def verify_zip(archive: Path, files: dict, *, codex_version: str | None = None,
             reject_development_archive_member(member[len(prefix):], codex_version=codex_version)
         if zipped.namelist() != [prefix + name for name in files]:
             raise ValueError("Archive member list differs from the release input.")
+        if ai_development:
+            inventory = prefix + "tool/cli-versions.json"
+            if zipped.getinfo(inventory).file_size > CHUNK:
+                raise ValueError("Shared runtime inventory too large.")
+            check_ai_runtime_pins(json.loads(zipped.read(inventory)), files)
         for name, expected in files.items():
             info = zipped.getinfo(prefix + name)
             if info.file_size != expected["size"]:

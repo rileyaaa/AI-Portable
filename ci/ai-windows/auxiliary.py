@@ -45,17 +45,22 @@ for path in shared:
     if not re.search(rb"(?<![0-9.])" + re.escape(version.encode("ascii")) + rb"(?![0-9.])", probe.stdout):
         raise AssertionError("unexpected CLI version: " + path.name)
 print("PASS shared fd, rg and jq native versions")
+subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
+                str(Path(__file__).with_name("shared_runtime.py").resolve())],
+               cwd=root / "work", check=True, timeout=90, stdin=subprocess.DEVNULL)
+# Damage same-size imports on the disposable copy after embedded Python exits.
+shared.extend(root / "tool/python" / name for name in ("_ctypes.pyd", "_socket.pyd", "_ssl.pyd", "sqlite3.dll"))
 original = {path: path.read_bytes() for path in shared}
 try:
     for path, payload in original.items():
         path.write_bytes(payload[:-1] + bytes([payload[-1] ^ 1]))
     run("检查隔离.bat", "-PackageOnly", "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED",
         "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
-        *(f"SHARED_RUNTIME_MISSING_OR_INVALID=tool/bin/{p.name}" for p in shared))
+        *(f"SHARED_RUNTIME_MISSING_OR_INVALID={p.relative_to(root).as_posix()}" for p in shared))
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS independent fd, rg and jq digest checks")
+print("PASS independent fd, rg, jq and four embedded import digest checks")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.

@@ -343,7 +343,13 @@ class GoogleMenuTest(unittest.TestCase):
             data = ("MZ " + name).encode()
             put(name, data)
             cli.append({"name": tool, "windows_path": name, "windows_sha256": hashlib.sha256(data).hexdigest()})
-        inventory = put("tool/cli-versions.json", json.dumps({"schemaVersion": 1, "tools": cli}).encode())
+        pins = json.loads((MODULE.parents[1] / "cli-versions.json").read_bytes())
+        runtime = {}
+        for name in pins["runtime_sha256"]:
+            data = ("embedded " + name).encode()
+            put(name, data)
+            runtime[name] = hashlib.sha256(data).hexdigest()
+        inventory = put("tool/cli-versions.json", json.dumps(dict(pins, tools=cli, runtime_sha256=runtime)).encode())
         browser = {"version": "1.2.3.4", "revision": "5"}
         manifest("versions.json", browser=browser, playwright="1.0.0")
         heads = {}
@@ -366,7 +372,7 @@ class GoogleMenuTest(unittest.TestCase):
                 menu.check_shared_resources(self.root, env)
 
         check()
-        for name in (*heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root),
+        for name in (*runtime, *heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root),
                      "tool/cli-versions.json", *(entry["windows_path"] for entry in cli)):
             path = self.root / name
             original = path.read_bytes()
@@ -381,7 +387,11 @@ class GoogleMenuTest(unittest.TestCase):
         saved = inventory.read_bytes()
         for bad in (cli[1:], cli + [cli[0]], [dict(cli[0], windows_path=cli[1]["windows_path"]), *cli[1:]]):
             with self.subTest(inventory=bad), self.assertRaises(menu.PortableError):
-                inventory.write_text(json.dumps({"schemaVersion": 1, "tools": bad}))
+                inventory.write_bytes(json.dumps(dict(pins, tools=bad, runtime_sha256=runtime)).encode())
+                check()
+        for bad in ({}, None, dict(runtime, extra="0" * 64), {**runtime, "tool/python/_ssl.pyd": "1" * 64}):
+            with self.subTest(invalid_runtime=bad is None), self.assertRaises(menu.PortableError):
+                inventory.write_bytes(json.dumps(dict(pins, tools=cli, runtime_sha256=bad)).encode())
                 check()
         inventory.write_bytes(saved)
         manifest("versions.json", browser=browser, playwright="1.0.1")

@@ -226,16 +226,25 @@ Write-Output 'ANTIGRAVITY_CREDENTIAL_STORE=NOT_INSPECTED'
 # Check fixed package entry points, not directory names alone. Never execute a
 # tool or infer filesystem paths from the browser inventory or user profiles.
 function Get-InvalidSharedRuntimeFiles {
-    $required = @(
+    $embedded = @(
+        'tool/node/node.exe', 'tool/python/python.exe', 'tool/python/python3.dll',
+        'tool/python/python314.dll', 'tool/python/python314._pth', 'tool/python/python314.zip',
+        'tool/python/vcruntime140.dll', 'tool/python/vcruntime140_1.dll',
+        'tool/python/_ctypes.pyd', 'tool/python/libffi-8.dll', 'tool/python/libcrypto-3.dll',
+        'tool/python/_ssl.pyd', 'tool/python/libssl-3.dll', 'tool/python/select.pyd',
+        'tool/python/_socket.pyd', 'tool/python/_sqlite3.pyd', 'tool/python/sqlite3.dll',
+        'tool/python/Lib/site-packages/pymupdf/_extra.pyd',
+        'tool/python/Lib/site-packages/pymupdf/_mupdf.pyd',
+        'tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll'
+    )
+    $required = $embedded + @(
         '启动AI.bat', 'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
         'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
         'tool/antigravity-skills.py', 'tool/antigravity-skills.ps1', 'tool/codex-manual-login.py',
-        'tool/python/python.exe', 'tool/python/python314.dll', 'tool/python/python314._pth',
         'tool/portable-extension-toml.py',
         'tool/portable-adb.py',
         'tool/socks-http-bridge.py',
         'tool/python/_portable_skill.py',
-        'tool/python/python314.zip',
         'tool/python/Lib/site-packages/yaml/__init__.py',
         'tool/cli-versions.json', 'tool/bin/fd.exe', 'tool/bin/rg.exe', 'tool/bin/jq.exe',
         'tool/bin/portable-python-cli.py',
@@ -250,7 +259,7 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/node/node_modules/npm/bin/npx-cli.js',
         'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/index.js',
         'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js',
-        'tool/node/node.exe', 'tool/node/portable-npm.js', 'tool/node/corepack.cmd', 'tool/node/npm.cmd',
+        'tool/node/portable-npm.js', 'tool/node/corepack.cmd', 'tool/node/npm.cmd',
         'tool/node/npx.cmd', 'tool/android/platform-tools/adb.exe', 'tool/automation/portable-automation.ps1',
         'tool/automation/start-browser.ps1', 'tool/automation/browser-bridge.js',
         'tool/automation/browser-task.js', 'tool/automation/playwright/node_modules/playwright/index.js',
@@ -265,18 +274,33 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
         'b01/chrome.dll'
     )
+    $cli = $null
     foreach ($member in $required) {
         try {
             $file = Get-CheckedPackageFile ($member.Replace('/','\'))
             $stream = [IO.File]::OpenRead($file)
             try {
                 if ($stream.Length -le 0) { throw 'Empty runtime file' }
-                if ($member -match '\.(exe|dll)$' -and ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90)) {
+                if ($member -match '\.(exe|dll|pyd)$' -and ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90)) {
                     throw 'Missing Windows payload'
+                }
+                if ($null -eq $cli -and ($member -cin $embedded -or $member -cmatch '^tool/bin/(fd|rg|jq)[.]exe$')) {
+                    $cli = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\cli-versions.json')) | ConvertFrom-Json
+                }
+                if ($member -cin $embedded) {
+                    $sha = $cli.runtime_sha256.$member
+                    if ($cli.schemaVersion -ne 1 -or $sha -isnot [string] -or $sha -cnotmatch '^[a-f0-9]{64}$' -or
+                        @($cli.runtime_sha256.psobject.Properties).Count -ne $embedded.Count -or
+                        $member -cnotin $cli.runtime_sha256.psobject.Properties.Name) {
+                        throw 'Invalid shared runtime inventory'
+                    }
+                    $stream.Position = 0
+                    if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $sha) {
+                        throw 'Shared runtime payload mismatch'
+                    }
                 }
                 if ($member -cmatch '^tool/bin/(fd|rg|jq)[.]exe$') {
                     $toolName = $Matches[1]
-                    $cli = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\cli-versions.json')) | ConvertFrom-Json
                     $rows = @($cli.tools | Where-Object { $_.name -ceq $toolName })
                     if ($cli.schemaVersion -ne 1 -or $cli.tools -isnot [array] -or $rows.Count -ne 1 -or
                         $rows[0].windows_path -cne $member -or $rows[0].windows_sha256 -cnotmatch '^[a-f0-9]{64}$') {

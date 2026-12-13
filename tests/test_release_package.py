@@ -177,17 +177,38 @@ class ReleasePackageTests(unittest.TestCase):
                      "tool/node/node_modules/npm/bin/npm-cli.js", "tool/node/node_modules/corepack/dist/corepack.js"):
             with self.subTest(name=name):
                 self.assertIn(name, checks)
+        self.assertTrue(release.AI_RUNTIMES <= checks)
         # Chromium DLL coverage lives in the browser inventory, not the small
         # synthetic browser used by this suite.
         for name in sorted(checks - {"b01/chrome.dll"}):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
 
+    def test_shared_runtime_pins_cover_non_optional_imports_and_detect_drift(self):
+        inventory = json.loads((ROOT / "tool/cli-versions.json").read_bytes())
+        required = inventory["runtime_sha256"]
+        self.assertEqual(set(required), release.AI_RUNTIMES)
+        for name in ("python3.dll", "vcruntime140.dll", "vcruntime140_1.dll", "_ctypes.pyd", "libffi-8.dll",
+                     "libcrypto-3.dll", "_ssl.pyd", "libssl-3.dll", "select.pyd", "_socket.pyd",
+                     "_sqlite3.pyd", "sqlite3.dll", "Lib/site-packages/pymupdf/mupdfcpp64.dll"):
+            self.assertIn("tool/python/" + name, required)
+        files = {name: {"sha256": digest} for name, digest in required.items()}
+        release.check_ai_runtime_pins(inventory, files)
+        for name in required:
+            with self.subTest(changed=name), self.assertRaisesRegex(ValueError, "runtime inventory"):
+                release.check_ai_runtime_pins(inventory, {**files, name: {"sha256": "0" * 64}})
+        for bad in (None, {}, {"schemaVersion": 1}, dict(inventory, runtime_sha256={})):
+            with self.assertRaisesRegex(ValueError, "runtime inventory"):
+                release.check_ai_runtime_pins(bad, files)
+
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
+        self.write("tool/cli-versions.json", json.dumps({"schemaVersion": 1, "runtime_sha256": {
+            name: hashlib.sha256((self.root / name).read_bytes()).hexdigest() for name in release.AI_RUNTIMES
+        }}).encode())
         metadata = json.loads((self.root / "cores/codex/codex-package.json").read_bytes())
         metadata["version"] = release.AI_CODEX_VERSION
         metadata_bytes = json.dumps(metadata).encode()

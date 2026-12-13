@@ -1,5 +1,10 @@
 # 开发与维护记录
 
+## 2026-12-13 共用运行库校验
+
+- `tool/cli-versions.json` 固定 Python 3.14.10、Node 26.14.0 和 PyMuPDF 1.26.6 的 20 个关键文件。打包回读、检查隔离与 Google 菜单 I 核对这些摘要，覆盖菜单 ctypes、网络、SQLite 和 PDF 原生依赖。升级时须同步更新清单。
+- Windows 回归在解压后的包内导入模块，核对版本及已加载的固定 DLL、PYD 来源。另报 `MSVCP140` 来源；该文件属于 [Visual C++ 运行库](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)，不是 Windows 自带的 UCRT。本包未附带该文件；托管环境测试通过不代表干净系统可直接运行 PDF 工具。
+
 ## 2026-12-13 共用技能同步与 PDF 导出
 
 - Google 指引刷新或退役时，先移动并核对原托管文件，再向空闲的名称写入，避免把刚保存的个人指引替换掉。意外中断时下一次启动按同步记录恢复；如用户同时改了旧文件又创建了同名文件，新文件保留在原位，另一份改动在同目录的 `.portable-*.previous`，请按提示比较。原始共用技能不改。此机制不锁定外部编辑器，不保证通过一直打开的旧句柄或直接改动恢复文件的写入。

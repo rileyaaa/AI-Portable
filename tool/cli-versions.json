@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "scope": "Windows bundled executable byte identity; Linux counterpart tested separately",
+  "scope": "Shared Windows executable and essential embedded runtime byte identity; Linux CLI counterparts tested separately",
   "tools": [
     {
       "name": "fd",
@@ -35,5 +35,32 @@
       "linux_asset_sha256": "b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f",
       "linux_asset_url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64"
     }
-  ]
+  ],
+  "runtime_versions": {
+    "python": "3.14.10",
+    "node": "26.14.0",
+    "pymupdf": "1.26.6"
+  },
+  "runtime_sha256": {
+    "tool/node/node.exe": "14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623",
+    "tool/python/python.exe": "d718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000",
+    "tool/python/python3.dll": "7bb0a7df2d5cb829319dd8d122039843e2a762361bb5a61bb5d24ca34f4040b5",
+    "tool/python/python314.dll": "d8a06cc6ca3348925ea29e343e1c5c5895fe0bb433ff913e1cee44caf358aa6a",
+    "tool/python/python314._pth": "eafed95c2ddf693eec591c004308c880e4d927626687acc6ea03e0451216988c",
+    "tool/python/python314.zip": "4e97b321fe7f470c5a2cda0414f2b9caa896835edadf03eef251a0ebc3c24cc3",
+    "tool/python/vcruntime140.dll": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+    "tool/python/vcruntime140_1.dll": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+    "tool/python/_ctypes.pyd": "adf71d85781a2fe937fcc44c0961498e2cf30849f9863ff7b5f7510817cea952",
+    "tool/python/libffi-8.dll": "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a",
+    "tool/python/libcrypto-3.dll": "75495fe0e079ab00d49be740d3c710a0b94e3f74f9648cb7cc9f768fc7f52319",
+    "tool/python/_ssl.pyd": "56fdbe70896e4b3c6d4e8897fad1d011129354172566832371289edca0d85a21",
+    "tool/python/libssl-3.dll": "8957182a9c385bfd9f3f790921de2ddc614cf91f99edbed4e9e5446a46504e32",
+    "tool/python/select.pyd": "0da869c017fd3231cfc1c1e4c4bef1bb7bf5cba38236e6d7bf1630c3507c5a1d",
+    "tool/python/_socket.pyd": "11f2ace2a37e59bf0f2fcfcc2523307408fa2e7f0aec561bc7531a8db130a83c",
+    "tool/python/_sqlite3.pyd": "33e91d0de7924180012c86efb17611ec589b93f90b321ed9ec3c2f4c99fae5be",
+    "tool/python/sqlite3.dll": "679cac0aa7dc1f9ba3c188565884c29a954b64f8bfbcc3b0e2163ee05b492b45",
+    "tool/python/Lib/site-packages/pymupdf/_extra.pyd": "3c7a8b61d0e7edfab9659ac89810031d3e4037e25c8a9eba33ffd9e6c78d6b06",
+    "tool/python/Lib/site-packages/pymupdf/_mupdf.pyd": "155f67bda6a5e5eab7b8164f31c02a95ce0cfc65435a3e0aa181d435f330492f",
+    "tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll": "b1ba5816e64d2b321b2a21f89c3a9aa39a493f97519ffbeec3b1e30708a32184"
+  }
 }
