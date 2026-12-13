@@ -671,6 +671,18 @@ function Test-PipCacheHeader($Item,[long]$BodyLength) {
                 }
             }
             if (-not $matched -or [BitConverter]::ToString($reader.ReadBytes(7)) -cne 'A6-73-74-61-74-75-73') { return $false }
+            # Do not jump from "status" to the footer. A truncated inner map can
+            # retain both delimiters and still say nothing about its opaque body.
+            $status = [int]$reader.ReadByte()
+            if ($status -eq 0xcc) { $status = [int]$reader.ReadByte() }
+            elseif ($status -eq 0xcd) { $status = 256 * [int]$reader.ReadByte() + $reader.ReadByte() }
+            elseif ($status -gt 127) { return $false }
+            if ($status -lt 100 -or $status -gt 599 -or
+                [BitConverter]::ToString($reader.ReadBytes(8)) -cne 'A7-76-65-72-73-69-6F-6E' -or
+                $reader.ReadByte() -gt 127 -or
+                [BitConverter]::ToString($reader.ReadBytes(7)) -cne 'A6-72-65-61-73-6F-6E') { return $false }
+            $reasonSize = Read-PipStringLength $reader
+            if ($reader.BaseStream.Position + $reasonSize -ne $reader.BaseStream.Length - 22L) { return $false }
         }
         $reader.BaseStream.Position = $reader.BaseStream.Length - 22L
         return ([BitConverter]::ToString($reader.ReadBytes(22)) -cmatch
@@ -880,9 +892,12 @@ function Get-FrozenCleanupEntry($Item,[string]$Directory,[string]$Kind) {
     $current = Get-Item -LiteralPath $Item.FullName -Force -ErrorAction Stop
     if (-not (Test-PlannableCleanupNode $current $Directory $Kind)) { throw 'Unsafe item in exact cleanup selection.' }
     $metadataDigest = ''
+    $metadataStamp = 0L
     if ($Kind -eq 'pip-http' -and $current.Name.EndsWith('.body',[StringComparison]::Ordinal)) {
         $metadata = $current.FullName.Substring(0,$current.FullName.Length - 5)
+        $metadataStamp = [IO.File]::GetLastWriteTimeUtc($metadata).Ticks
         $metadataDigest = (Get-FileHash -LiteralPath $metadata -Algorithm SHA256 -ErrorAction Stop).Hash
+        if ([IO.File]::GetLastWriteTimeUtc($metadata).Ticks -ne $metadataStamp) { throw 'Changed pip pair during cleanup planning.' }
     }
     $size = if ($current.PSIsContainer) { 0L } else { [long]$current.Length }
     $stamp = [long]$current.LastWriteTimeUtc.Ticks
@@ -898,7 +913,8 @@ function Get-FrozenCleanupEntry($Item,[string]$Directory,[string]$Kind) {
     if (-not $current.Exists -or [long]$current.LastWriteTimeUtc.Ticks -ne $stamp -or
         (-not $current.PSIsContainer -and [long]$current.Length -ne $size)) { throw 'Changed during cleanup planning.' }
     [pscustomobject]@{FullName=$current.FullName; IsDirectory=[bool]$current.PSIsContainer;
-        PortablePlannedSize=$size; MtimeUtc=$stamp; Digest=$sha; PipMetadataDigest=$metadataDigest}
+        PortablePlannedSize=$size; MtimeUtc=$stamp; Digest=$sha; PipMetadataDigest=$metadataDigest;
+        PipMetadataMtimeUtc=$metadataStamp}
 }
 
 function Test-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[switch]$ForRemoval) {
@@ -912,24 +928,28 @@ function Test-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[switch
     }
     if ([long]$current.Length -ne $Entry.PortablePlannedSize -or
         [long]$current.LastWriteTimeUtc.Ticks -ne $Entry.MtimeUtc) { return $false }
+    # Even before the first deletion, detect in-place rewrites that restore
+    # both original length and last-write time. Recheck at removal as well.
+    $algorithm = if ($Kind -eq 'npm-content') { 'SHA512' } else { 'SHA256' }
+    $digest = (Get-FileHash -LiteralPath $current.FullName -Algorithm $algorithm).Hash
+    if ($digest -cne $Entry.Digest) { return $false }
     if ($Kind -eq 'pip-http') {
         if ($current.Name.EndsWith('.body',[StringComparison]::Ordinal)) {
-            # A different valid header is still a different planned pair.
+            # A replacement header can have identical contents (e.g. a refresh
+            # of the same metadata). Compare the partner's frozen time too.
             $metadata = $current.FullName.Substring(0,$current.FullName.Length - 5)
             if ((Get-FileHash -LiteralPath $metadata -Algorithm SHA256 -ErrorAction Stop).Hash -cne
-                $Entry.PipMetadataDigest) { return $false }
+                $Entry.PipMetadataDigest -or
+                [IO.File]::GetLastWriteTimeUtc($metadata).Ticks -ne $Entry.PipMetadataMtimeUtc) { return $false }
         } elseif ($ForRemoval -and (Test-Path -LiteralPath ($current.FullName + '.body') -ErrorAction Stop)) {
             # If the body could not be removed, retain its metadata too.
             return $false
         }
     }
-    if (-not $ForRemoval) { return $true }
-    $algorithm = if ($Kind -eq 'npm-content') { 'SHA512' } else { 'SHA256' }
-    $digest = (Get-FileHash -LiteralPath $current.FullName -Algorithm $algorithm).Hash
     $current.Refresh()
     return ($current.Exists -and [long]$current.Length -eq $Entry.PortablePlannedSize -and
-        [long]$current.LastWriteTimeUtc.Ticks -eq $Entry.MtimeUtc -and $digest -ceq $Entry.Digest -and
-        (Test-PlannableCleanupNode $current $Directory $Kind))
+        [long]$current.LastWriteTimeUtc.Ticks -eq $Entry.MtimeUtc -and
+        (-not $ForRemoval -or (Test-PlannableCleanupNode $current $Directory $Kind)))
 }
 
 function Remove-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[hashtable]$Pair) {

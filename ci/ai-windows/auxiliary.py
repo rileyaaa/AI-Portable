@@ -375,6 +375,19 @@ cache_controls = {
     f"{session}/pip/http-v2/a/b/c/d/e/abcde" + key + "b"*19: pip_header[:-1],
     f"{session}/pip/http-v2/a/b/c/d/e/abcde" + key + "b"*19 + ".body": payload,
 }
+# A valid prefix, length and footer do not prove the inner pip map is
+# complete. Keep both files if any intervening field is truncated or invalid.
+for suffix, changed in enumerate((
+        pip_header.replace(b"\xcc\xc8\xa7version\x00\xa6reason\xa4None", b""),
+        pip_header.replace(b"\xcc\xc8", b"\xc0\xc1"),
+        pip_header.replace(b"\xa4None", b"\xa5None"),
+        pip_header.replace(b"\xa7version\x00", b"\xa7version\xc0"),
+)):
+    if changed == pip_header:
+        raise AssertionError("pip control did not change its intended field")
+    base = "cache/pip/http-v2/a/b/c/d/e/abcde" + key + "d"*18 + str(suffix)
+    cache_controls[base] = changed
+    cache_controls[base + ".body"] = payload
 contents = {**known, **unrelated, **cache_records, **cache_controls}
 discard = [*cache_records, *known]
 keep = [*cache_controls, *unrelated, f"{session}/pycache/notes.txt", f"{session}/work.txt",
@@ -446,6 +459,8 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
             f.write(changed)
         node_controls[path] = bytes(changed)
     preview = run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
+    if any(Path(name).name.encode() in preview for name in cache_controls if "/pip/http-v2/" in name):
+        raise AssertionError("invalid or incomplete pip pair appeared in cleanup preview")
     if any(p.name.encode() in preview for p in node_controls):
         raise AssertionError("unrecognized Node record appeared in cleanup preview")
 

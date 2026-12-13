@@ -53,6 +53,37 @@ function Assert-Persistent {
         Assert-Case ([IO.File]::Exists($path) -and [IO.File]::ReadAllText($path) -ceq ('synthetic:'+$relative)) ('Protected file changed: '+$relative)
     }
 }
+function Assert-ChangedCleanupRecords {
+    # Exercise the real plan/validation boundary deterministically. All data is
+    # inside the same disposable package; never replace a production function.
+    $Root = $fixture
+    $Protected = @()
+    $tokens = $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($cleaner,[ref]$tokens,[ref]$errors)
+    if ($errors.Count) { throw $errors[0] }
+    foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $dir = 'cache\pip\http-v2'
+    $rel = $dir + '\a\b\c\d\e\abcde' + ('f' * 51)
+    $meta = Put-FixtureFile $rel 'placeholder'
+    # CacheControl 4, empty Vary, Content-Length: 32, status 200.
+    [IO.File]::WriteAllBytes($meta,[Convert]::FromBase64String('Y2M9NCyCqHJlc3BvbnNlhqRib2R5xACnaGVhZGVyc4GuQ29udGVudC1MZW5ndGiiMzKmc3RhdHVzzMindmVyc2lvbgCmcmVhc29upE5vbmWuZGVjb2RlX2NvbnRlbnTDpHZhcnmA'))
+    $body = Put-FixtureFile ($rel + '.body') ('x' * 32)
+    $base = Join-Path $fixture $dir
+    $entry = Get-FrozenCleanupEntry (Get-Item -LiteralPath $body) $base 'pip-http'
+    Assert-Case (Test-FrozenCleanupEntry $entry $base 'pip-http') 'Valid pair was not eligible.'
+    $stamp = [IO.File]::GetLastWriteTimeUtc($body)
+    [IO.File]::WriteAllText($body,('y' * 32),$utf8)
+    [IO.File]::SetLastWriteTimeUtc($body,$stamp)
+    Assert-Case (-not (Test-FrozenCleanupEntry $entry $base 'pip-http')) 'Same-size rewrite passed preflight.'
+    $entry = Get-FrozenCleanupEntry (Get-Item -LiteralPath $body) $base 'pip-http'
+    Assert-Case (Test-FrozenCleanupEntry $entry $base 'pip-http') 'Second preview lost a valid pair.'
+    [IO.File]::SetLastWriteTimeUtc($meta,([IO.File]::GetLastWriteTimeUtc($meta).AddMinutes(1)))
+    Assert-Case (-not (Remove-FrozenCleanupEntry $entry $base 'pip-http' @{})) 'Refreshed metadata allowed body removal.'
+    Assert-Case ([IO.File]::Exists($meta) -and [IO.File]::Exists($body)) 'Changed pair not preserved.'
+    Write-Output 'PASS cleanup rejects restored-mtime content changes and retains refreshed pip pairs'
+}
 function Assert-Bootstrap {
     Assert-Case ([IO.File]::Exists($config)) 'Safe bootstrap config is missing.'
     $body=[IO.File]::ReadAllText($config)
@@ -153,6 +184,7 @@ with Path(output).open("xb") as target:
             Assert-Case ([IO.File]::Exists($path) -and [IO.File]::ReadAllText($path) -ceq $defaultBefore[$path]) 'Default cleanup changed persistent state.'
         }
         Assert-Persistent
+        Assert-ChangedCleanupRecords
         Write-Output 'PASS default cleanup removes selected rebuildable cache and preserves sessions, history, config, browser state and user assets'
     }
     # The locked tmp file belongs only to the explicit full-reset scope.
