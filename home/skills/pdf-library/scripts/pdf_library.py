@@ -367,11 +367,15 @@ def _dependencies():
         with contextlib.redirect_stdout(io.StringIO()):
             import pymupdf
             import pymupdf4llm
-    except ImportError as error:
-        raise RuntimeError(
-            "Package-local PyMuPDF/PyMuPDF4LLM is missing. Provision the pinned "
-            "PDF-library dependencies; do not use host tools or auto-install."
-        ) from error
+    except (ImportError, OSError, AttributeError) as error:
+        if isinstance(error, ModuleNotFoundError) and error.name in {"pymupdf", "pymupdf4llm"}:
+            raise RuntimeError("Missing bundled PyMuPDF/PyMuPDF4LLM. Restore the complete package.") from error
+        hint = " Windows builds also require MSVCP140.dll." if sys.platform == "win32" else ""
+        raise RuntimeError("Cannot load bundled PDF libraries. Check package files and native dependencies." + hint) from error
+    # A directory without its __init__.py can import as an empty namespace.
+    if (not getattr(pymupdf, "VersionBind", None) or not callable(getattr(pymupdf, "open", None))
+            or not getattr(pymupdf4llm, "__version__", None) or not callable(getattr(pymupdf4llm, "to_markdown", None))):
+        raise RuntimeError("Incomplete bundled PDF libraries. Restore the complete package.")
     return pymupdf, pymupdf4llm
 
 

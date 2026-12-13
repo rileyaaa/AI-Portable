@@ -1,5 +1,10 @@
 # 开发与维护记录
 
+## 2026-12-13 PDF 转换依赖
+
+- 共用运行库清单补入 14 个 Python 模块（PyMuPDF 1.26.6、PyMuPDF4LLM 0.2.9）。同版本离线转换逐一移除 22 个 Python 文件，只有影响当前导入或转换的 14 个列为必需。Windows 在解压包内核对已加载的模块来源，缺少入口时不要创建空库。
+- PyPI 提供的这两个组件不能解决 Windows 的 MSVCP140 依赖。核对 1.26.6、1.26.7、1.27.2.3、1.28.2、2.2 的 Windows x64 abi3 wheel 后，均发现 3 个 PyMuPDF 二进制文件依赖 MSVCP140.dll。勿从宿主系统、其他 Python 包或非官方镜像拷贝 DLL。若后续采用应用本地部署，先按 [Microsoft 再分发清单及许可](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)确认资格及未修改的来源，固定摘要后重新核实已加载的真实路径。
+
 ## 2026-12-13 终端登录检查
 
 - Google 两条 Windows 登录探针先拼接折行，再等待可见网址的结束标记。不能仅凭当前读到的半条链接已有必要字段就报告成功；不记录网址、验证码和账号。

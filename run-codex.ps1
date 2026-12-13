@@ -43,6 +43,18 @@ function Find-CodexPortableRoot {
     return $current
 }
 
+function Read-CodexLoginChoice {
+    $choice = Read-Host "请选择登录方式 (0/1/2/3/4, 回车=API)"
+    if ($null -eq $choice) { return '0' }
+    $choice = $choice.Trim()
+    # An accidental keystroke must not select API or replace the last saved mode.
+    if ($choice -cnotmatch '^[0-4]?$') {
+        Write-Host '登录方式无效，未更改上次选择。请重新选择 0 至 4，或按回车使用 API。' -ForegroundColor Yellow
+        return '0'
+    }
+    return $choice
+}
+
 function Get-CodexBrowserLoginFlow {
     param([string]$Value)
     if ([string]::IsNullOrWhiteSpace($Value)) { return 'manual_url' }
@@ -2378,9 +2390,9 @@ if ($ShowStartupMenu) {
     $flowLabel = if ($BrowserLoginFlow -eq 'device_auth') { '已配置设备码' } else { '手动复制授权链接' }
     Write-Host "  3) 官方账号登录（$flowLabel）   4) 官方设备码登录" -ForegroundColor Cyan
     Write-Host "  0) 返回 AI 选择菜单" -ForegroundColor Cyan
-    $LoginChoice = Read-Host "请选择登录方式 (0/1/2/3/4, 回车=API)"
-    if ($LoginChoice.Trim() -eq '0') { exit 80 }
-    if ($LoginChoice.Trim() -eq "2") {
+    $LoginChoice = Read-CodexLoginChoice
+    if ($LoginChoice -eq '0') { exit 80 }
+    if ($LoginChoice -eq "2") {
         $UseAccountJsonLogin = $true
         $env:CODEX_ACCOUNT_JSON_AUTH = "true"
         $CodexAuthDisplay = "login_json"
@@ -2492,8 +2504,8 @@ if ($ShowStartupMenu) {
         }
         Remove-Item "Env:OPENAI_API_KEY" -ErrorAction SilentlyContinue
         Write-Host ""
-    } elseif ($LoginChoice.Trim() -in @('3','4')) {
-        if ($LoginChoice.Trim() -eq '4') { $BrowserLoginFlow = 'device_auth' }
+    } elseif ($LoginChoice -in @('3','4')) {
+        if ($LoginChoice -eq '4') { $BrowserLoginFlow = 'device_auth' }
         $UseBrowserLogin = $true
         $env:CODEX_PROVIDER_MODE = "official_chatgpt"
         $env:CODEX_ACCOUNT_JSON_AUTH = "false"

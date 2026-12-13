@@ -29,7 +29,8 @@ run("启动AI.bat", "--portable-maintenance", success=False)
 del os.environ["CODEX_PORTABLE_MAINTENANCE_LAUNCHER"]
 for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNOWN_PATHS_ONLY")):
     report = run("检查隔离.bat", option, "HOST_RESIDUE_SCOPE=" + scope, "HOST_WRITE_MONITOR=NOT_RUN",
-                 "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED", "SHARED_RUNTIME=OK", "PACKAGE_CHECK=OK")
+                 "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED", "SHARED_RUNTIME=OK",
+                 "PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED", "PACKAGE_CHECK=OK")
     if option == "-ScanHostResidue" and not all(key in report for key in (b".gemini", b".antigravity", b"ms-playwright")):
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
@@ -50,6 +51,8 @@ subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
                cwd=root / "work", check=True, timeout=90, stdin=subprocess.DEVNULL)
 # Damage same-size imports on the disposable copy after embedded Python exits.
 shared.extend(root / "tool/python" / name for name in ("_ctypes.pyd", "_socket.pyd", "_ssl.pyd", "sqlite3.dll"))
+shared.extend(root / "tool/python/Lib/site-packages" / name
+              for name in ("pymupdf/extra.py", "pymupdf4llm/__init__.py", "pymupdf4llm/helpers/pymupdf_rag.py"))
 original = {path: path.read_bytes() for path in shared}
 try:
     for path, payload in original.items():
@@ -60,7 +63,7 @@ try:
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS independent fd, rg, jq and four embedded import digest checks")
+print("PASS independent fd, rg, jq and seven embedded import digest checks")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.

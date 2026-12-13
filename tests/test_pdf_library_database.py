@@ -69,6 +69,22 @@ class PdfLibraryDatabaseTests(unittest.TestCase):
             connection.close()  # Also close the unexpected successful baseline result.
         self.assertEqual(self.database.read_bytes(), before)
 
+    def test_incomplete_pdf_imports_fail_before_library_creation(self):
+        source, _ = self._synthetic_pdf()
+        pdf = SimpleNamespace(VersionBind='fixture', open=mock.Mock(side_effect=AssertionError))
+        formatter = SimpleNamespace(__version__='fixture', to_markdown=mock.Mock(side_effect=AssertionError))
+        for first, second, reason in ((None, formatter, 'Missing bundled'), (pdf, None, 'Missing bundled'),
+                                      (SimpleNamespace(), formatter, 'Incomplete bundled'),
+                                      (pdf, SimpleNamespace(), 'Incomplete bundled')):
+            with self.subTest(reason=reason), mock.patch.dict(sys.modules, pymupdf=first, pymupdf4llm=second):
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    self.module.build_library(source, self.library)
+                self.assertFalse(self.library.exists())
+        with mock.patch.object(sys, 'platform', 'win32'), mock.patch(
+                'builtins.__import__', side_effect=ImportError('Synthetic native load failure')):
+            with self.assertRaisesRegex(RuntimeError, 'MSVCP140'):
+                self.module._dependencies()
+
     def test_unowned_wal_table_is_rejected_before_journal_mode_change(self):
         self.prepare_database([
             'CREATE TABLE synthetic_user_data(value TEXT)',

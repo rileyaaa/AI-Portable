@@ -60,6 +60,14 @@ AI_RUNTIMES = {"tool/node/node.exe"} | {
     Lib/site-packages/pymupdf/_extra.pyd Lib/site-packages/pymupdf/_mupdf.pyd
     Lib/site-packages/pymupdf/mupdfcpp64.dll
     """.split()
+} | {
+    "tool/python/Lib/site-packages/" + name for name in """
+    pymupdf/__init__.py pymupdf/_build.py pymupdf/_wxcolors.py
+    pymupdf/extra.py pymupdf/mupdf.py pymupdf/table.py
+    pymupdf/utils.py pymupdf4llm/__init__.py pymupdf4llm/helpers/get_text_lines.py
+    pymupdf4llm/helpers/multi_column.py pymupdf4llm/helpers/progress.py pymupdf4llm/helpers/pymupdf_rag.py
+    pymupdf4llm/helpers/utils.py pymupdf4llm/versions_file.py
+    """.split()
 }
 AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
@@ -410,6 +418,10 @@ def require_ai_members(names) -> None:
         raise ValueError("Obsolete Cherry helper in AI package")
     for name in members:
         parts = name.casefold().split("/")
+        # Do not pick up an ad-hoc host runtime. A future app-local deployment
+        # needs a reviewed redistributable source and an explicit digest pin.
+        if parts[-1] == "msvcp140.dll" and name not in AI_RUNTIMES:
+            raise ValueError("Unpinned MSVCP140 runtime in AI Portable: " + name)
         if (set(parts) & {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".vs"}
                 or parts[-1] in {"thumbs.db", "desktop.ini", ".ds_store"}
                 or parts[-1].endswith((".log", ".pyc", ".pyo", ".pdb", ".dmp", ".tmp", ".bak",

@@ -119,6 +119,8 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 .\清理缓存.bat -WhatIf
 ```
 
+`PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED` 表示 PDF 转换需要的 Microsoft C++ 运行库未随包固定。即使包内文件检查通过，也不保证未安装该运行库的 Windows 可用。静态检查不会搜索宿主或自动安装组件。
+
 第二行会明确授权本次宿主路径检查。报告中的 `PACKAGE_CHECK` 表示包内检查结果，宿主检查范围另见 `HOST_RESIDUE_SCOPE`。三条命令互相独立。
 
 启动示例：

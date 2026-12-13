@@ -30,6 +30,7 @@ function Read-SourceAst {
 $LauncherAst = Read-SourceAst (Join-Path $Root 'run-codex.ps1')
 $EnvAst = Read-SourceAst (Join-Path $Root 'env.ps1')
 foreach ($Pair in @(
+    @($LauncherAst, 'Read-CodexLoginChoice'),
     @($LauncherAst, 'Get-CodexBrowserLoginFlow'),
     @($LauncherAst, 'Invoke-CodexOfficialAccountLogin'),
     @($EnvAst, 'Import-CodexPortableLocalEnv')
@@ -60,6 +61,16 @@ function Reset-LoginStub {
 }
 
 try {
+    Test-Case 'Invalid login-menu input returns to AI selection instead of selecting API' {
+        function Read-Host { return $answer }
+        foreach ($answer in @('', ' ', '0', '1', '2', '3', '4', ' 3 ')) {
+            Assert-Equal ($answer.Trim()) (Read-CodexLoginChoice) 'Valid selection changed'
+        }
+        foreach ($answer in @($null, '5', '33', '04', 'q', 'api', '3 4', [string][char]0xff13)) {
+            Assert-Equal '0' (Read-CodexLoginChoice) 'Invalid selection could overwrite saved mode'
+        }
+    }
+
     Test-Case 'Package default replaces an inherited system-browser setting' {
         $Assignments = @($EnvAst.FindAll({
             param($Node)

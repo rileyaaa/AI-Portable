@@ -39,7 +39,8 @@
   "runtime_versions": {
     "python": "3.14.10",
     "node": "26.14.0",
-    "pymupdf": "1.26.6"
+    "pymupdf": "1.26.6",
+    "pymupdf4llm": "0.2.9"
   },
   "runtime_sha256": {
     "tool/node/node.exe": "14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623",
@@ -61,6 +62,20 @@
     "tool/python/sqlite3.dll": "679cac0aa7dc1f9ba3c188565884c29a954b64f8bfbcc3b0e2163ee05b492b45",
     "tool/python/Lib/site-packages/pymupdf/_extra.pyd": "3c7a8b61d0e7edfab9659ac89810031d3e4037e25c8a9eba33ffd9e6c78d6b06",
     "tool/python/Lib/site-packages/pymupdf/_mupdf.pyd": "155f67bda6a5e5eab7b8164f31c02a95ce0cfc65435a3e0aa181d435f330492f",
-    "tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll": "b1ba5816e64d2b321b2a21f89c3a9aa39a493f97519ffbeec3b1e30708a32184"
+    "tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll": "b1ba5816e64d2b321b2a21f89c3a9aa39a493f97519ffbeec3b1e30708a32184",
+    "tool/python/Lib/site-packages/pymupdf/__init__.py": "c8c2f024434bbe7358a4d9b6e32ef306ea6faa0ca5a5b681b972ddcb73197479",
+    "tool/python/Lib/site-packages/pymupdf/_build.py": "c0817961b2edcc695f5ca2cdcf48586e4b1c8e960e7b13d1571a4761bb72286b",
+    "tool/python/Lib/site-packages/pymupdf/_wxcolors.py": "9a390772c82e36869c636ba0b0e6227c6f45d4d1a265c33de112ee46b97935c4",
+    "tool/python/Lib/site-packages/pymupdf/extra.py": "8cd0a7b9ad7286fa55595fdc710b5ea1d65400ae410d542499ff88f90c296987",
+    "tool/python/Lib/site-packages/pymupdf/mupdf.py": "a75a3111a15fdf04ddf2ae449d2ef64e9b2d7170794bbeaa00a77d60531afcda",
+    "tool/python/Lib/site-packages/pymupdf/table.py": "0757aab2340c49b6dbdb72d0a82eba318215342a23fb85d4ae6c3d3eb9cb9580",
+    "tool/python/Lib/site-packages/pymupdf/utils.py": "7bf09b85e3d72b718deb33c7807a1f12cf3b4b36c9fbb9df5acab45152dba81e",
+    "tool/python/Lib/site-packages/pymupdf4llm/__init__.py": "5e0aebf4c791b0a8a734bf296854639aa91ca41d98af7adfc87d9856212080ff",
+    "tool/python/Lib/site-packages/pymupdf4llm/helpers/get_text_lines.py": "122d0bc47d3a76c2482b63e8ce7362446230698067cebb959e511b04aca42947",
+    "tool/python/Lib/site-packages/pymupdf4llm/helpers/multi_column.py": "aab31d911dadb1ef13ccfbb692a40151e956e503526156f4dc08b329c076665e",
+    "tool/python/Lib/site-packages/pymupdf4llm/helpers/progress.py": "29347dd5d3a02ccf99545cec5eabf16263903265f7eb4dc1662e547dfba51199",
+    "tool/python/Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py": "a9a4a67fd905a77b9d00464696a9ed6081100987ecdec16e8b1575306037ed49",
+    "tool/python/Lib/site-packages/pymupdf4llm/helpers/utils.py": "ef868d0157364ea2dbf011873342f8e2d2ce9df25e0bb9eab59b1ffcbf87ba2e",
+    "tool/python/Lib/site-packages/pymupdf4llm/versions_file.py": "3f35e968298bd368091a925536e253677935f1ac8a0698e48e864b3c2dba9929"
   }
 }

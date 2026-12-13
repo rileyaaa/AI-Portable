@@ -240,6 +240,14 @@ SHARED_RUNTIMES = {"tool/node/node.exe"} | {
     Lib/site-packages/pymupdf/_extra.pyd Lib/site-packages/pymupdf/_mupdf.pyd
     Lib/site-packages/pymupdf/mupdfcpp64.dll
     """.split()
+} | {
+    "tool/python/Lib/site-packages/" + name for name in """
+    pymupdf/__init__.py pymupdf/_build.py pymupdf/_wxcolors.py
+    pymupdf/extra.py pymupdf/mupdf.py pymupdf/table.py
+    pymupdf/utils.py pymupdf4llm/__init__.py pymupdf4llm/helpers/get_text_lines.py
+    pymupdf4llm/helpers/multi_column.py pymupdf4llm/helpers/progress.py pymupdf4llm/helpers/pymupdf_rag.py
+    pymupdf4llm/helpers/utils.py pymupdf4llm/versions_file.py
+    """.split()
 }
 
 
@@ -567,6 +575,8 @@ class Session:
                 raise PortableError(f"{program} 版本检查超时。") from None
             if result.returncode:
                 raise PortableError(f"{program} 版本检查失败。")
+        print("PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED")
+        print("PDF 转换依赖 MSVCP140.dll，本包没有固定该文件。未验证本机能否加载。")
         print(adb_preflight(self.root, env))
         self.prepare(offline=True)
         print("cores/antigravity/agy.exe 官方摘要已校验。")

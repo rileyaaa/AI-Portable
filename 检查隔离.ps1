@@ -235,7 +235,21 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/python/_socket.pyd', 'tool/python/_sqlite3.pyd', 'tool/python/sqlite3.dll',
         'tool/python/Lib/site-packages/pymupdf/_extra.pyd',
         'tool/python/Lib/site-packages/pymupdf/_mupdf.pyd',
-        'tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll'
+        'tool/python/Lib/site-packages/pymupdf/mupdfcpp64.dll',
+        'tool/python/Lib/site-packages/pymupdf/__init__.py',
+        'tool/python/Lib/site-packages/pymupdf/_build.py',
+        'tool/python/Lib/site-packages/pymupdf/_wxcolors.py',
+        'tool/python/Lib/site-packages/pymupdf/extra.py',
+        'tool/python/Lib/site-packages/pymupdf/mupdf.py',
+        'tool/python/Lib/site-packages/pymupdf/table.py',
+        'tool/python/Lib/site-packages/pymupdf/utils.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/__init__.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/helpers/get_text_lines.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/helpers/multi_column.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/helpers/progress.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/helpers/utils.py',
+        'tool/python/Lib/site-packages/pymupdf4llm/versions_file.py'
     )
     $required = $embedded + @(
         '启动AI.bat', 'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
@@ -336,6 +350,9 @@ if ($invalidRuntime.Count) {
 } else {
     Write-Output 'SHARED_RUNTIME=OK'
 }
+# This check does not load libraries or search the host.
+Write-Output 'PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED'
+Write-Host 'PDF 转换依赖 MSVCP140.dll，本包没有固定该文件。本次只检查包内清单，未验证本机能否加载。' -ForegroundColor Yellow
 
 function Test-LegacyOpenPyxlRootTemp($item) {
     if ($null -eq $item -or $item.PSIsContainer) { return $false }

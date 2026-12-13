@@ -16,6 +16,7 @@ on:
       - 'tool/python/*.pyd'
       - 'tool/python/python*'
       - 'tool/python/Lib/site-packages/pymupdf/**'
+      - 'tool/python/Lib/site-packages/pymupdf4llm/**'
       - 'tool/bin/fd.exe'
       - 'tool/bin/rg.exe'
       - 'tool/bin/jq.exe'
@@ -109,6 +110,7 @@ jobs:
           .\tool\python\python.exe -I -B -X utf8 tests/test_office_output_boundaries.py -v @docxCases
           if ($LASTEXITCODE) { throw 'DOCX comment round trip failed' }
           $pdfIndexCases = @(
+              'PdfLibraryDatabaseTests.test_incomplete_pdf_imports_fail_before_library_creation',
               'PdfLibraryDatabaseTests.test_draft_reports_use_current_index_after_interrupted_build',
               'PdfLibraryDatabaseTests.test_strict_export_rechecks_after_changed_ocr_before_staging',
               'PdfLibraryDatabaseTests.test_export_rechecks_archived_manual_against_index',

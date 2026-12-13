@@ -184,13 +184,22 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
 
+    def test_packager_rejects_unpinned_cpp_runtime_not_wheel_private_names(self):
+        for path in ("tool/python/msvcp140.dll", "tool/python/Lib/site-packages/pymupdf/MSVCP140.DLL"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unpinned MSVCP140"):
+                release.require_ai_members(release.AI_REQUIRED | {path})
+        private = "tool/python/Lib/site-packages/numpy.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll"
+        release.require_ai_members(release.AI_REQUIRED | {private})
+
     def test_shared_runtime_pins_cover_non_optional_imports_and_detect_drift(self):
         inventory = json.loads((ROOT / "tool/cli-versions.json").read_bytes())
         required = inventory["runtime_sha256"]
         self.assertEqual(set(required), release.AI_RUNTIMES)
         for name in ("python3.dll", "vcruntime140.dll", "vcruntime140_1.dll", "_ctypes.pyd", "libffi-8.dll",
                      "libcrypto-3.dll", "_ssl.pyd", "libssl-3.dll", "select.pyd", "_socket.pyd",
-                     "_sqlite3.pyd", "sqlite3.dll", "Lib/site-packages/pymupdf/mupdfcpp64.dll"):
+                     "_sqlite3.pyd", "sqlite3.dll", "Lib/site-packages/pymupdf/mupdfcpp64.dll",
+                     "Lib/site-packages/pymupdf/__init__.py", "Lib/site-packages/pymupdf4llm/__init__.py",
+                     "Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py"):
             self.assertIn("tool/python/" + name, required)
         files = {name: {"sha256": digest} for name, digest in required.items()}
         release.check_ai_runtime_pins(inventory, files)
