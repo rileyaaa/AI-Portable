@@ -29,4 +29,25 @@ if ($observed.Count -ne 5 -or
     $observed[3] -notlike '*unattributed:99>MicrosoftEdgeUpdate.exe:10>msedge.exe:60' -or
     $observed[4] -notlike '*unattributed:999>brave.exe:70' -or
     $observed -match 'private|never-print|X:') { throw 'Unexpected login trace attribution or redaction' }
-Write-Host 'PASS synthetic login trace: child, unknown, background, PID reuse and redaction'
+$baseline = Get-LoginTraceBaseline -Snapshot @(
+    [pscustomobject]@{ Id=1896; ProcessName='svchost' }
+    [pscustomobject]@{ Id=999; ProcessName='private-name' }
+)
+$sample = @(
+    (Start-Record 1 7324 1896 'default-browser-agent.exe')
+    (Start-Record 2 3604 7324 'firefox.exe')
+    (Start-Record 3 6476 3604 'firefox.exe')
+    (Start-Record 4 1896 5 'cmd.exe')
+    (Start-Record 5 100 1896 'firefox.exe')
+    (Start-Record 6 101 999 'firefox.exe')
+)
+$sample[1] | Add-Member -NotePropertyName SessionID -NotePropertyValue 0
+$sample[4] | Add-Member -NotePropertyName SessionID -NotePropertyValue 1
+$observed = @(Get-LoginProcessTrace -Starts $sample -ObserverId 5 -Baseline $baseline -ObserverSession 1)
+if ($baseline.Count -ne 1 -or $observed.Count -ne 4 -or
+    $observed[0] -notlike '*session=other *baseline:svchost.exe:1896>default-browser-agent.exe:7324>firefox.exe:3604' -or
+    $observed[1] -notlike '*session=unknown *>firefox.exe:3604>firefox.exe:6476' -or
+    $observed[2] -notlike '*session=observer *observer:5>cmd.exe:1896>firefox.exe:100' -or
+    $observed[3] -notlike '*unattributed:999>firefox.exe:101' -or
+    $observed -match 'private|never-print|X:') { throw 'Unexpected baseline, session or PID reuse handling' }
+Write-Host 'PASS synthetic login trace: child, unknown, background, PID reuse, redaction, baseline and session'

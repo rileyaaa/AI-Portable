@@ -237,6 +237,7 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/python/_portable_skill.py',
         'tool/python/python314.zip',
         'tool/python/Lib/site-packages/yaml/__init__.py',
+        'tool/cli-versions.json', 'tool/bin/fd.exe', 'tool/bin/rg.exe', 'tool/bin/jq.exe',
         'tool/bin/portable-python-cli.py',
         'tool/bin/pip.cmd',
         'tool/bin/pip3.cmd',
@@ -272,6 +273,19 @@ function Get-InvalidSharedRuntimeFiles {
                 if ($stream.Length -le 0) { throw 'Empty runtime file' }
                 if ($member -match '\.(exe|dll)$' -and ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90)) {
                     throw 'Missing Windows payload'
+                }
+                if ($member -cmatch '^tool/bin/(fd|rg|jq)[.]exe$') {
+                    $toolName = $Matches[1]
+                    $cli = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\cli-versions.json')) | ConvertFrom-Json
+                    $rows = @($cli.tools | Where-Object { $_.name -ceq $toolName })
+                    if ($cli.schemaVersion -ne 1 -or $cli.tools -isnot [array] -or $rows.Count -ne 1 -or
+                        $rows[0].windows_path -cne $member -or $rows[0].windows_sha256 -cnotmatch '^[a-f0-9]{64}$') {
+                        throw 'Invalid shared CLI inventory'
+                    }
+                    $stream.Position = 0
+                    if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $rows[0].windows_sha256) {
+                        throw 'Shared CLI payload mismatch'
+                    }
                 }
                 if ($member.StartsWith('b01/')) {
                     $inventory = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\browser-manifest.json')) | ConvertFrom-Json

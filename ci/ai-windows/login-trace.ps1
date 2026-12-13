@@ -27,8 +27,30 @@ function Get-LoginTraceImage($Start,[string]$PackageRoot) {
     } catch { return 'unavailable' }
 }
 
+# Capture only the names/PIDs of known OS and browser service parents,
+# never command lines, URLs, account data, window titles or arbitrary names.
+$script:LoginTraceParents = @('svchost','taskhostw','taskeng','services','explorer',
+    'msedgeupdate','MicrosoftEdgeUpdate','default-browser-agent','maintenanceservice',
+    'updater','GoogleUpdater','GoogleUpdate')
+function Get-LoginTraceBaseline {
+    param([object[]]$Snapshot)
+    if (!$PSBoundParameters.ContainsKey('Snapshot')) {
+        $Snapshot = @(Get-Process -Name $script:LoginTraceParents -ErrorAction SilentlyContinue)
+    }
+    $baseline = @{}
+    foreach ($p in $Snapshot) {
+        if ($p.ProcessName -in $script:LoginTraceParents) {
+            $baseline[[int]$p.Id] = $p.ProcessName + '.exe'
+        }
+    }
+    return $baseline
+}
+
 function Get-LoginProcessTrace {
-    param([object[]]$Starts, [int]$ObserverId, [string]$PackageRoot)
+    param([object[]]$Starts, [int]$ObserverId, [string]$PackageRoot,
+          [hashtable]$Baseline = @{}, [int]$ObserverSession = -1)
+    $known = @('cmd.exe','powershell.exe','python.exe','conhost.exe') +
+             @($script:LoginTraceParents | ForEach-Object { $_ + '.exe' })
     $seen = @{}
     foreach ($start in @($Starts | Sort-Object { [long]$_.TIME_CREATED })) {
         $name = [string]$start.ProcessName
@@ -36,10 +58,13 @@ function Get-LoginProcessTrace {
         $child = [int]$start.ProcessID
         $ancestor = if ($parent -eq $ObserverId) { "observer:$ObserverId" }
                     elseif ($seen.ContainsKey($parent)) { $seen[$parent] }
+                    elseif ($Baseline.ContainsKey($parent) -and $Baseline[$parent] -in $known) {
+                        "baseline:$($Baseline[$parent]):$parent"
+                    }
                     else { "unattributed:$parent" }
         $browser = $name -match '^(chrome|chromium|msedge|firefox|brave|opera|iexplore)[.]exe$'
         $provider = $name -in @('agy.exe','codex.exe','whoami.exe')
-        if (!$browser -and !$provider -and $name -notin @('cmd.exe','powershell.exe','python.exe','explorer.exe','conhost.exe','msedgeupdate.exe','MicrosoftEdgeUpdate.exe','svchost.exe')) {
+        if (!$browser -and !$provider -and $name -notin $known) {
             $name = 'other'
         }
         $chain = $ancestor+'>'+ $name + ':' + $child
@@ -47,7 +72,10 @@ function Get-LoginProcessTrace {
         if ($browser -or $provider) {
             $stamp = [datetime]::FromFileTimeUtc([long]$start.TIME_CREATED).ToString('o')
             $image = Get-LoginTraceImage $start $PackageRoot
-            "LOGIN_TRACE utc=$stamp image_root=$image chain=$chain"
+            $session = if ($ObserverSession -lt 0 -or $null -eq $start.SessionID) { 'unknown' }
+                       elseif ([int]$start.SessionID -eq $ObserverSession) { 'observer' }
+                       else { 'other' }
+            "LOGIN_TRACE utc=$stamp session=$session image_root=$image chain=$chain"
         }
     }
 }

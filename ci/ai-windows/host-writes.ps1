@@ -73,11 +73,13 @@ try {
     $observer = Register-WmiEvent -Query 'SELECT * FROM Win32_ProcessStartTrace' -SourceIdentifier $probeId
     $env:PROBE_EMPTY_HOME = $fake
     try {
+        $baseline = Get-LoginTraceBaseline
+        $observerSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
         python -B -X utf8 ci/ai-windows/google-proxy.py
         if ($LASTEXITCODE) { throw 'Google proxy verification failed' }
         Start-Sleep -Seconds 3
         $trace = @(Get-Event -SourceIdentifier $probeId | ForEach-Object { $_.SourceEventArgs.NewEvent })
-        Get-LoginProcessTrace -Starts $trace -ObserverId $PID -PackageRoot $root | ForEach-Object { Write-Host $_ }
+        Get-LoginProcessTrace -Starts $trace -ObserverId $PID -Baseline $baseline -ObserverSession $observerSession -PackageRoot $root | ForEach-Object { Write-Host $_ }
         $starts = @($trace | ForEach-Object { $_.ProcessName })
         if (@($starts | Where-Object { $_ -eq 'agy.exe' }).Count -lt 3) { throw 'Incomplete Google process trace' }
         if ($starts -match '^(chrome|chromium|msedge|firefox|brave|opera|iexplore)[.]exe$') { throw 'Browser started during Google proxy test' }

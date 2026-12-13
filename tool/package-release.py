@@ -66,6 +66,7 @@ AI_REQUIRED = RUNTIME_FILES | {
     "tool/python/_portable_skill.py",
     "tool/python/python314.zip",
     "tool/python/Lib/site-packages/yaml/__init__.py",
+    "tool/cli-versions.json", "tool/bin/fd.exe", "tool/bin/rg.exe", "tool/bin/jq.exe",
     "tool/bin/portable-python-cli.py",
     "tool/bin/pip.cmd",
     "tool/bin/pip3.cmd",

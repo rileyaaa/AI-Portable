@@ -337,6 +337,13 @@ class GoogleMenuTest(unittest.TestCase):
         skills = self.root / "home/skills"
         skills.mkdir(parents=True)
         adb = put("tool/android/platform-tools/adb.exe", b"MZsample")
+        cli = []
+        for tool in ("fd", "rg", "jq"):
+            name = f"tool/bin/{tool}.exe"
+            data = ("MZ " + name).encode()
+            put(name, data)
+            cli.append({"name": tool, "windows_path": name, "windows_sha256": hashlib.sha256(data).hexdigest()})
+        inventory = put("tool/cli-versions.json", json.dumps({"schemaVersion": 1, "tools": cli}).encode())
         browser = {"version": "1.2.3.4", "revision": "5"}
         manifest("versions.json", browser=browser, playwright="1.0.0")
         heads = {}
@@ -359,7 +366,8 @@ class GoogleMenuTest(unittest.TestCase):
                 menu.check_shared_resources(self.root, env)
 
         check()
-        for name in (*heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root)):
+        for name in (*heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root),
+                     "tool/cli-versions.json", *(entry["windows_path"] for entry in cli)):
             path = self.root / name
             original = path.read_bytes()
             for bad in (None, b"", b"X" + original[1:]):
@@ -370,6 +378,12 @@ class GoogleMenuTest(unittest.TestCase):
                         path.write_bytes(bad)
                     check()
             path.write_bytes(original)
+        saved = inventory.read_bytes()
+        for bad in (cli[1:], cli + [cli[0]], [dict(cli[0], windows_path=cli[1]["windows_path"]), *cli[1:]]):
+            with self.subTest(inventory=bad), self.assertRaises(menu.PortableError):
+                inventory.write_text(json.dumps({"schemaVersion": 1, "tools": bad}))
+                check()
+        inventory.write_bytes(saved)
         manifest("versions.json", browser=browser, playwright="1.0.1")
         with self.assertRaises(menu.PortableError):
             check()

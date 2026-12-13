@@ -166,6 +166,7 @@ class ReleasePackageTests(unittest.TestCase):
         for name in ("tool/python/python314.zip", "tool/python/Lib/site-packages/yaml/__init__.py",
                      "tool/bin/portable-python-cli.py", "tool/portable-extension-toml.py",
                      "tool/portable-adb.py", "tool/socks-http-bridge.py",
+                     "tool/cli-versions.json", "tool/bin/fd.exe", "tool/bin/rg.exe", "tool/bin/jq.exe",
                      "tool/automation/versions.json",
                      "tool/automation/browser-manifest.json",
                      "tool/automation/dependency-manifest.json",

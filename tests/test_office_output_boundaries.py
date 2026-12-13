@@ -302,13 +302,15 @@ class OfficeOutputBoundaryTests(unittest.TestCase):
         for name in ("commentsExtended", "commentsIds", "commentsExtensible"):
             key = f"word/{name}.xml"
             parts[key] = ElementTree.tostring(ElementTree.fromstring(parts[key]))
-        for case in ("missing-w14", "renamed", "foreign", "utf16"):
+        for case in ("missing-w14", "renamed", "foreign", "utf16", "multi", "missing-last"):
             with self.subTest(case=case):
                 prefix = "w" if case == "missing-w14" else "alt"
                 other = 'xmlns:w="urn:other" xmlns:w14="urn:foreign"' if case == "foreign" else ""
-                ext = "" if case == "missing-w14" else f'xmlns:v="{w14}" v:paraId="00112233"'
+                first = (f'<{prefix}:p xmlns:v="{w14}" v:paraId="11111111"/>'
+                         if case in ("multi", "missing-last") else "")
+                ext = "" if case in ("missing-w14", "missing-last") else f'xmlns:v="{w14}" v:paraId="00112233"'
                 old = (f'<{prefix}:comments xmlns:{prefix}="{word}" {other}>'
-                       f'<{prefix}:comment {prefix}:id="03" {prefix}:author="A"><{prefix}:p {ext}>'
+                       f'<{prefix}:comment {prefix}:id="03" {prefix}:author="A">{first}<{prefix}:p {ext}>'
                        f'<{prefix}:r><{prefix}:t>old</{prefix}:t></{prefix}:r></{prefix}:p>'
                        f'</{prefix}:comment></{prefix}:comments>')
                 parts["word/comments.xml"] = old.encode("utf-16" if case == "utf16" else "utf-8")
@@ -316,6 +318,10 @@ class OfficeOutputBoundaryTests(unittest.TestCase):
                     for name, content in parts.items():
                         archive.writestr(name, content)
                 original = source.read_bytes()
+                if case == "missing-last":
+                    invoke(source, "reply", "--parent", 3, expected=1)
+                    self.assertEqual(source.read_bytes(), original)
+                    continue
                 opts = [] if case == "missing-w14" else ["--parent", 3]
                 invoke(source, "new & <text>", "-o", output, *opts)
                 self.assertEqual(source.read_bytes(), original)

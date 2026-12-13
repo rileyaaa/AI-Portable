@@ -289,10 +289,11 @@ def add_comment(
         if parent_id not in index:
             raise ValueError(f"parent comment {parent_id} not found")
         paragraphs = index[parent_id].getElementsByTagNameNS(NS["w"], "p")
-        parent_para = next((p.getAttributeNS(NS["w14"], "paraId") for p in paragraphs
-                            if p.getAttributeNS(NS["w14"], "paraId")), None)
+        # MS-DOCX 2.5.3.1: a reply references the final paragraph, not the
+        # first paragraph or the last one that happens to carry an ID.
+        parent_para = paragraphs[-1].getAttributeNS(NS["w14"], "paraId") if paragraphs else ""
         if not parent_para:
-            raise ValueError(f"parent comment {parent_id} has no paragraph ID")
+            raise ValueError(f"parent comment {parent_id} has no final paragraph ID")
         escaped = xml_escape(parent_para, {'"': "&quot;"})
         parent_attr = f' w15:paraIdParent="{escaped}"'
 

@@ -245,7 +245,7 @@ def check_shared_resources(root, env):
             raise PortableError(f"共享资源不存在或类型错误 {key}")
 
     def read_manifest(name):
-        path = root / "tool/automation" / name
+        path = root / name
         ordinary(path)
         return json.loads(path.read_bytes())
 
@@ -259,13 +259,23 @@ def check_shared_resources(root, env):
                 raise PortableError(f"共享文件校验失败：{name}")
 
     try:
-        versions = read_manifest("versions.json")
-        browser = read_manifest("browser-manifest.json")
+        cli = read_manifest("tool/cli-versions.json")
+        if cli["schemaVersion"] != 1 or not isinstance(cli["tools"], list):
+            raise PortableError("共享命令行工具清单不适用。")
+        # Standalone tools, independent of the rg shipped inside the Codex core.
+        for tool in ("fd", "rg", "jq"):
+            name = f"tool/bin/{tool}.exe"
+            pin, = (entry for entry in cli["tools"] if entry["name"] == tool)
+            if pin["windows_path"] != name:
+                raise PortableError(f"共享命令行工具路径不符：{tool}")
+            verify(name, pin["windows_sha256"])
+        versions = read_manifest("tool/automation/versions.json")
+        browser = read_manifest("tool/automation/browser-manifest.json")
         if browser["browserVersion"] != versions["browser"]["version"] or browser["revision"] != versions["browser"]["revision"]:
             raise PortableError("浏览器版本与包内清单不符。")
         for name in ("b01/chrome.exe", "b01/chrome.dll"):
             verify(name, browser["files"][name]["sha256"])
-        deps = read_manifest("dependency-manifest.json")
+        deps = read_manifest("tool/automation/dependency-manifest.json")
         for package in ("playwright", "playwright-core"):
             if deps["officialPackages"][package]["version"] != versions["playwright"]:
                 raise PortableError("Playwright 版本与包内清单不符。")

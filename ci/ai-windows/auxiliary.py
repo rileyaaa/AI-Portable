@@ -1,6 +1,8 @@
 """Exercise the shipped BATs in the relocated CI package, without an account."""
 from pathlib import Path
+import json
 import os
+import re
 import subprocess
 import uuid
 
@@ -32,6 +34,29 @@ for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNO
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
 
+# Keep the PE header and size intact. A shape check alone must not pass
+# a changed shared tool even though both provider cores are still valid.
+shared = [root / "tool/bin" / (name + ".exe") for name in ("fd", "rg", "jq")]
+pins = json.loads((root / "tool/cli-versions.json").read_bytes())
+for path in shared:
+    version = next(row["version"] for row in pins["tools"] if row["name"] == path.stem)
+    probe = subprocess.run([str(path), "--version"], cwd=root / "work", stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20, check=True)
+    if not re.search(rb"(?<![0-9.])" + re.escape(version.encode("ascii")) + rb"(?![0-9.])", probe.stdout):
+        raise AssertionError("unexpected CLI version: " + path.name)
+print("PASS shared fd, rg and jq native versions")
+original = {path: path.read_bytes() for path in shared}
+try:
+    for path, payload in original.items():
+        path.write_bytes(payload[:-1] + bytes([payload[-1] ^ 1]))
+    run("检查隔离.bat", "-PackageOnly", "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED",
+        "SHARED_RUNTIME=UNVERIFIABLE", "PACKAGE_CHECK=WARN",
+        *(f"SHARED_RUNTIME_MISSING_OR_INVALID=tool/bin/{p.name}" for p in shared))
+finally:
+    for path, payload in original.items():
+        path.write_bytes(payload)
+print("PASS independent fd, rg and jq digest checks")
+
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.
 for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "CODEX"),
@@ -50,7 +75,7 @@ print("PASS each missing core reported independently without downloads")
 
 for member in ("b01/chrome.exe", "tool/python/python.exe", "tool/python/python314.zip",
                "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
-               "tool/node/node_modules/npm/bin/npm-cli.js",
+               "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
                "tool/automation/playwright/node_modules/playwright/index.js"):
     path = root / member
     moved = path.with_name(uuid.uuid4().hex)
