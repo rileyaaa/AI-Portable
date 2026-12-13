@@ -22,11 +22,19 @@ def authorization_url(value):
         raise LoginError("官方客户端返回的授权网址无效。")
     try:
         endpoint = urlsplit(value)
-        redirects = parse_qs(endpoint.query, keep_blank_values=True).get("redirect_uri", [])
+        fields = parse_qs(endpoint.query, keep_blank_values=True)
+        redirects = fields.get("redirect_uri", [])
         callback = urlsplit(redirects[0]) if len(redirects) == 1 else None
         valid = (
             endpoint.scheme == "https" and endpoint.netloc == "auth.openai.com"
             and endpoint.path == "/oauth/authorize" and not endpoint.fragment
+            # A correct host and callback alone are not a usable login URL.
+            # Require what the pinned app-server emits, preserving its original
+            # bytes and additional provider fields without rebuilding the URL.
+            and fields.get("response_type") == ["code"]
+            and fields.get("code_challenge_method") == ["S256"]
+            and all(len(fields.get(name, [])) == 1 and fields[name][0].strip()
+                    for name in ("client_id", "scope", "state", "code_challenge"))
             and callback is not None and callback.scheme == "http"
             and callback.hostname in {"127.0.0.1", "localhost", "::1"} and callback.port
             and callback.username is None and callback.password is None

@@ -1,6 +1,7 @@
 """Offline tests of the console helper against a deterministic app-server peer."""
 import importlib.util
 import json
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -16,7 +17,8 @@ spec.loader.exec_module(login)
 
 URL = "https://auth.openai.com/oauth/authorize?" + urlencode({
     "redirect_uri": "http://127.0.0.1:1455/auth/callback",
-    "state": "synthetic", "code_challenge": "synthetic",
+    "state": "synthetic", "code_challenge": "synthetic", "code_challenge_method": "S256",
+    "response_type": "code", "client_id": "test-client", "scope": "openid profile",
 })
 FAKE = r'''
 import json, pathlib, sys
@@ -85,6 +87,36 @@ class ManualLoginTests(unittest.TestCase):
                 self.run_peer(mode, login_timeout=0.2)
             self.assertEqual(self.messages[-1]["method"], "account/login/cancel")
             self.assertEqual(self.messages[-1]["params"], {"loginId": "fixture-id"})
+
+    def test_partial_or_ambiguous_official_url_is_not_displayed(self):
+        endpoint, query = URL.split("?")
+        for field in query.split("&"):
+            key = field.partition("=")[0]
+            for malformed in (query.replace(field, ""), query.replace(field, key + "="), query + "&" + field):
+                with self.subTest(key=key), self.assertRaises(login.LoginError):
+                    login.authorization_url(endpoint + "?" + malformed)
+        for bad in (URL.replace("=S256", "=plain"), URL.replace("=code&", "=other&")):
+            with self.assertRaises(login.LoginError):
+                self.run_peer("invalid-url", bad, login_timeout=0.4)
+            self.assertNotIn(bad, self.output)
+        self.assertEqual(login.authorization_url(URL + "&extra=ignored"), URL + "&extra=ignored")
+
+    def test_both_windows_google_probes_require_visible_authorization_fields(self):
+        check = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+        base = b"https://accounts.google.com/o/oauth2/v2/auth?"
+        query = b"client_id=fixture&redirect_uri=example%3A%2Fcallback&response_type=code&scope=openid"
+        url = base + query
+        for valid in (url, url.replace(b"/v2/", b"/"), b"\x1b[31m" + url + b"\x1b[0m",
+                      url[:55] + b"\r\n" + url[55:],
+                      url[:48] + b"\r\n" + url[48:].replace(b"response_type=code&scope=openid",
+                                                           b"scope=openid&response_type=code\r\nEnter code: ")):
+            self.assertTrue(check(valid))
+        for invalid in (b"https://accounts.google.com/", base, url.replace(b"=code&", b"=other&"),
+                        b"\x1b]8;;" + url + b"\x1b\\Sign in\x1b]8;;\x1b\\"):
+            self.assertFalse(check(invalid))
+        for field in query.split(b"&"):
+            for broken in (query.replace(field, b""), query + b"&" + field):
+                self.assertFalse(check(base + broken))
 
     def test_rejects_unexpected_issuer_and_callback(self):
         candidates = [URL + "&redirect_uri=", URL.replace("auth.openai.com", "example.test"), URL.replace("127.0.0.1", "example.test"),

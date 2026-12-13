@@ -1,5 +1,9 @@
 # 开发与维护记录
 
+## 手动授权网址验收
+
+Codex 按 [固定 CLI 的请求参数](https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/login/src/oauth/authorization.rs#L18-L35) 和本机回调检查完整性，原样输出，不拼接替代网址。Windows 验证在 Google 官方客户端和 BAT 伪终端两条路径检查 [授权必填参数](https://developers.google.com/identity/protocols/oauth2/native-app)，不能只匹配域名。检查仅返回是否满足条件，不记录网址，也不接受只藏在终端超链接元数据中的地址。无账号观察不代表真实授权成功或原生 TUI 内部登录过期后不会唤起浏览器。
+
 ## 2026-12-13 双核心运行依赖验证
 
 补齐 Python 标准库、技能 YAML 解析、pip 启动、Node 包管理器、Codex 配置转换、代理和 ADB 守卫等固定文件检查。打包器与隔离检测必须同时覆盖，缺项时拒绝交付或显示告警；浏览器 DLL 由独立清单校验。用 `tests/test_release_package.py` 逐项移除必需文件，并在 Windows 解压副本中临时移走代表性文件测试 BAT。Google 工作目录失效时，离线检查和任务在登录前停止；仍可手动管理账号和重新选择工作目录。

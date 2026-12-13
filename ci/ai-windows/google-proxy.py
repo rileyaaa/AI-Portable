@@ -9,6 +9,7 @@ import msvcrt
 import os
 from pathlib import Path
 import re
+import runpy
 import socket
 import subprocess
 import sys
@@ -34,6 +35,7 @@ def check(value, label):
 
 
 def console(root, events, hit, action):
+    check_url = runpy.run_path(str(Path(__file__).with_name("login-probe.py")))["has_google_signin_url"]
     reader, writer = os.pipe()
     output, screen = os.pipe()
     terminal = handle()
@@ -58,7 +60,7 @@ def console(root, events, hit, action):
                         milestones.add(tag.decode("ascii"))
                     if b"Ctrl+C" in visible:
                         milestones.add("notice")
-                    if b"https://accounts.google.com/" in visible:
+                    if check_url(buf):
                         ready.set()
                         buf = b""
         except OSError:
@@ -97,7 +99,7 @@ def console(root, events, hit, action):
                 kernel.GetExitCodeProcess(handle(process.process), c.byref(rc))
                 raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
             check(time.monotonic() < until, f"no Google link on interactive console: {sorted(milestones)}")
-        print("PASS interactive BAT displayed Google URL", action, flush=True)
+        print("PASS interactive BAT displayed Google URL with required fields", action, flush=True)
         time.sleep(1)
         events.set()
         os.write(writer, b"synthetic-invalid-input\r")
