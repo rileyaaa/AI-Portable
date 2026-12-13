@@ -86,17 +86,29 @@ foreach ($name in 'Get-PortableFixedChildEnvironmentNames','Reset-CodexTrustedSy
     if ($definition.Count -ne 1) { throw $name }
     . ([scriptblock]::Create($definition[0].Extent.Text))
 }
+[Console]::WriteLine('MODE_STAGE=management')
+# Load the same built-ins from PSHOME before intentionally replacing PATH.
+# No module search in host profiles or network locations.
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+foreach ($module in 'Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility') {
+    Import-Module ([IO.Path]::Combine($env:PSModulePath, $module, "$module.psd1")) -ErrorAction Stop
+}
 [Console]::WriteLine('MODE_STAGE=child')
 $root = Join-Path $PSScriptRoot 'current'
 $windowsHost = [Environment]::OSVersion.Platform -eq 'Win32NT'
 $PortableWindowsRoot = if ($windowsHost) { [Environment]::GetFolderPath('Windows') } else { $root }
 $ToolPaths = @(if ($windowsHost) { Join-Path $root 'tool' } else { $root })
+$PortablePsModules = Join-Path $root 'modules'
+[void][IO.Directory]::CreateDirectory($PortablePsModules)
 $SystemPaths = @()
 $env:PATH = Join-Path $PSScriptRoot 'old'
 $env:NoDefaultCurrentDirectoryInExePath = 'stale'
+[Console]::WriteLine('MODE_STAGE=path')
 Set-PortableProcessPath
+[Console]::WriteLine('MODE_STAGE=environment')
 $child = New-Object Diagnostics.ProcessStartInfo
 Set-CodexChildPortableEnvironment $child
+[Console]::WriteLine('MODE_STAGE=assert')
 if ($child.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] -cne '1') { throw 'child search' }
 if ($child.EnvironmentVariables['PATH'] -cne $ToolPaths[0]) { throw 'child PATH' }
 $Builder = New-Object Text.StringBuilder
@@ -120,13 +132,20 @@ if ($windowsHost) {
     } finally { $p.Dispose() }
 }
 """, encoding="utf-8-sig")
-            env = {k: os.environ[k] for k in ("SystemRoot", "COMSPEC", "PATH", "WINDIR") if k in os.environ}
-            env.update(HOME=tmp, TEMP=tmp, TMP=tmp, USERPROFILE=tmp, PSModuleAnalysisCachePath="NUL",
+            system = ("SystemRoot", "COMSPEC", "PATH", "WINDIR", "SystemDrive",
+                      "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "OS", "PATHEXT")
+            env = {k: os.environ[k] for k in system if k in os.environ}
+            env.update(HOME=tmp, TEMP=tmp, TMP=tmp, TMPDIR=tmp, USERPROFILE=tmp,
+                       APPDATA=tmp, LOCALAPPDATA=tmp, XDG_CACHE_HOME=tmp, XDG_CONFIG_HOME=tmp,
+                       PSModulePath=str(Path(POWERSHELL).resolve().parent / "Modules"),
+                       PSModuleAnalysisCachePath=str(base / "ModuleAnalysisCache"),
                        POWERSHELL_TELEMETRY_OPTOUT="1")
+            if os.name == "nt":
+                env.update(HOMEDRIVE=base.drive, HOMEPATH=tmp[len(base.drive):])
             try:
                 result = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", str(worker),
                                          str(ROOT / "run-codex.ps1")], cwd=base, env=env,
-                                        capture_output=True, timeout=40)
+                                        stdin=subprocess.DEVNULL, capture_output=True, timeout=40)
             except subprocess.TimeoutExpired as error:
                 reached = [line for line in (error.stdout or b"").splitlines() if line.startswith(b"MODE_STAGE=")]
                 self.fail(f"tool lookup timed out; last marker: {reached[-1:]}")
