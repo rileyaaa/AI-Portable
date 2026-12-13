@@ -27,7 +27,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 module.exports = async ({page, context, workspace}) => {
   fs.writeFileSync(path.join(workspace, 'version'), context.browser().version());
-  await page.setContent('<title>portable-browser-ok</title>');
+  const probe = PROBE_SETTINGS;
+  if (probe) {
+    const origin = 'http://127.0.0.1:' + probe.port;
+    const response = await page.goto(origin + '/', {timeout: 15000});
+    if (response?.status() !== 200 || page.url() !== origin + '/') throw new Error('Loopback page failed');
+    // Keep the real HTTP cache enabled: Playwright routing disables it.
+    await page.evaluate(async ({assets, resumed}) => {
+      const key = 'portable-smoke';
+      if (localStorage.getItem(key) !== (resumed ? 'keep' : null)) throw new Error('Site state mismatch');
+      if (!resumed) localStorage.setItem(key, 'keep');
+      for (const [name, size] of Object.entries(assets)) {
+        for (let i = 0; i < 2; ++i) {
+          const result = await fetch('/' + name, {credentials:'omit', redirect:'error',
+                                                  signal:AbortSignal.timeout(10000)});
+          if (result.status !== 200 || await result.text() !== 'portable-body-' + name + ':' + 'x'.repeat(size))
+            throw new Error('Cacheable loopback response mismatch');
+        }
+      }
+    }, probe);
+  } else {
+    await page.setContent('<title>portable-browser-ok</title>');
+  }
   const marker = path.join(workspace, 'ready');
   fs.writeFileSync(marker + '.tmp', await page.title());
   fs.renameSync(marker + '.tmp', marker);
@@ -179,6 +200,66 @@ def local_env(path, port):
             stream.write(f'$env:{key} = "{value}"\n')
 
 
+CACHE_ASSETS = {"small": 2048, "large": 131072}
+
+
+@contextlib.contextmanager
+def cache_origin():
+    """One fixed loopback origin across the two browser lifetimes; never forward requests."""
+    hits = {name: 0 for name in CACHE_ASSETS}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
+                self.send_error(400)
+                return
+            if self.path == "/":
+                body = b'<title>portable-browser-ok</title><link rel="icon" href="data:,">'
+                kind, policy = "text/html", "no-store"
+            elif self.path.startswith("/") and self.path[1:] in CACHE_ASSETS:
+                name = self.path[1:]
+                hits[name] += 1
+                body = f"portable-body-{name}:".encode() + b"x" * CACHE_ASSETS[name]
+                kind, policy = "text/plain", "public, max-age=3600, immutable"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", policy)
+            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; img-src data:")
+            self.end_headers()
+            self.wfile.write(body)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server.server_port, hits
+        finally:
+            server.shutdown()
+            thread.join(timeout=10)
+
+
+def cache_file(path):
+    """Read only this runner's synthetic cache, never emit names, keys or file contents."""
+    digest = hashlib.sha256()
+    marker = b"portable-body-"
+    found, tail = False, b""
+    with path.open("rb") as stream:
+        header = stream.read(16)
+        stream.seek(0)
+        while chunk := stream.read(256 * 1024):
+            digest.update(chunk)
+            found |= marker in tail + chunk
+            tail = chunk[-len(marker):]
+    return header, found, digest.digest()
+
+
 def observe_cache(root, version, clean):
     # Only the runner's private, freshly extracted test copy. Do not select a
     # cache backend: Windows may emit blockfiles, Simple records or neither.
@@ -189,33 +270,49 @@ def observe_cache(root, version, clean):
     state = root / "cache/browser"
     local_state = state / "profile/Local State"
     require(local_state.is_file(), "Missing persistent browser state")
-    blocks, simple = {}, 0
-    for directory, dirs, files in os.walk(state / "cache"):
+    for path in (root / "cache", state, state / "profile", local_state, state / "cache"):
+        require(not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                "Unexpected link in disposable browser state")
+    retained = {local_state: hashlib.sha256(local_state.read_bytes()).digest()}
+    blocks = sqlite = markers = total = 0
+    simple = []
+
+    def fail_scan(error):
+        raise error
+
+    for directory, dirs, files in os.walk(state / "cache", onerror=fail_scan):
         folder = Path(directory)
         for name in dirs + files:
             require(not (folder / name).lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
                     "Unexpected link in disposable cache")
         for name in files:
             path = folder / name
-            if name == "index" or re.fullmatch(r"data_[0-9]+", name):
-                magic = 0xc103cac3 if name == "index" else 0xc104cac3
-                with path.open("rb") as stream:
-                    if int.from_bytes(stream.read(4), "little") == magic:
-                        stream.seek(0)
-                        blocks[path] = hashlib.file_digest(stream, "sha256").digest()
-            elif re.fullmatch(r"[0-9a-f]{16}_[01s]", name):
-                with path.open("rb") as stream:
-                    simple += int.from_bytes(stream.read(8), "little") == 0xfcfb6d1ba7725c30
+            require(path.lstat().st_nlink == 1, "Unexpected shared file in disposable cache")
+            header, marker, digest = cache_file(path)
+            total += 1
+            markers += marker
+            magic = int.from_bytes(header[:4], "little")
+            if ((name == "index" and magic == 0xc103cac3) or
+                    (re.fullmatch(r"data_[0-9]+", name) and magic == 0xc104cac3)):
+                blocks += 1
+            sqlite += header == b"SQLite format 3\x00"
+            if (re.fullmatch(r"[0-9a-f]{16}_[01s]", name)
+                    and int.from_bytes(header[:8], "little") == 0xfcfb6d1ba7725c30):
+                simple.append(path)
+            else:
+                retained[path] = digest
     clean()
-    require(local_state.is_file(), "Default cleanup removed shared browser state")
-    for path, digest in blocks.items():
+    for path, digest in retained.items():
         with path.open("rb") as stream:
-            require(hashlib.file_digest(stream, "sha256").digest() == digest, "Unexpected change to blockfile")
-    print(f"PASS bundled Chromium={version} blockfiles_preserved={len(blocks)} simple_headers_seen={simple} "
-          "profile_retained=true", flush=True)
+            require(hashlib.file_digest(stream, "sha256").digest() == digest,
+                    "Cleanup changed Local State or a non-Simple cache file")
+    removed = sum(not path.exists() for path in simple)
+    print(f"PASS bundled Chromium={version} cache_files={total} body_markers={markers} "
+          f"blockfiles_preserved={blocks} sqlite_headers={sqlite} simple_headers_seen={len(simple)} "
+          f"simple_removed={removed} profile_retained=true", flush=True)
 
 
-def check_scenario(root, env, browser_work, start_first, close_first, check_browser):
+def check_scenario(root, env, browser_work, start_first, close_first, check_browser, origin):
     windows = Path(env["SystemRoot"]) / "System32"
     cmd = str(windows / "cmd.exe")
     ai = [cmd, "/d", "/v:off", "/c", "启动AI.bat"]
@@ -276,7 +373,12 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             browser_work = browser_work / f"browser-{start_first}-{close_first}"
             browser_work.mkdir()
             task = browser_work / "hold.cjs"
-            task.write_text(BROWSER_TASK, encoding="ascii")
+            probe = None
+            if origin is not None:
+                cache_port, hits = origin
+                before_hits = hits.copy()
+                probe = {"port": cache_port, "assets": CACHE_ASSETS, "resumed": start_first == "google"}
+            task.write_text(BROWSER_TASK.replace("PROBE_SETTINGS", json.dumps(probe)), encoding="ascii")
             args = [str(windows / "WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-NonInteractive",
                     "-ExecutionPolicy", "Bypass", "-File", str(root / "tool/automation/start-browser.ps1"),
                     "-TaskAuthorized", "-Workspace", str(browser_work), "-TaskScript", str(task),
@@ -322,7 +424,12 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             require(b"portable-browser-ok" in owner.finish(), "Original browser did not finish")
             require(not exclusive_lock_held(root / ".codex-browser.instance.lock"), "Browser lock leaked")
         preview(0)
-        if check_browser and os.environ.get("GITHUB_ACTIONS") == "true":
+        if check_browser and origin is not None:
+            requests = {key: hits[key] - before_hits[key] for key in CACHE_ASSETS}
+            if not probe["resumed"]:
+                require(all(requests.values()), "First Chromium launch did not request both fixtures")
+            print(f"PASS cacheable_loopback resumed={probe['resumed']} fetches_per_asset=2 "
+                  f"origin_small={requests['small']} origin_large={requests['large']}", flush=True)
             observe_cache(root, (browser_work / "version").read_text(encoding="ascii"),
                           lambda: launch(cleanup[:-1] + ["-Yes"]).finish())
         survival = "passed" if check_browser else "not-run"
@@ -364,9 +471,10 @@ def main():
             env[key] = str(work)
         env["PSModulePath"] = str(Path(env["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/Modules")
         env["PSModuleAnalysisCachePath"] = str(work / "module-analysis")
-        for start in ("codex", "google"):
-            for close in ("codex", "google"):
-                check_scenario(root, env, work, start, close, start == close)
+        with (cache_origin() if os.environ.get("GITHUB_ACTIONS") == "true" else contextlib.nullcontext()) as origin:
+            for start in ("codex", "google"):
+                for close in ("codex", "google"):
+                    check_scenario(root, env, work, start, close, start == close, origin)
 
 
 if __name__ == "__main__":
