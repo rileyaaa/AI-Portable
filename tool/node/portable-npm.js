@@ -106,6 +106,7 @@ function googleState(root, inherited) {
     NPM_CONFIG_CACHE: 'antigravity/cache/npm', NPM_CONFIG_PREFIX: 'antigravity/cache/npm-prefix',
     NPM_CONFIG_USERCONFIG: 'antigravity/home/.npmrc', NPM_CONFIG_GLOBALCONFIG: 'antigravity/cache/npm/global.npmrc',
     NODE_REPL_HISTORY: 'antigravity/home/.node_repl_history',
+    PNPM_HOME: 'antigravity/cache/pnpm', YARN_CACHE_FOLDER: 'antigravity/cache/yarn',
   };
 }
 
@@ -123,6 +124,7 @@ function portableEnvironment(root, inherited) {
     NPM_CONFIG_CACHE: 'cache/npm', NPM_CONFIG_PREFIX: 'cache/npm-prefix',
     NPM_CONFIG_USERCONFIG: 'home-runtime/.npmrc', NPM_CONFIG_GLOBALCONFIG: 'cache/npm/global.npmrc',
     NODE_REPL_HISTORY: 'home-runtime/.node_repl_history',
+    PNPM_HOME: 'cache/pnpm', YARN_CACHE_FOLDER: 'cache/yarn',
     NPM_CONFIG_STORE_DIR: store, PNPM_CONFIG_STORE_DIR: store, PNPM_STORE_DIR: store,
     ...(google ? googleState(root, inherited) : {}),
   };
@@ -134,15 +136,23 @@ function portableEnvironment(root, inherited) {
     const inheritedName = Object.keys(inherited).find(name => name.toUpperCase() === key);
     if (!google && inheritedName && path.isAbsolute(inherited[inheritedName] || '')) {
       const candidate = path.resolve(inherited[inheritedName]);
-      const rel = path.relative(root, candidate);
-      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) &&
-          rel.split(path.sep)[0].toLowerCase() !== 'antigravity') value = candidate;
+      // Only callers with a disposable tool/session directory or the shared
+      // browser runtime can supply an alternate state path. In particular a
+      // file in work/ is not a user npmrc simply because it is package-local.
+      const rel = path.relative(root, candidate).split(path.sep).join('/');
+      if (rel.startsWith('tmp/') || rel === 'cache/browser/runtime' ||
+          rel.startsWith('cache/browser/runtime/')) value = candidate;
     }
     for (const name of Object.keys(env)) if (name.toUpperCase() === key) delete env[name];
     env[key] = inside(root, value, {directory: !files.has(key)});
   }
   for (const key of Object.keys(env)) {
+    if (/^(HOMEDRIVE|HOMEPATH)$/i.test(key)) delete env[key];
     if (/^(NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_COMPILE_CACHE|NODE_V8_COVERAGE|NODE_REDIRECT_WARNINGS|OPENSSL_CONF|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)) delete env[key];
+  }
+  if (process.platform === 'win32') {
+    env.HOMEDRIVE = env.USERPROFILE.slice(0, 2);
+    env.HOMEPATH = env.USERPROFILE.slice(2);
   }
   env.NPM_CONFIG_UPDATE_NOTIFIER = 'false';
   return env;

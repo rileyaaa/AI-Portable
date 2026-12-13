@@ -582,6 +582,104 @@ function Get-PortableCleanupTargets {
     }
 }
 
+function Test-CpythonRecord($Item) {
+    # CPython 3.14 module cache: 16-byte header, marshalled code object,
+    # no function arguments, and an even, bounded bytecode string. Never load it.
+    if ($Item.Length -lt 64) { return $false }
+    $reader = $null
+    try {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Item.FullName))
+        if ($reader.ReadUInt32() -ne 0x0a0d0e2b -or $reader.ReadUInt32() -notin @(0,1,3)) { return $false }
+        $reader.BaseStream.Position = 16
+        if (($reader.ReadByte() -band 0x7f) -ne 0x63 -or $reader.ReadUInt64() -ne 0 -or
+            $reader.ReadUInt32() -ne 0) { return $false }
+        $reader.BaseStream.Position = 37
+        if (($reader.ReadByte() -band 0x7f) -ne 0x73) { return $false }
+        $length = $reader.ReadUInt32()
+        return ($length -gt 0 -and $length % 2 -eq 0 -and 42L + $length -lt $reader.BaseStream.Length)
+    } catch { return $false }
+    finally { if ($null -ne $reader) { $reader.Dispose() } }
+}
+
+function Test-NpmIndexRecord($Item,[string]$Bucket) {
+    # npm cacache index-v5: one or more LF-prefixed, checksummed records.
+    # Decline nonstandard layouts; never print or deserialize cached metadata.
+    if ($Item.Length -lt 80 -or $Item.Length -gt 1MB) { return $false }
+    $stream = $sha1 = $sha256 = $null
+    try {
+        $stream = [IO.File]::OpenRead($Item.FullName)
+        if ($stream.Length -ne $Item.Length) { return $false }
+        $bytes = [byte[]]::new([int]$stream.Length)
+        if ($stream.Read($bytes,0,$bytes.Length) -ne $bytes.Length) { return $false }
+        $utf8 = [Text.UTF8Encoding]::new($false,$true)
+        $rows = $utf8.GetString($bytes).Split([char]10)
+        if ($rows.Count -lt 2 -or $rows.Count -gt 513 -or $rows[0] -cne '') { return $false }
+        $sha1 = [Security.Cryptography.SHA1]::Create() # format checksum, not a trust decision
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        for ($i=1; $i -lt $rows.Count; $i++) {
+            if ($rows[$i] -cnotmatch '\A([a-f0-9]{40})\t(\{"key":"([^"\\\x00-\x1f]+)","integrity":(?:"sha[0-9]+-[A-Za-z0-9+/=]+"|null),"time":[0-9]+(?:,.*)?\})\z') { return $false }
+            $check = [BitConverter]::ToString($sha1.ComputeHash($utf8.GetBytes($Matches[2]))).Replace('-','')
+            if ($check -ine $Matches[1]) { return $false }
+            $key = [BitConverter]::ToString($sha256.ComputeHash($utf8.GetBytes($Matches[3]))).Replace('-','')
+            if ($key -ine $Bucket) { return $false }
+        }
+        return $true
+    } catch { return $false }
+    finally {
+        foreach ($handle in $stream,$sha1,$sha256) { if ($null -ne $handle) { $handle.Dispose() } }
+    }
+}
+
+function Read-PipStringLength([IO.BinaryReader]$Reader) {
+    # MessagePack fixstr, str8, str16 only. Decline unbounded headers.
+    $code = $Reader.ReadByte()
+    if (($code -band 0xe0) -eq 0xa0) { return ($code -band 0x1f) }
+    if ($code -eq 0xd9) { return $Reader.ReadByte() }
+    if ($code -eq 0xda) { return (256 * [int]$Reader.ReadByte() + $Reader.ReadByte()) }
+    throw 'Unknown pip header string layout.'
+}
+
+function Test-PipCacheHeader($Item,[long]$BodyLength) {
+    # pip 26.1.2 serializes cc=4, response, empty body and headers in this
+    # order for http-v2. Accept only the known empty-Vary form and decline
+    # partial metadata. Match the opaque body by size as well as by name.
+    if ($Item.Length -lt 76 -or $Item.Length -gt 1MB) { return $false }
+    $reader = $null
+    try {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Item.FullName))
+        if ([BitConverter]::ToString($reader.ReadBytes(31)) -cne
+            '63-63-3D-34-2C-82-A8-72-65-73-70-6F-6E-73-65-86-A4-62-6F-64-79-C4-00-A7-68-65-61-64-65-72-73') { return $false }
+        if ($BodyLength -ge 0) {
+            $map = $reader.ReadByte()
+            if (($map -band 0xf0) -eq 0x80) { $count = $map -band 0x0f }
+            elseif ($map -eq 0xde) { $count = 256 * [int]$reader.ReadByte() + $reader.ReadByte() }
+            else { return $false }
+            if ($count -gt 128) { return $false }
+            $matched = $false
+            for ($i=0; $i -lt $count; $i++) {
+                $n = Read-PipStringLength $reader
+                $isLength = $n -eq 14 -and [Text.Encoding]::ASCII.GetString($reader.ReadBytes(14)) -ieq 'Content-Length'
+                if ($n -ne 14) { $reader.BaseStream.Position += $n }
+                $size = Read-PipStringLength $reader
+                if ($isLength) {
+                    if ($matched -or $size -lt 1 -or $size -gt 19 -or
+                        [Text.Encoding]::ASCII.GetString($reader.ReadBytes($size)) -cne [string]$BodyLength) { return $false }
+                    $matched = $true
+                } else {
+                    # Skip all other values without decoding or displaying them.
+                    $reader.BaseStream.Position += $size
+                }
+            }
+            if (-not $matched -or [BitConverter]::ToString($reader.ReadBytes(7)) -cne 'A6-73-74-61-74-75-73') { return $false }
+        }
+        $reader.BaseStream.Position = $reader.BaseStream.Length - 22L
+        return ([BitConverter]::ToString($reader.ReadBytes(22)) -cmatch
+            '\AAE-64-65-63-6F-64-65-5F-63-6F-6E-74-65-6E-74-C[23]-A4-76-61-72-79-80\z')
+    } catch { return $false }
+    finally { if ($null -ne $reader) { $reader.Dispose() } }
+}
+
+
 function Test-NodeCompileRecord($Item) {
     # Only the x64 JavaScript format. Stripped TypeScript and other layouts
     # have no recognized V8 header here. Do not deserialize the cache.
@@ -667,7 +765,7 @@ function Test-ChromiumSimpleRecord($Item) {
     finally { if ($null -ne $reader) { $reader.Dispose() } }
 }
 
-function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
+function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind,[long]$BodyLength=-1) {
     if ($Item.PSIsContainer -or ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
         ($Item.PSObject.Properties['LinkType'] -and $Item.LinkType) -or
         ([string]$Item.Mode).Contains('l') -or
@@ -677,7 +775,9 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
     if (Test-IsProtectedPath $Item.FullName) { return $false }
     $relative = (Resolve-FullPath $Item.FullName).Substring((Resolve-FullPath $Directory).Length + 1).Replace('\','/')
     switch ($Kind) {
-        'pyc' { return $Item.Name -cmatch '^.+\.cpython-314(?:\.opt-[12])?\.pyc$' }
+        'pyc' {
+            return ($Item.Name -cmatch '\A.+\.cpython-314(?:\.opt-[12])?\.pyc\z' -and (Test-CpythonRecord $Item))
+        }
         'node-compile' {
             return ($relative -cmatch '\Av[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}\z' -and
                 (Test-NodeCompileRecord $Item))
@@ -704,11 +804,18 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
         }
         'pip-http' {
             if ($relative -cnotmatch '^([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9]{56})(?:\.body)?$') { return $false }
-            return $Matches[6].StartsWith(($Matches[1]+$Matches[2]+$Matches[3]+$Matches[4]+$Matches[5]),[StringComparison]::Ordinal)
+            if (-not $Matches[6].StartsWith(($Matches[1]+$Matches[2]+$Matches[3]+$Matches[4]+$Matches[5]),[StringComparison]::Ordinal)) { return $false }
+            if (-not $relative.EndsWith('.body',[StringComparison]::Ordinal)) { return (Test-PipCacheHeader $Item $BodyLength) }
+            # An opaque .body alone is not evidence of a pip download.
+            $metadata = [IO.Path]::Combine($Item.DirectoryName, $Matches[6])
+            try {
+                $partner = Get-Item -LiteralPath $metadata -Force -ErrorAction Stop
+                return (Test-RebuildableCacheLeaf $partner $Directory $Kind $Item.Length)
+            } catch { return $false }
         }
         'npm-index' {
             if ($relative -cnotmatch '^[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{60}$') { return $false }
-            return $true
+            return (Test-NpmIndexRecord $Item $relative.Replace('/',''))
         }
         'npm-content' {
             if ($relative -cnotmatch '^[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{124}$') { return $false }
@@ -731,6 +838,16 @@ function Get-RebuildableCacheItems([string]$Directory,[string]$Kind) {
         return
     }
     if ($Kind -eq 'chromium-http') { $mixed = Get-ChromiumBlockfileFolders $snapshot }
+    if ($Kind -eq 'pip-http') {
+        # Freeze verified pairs only. Remove the opaque body first so its
+        # metadata is still present when the deletion guard rechecks it.
+        foreach ($file in @($snapshot.Files)) {
+            if ($file.Name -cnotmatch '\.body\z' -or -not (Test-RebuildableCacheLeaf $file $Directory $Kind)) { continue }
+            $file
+            Get-Item -LiteralPath ($file.FullName.Substring(0,$file.FullName.Length - 5)) -Force -ErrorAction Stop
+        }
+        return
+    }
     foreach ($file in @($snapshot.Files)) {
         if ($Kind -eq 'chromium-http' -and $file.Name -cne 'index' -and $mixed.ContainsKey($file.DirectoryName)) { continue }
         if (Test-RebuildableCacheLeaf $file $Directory $Kind) { $file }
@@ -762,14 +879,26 @@ function Get-FrozenCleanupEntry($Item,[string]$Directory,[string]$Kind) {
     if (-not (Test-IsUnderDirectory -Path $Item.FullName -Directory $Root -FailOnInspectionError)) { throw 'Unsafe planned path.' }
     $current = Get-Item -LiteralPath $Item.FullName -Force -ErrorAction Stop
     if (-not (Test-PlannableCleanupNode $current $Directory $Kind)) { throw 'Unsafe item in exact cleanup selection.' }
+    $metadataDigest = ''
+    if ($Kind -eq 'pip-http' -and $current.Name.EndsWith('.body',[StringComparison]::Ordinal)) {
+        $metadata = $current.FullName.Substring(0,$current.FullName.Length - 5)
+        $metadataDigest = (Get-FileHash -LiteralPath $metadata -Algorithm SHA256 -ErrorAction Stop).Hash
+    }
     $size = if ($current.PSIsContainer) { 0L } else { [long]$current.Length }
     $stamp = [long]$current.LastWriteTimeUtc.Ticks
-    $sha = if ($current.PSIsContainer) { '' } else { (Get-FileHash -LiteralPath $current.FullName -Algorithm SHA256).Hash }
+    # cacache content-v2 is addressed by the bytes' SHA-512. Reuse the
+    # snapshot pass instead of hashing potentially large downloads twice.
+    $algorithm = if ($Kind -eq 'npm-content') { 'SHA512' } else { 'SHA256' }
+    $sha = if ($current.PSIsContainer) { '' } else { (Get-FileHash -LiteralPath $current.FullName -Algorithm $algorithm).Hash }
+    if ($Kind -eq 'npm-content') {
+        $address = (Resolve-FullPath $current.FullName).Substring((Resolve-FullPath $Directory).Length + 1) -replace '[/\\]',''
+        if ($address -ine $sha) { return }
+    }
     $current.Refresh()
     if (-not $current.Exists -or [long]$current.LastWriteTimeUtc.Ticks -ne $stamp -or
         (-not $current.PSIsContainer -and [long]$current.Length -ne $size)) { throw 'Changed during cleanup planning.' }
     [pscustomobject]@{FullName=$current.FullName; IsDirectory=[bool]$current.PSIsContainer;
-        PortablePlannedSize=$size; MtimeUtc=$stamp; SHA256=$sha}
+        PortablePlannedSize=$size; MtimeUtc=$stamp; Digest=$sha; PipMetadataDigest=$metadataDigest}
 }
 
 function Test-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[switch]$ForRemoval) {
@@ -783,15 +912,32 @@ function Test-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[switch
     }
     if ([long]$current.Length -ne $Entry.PortablePlannedSize -or
         [long]$current.LastWriteTimeUtc.Ticks -ne $Entry.MtimeUtc) { return $false }
+    if ($Kind -eq 'pip-http') {
+        if ($current.Name.EndsWith('.body',[StringComparison]::Ordinal)) {
+            # A different valid header is still a different planned pair.
+            $metadata = $current.FullName.Substring(0,$current.FullName.Length - 5)
+            if ((Get-FileHash -LiteralPath $metadata -Algorithm SHA256 -ErrorAction Stop).Hash -cne
+                $Entry.PipMetadataDigest) { return $false }
+        } elseif ($ForRemoval -and (Test-Path -LiteralPath ($current.FullName + '.body') -ErrorAction Stop)) {
+            # If the body could not be removed, retain its metadata too.
+            return $false
+        }
+    }
     if (-not $ForRemoval) { return $true }
-    $digest = (Get-FileHash -LiteralPath $current.FullName -Algorithm SHA256).Hash
+    $algorithm = if ($Kind -eq 'npm-content') { 'SHA512' } else { 'SHA256' }
+    $digest = (Get-FileHash -LiteralPath $current.FullName -Algorithm $algorithm).Hash
     $current.Refresh()
     return ($current.Exists -and [long]$current.Length -eq $Entry.PortablePlannedSize -and
-        [long]$current.LastWriteTimeUtc.Ticks -eq $Entry.MtimeUtc -and $digest -ceq $Entry.SHA256 -and
+        [long]$current.LastWriteTimeUtc.Ticks -eq $Entry.MtimeUtc -and $digest -ceq $Entry.Digest -and
         (Test-PlannableCleanupNode $current $Directory $Kind))
 }
 
-function Remove-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind) {
+function Remove-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind,[hashtable]$Pair) {
+    # Absence is not a receipt: another writer could have moved the body
+    # since preview. Only this pass's successful body deletion authorizes its header.
+    if ($Kind -eq 'pip-http' -and ($null -eq $Pair -or
+        (-not $Entry.FullName.EndsWith('.body',[StringComparison]::Ordinal) -and
+         $Pair['body'] -cne ($Entry.FullName + '.body')))) { return $false }
     if (-not (Test-FrozenCleanupEntry $Entry $Directory $Kind -ForRemoval)) { return $false }
     if ($Entry.IsDirectory) {
         # Never follow or recursively consume children that arrived after the preview.
@@ -799,7 +945,9 @@ function Remove-FrozenCleanupEntry($Entry,[string]$Directory,[string]$Kind) {
     } else {
         [IO.File]::Delete($Entry.FullName)
     }
-    return (-not (Test-Path -LiteralPath $Entry.FullName))
+    if (Test-Path -LiteralPath $Entry.FullName -ErrorAction Stop) { return $false }
+    if ($Kind -eq 'pip-http') { $Pair['body'] = $Entry.FullName }
+    return $true
 }
 
 function Format-CleanupRelativePath([string]$Path) {
@@ -912,9 +1060,10 @@ $freed=0L; $errs=0
 # Count that item as failed and finish the existing cleanup/bootstrap path.
 # Each remaining item still goes through its original path/tree checks.
 foreach ($row in $plan) {
+    $pair = @{}
     foreach ($item in $row.Items) {
         try {
-            $removed = if ($FullReset) { Remove-PortableItem $item } else { Remove-FrozenCleanupEntry $item $row.Path $row.Kind }
+            $removed = if ($FullReset) { Remove-PortableItem $item } else { Remove-FrozenCleanupEntry $item $row.Path $row.Kind $pair }
             if ($removed) {
                 if ($item.PSObject.Properties['PortablePlannedSize']) { $freed += [long]$item.PortablePlannedSize }
             } else {

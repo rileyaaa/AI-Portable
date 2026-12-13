@@ -57,7 +57,12 @@ def _configure_portable_environment(root: Path, env: dict[str, str]) -> None:
             except FileNotFoundError:
                 if not create or not item.is_relative_to(root):
                     raise
-                item.mkdir()
+                try:
+                    item.mkdir()
+                except FileExistsError:
+                    # A second tool may have created this same component.
+                    # Check the winning entry itself, never follow a link.
+                    pass
                 info = item.lstat()
             if (not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)
                     or getattr(info, 'st_file_attributes', 0) & 0x400):
@@ -76,18 +81,33 @@ def _configure_portable_environment(root: Path, env: dict[str, str]) -> None:
         'HOME': home, 'USERPROFILE': home,
         'APPDATA': 'appdata/roaming' if google else 'appdata',
         'LOCALAPPDATA': 'appdata/local' if google else 'localappdata',
+        'PROGRAMDATA': 'appdata/program' if google else 'programdata',
+        'ALLUSERSPROFILE': 'appdata/program' if google else 'programdata',
+        'XDG_CONFIG_HOME': 'appdata/config' if google else 'appdata',
+        'XDG_DATA_HOME': 'appdata/data' if google else 'localappdata',
+        'XDG_STATE_HOME': 'appdata/state' if google else 'localappdata/state',
+        'XDG_CACHE_HOME': 'cache/xdg',
         'TEMP': 'tmp', 'TMP': 'tmp', 'TMPDIR': 'tmp',
         'PIP_CACHE_DIR': 'cache/pip', 'PYTHONUSERBASE': 'cache/python-userbase',
         'PYTHONPYCACHEPREFIX': 'cache/pycache',
     }
+    session_paths = {'XDG_CACHE_HOME': 'xdg-cache', 'XDG_STATE_HOME': 'xdg-state',
+                     'PIP_CACHE_DIR': 'pip', 'PYTHONPYCACHEPREFIX': 'pycache'}
+    # The launchers own these directories. An arbitrary in-package path can
+    # still be the work tree or a persistent settings folder, not a cache.
+    temp = Path(inherited.get('TEMP', ''))
+    if (google and temp.parent == profile / 'tmp' and re.fullmatch(r'[0-9a-f]{32}', temp.name)):
+        defaults.update(TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
     resolved = {}
     for key, relative in defaults.items():
         # Retain valid session directories only for the active profile.
         candidate = profile / relative
         value = inherited.get(key)
-        if value and os.path.isabs(value):
-            path = Path(os.path.abspath(value))
-            if path.is_relative_to(profile) and (google or not path.is_relative_to(root / 'antigravity')):
+        if not google and key in session_paths and value:
+            path = Path(value)
+            if (path.parent.parent == root / 'tmp'
+                    and re.fullmatch(r'session-state-[0-9a-f]{32}', path.parent.name)
+                    and path.name == session_paths[key]):
                 candidate = path
         inspect_directory(candidate, True)
         resolved[key] = str(candidate)
@@ -119,9 +139,11 @@ def _configure_portable_environment(root: Path, env: dict[str, str]) -> None:
     for name in list(env):
         if name.upper() in {*defaults, 'PIP_CONFIG_FILE', 'PYTHONHOME', 'PYTHONPATH',
                             'PATH', 'PYTHONNOUSERSITE', 'PYTHONDONTWRITEBYTECODE',
-                            'NODEFAULTCURRENTDIRECTORYINEXEPATH'}:
+                            'HOMEDRIVE', 'HOMEPATH', 'NODEFAULTCURRENTDIRECTORYINEXEPATH'}:
             del env[name]
     env.update(resolved)
+    if os.name == 'nt':
+        env['HOMEDRIVE'], env['HOMEPATH'] = os.path.splitdrive(resolved['USERPROFILE'])
     env.update(PIP_CONFIG_FILE=os.devnull, PATH=os.pathsep.join(selected), PYTHONNOUSERSITE='1',
                PYTHONDONTWRITEBYTECODE='1', NoDefaultCurrentDirectoryInExePath='1')
 

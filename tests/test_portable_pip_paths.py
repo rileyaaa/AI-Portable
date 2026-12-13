@@ -1,5 +1,6 @@
 """Use the packaged vendor parser and an offline synthetic wheel; no apps or network."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -9,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -115,7 +118,9 @@ def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
     (info / "METADATA").write_text("Metadata-Version: 2.1\\nName: routing-marker\\nVersion: 1.0\\n\\n")
     state = {key: os.environ.get(key) for key in
              ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PYTHONPYCACHEPREFIX",
-              "PYTHONNOUSERSITE", "PIP_CACHE_DIR", "PATH")}
+              "PYTHONNOUSERSITE", "PIP_CACHE_DIR", "PATH", "PROGRAMDATA", "ALLUSERSPROFILE",
+              "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
+              "HOMEDRIVE", "HOMEPATH")}
     state.update(selected=shutil.which("python"), imports=sys.path)
     Path("observed.json").write_text(json.dumps(state), encoding="utf-8")
     return info.name
@@ -127,6 +132,12 @@ def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
             inherited = dict(PATH=os.pathsep.join((".", str(self.foreign), "", str(python))),
                              PYTHONPATH=str(self.foreign), PYTHONUSERBASE=str(self.foreign / "usersite"),
                              PIP_CACHE_DIR=str(state / "pip"), PYTHONPYCACHEPREFIX=str(state / "pycache"))
+            inherited.update({name: str(self.foreign / name) for name in
+                              ("PROGRAMDATA", "ALLUSERSPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                               "XDG_CACHE_HOME", "XDG_STATE_HOME", "HOMEDRIVE", "HOMEPATH")})
+            if not google:
+                inherited.update(XDG_STATE_HOME=str(state / "xdg-state"),
+                                 XDG_CACHE_HOME=str(state / "xdg-cache"))
             if google:
                 inherited.update(ANTIGRAVITY_PORTABLE_ROOT=str(self.package),
                     ANTIGRAVITY_PORTABLE_HOME=str(local / "home"), HOME=str(local / "home"),
@@ -145,6 +156,22 @@ def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
                 self.assertEqual(actual["PYTHONNOUSERSITE"], "1")
                 self.assertEqual(actual["PYTHONUSERBASE"], str(local / "cache/python-userbase"))
                 self.assertEqual(actual["PYTHONPYCACHEPREFIX"], str(state / "pycache"))
+                expected = {
+                    "PROGRAMDATA": "appdata/program" if google else "programdata",
+                    "ALLUSERSPROFILE": "appdata/program" if google else "programdata",
+                    "XDG_CONFIG_HOME": "appdata/config" if google else "appdata",
+                    "XDG_DATA_HOME": "appdata/data" if google else "localappdata",
+                    "XDG_STATE_HOME": "appdata/state" if google else state / "xdg-state",
+                    "XDG_CACHE_HOME": "cache/xdg" if google else state / "xdg-cache",
+                }
+                for key, path in expected.items():
+                    self.assertEqual(actual[key], str(local / path), key)
+                home = local / ("home" if google else "home-runtime")
+                if os.name == "nt":
+                    self.assertEqual(actual["HOMEDRIVE"] + actual["HOMEPATH"], str(home))
+                else:
+                    self.assertIsNone(actual["HOMEDRIVE"])
+                    self.assertIsNone(actual["HOMEPATH"])
                 self.assertEqual(actual["PIP_CACHE_DIR"], str(state / "pip"))
 
     def test_python_keeps_only_current_profile_directories_and_tools(self):
@@ -170,6 +197,59 @@ def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
                 self.assertEqual(env["PATH"].split(os.pathsep), list(map(str, (
                     self.package / "tool/bin", tool, active / script))))
                 self.assertNotIn("Path", env)
+
+    def test_two_helpers_can_initialize_the_same_fresh_profile(self):
+        configure = runpy.run_path(str(ROOT / HELPER))["_configure_portable_environment"]
+        original = Path.mkdir
+        boundary = Barrier(2)
+        # Force both real calls past lstat before either creates the home.
+        def synchronized_mkdir(path, *args, **kwargs):
+            if path == self.package / "home-runtime":
+                boundary.wait(timeout=5)
+            return original(path, *args, **kwargs)
+        first, second = {}, {}
+        with patch.object(Path, "mkdir", synchronized_mkdir), ThreadPoolExecutor(2) as pool:
+            workers = [pool.submit(configure, self.package, env) for env in (first, second)]
+            for worker in workers:
+                worker.result(timeout=10)
+        self.assertEqual(first, second)
+        self.assertTrue((self.package / "home-runtime").is_dir())
+
+    def test_competing_regular_file_does_not_become_a_profile(self):
+        configure = runpy.run_path(str(ROOT / HELPER))["_configure_portable_environment"]
+        original = Path.mkdir
+        target = self.package / "home-runtime"
+
+        def contested_mkdir(path, *args, **kwargs):
+            if path == target:
+                target.write_bytes(b"unrelated")
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "mkdir", contested_mkdir), self.assertRaises(RuntimeError):
+            configure(self.package, {})
+        self.assertEqual(target.read_bytes(), b"unrelated")
+
+    def test_stale_work_paths_are_not_profile_defaults(self):
+        configure = runpy.run_path(str(ROOT / HELPER))["_configure_portable_environment"]
+        for google in (False, True):
+            local = self.package / "antigravity" if google else self.package
+            with self.subTest(google=google):
+                stale = local / "work/notes"
+                env = {key: str(stale) for key in
+                       ("HOME", "TEMP", "TMP", "TMPDIR", "ProgramData", "XDG_CACHE_HOME",
+                        "XDG_DATA_HOME", "PIP_CACHE_DIR", "PYTHONUSERBASE", "PYTHONPYCACHEPREFIX")}
+                session = local / "tmp"
+                if google:
+                    session /= "a" * 32
+                    env.update(ANTIGRAVITY_PORTABLE_ROOT=str(self.package),
+                               ANTIGRAVITY_PORTABLE_HOME=str(local / "home"), TEMP=str(session))
+                configure(self.package, env)
+                self.assertFalse(stale.exists())
+                self.assertNotIn("ProgramData", env)
+                self.assertEqual(env["PIP_CACHE_DIR"], str(local / "cache/pip"))
+                self.assertEqual(env["XDG_CACHE_HOME"], str(local / "cache/xdg"))
+                for key in ("TEMP", "TMP", "TMPDIR"):
+                    self.assertEqual(env[key], str(session))
 
     def test_early_help_uses_the_public_command_not_the_dispatch_helper(self):
         for mode, args, usage in (

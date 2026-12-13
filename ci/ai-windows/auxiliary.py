@@ -1,6 +1,8 @@
 """Exercise the shipped BATs in the relocated CI package, without an account."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import base64
+import hashlib
 import json
 import os
 import re
@@ -9,6 +11,7 @@ import struct
 import subprocess
 import tempfile
 import uuid
+import zipfile
 
 root = Path(os.environ["AI_ROOT"])
 cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
@@ -258,6 +261,37 @@ def verify_pip(entry, cache):
                        HOME=str(profile / "home"), USERPROFILE=str(profile / "home"),
                        XDG_CACHE_HOME=str(profile / "cache/xdg"),
                        PIP_CACHE_DIR=str(root / "cache/pip"))
+        # Use the shipped interpreter and real helper to check path values
+        # not shown by pip cache dir. The host markers are disposable.
+        env.update(PROGRAMDATA=tmp, ALLUSERSPROFILE=tmp, XDG_DATA_HOME=tmp, XDG_CONFIG_HOME=tmp,
+                   XDG_STATE_HOME=tmp, HOMEDRIVE=Path(tmp).drive, HOMEPATH=tmp[len(Path(tmp).drive):])
+        probe = r"""
+import os, runpy, sys
+from pathlib import Path
+root = Path.cwd()
+google = sys.argv[1] == 'pip3.cmd'
+profile = root / 'antigravity' if google else root
+runpy.run_path(str(root / 'tool/bin/portable-python-cli.py'))['_configure_portable_environment'](root, os.environ)
+home = profile / ('home' if google else 'home-runtime')
+if os.name == 'nt':
+    if Path(os.environ['HOMEDRIVE'] + os.environ['HOMEPATH']) != home:
+        raise AssertionError('home drive/path')
+elif 'HOMEDRIVE' in os.environ or 'HOMEPATH' in os.environ:
+    raise AssertionError('host drive/path retained')
+for name, rel in {
+    'PROGRAMDATA': 'appdata/program' if google else 'programdata',
+    'ALLUSERSPROFILE': 'appdata/program' if google else 'programdata',
+    'XDG_CONFIG_HOME': 'appdata/config' if google else 'appdata',
+    'XDG_DATA_HOME': 'appdata/data' if google else 'localappdata',
+    'XDG_CACHE_HOME': 'cache/xdg',
+    'XDG_STATE_HOME': 'appdata/state' if google else 'localappdata/state',
+}.items():
+    if Path(os.environ[name]) != profile / rel:
+        raise AssertionError(name)
+"""
+        subprocess.run([str(root / "tool/python/python.exe"), "-IB", "-c", probe, entry],
+                       cwd=root, env=env, stdin=subprocess.DEVNULL, timeout=30, check=True)
+
         check = subprocess.run([str(cmd), "/d", "/v:off", "/c", "tool\\bin\\" + entry, "cache", "dir"],
                                cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, timeout=60, check=True)
@@ -265,13 +299,20 @@ def verify_pip(entry, cache):
             raise AssertionError("unexpected pip cache for " + entry)
 
 
-with tempfile.TemporaryDirectory(dir=root / "tmp", prefix="session-state-") as temp:
+# Use an actual Codex session directory name, not an arbitrary tempfile suffix.
+temp = root / "tmp" / ("session-state-" + uuid.uuid4().hex)
+temp.mkdir()
+try:
     with ThreadPoolExecutor(max_workers=2) as pool:
-        left = pool.submit(verify_pip, "pip.cmd", Path(temp) / "pip")
+        left = pool.submit(verify_pip, "pip.cmd", temp / "pip")
         right = pool.submit(verify_pip, "pip3.cmd", root / "antigravity/cache/pip")
         left.result()
         right.result()
-print("PASS bundled pip and pip3 used distinct synthetic package caches")
+finally:
+    if (temp / "pip").is_dir():
+        (temp / "pip").rmdir()
+    temp.rmdir()
+print("PASS bundled Python profiles, pip and pip3 used distinct synthetic package caches")
 
 # Use exclusively created synthetic files in the disposable Windows checkout.
 key = uuid.uuid4().hex
@@ -297,16 +338,46 @@ unrelated = {http + key[16:] + "_0": b"personal notes" * 12,
              http + key[1:17] + "_0": simple_header(99, len(key)) + footer * 2,
              http + key[1:17] + "_1": simple_header(5, 0xffffffff) + footer,
              http + key[1:17] + "_s": b"notes"}
-contents = {**known, **unrelated}
-discard = [
-    f"{session}/pycache/{key}.cpython-314.pyc",
-    f"{session}/npm/_cacache/index-v5/ab/cd/" + "c"*60,
-    "antigravity/cache/pip/http-v2/a/b/c/d/e/abcde" + "c"*51 + ".body",
-    *known,
-    "cache/browser/runtime/npm-cache/_cacache/index-v5/ab/cd/" + key + "a"*28,
-    "cache/browser/runtime/npm-cache/_cacache/content-v2/sha512/ab/cd/" + key + "a"*92,
-]
-keep = [*unrelated, f"{session}/pycache/notes.txt", f"{session}/work.txt",
+# Exercise recognition independently of the filename. Use actual bundled
+# Python bytecode, plus offline cacache and pip CacheControl format fixtures.
+with zipfile.ZipFile(root / "tool/python/python314.zip") as runtime:
+    pyc = runtime.read("abc.pyc")
+payload = key.encode()
+npm_root = "cache/browser/runtime/npm-cache/_cacache"
+index_key = hashlib.sha256(payload).hexdigest()
+digest = hashlib.sha512(payload).digest()
+bucket = f"index-v5/{index_key[:2]}/{index_key[2:4]}/{index_key[4:]}"
+address = digest.hex()
+entry = json.dumps({"key": key, "integrity": "sha512-" + base64.b64encode(digest).decode(),
+                    "time": 1700000000000, "size": len(payload)}, separators=(",", ":")).encode()
+line = b"\n" + hashlib.sha1(entry, usedforsecurity=False).hexdigest().encode() + b"\t" + entry
+pip_key = hashlib.sha224(payload).hexdigest()
+pip_path = "antigravity/cache/pip/http-v2/" + "/".join([*pip_key[:5], pip_key])
+pip_header = (b"cc=4,\x82\xa8response\x86\xa4body\xc4\x00\xa7headers\x81\xaeContent-Length\xa232"
+              b"\xa6status\xcc\xc8\xa7version\x00\xa6reason\xa4None\xaedecode_content\xc3\xa4vary\x80")
+cache_records = {
+    f"{session}/pycache/{key}.cpython-314.pyc": pyc,
+    f"{session}/npm/_cacache/{bucket}": line + line,
+    f"{npm_root}/{bucket}": line,
+    f"{npm_root}/content-v2/sha512/{address[:2]}/{address[2:4]}/{address[4:]}": payload,
+    pip_path: pip_header, pip_path + ".body": payload,
+}
+cache_controls = {
+    f"{session}/pycache/note-{key}.cpython-314.pyc": b"personal notes" * 7,
+    f"{session}/pycache/cut-{key}.cpython-314.pyc": pyc[:64],
+    f"cache/npm/_cacache/{bucket}": line + b"\nnotes",
+    f"antigravity/cache/npm/_cacache/{bucket}": b"\n" + b"0" * 40 + line[41:],
+    f"{npm_root}/index-v5/ab/cd/" + key + "a"*28: line,
+    f"{npm_root}/content-v2/sha512/ab/cd/" + key + "a"*92: payload,
+    "cache/pip/http-v2/a/b/c/d/e/abcde" + key + "a"*19 + ".body": payload,
+    "cache/pip/http-v2/a/b/c/d/e/abcde" + key + "c"*19: pip_header,
+    "cache/pip/http-v2/a/b/c/d/e/abcde" + key + "c"*19 + ".body": b"replaced",
+    f"{session}/pip/http-v2/a/b/c/d/e/abcde" + key + "b"*19: pip_header[:-1],
+    f"{session}/pip/http-v2/a/b/c/d/e/abcde" + key + "b"*19 + ".body": payload,
+}
+contents = {**known, **unrelated, **cache_records, **cache_controls}
+discard = [*cache_records, *known]
+keep = [*cache_controls, *unrelated, f"{session}/pycache/notes.txt", f"{session}/work.txt",
         f"tmp/session-state-local/pycache/{key}.cpython-314.pyc",
         f"cache/browser/profile/{key[:16]}_0", f"cache/browser/downloads/{key}.txt",
         f"cache/browser/cache/Cache/Cache_Data/{key[:16]}_0.bak",
@@ -379,7 +450,7 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
         raise AssertionError("unrecognized Node record appeared in cleanup preview")
 
     def planned(output):
-        return {name for name in contents if Path(name).name.encode() in output}
+        return {name for name in (*known, *unrelated) if Path(name).name.encode() in output}
 
     if planned(preview):
         raise AssertionError("Orphaned Simple records selected without an index")
@@ -435,6 +506,7 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
         raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
     print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, orphan, truncated, mixed and junction skipped")
     print(f"PASS Node cache: packaged records removed={len(records)}, altered headers retained={len(node_controls)}")
+    print(f"PASS Python/pip/npm cache: selected={len(cache_records)}, lookalikes retained={len(cache_controls)}")
     print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
 finally:
     for p in owned:

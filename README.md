@@ -109,7 +109,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 | `启动AI.bat` | 日常受限启动。无参数默认显示菜单；带参数可执行 `exec`、`resume` 等允许的客户端命令。 |
 | `检查login_json.bat` | 检查 `login_json` 中待导入账号，生成包内 CSV 报告；会访问认证服务，网络失败不代表账号可删除；输入不可读、无法解析或指定索引不存在时保留原文件，不按失效凭证删除。 |
 | `检查隔离.bat` | 离线核对 Codex 清单和各运行文件、Google CLI 摘要，检查双核心状态、共享工具入口（Python、Node、Playwright、ADB 等），并按清单核对 Playwright 导入所需文件（含 browsers.json）、Chromium 主程序、主 DLL、独立 fd、rg、jq、7-Zip 主程序、配套 DLL 和授权文本的 SHA-256。静态检查不代表这些工具已执行。首次启动前允许缺少按需生成的目录和设置文件；若 menu.json、env.local.ps1 等固定文件被目录或链接占用，或存在 Codex 启动时拒绝的 home/.env、tool/node/install_tools.bat，会报告 PACKAGE_STATE_INVALID。这里只检查路径，不读取内容或删除文件。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主位置（包括 .gemini、.antigravity、.agy、Antigravity、OpenAI 和 ms-playwright 等，同名路径可能来自其他安装），默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
-| `清理缓存.bat` | 默认按路径和文件名识别两端的 Python 字节码、pip HTTP、npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧可识别的 Node / V8 JavaScript 编译缓存（未知格式保留）、共享 Chromium 缓存中同时符合已知 Simple 索引和记录格式的文件，以及浏览器运行目录下的 npm 下载缓存；索引缺失、无法识别或混有 Blockfile 数据的目录不清理；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
+| `清理缓存.bat` | 默认按目录、名称和记录格式识别两端的 Python 字节码、成对的 pip HTTP 缓存及通过摘要核对的 npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧可识别的 Node / V8 JavaScript 编译缓存（未知格式保留）、共享 Chromium 缓存中同时符合已知 Simple 索引和记录格式的文件，以及浏览器运行目录下的 npm 下载缓存；保留缺少配对文件、长度不符或无法识别的记录；Chromium 索引缺失、无法识别或混有 Blockfile 数据的目录不清理；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
 
 命令行示例，在包根打开终端：
 

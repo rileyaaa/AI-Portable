@@ -127,6 +127,13 @@ with Path(output).open("xb") as target:
     if (-not $BaselineCommit) {
         $rebuildable=Put-FixtureFile 'cache\pycache\synthetic.cpython-314.pyc' 'synthetic bytecode cache, never executed'
         $googleCache=Put-FixtureFile 'antigravity\cache\pycache\google.cpython-314.pyc' 'synthetic'
+        # Inert 3.14-shaped module header. Packaged BAT tests use real python314.zip records.
+        $pyc = [byte[]]::new(64)
+        [BitConverter]::GetBytes([int]0x0a0d0e2b).CopyTo($pyc,0)
+        $pyc[16] = 0xe3; $pyc[37] = 0xf3; $pyc[38] = 2
+        [IO.File]::WriteAllBytes($rebuildable,$pyc)
+        [IO.File]::WriteAllBytes($googleCache,$pyc)
+        $note=Put-FixtureFile 'antigravity\cache\pycache\note.cpython-314.pyc' 'notes'
         $inUse=[IO.File]::Open((Join-Path $fixture '.antigravity.instance.lock'),'OpenOrCreate','ReadWrite','None')
         try {
             $busy=Run-Cleaner '-Yes'
@@ -135,7 +142,7 @@ with Path(output).open("xb") as target:
         $session=Put-FixtureFile 'home\sessions\synthetic.jsonl' 'synthetic local session'
         $history=Put-FixtureFile 'home\history.jsonl' 'synthetic local history'
         $defaultBefore=@{}
-        foreach ($path in @($config,$work,$skills,$editedGuide,$customGuide,$plugins,$market,$cookie,$log,$session,$history)) {
+        foreach ($path in @($config,$work,$skills,$editedGuide,$customGuide,$plugins,$market,$cookie,$log,$session,$history,$note)) {
             $defaultBefore[$path]=[IO.File]::ReadAllText($path)
         }
         $exit=Run-Cleaner '-WhatIf'

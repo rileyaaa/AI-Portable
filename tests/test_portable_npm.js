@@ -325,3 +325,54 @@ test('npm and Corepack keep provider state separate even when package-local path
     assert.equal((await actualConfig(npm, plan(npm, 'npm', ['prefix']).args)).get('tag'), 'codex');
   }
 });
+
+test('wrapper keeps work files out of inherited tool state and restores home markers', async t => {
+  const f = fixture(t);
+  const at = relative => path.resolve(f.root, relative);
+  const inherited = {NPM_CONFIG_CACHE: at('work/project-cache'), NPM_CONFIG_PREFIX: at('work/prefix'),
+    NPM_CONFIG_USERCONFIG: at('work/notes.txt'), NPM_CONFIG_GLOBALCONFIG: at('work/global.txt'),
+    NODE_REPL_HISTORY: at('work/history.txt'), HOME: at('home/skills'), TMPDIR: at('work'),
+    YARN_CACHE_FOLDER: f.base, PNPM_HOME: f.base, Homedrive: 'old-drive', HomePath: 'old-user'};
+  fs.writeFileSync(inherited.NPM_CONFIG_USERCONFIG, 'tag=workspace-notes\n');
+  fs.mkdirSync(at('home-runtime'), {recursive:true});
+  fs.writeFileSync(at('home-runtime/.npmrc'), 'tag=portable-profile\n');
+  for (const create of [portableEnvironment, corepackEnvironment]) {
+    const env = create(f.root, inherited);
+    const npm = {...f, env};
+    const cfg = await actualConfig(npm, plan(npm, 'npm', ['prefix']).args);
+    assert.equal(cfg.get('tag'), 'portable-profile');
+    for (const key of ['NPM_CONFIG_CACHE', 'NPM_CONFIG_PREFIX', 'NPM_CONFIG_USERCONFIG',
+      'NPM_CONFIG_GLOBALCONFIG', 'NODE_REPL_HISTORY', 'HOME', 'TMPDIR'])
+      assert.equal(env[key], f.env[key], key);
+    for (const [profile, prefix] of [[env, ''], [create(f.root, {...inherited,
+      ANTIGRAVITY_PORTABLE_ROOT: f.root, ANTIGRAVITY_PORTABLE_HOME: at('antigravity/home'),
+      HOME: at('antigravity/home'), XDG_CACHE_HOME: at('antigravity/cache/xdg')}), 'antigravity/']]) {
+      assert.equal(profile.PNPM_HOME, at(prefix + 'cache/pnpm'));
+      assert.equal(profile.YARN_CACHE_FOLDER, at(prefix + 'cache/yarn'));
+      assert.equal(profile.Homedrive, undefined);
+      assert.equal(profile.HomePath, undefined);
+      if (process.platform === 'win32') {
+        assert.equal(profile.HOMEDRIVE + profile.HOMEPATH, profile.USERPROFILE);
+      }
+    }
+  }
+  assert.equal(fs.readFileSync(inherited.NPM_CONFIG_USERCONFIG, 'utf8'), 'tag=workspace-notes\n');
+});
+
+test('npm preserves the active Codex session and the automation runtime, not arbitrary work paths', t => {
+  const f = fixture(t);
+  const at = relative => path.resolve(f.root, relative);
+  const temp = at('tmp/session-state-' + 'b'.repeat(32));
+  for (const create of [portableEnvironment, corepackEnvironment]) {
+    const state = {NPM_CONFIG_CACHE: path.join(temp, 'npm'), YARN_CACHE_FOLDER: path.join(temp, 'yarn'),
+      XDG_CACHE_HOME: path.join(temp, 'xdg-cache'), NODE_REPL_HISTORY: path.join(temp, 'node-repl-history'),
+      PNPM_STORE_DIR: path.join(temp, 'pnpm-store')};
+    const runtime = at('cache/browser/runtime');
+    const browser = {HOME: runtime, NPM_CONFIG_CACHE: path.join(runtime, 'npm-cache'),
+      NPM_CONFIG_USERCONFIG: path.join(runtime, 'npmrc'), NPM_CONFIG_GLOBALCONFIG: path.join(runtime, 'npm-globalrc')};
+    for (const input of [state, browser]) {
+      const env = create(f.root, input);
+      for (const [key, value] of Object.entries(input)) assert.equal(env[key], value, key);
+    }
+  }
+});

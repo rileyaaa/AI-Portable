@@ -1,5 +1,18 @@
 # 开发与维护记录
 
+## 2026-12-14 Python、npm 工具环境和首次并发启动
+
+- 原先直接使用 pip、pip3 时，真实离线构建子进程可能继承包外的 ProgramData 等目录；两个新工具同时初始化同一个目录时，后创建的一方也可能误报失败。现在按两套启动器分别设置用户目录、应用数据、ProgramData 与 XDG 目录。保留格式正确的 Codex 会话缓存和 Antigravity 临时目录，其他环境遗留值不能把缓存改到工作目录。明确传入的包内 `--cache-dir` 仍按命令选项处理。
+- 并发创建后重新检查胜出的目录，不接受同名文件或链接。Linux 下使用随包 pip 26.1.2 的离线工具路径 14 组及配置隔离 1 组通过，Windows 解压包另测原生解释器的路径映射及两个实际 CMD 入口。
+- Codex 的公共 npm 入口曾将工作区里任意文件作为继承的用户配置，或把工作目录当作缓存。现按当前包内布局还原工具路径，仅允许在包内临时目录和浏览器自动化运行目录中继承专用路径；正常的项目配置、显式包内前缀不变。两端同时校正 PNPM_HOME、YARN_CACHE_FOLDER 及 Windows 主目录盘符和路径。Linux Node 26.14.0 配套 npm 11.21.3 测试 19 组通过；另测两个实际离线 npm 进程，双启动顺序且两侧分别查询配置、缓存，正确 4/8 → 8/8，合成工作文件未变。
+
+## 2026-12-14 清理缓存：不再按文件名判定可删除
+
+- 仅收窄默认清理范围。Python 模块按 [3.14 版本号](https://github.com/python/cpython/blob/v3.14.10/Include/internal/pycore_magic_number.h#L295-L299)、标志、顶层代码对象和字节码长度识别，不载入或执行文件。[npm cacache](tool/node/node_modules/npm/node_modules/cacache/lib/entry-index.js) 的索引核对每条记录的格式、校验值和所属分桶；内容文件的 SHA-512 必须与路径一致。超长、转义键或未知布局保留。
+- [pip](tool/python/Lib/site-packages/pip/_vendor/cachecontrol/serialize.py) 只处理已知的 HTTP v2 配对文件：核对空 Vary 的 cc=4 元数据和 Content-Length，不解析下载内容。确认后再比对配对摘要，先删正文，只有本次确实删掉该正文才处理相应的元数据。孤立、缺少长度、非空 Vary、锁定或无法识别的记录不清理。以上检查用于识别包内缓存，不是内容来源或完整反序列化验证；不改变显式整包重置。
+- Linux PowerShell 7：同一组实际预览、冻结及删除函数从误删 52 个样本降至 0，16 个有效样本仍全部移除。包内 python314.zip 的 555 个模块通过头部检查；另用原包 pip 生成 72 对离线样本，24 对正常清理，48 对应保留的均未改变。替换、链接、锁定及移走配对文件等 13 组保护检查通过。Windows 解压包的 BAT 验收增加 6 个正例、11 个保留样本。
+- [Windows #49159173414](https://github.com/rileyaaa/Portable/actions/runs/49159173414) 的阶段标记将超时缩小到工具搜索检查的子进程环境初始化。改用临时目录保存模块分析缓存，在覆盖 PATH 前从 PowerShell 自带目录显式加载模块；[后续检查](https://github.com/rileyaaa/Portable/actions/runs/49159953302) 的同一离线步骤通过，保留真实 cmd、子进程和配置断言。
+
 ## 2026-12-14 工具子进程隔离、编译缓存识别和测试超时
 
 - Google 环境下，缺失的 npm 路径原来会回退到另一端，包内的旧设置也可能让 npm 使用错误的用户配置。现在 npm、npx 和 Corepack 按启动器的专属布局恢复路径，带回 Codex 的 Google 路径不沿用。pip、pip3 等入口也区分两套工具环境；启动离线构建子进程前，清除旧 Python 安装设置并限定工具查找路径。命令别名不是选择器：测试两端时必须传各自的启动器标记。Windows 验收对 Google 注入另一端的旧路径，检查返回值和实际配置。
