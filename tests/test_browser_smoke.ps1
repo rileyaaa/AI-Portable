@@ -479,7 +479,7 @@ try {
         Copy-Item -LiteralPath $source -Destination $target
     }
     # Only the root marker is needed; this test never executes Codex.
-    [IO.File]::WriteAllText((Join-Path $fixture 'codex.exe'), 'synthetic package marker', $utf8)
+    [IO.File]::WriteAllText((Join-Path $fixture 'run-ai.ps1'), 'synthetic package marker', $utf8)
     foreach ($relative in @('tool/automation/playwright', 'b01')) {
         $source = Join-Path $root $relative
         Assert-AutomationTree -Root $root -Path $source

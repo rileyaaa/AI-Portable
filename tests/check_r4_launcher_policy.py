@@ -203,11 +203,11 @@ def main():
     fixture = owned / 'Portable policy fixture'
     fixture.mkdir()
     try:
-        ordinary(ROOT / 'tool/runtime-manifest.json', False)
-        manifest = json.loads((ROOT / 'tool/runtime-manifest.json').read_bytes())
+        ordinary(ROOT / 'cores/codex/runtime-manifest.json', False)
+        manifest = json.loads((ROOT / 'cores/codex/runtime-manifest.json').read_bytes())
         require(manifest['version'] == '0.177.3' and manifest['target'] == 'x86_64-pc-windows-msvc', 'Wrong runtime manifest')
         bat_name = '\u542f\u52a8AI.bat'
-        inputs = ('env.ps1', 'run-ai.ps1', 'run-codex.ps1', bat_name, 'tool/runtime-manifest.json',
+        inputs = ('env.ps1', 'run-ai.ps1', 'run-codex.ps1', bat_name, 'cores/codex/runtime-manifest.json',
                   'tool/portable-process.ps1', 'tool/portable-extension-toml.py', *manifest['files'])
         for relative in inputs:
             copy_exact(relative, fixture)
@@ -218,7 +218,7 @@ def main():
             info = ordinary(p)
             if stat.S_ISREG(info.st_mode):
                 copy_exact(p.relative_to(ROOT).as_posix(), fixture)
-        (fixture / 'codex-resources').mkdir()
+        (fixture / 'cores/codex/codex-resources').mkdir()
         with server() as (port, state):
             table = '{ ' + ', '.join(json.dumps(k) + ' = ' + json.dumps(v) for k, v in HEADER_MAP.items()) + ' }'
             local = ('\n'.join((
@@ -260,8 +260,8 @@ def main():
             direct['HOMEDRIVE'] = direct_dir.drive
             direct['HOMEPATH'] = str(direct_dir)[len(direct_dir.drive):]
             state['phase'] = 'direct'
-            exe = fixture / 'codex.exe'
-            require(digest(exe) == manifest['files']['codex.exe']['sha256'], 'Native positive control executable changed')
+            exe = fixture / 'cores/codex/codex.exe'
+            require(digest(exe) == manifest['files']['cores/codex/codex.exe']['sha256'], 'Native positive control executable changed')
             invoke([str(exe), *ARGS], exe, fixture / 'work', direct, windows)
             require(state['accepted'] == ['bat', 'direct'] and not state['errors'], 'Positive native header control failed: ' + repr(state['errors']))
             require(digest(config) == config_hash, 'Positive control changed generated config')

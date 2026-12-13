@@ -69,14 +69,14 @@ class ReleasePackageTests(unittest.TestCase):
             self.write(name, b"synthetic development content\n")
         # A third-party file with a test-like name must remain byte-for-byte intact.
         self.write("tool/vendor/runtime/test.js", b"synthetic vendor runtime\n")
-        self.write("codex-resources/.gitkeep", b"")
+        self.write("cores/codex/codex-resources/.gitkeep", b"")
         self.write("home/.keep", b"")
         self.write("home/.agents/plugins/marketplace.json", b'{"synthetic":true}\n')
         self.write("home/rules/default.rules", b"# synthetic committed policy\n")
         self.write("login_json/.gitkeep", b"")
-        for name in release.RUNTIME_FILES - {"codex-package.json"}:
+        for name in release.RUNTIME_FILES - {"cores/codex/codex-package.json"}:
             self.write(name, native_exe())
-        self.write("codex-package.json", json.dumps({
+        self.write("cores/codex/codex-package.json", json.dumps({
             "version": "0.163.0", "target": "x86_64-pc-windows-msvc", "entrypoint": "codex.exe",
             "resourcesDir": "codex-resources", "pathDir": "codex-path",
         }).encode())
@@ -84,7 +84,7 @@ class ReleasePackageTests(unittest.TestCase):
             name: {"sha256": hashlib.sha256((self.root / name).read_bytes()).hexdigest()}
             for name in sorted(release.RUNTIME_FILES)
         }}, indent=2).encode()
-        self.write("tool/runtime-manifest.json", manifest)
+        self.write("cores/codex/runtime-manifest.json", manifest)
         self.write("run-codex.ps1", ('$ExpectedRuntimeManifestSha256 = "' + hashlib.sha256(manifest).hexdigest() + '"\n').encode())
         self.browser_executable = "b01/chrome.exe"
         self.write(self.browser_executable, native_exe())
@@ -145,15 +145,15 @@ class ReleasePackageTests(unittest.TestCase):
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
-        metadata = json.loads((self.root / "codex-package.json").read_bytes())
+        metadata = json.loads((self.root / "cores/codex/codex-package.json").read_bytes())
         metadata["version"] = release.AI_CODEX_VERSION
         metadata_bytes = json.dumps(metadata).encode()
-        self.write("codex-package.json", metadata_bytes)
-        manifest = json.loads((self.root / "tool/runtime-manifest.json").read_bytes())
+        self.write("cores/codex/codex-package.json", metadata_bytes)
+        manifest = json.loads((self.root / "cores/codex/runtime-manifest.json").read_bytes())
         manifest["version"] = metadata["version"]
-        manifest["files"]["codex-package.json"]["sha256"] = hashlib.sha256(metadata_bytes).hexdigest()
+        manifest["files"]["cores/codex/codex-package.json"]["sha256"] = hashlib.sha256(metadata_bytes).hexdigest()
         manifest_bytes = json.dumps(manifest).encode()
-        self.write("tool/runtime-manifest.json", manifest_bytes)
+        self.write("cores/codex/runtime-manifest.json", manifest_bytes)
         script = '$ExpectedRuntimeManifestSha256 = "' + hashlib.sha256(manifest_bytes).hexdigest() + '"'
         self.write("run-codex.ps1", script.encode())
         sample = b"MZ-synthetic-google-cli"
@@ -162,7 +162,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.addCleanup(pins.stop)
         self.write(release.AGY_LOCK, json.dumps(release.AGY_PIN).encode())
         self.commit()
-        private = ("antigravity/home/menu.json", "bin/agy.exe", "bin/.agy-download-fixture.partial",
+        private = ("antigravity/home/menu.json", "cores/antigravity/agy.exe", "cores/antigravity/.agy-download-fixture.partial",
                    ".antigravity.instance.lock")
         for name in private:
             self.write(name, b"untracked synthetic runtime data")
@@ -178,13 +178,14 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertTrue((set(private) - {release.AGY_MEMBER}).isdisjoint(info["files"]))
         with zipfile.ZipFile(built["archive"]) as z:
             self.assertEqual(z.namelist(), ["AI-Portable/" + name for name in info["files"]])
-            self.assertEqual(z.read("AI-Portable/bin/agy.exe"), sample)
+            self.assertEqual(z.read("AI-Portable/cores/antigravity/agy.exe"), sample)
         with patch.dict(release.AGY_PIN, sha512="0" * 128), self.assertRaisesRegex(ValueError, "Bundled Google CLI"):
             release.verify_zip(Path(built["archive"]), info["files"], ai_development=True)
         for name in private:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Private runtime state"):
                 release.safe_name(name)
-        for invalid in ("启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json"):
+        for invalid in ("启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
+                        "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
         with self.assertRaisesRegex(ValueError, "Missing AI Portable"):
@@ -230,7 +231,7 @@ class ReleasePackageTests(unittest.TestCase):
         with zipfile.ZipFile(first["archive"]) as archive:
             self.assertEqual(set(archive.namelist()), {"Codex/" + name for name in metadata["files"]})
             self.assertEqual(archive.read("Codex/README.md"), "synthetic 便携\n".encode())
-            self.assertEqual(archive.read("Codex/codex.exe"), native_exe())
+            self.assertEqual(archive.read("Codex/cores/codex/codex.exe"), native_exe())
             self.assertEqual(archive.read("Codex/home/.agents/plugins/marketplace.json"), b'{"synthetic":true}\n')
             self.assertEqual(archive.read("Codex/home/rules/default.rules"), b"# synthetic committed policy\n")
             self.assertEqual(archive.read("Codex/tool/vendor/runtime/test.js"), b"synthetic vendor runtime\n")
@@ -356,11 +357,11 @@ class ReleasePackageTests(unittest.TestCase):
             release.verify_zip(archive, records)
 
     def test_runtime_identity_and_archive_integrity_are_checked(self):
-        self.write("codex-code-mode-host.exe", native_exe() + b"modified")
+        self.write("cores/codex/codex-code-mode-host.exe", native_exe() + b"modified")
         self.commit()
         with self.assertRaisesRegex(ValueError, "Runtime file is missing, altered"):
             release.build_release(self.root, "v0.163.0-portable.1")
-        self.write("codex-code-mode-host.exe", native_exe())
+        self.write("cores/codex/codex-code-mode-host.exe", native_exe())
         self.commit()
         built = release.build_release(self.root, "v0.163.0-portable.1")
         metadata = json.loads(Path(built["manifest"]).read_text(encoding="utf-8"))
@@ -466,7 +467,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertTrue(set(included).isdisjoint(excluded))
         self.assertNotIn("codex-exec-server.exe", included)
         self.assertTrue((PROJECT_DOCS | MODE_COPIES | CONVERTER_RUNTIME | release.RUNTIME_FILES
-                         | {"env.ps1", "run-codex.ps1", "tool/setup-tools.ps1", "tool/runtime-manifest.json"})
+                         | {"env.ps1", "run-codex.ps1", "tool/setup-tools.ps1", "cores/codex/runtime-manifest.json"})
                         .issubset(included))
         self.assertTrue({name for name in names if name.endswith(".bat")}.issubset(included))
         self.assertTrue({".gitignore", ".gitattributes", "tool/package-release.py",

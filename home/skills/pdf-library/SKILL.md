@@ -9,7 +9,7 @@ description: Use only when the user explicitly requests searching or reading a c
 
 ## 便携边界与依赖
 
-- 用当前包内 `tool/python/python.exe` 和本技能 `scripts/pdf_library.py`。根目录由脚本实际位置确定，忽略旧安装的 `CODEX_INSTALL_DIR`。Codex 默认工作目录为 `work`；先核对本次 `CODEX_INSTALL_DIR` 与本 Skill 所属包一致且存在 `env.ps1`、`codex.exe`。以下示例使用明确绝对路径，不假定当前目录为包根。各代码块沿用首次定义的变量。
+- 用当前包内 `tool/python/python.exe` 和本技能 `scripts/pdf_library.py`。根目录由脚本实际位置确定，忽略旧安装的 `CODEX_INSTALL_DIR`。Codex 默认工作目录为 `work`；先核对本次 `CODEX_INSTALL_DIR` 与本 Skill 所属包一致且存在 `env.ps1`、`run-ai.ps1`。以下示例使用明确绝对路径，不假定当前目录为包根。各代码块沿用首次定义的变量。
 - 输入、库、临时文件及 ZIP 都必须在当前包内。拒绝 `..`、符号链接、junction、reparse point、硬链接文件及不能在 Windows 保留的源文件名。包外输入须先取得授权，再复制到包内工作目录。
 - 提取使用成熟上游 `PyMuPDF4LLM 0.2.9`、`PyMuPDF 1.26.6`、`tabulate 0.9.0`，适配器只负责便携校验、按页审计、索引和交付。版本及来源见 `tool/optional-python-manifest.json`。保留上游许可证；PyMuPDF / PyMuPDF4LLM 的 AGPL / 商业许可需按实际分发方式遵守。
 - 不安装 `pymupdf-layout`、模型或驱动，不启动网络服务、MCP 或 OCR。缺依赖时如实说明，不借用宿主安装，也不自动下载。

@@ -57,7 +57,7 @@ class OfficeOutputBoundaryTests(unittest.TestCase):
         self.outside = self.base / "outside synthetic package"
         self.package.mkdir()
         self.outside.mkdir()
-        for name in ("codex.exe", "env.ps1"):
+        for name in ("run-ai.ps1", "env.ps1"):
             (self.package / name).write_bytes(b"synthetic package marker")
         for relative in (SAFETY, HELPERS):
             destination = self.package / relative

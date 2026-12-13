@@ -60,7 +60,7 @@ def bind(entry):
         raise RuntimeError("Use this package's isolated Python")
     script = Path(entry).absolute()
     files = _dependencies(root, script)
-    for path in (loader, Path(sys.executable), root / "env.ps1", root / "codex.exe",
+    for path in (loader, Path(sys.executable), root / "env.ps1", root / "run-ai.ps1",
                  script, *files.values()):
         _checked(path)
     office = "office.helpers" in files

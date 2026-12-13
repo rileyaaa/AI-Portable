@@ -11,7 +11,7 @@ for %%A in ("%~dp0..") do set "AI_MODELS_ROOT=%%~fA"
 set "CODEX_REPARSE_TARGET=%~dp0."
 call :RejectReparse
 if errorlevel 1 exit /b 3
-if not exist "%AI_MODELS_ROOT%\codex.exe" exit /b 3
+if not exist "%AI_MODELS_ROOT%\run-ai.ps1" exit /b 3
 if not exist "%AI_MODELS_ROOT%\env.ps1" exit /b 3
 set "AI_MODELS_TMP=%AI_MODELS_ROOT%\tmp"
 if exist "%AI_MODELS_TMP%" (

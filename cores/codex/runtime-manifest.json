@@ -5,28 +5,28 @@
   "archive": "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-x86_64-pc-windows-msvc.tar.gz",
   "archive_sha256": "e3998128143b607e284d83064d700ed927c6993615d0124207054b93928a64db",
   "files": {
-    "codex-code-mode-host.exe": {
+    "cores/codex/codex-code-mode-host.exe": {
       "upstream_path": "bin/codex-code-mode-host.exe",
       "sha256": "a3ce11dd2b2c6b3bbac393d0b048bbba63c346e425c291c7c0c16e92808ed247"
     },
-    "codex-command-runner.exe": {
+    "cores/codex/codex-command-runner.exe": {
       "upstream_path": "codex-resources/codex-command-runner.exe",
       "sha256": "9aa6ab77e945255b7043502b7b93c4fb751f2122a58fcd9902daefa0a1cc61eb"
     },
-    "codex-package.json": {
+    "cores/codex/codex-package.json": {
       "upstream_path": "codex-package.json",
       "sha256": "bf693ce2106f1e5177792abc5614d8c6cdece121a5b7de3a19ebd188d3f176f5",
-      "adaptation": "Package-root entrypoint; standalone exec-server executable and execServer metadata intentionally omitted."
+      "adaptation": "Codex core directory entrypoint; standalone exec-server executable and execServer metadata intentionally omitted."
     },
-    "codex-path/rg.exe": {
+    "cores/codex/codex-path/rg.exe": {
       "upstream_path": "codex-path/rg.exe",
       "sha256": "a140ac0ec5346e6aa59e13bdb09f001237632bafcede54c13b885e08efcecf64"
     },
-    "codex-windows-sandbox-setup.exe": {
+    "cores/codex/codex-windows-sandbox-setup.exe": {
       "upstream_path": "codex-resources/codex-windows-sandbox-setup.exe",
       "sha256": "2c8ea61ade30c190a8ee1b1d44751581210736e94dce872ad6416640db99f2df"
     },
-    "codex.exe": {
+    "cores/codex/codex.exe": {
       "upstream_path": "bin/codex.exe",
       "sha256": "93964f27dbf1e66e88abb933a8dc31e8e8985228ed3a12d001edff8753d082c2"
     }

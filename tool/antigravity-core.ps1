@@ -84,7 +84,7 @@ function Resolve-AntigravityCore {
     $ErrorActionPreference = 'Stop'
     $Root = [IO.Path]::GetFullPath($Root)
     [void](Test-AntigravityPath -Path $Root -Directory)
-    $manifest = Join-Path (Join-Path $Root 'tool') 'antigravity-core.json'
+    $manifest = Join-Path $Root 'cores/antigravity/antigravity-core.json'
     [void](Test-AntigravityPath -Path $manifest)
     $pin = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
     if ($pin.version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
@@ -93,7 +93,7 @@ function Resolve-AntigravityCore {
             [regex]::Escape($pin.version) + '-[0-9]+/windows-x64/cli_windows_x64\.exe\z')) {
         throw 'Invalid Google Antigravity release pin.'
     }
-    $bin = Join-Path $Root 'bin'
+    $bin = Join-Path $Root 'cores/antigravity'
     $exe = Join-Path $bin 'agy.exe'
     if (Test-AntigravityPath -Path $bin -Directory -AllowMissing) {
         if (Test-AntigravityPath -Path $exe -AllowMissing) {

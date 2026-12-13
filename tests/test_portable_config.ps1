@@ -100,11 +100,12 @@ function Invoke-HostGuardCase {
     $FixtureRoot = Join-Path $FixtureBase ('codex-host-guard-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $FixtureRoot
     try {
-        $FixtureHost = Join-Path $FixtureRoot 'codex-code-mode-host.exe'
+        [void][IO.Directory]::CreateDirectory((Join-Path $FixtureRoot 'cores/codex'))
+        $FixtureHost = Join-Path $FixtureRoot 'cores/codex/codex-code-mode-host.exe'
         [System.IO.File]::WriteAllBytes($FixtureHost, [byte[]](1, 3, 5, 7))
         $ExpectedHash = (Get-FileHash -LiteralPath $FixtureHost -Algorithm SHA256).Hash
         if ($ResourceVariant -ne 'absent') {
-            $ResourceDirectory = Join-Path $FixtureRoot 'codex-resources'
+            $ResourceDirectory = Join-Path $FixtureRoot 'cores/codex/codex-resources'
             $null = New-Item -ItemType Directory -Path $ResourceDirectory
             $ResourceHost = Join-Path $ResourceDirectory 'codex-code-mode-host.exe'
             $Bytes = if ($ResourceVariant -eq 'same') { [byte[]](1, 3, 5, 7) } else { [byte[]](2, 4, 6, 8) }
@@ -132,7 +133,7 @@ if ($Definitions.Count -ne 1) { throw 'Expected one host guard definition' }
 function Assert-PortableRegularInputFile { param($Name, $Path) }
 function Assert-PortablePinnedExecutableAcl { param($Name, $Path) }
 $Root = $FixtureRoot
-$CodeModeHost = Join-Path $Root 'codex-code-mode-host.exe'
+$CodeModeHost = Join-Path $Root 'cores/codex/codex-code-mode-host.exe'
 $ExpectedCodeModeHostSha256 = $ExpectedHash
 $ExpectedCodexVersion = 'test-fixture'
 Assert-PinnedCodeModeHost

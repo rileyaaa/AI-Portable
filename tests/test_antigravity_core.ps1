@@ -5,8 +5,8 @@ $source = Join-Path (Split-Path -Parent $PSScriptRoot) 'tool'
 . (Join-Path $source 'antigravity-core.ps1')
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('antigravity-core-' + [guid]::NewGuid().ToString('N'))
 $root = Join-Path $fixture 'portable with spaces'
-$toolsDir = Join-Path $root 'tool'
-$bin = Join-Path $root 'bin'
+$toolsDir = Join-Path $root 'cores/antigravity'
+$bin = $toolsDir
 $exe = Join-Path $bin 'agy.exe'
 $bytes = [Text.Encoding]::UTF8.GetBytes("synthetic fixture, never executed")
 $script:downloads = 0
@@ -37,7 +37,7 @@ function Assert-CleanDownload {
 }
 try {
     [void][IO.Directory]::CreateDirectory($toolsDir)
-    $pin = [IO.File]::ReadAllText((Join-Path $source 'antigravity-core.json')) | ConvertFrom-Json
+    $pin = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $source) 'cores/antigravity/antigravity-core.json')) | ConvertFrom-Json
     if ($pin.version -ne '1.5.29') { throw 'Update the fixture for the audited upstream release.' }
     $sha = [Security.Cryptography.SHA512]::Create()
     try { $pin.sha512 = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() }
@@ -45,7 +45,7 @@ try {
     $pinPath = Join-Path $toolsDir 'antigravity-core.json'
     [IO.File]::WriteAllText($pinPath, ($pin | ConvertTo-Json))
     Assert-Fails { Resolve-AntigravityCore $root -Offline } 'offline'
-    if ([IO.Directory]::Exists($bin) -or $downloads) { throw 'Offline check performed setup.' }
+    if ([IO.File]::Exists($exe) -or $downloads) { throw 'Offline check performed setup.' }
     foreach ($mode in @('interrupted', 'truncated')) {
         $script:behavior = $mode
         Assert-Fails { Resolve-AntigravityCore $root } 'connection failure|SHA-512 mismatch'

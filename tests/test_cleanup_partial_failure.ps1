@@ -85,7 +85,7 @@ with Path(output).open("xb") as target:
     } else {
         Copy-Item -LiteralPath (Join-Path $root '清理缓存.ps1') -Destination $cleaner
     }
-    foreach ($marker in @('codex.exe','run-codex.ps1','env.ps1')) {
+    foreach ($marker in @('run-ai.ps1','run-codex.ps1','env.ps1')) {
         [void](Put-FixtureFile $marker 'synthetic package marker, never executed')
     }
     $helperDir=New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'tool\automation')

@@ -8,7 +8,7 @@ find_portable_root() {
   start="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   current="$start"
   for ((i=0; i<9; i++)); do
-    if [[ -f "$current/codex.exe" && -f "$current/env.ps1" ]]; then
+    if [[ -f "$current/run-ai.ps1" && -f "$current/env.ps1" ]]; then
       printf '%s\n' "$current"
       return 0
     fi

@@ -17,7 +17,7 @@ description: Use only when the user explicitly authorizes SSH to a specified ser
 
 work/ 已被 Git 忽略、客户发行包排除。不要把密钥、口令、私有 known_hosts、日志和下载文件复制到 home/skills、tool、Git 提交或交接报告。禁止复制宿主 ~/.ssh 或导出 SSH Agent 的密钥。Windows 目录权限/ACL 仍需由用户维护；不要声称目录重定向能抵御拥有同一 Windows 用户权限的恶意进程。
 
-首次连接（example.test、用户名与指纹均仅为占位符）。Codex 默认工作目录是 `work`，先确认本次 `CODEX_INSTALL_DIR` 与本 Skill 所属包一致且包含 `env.ps1`、`codex.exe`；以下命令沿用首次定义的绝对路径变量。`--local` 的相对路径仍由 SSH 工具按 uploads/downloads 的原规则解释：
+首次连接（example.test、用户名与指纹均仅为占位符）。Codex 默认工作目录是 `work`，先确认本次 `CODEX_INSTALL_DIR` 与本 Skill 所属包一致且包含 `env.ps1`、`run-ai.ps1`；以下命令沿用首次定义的绝对路径变量。`--local` 的相对路径仍由 SSH 工具按 uploads/downloads 的原规则解释：
 
 1. 当前用户授权后才生成密钥，按提示输入私钥口令：
 

@@ -26,7 +26,7 @@ class InstructionInstallerTests(unittest.TestCase):
         self.root = self.base / "original package"
         (self.root / "tool").mkdir(parents=True)
         shutil.copyfile(HELPER, self.root / "tool/codex-instruct.py")
-        (self.root / "codex.exe").write_bytes(b"synthetic marker, never executed")
+        (self.root / "run-ai.ps1").write_bytes(b"synthetic marker, never executed")
         (self.root / "env.ps1").write_text("# synthetic marker\n", encoding="utf-8")
         (self.root / "input.md").write_text("Synthetic instructions only.\n", encoding="utf-8")
 
@@ -94,7 +94,7 @@ class InstructionInstallerTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 module.package_root()
         self.assertIn(alias, inspected)
-        self.assertFalse(any(path.name in ("codex.exe", "env.ps1") for path in inspected))
+        self.assertFalse(any(path.name in ("run-ai.ps1", "env.ps1") for path in inspected))
         self.assertFalse((self.root / "env.local.ps1").exists())
 
     def test_linked_root_and_tool_directory_are_rejected(self):
@@ -121,7 +121,7 @@ class InstructionInstallerTests(unittest.TestCase):
             self.load().package_root()
 
     def test_linked_and_hardlinked_markers_are_rejected(self):
-        for name in ("codex.exe", "env.ps1"):
+        for name in ("run-ai.ps1", "env.ps1"):
             with self.subTest(name=name):
                 marker = self.root / name
                 backup = self.base / (name + ".original")
@@ -137,7 +137,7 @@ class InstructionInstallerTests(unittest.TestCase):
                 backup.rename(marker)
 
     def test_missing_marker_is_rejected_without_state(self):
-        (self.root / "codex.exe").unlink()
+        (self.root / "run-ai.ps1").unlink()
         with self.assertRaises(SystemExit):
             self.run_main(self.load())
         self.assertFalse((self.root / "home").exists())

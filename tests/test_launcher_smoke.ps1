@@ -461,7 +461,6 @@ function Test-R4RepackExecutionPolicy {
         Copy-Item -LiteralPath (Join-Path $root 'env.ps1') -Destination (Join-Path $probe 'env.ps1')
         Copy-Item -LiteralPath (Join-Path $root 'run-ai.ps1') -Destination $probe
         Copy-Item -LiteralPath (Join-Path $root 'run-codex.ps1') -Destination (Join-Path $probe 'production-launcher.ps1')
-        [IO.File]::WriteAllText((Join-Path $probe 'codex.exe'),'owned marker; never executed',$utf8)
         [IO.File]::WriteAllText((Join-Path $probe 'run-codex.ps1'),@'
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -636,7 +635,7 @@ function Test-AuxiliaryBatEntries {
         @{ Name='检查login_json.bat'; Script='login-json.ps1'; Args='-NoProxyPrompt -Sequential'; InputText='' },
         @{ Name='清理缓存.bat'; Script='清理缓存.ps1'; Args='-WhatIf'; InputText='' }
     )
-    $files = @('env.ps1','run-codex.ps1','codex.exe','tool/automation/portable-automation.ps1')
+    $files = @('env.ps1','run-codex.ps1','run-ai.ps1','cores/codex/codex.exe','tool/automation/portable-automation.ps1')
     foreach ($case in $cases) { $files += @($case.Name,$case.Script) }
     foreach ($relative in $files) {
         $source = Assert-AutomationPath -Root $root -Path (Join-Path $root $relative)
@@ -1137,7 +1136,7 @@ function Test-SemicolonLaunchers {
     }
     # Root discovery only; the semicolon guard must stop before any native
     # child or pinned runtime check, and before any package-state creation.
-    [IO.File]::WriteAllText((Join-Path $bad 'codex.exe'), 'non-executable root marker', $utf8)
+    [IO.File]::WriteAllText((Join-Path $bad 'run-ai.ps1'), 'non-executable root marker', $utf8)
     $scratch = New-AutomationDirectory -Root $root -Path (Join-Path $owned 'reject-runtime')
     foreach ($name in @($entry,$maintenance,'run-codex.ps1')) {
         $negative = New-Object Diagnostics.ProcessStartInfo
@@ -1169,8 +1168,8 @@ try {
         return
     }
     Test-SemicolonLaunchers
-    $manifest = Get-Content -LiteralPath (Join-Path $root 'tool/runtime-manifest.json') -Raw | ConvertFrom-Json
-    $relativeFiles = @('env.ps1','run-ai.ps1','run-codex.ps1','tool/runtime-manifest.json','tool/portable-process.ps1','tool/portable-extension-toml.py',$entry,$maintenance)
+    $manifest = Get-Content -LiteralPath (Join-Path $root 'cores/codex/runtime-manifest.json') -Raw | ConvertFrom-Json
+    $relativeFiles = @('env.ps1','run-ai.ps1','run-codex.ps1','cores/codex/runtime-manifest.json','tool/portable-process.ps1','tool/portable-extension-toml.py',$entry,$maintenance)
     $relativeFiles += @($manifest.files.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($relative in $relativeFiles) {
         $source = Assert-AutomationPath -Root $root -Path (Join-Path $root $relative)
@@ -1185,7 +1184,7 @@ try {
         [void](Assert-AutomationPath -Root $root -Path $file.FullName)
         Copy-Item -LiteralPath $file.FullName -Destination $fixturePy
     }
-    [void](New-AutomationDirectory -Root $root -Path (Join-Path $fixture 'codex-resources'))
+    [void](New-AutomationDirectory -Root $root -Path (Join-Path $fixture 'cores/codex/codex-resources'))
     [IO.File]::WriteAllText((Join-Path $fixture 'env.local.ps1'), @'
 $env:CODEX_AUTH_MODE = "api"
 $env:CODEX_BASE_URL = "http://127.0.0.1:9/v1"
@@ -1441,7 +1440,7 @@ else:
         $consumerState = New-AutomationDirectory -Root $root -Path (Join-Path $fixture 'tmp/config-consumer')
         $consumerArgs = @('features','list')
         if ($expectedModel) { $consumerArgs = @('-m=' + $expectedModel) + $consumerArgs }
-        $native = New-AutomationStartInfo -Root $fixture -FilePath (Join-Path $fixture 'codex.exe') -WorkingDirectory (Join-Path $fixture 'work') -SessionDirectory $consumerState -CaptureOutput -Arguments $consumerArgs
+        $native = New-AutomationStartInfo -Root $fixture -FilePath (Join-Path $fixture 'cores/codex/codex.exe') -WorkingDirectory (Join-Path $fixture 'work') -SessionDirectory $consumerState -CaptureOutput -Arguments $consumerArgs
         $native.EnvironmentVariables['CODEX_HOME'] = Join-Path $fixture 'home'
         $native.EnvironmentVariables['CODEX_SQLITE_HOME'] = Join-Path $fixture 'sqlite'
         $native.StandardOutputEncoding = $utf8; $native.StandardErrorEncoding = $utf8

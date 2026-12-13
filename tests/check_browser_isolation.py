@@ -1624,7 +1624,7 @@ def create_cleaner_preview_fixture(root):
             if copied != digest:
                 raise ValueError('Cleaner preview copy differs from exact ZIP source')
             source_hashes[name] = digest.hex()
-        inputs = {'codex.exe': b'synthetic root marker; never executable',
+        inputs = {'run-ai.ps1': b'synthetic root marker; never executable',
                   '.codex-portable.instance.lock': b'',
                   '.codex-browser.instance.lock': b'',
                   'work/browser-smoke/smoke.png': b'synthetic preserved work',

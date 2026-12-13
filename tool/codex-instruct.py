@@ -87,7 +87,7 @@ def package_root() -> Path:
             _reject_existing_hardlink(entry, "instruction helper")
         elif not entry.is_dir():
             raise SystemExit(f"Invalid instruction-helper ancestor: {entry}")
-    for name in ("codex.exe", "env.ps1"):
+    for name in ("run-ai.ps1", "env.ps1"):
         marker = raw / name
         if _is_reparse(marker) or not marker.is_file():
             raise SystemExit(f"Invalid or linked portable package marker: {marker}")

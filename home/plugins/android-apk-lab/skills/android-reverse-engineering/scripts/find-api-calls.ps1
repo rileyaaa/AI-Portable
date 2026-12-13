@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 function Test-CodexPortableRootCandidate([string]$Candidate) {
     if ([string]::IsNullOrWhiteSpace($Candidate)) { return $null }
     try { $full = [IO.Path]::GetFullPath($Candidate).TrimEnd('\') } catch { return $null }
-    if (-not ((Test-Path -LiteralPath (Join-Path $full 'codex.exe') -PathType Leaf) -and
+    if (-not ((Test-Path -LiteralPath (Join-Path $full 'run-ai.ps1') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-Path $full 'env.ps1') -PathType Leaf))) { return $null }
     try { $rootItem = Get-Item -LiteralPath $full -Force -ErrorAction Stop } catch { return $null }
     if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $null }

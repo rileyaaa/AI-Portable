@@ -140,7 +140,7 @@ $env:CODEX_LOGIN_JSON_MAX_FILES = "0"   # 0 = 检查全部；临时抽样建议�
 $Script:CodexPortableRoot = $null
 $candidate = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
 for ($depth = 0; $depth -lt 6; $depth++) {
-    if ((Test-Path -LiteralPath (Join-Path $candidate 'codex.exe') -PathType Leaf) -and
+    if ((Test-Path -LiteralPath (Join-Path $candidate 'run-ai.ps1') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-Path $candidate 'env.ps1') -PathType Leaf)) {
         $Script:CodexPortableRoot = $candidate
         break

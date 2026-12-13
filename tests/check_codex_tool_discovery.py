@@ -912,9 +912,9 @@ def main():
     with extracted_package_fixture(scratch, mode) as owned:
         fixture = owned / ("Relocated \u4fbf\u643a Portable" if mode in {"unknown", "documents"} else "Relocated Portable")
         fixture.mkdir()
-        manifest = json.loads((ROOT / "tool/runtime-manifest.json").read_text(encoding="utf-8-sig"))
+        manifest = json.loads((ROOT / "cores/codex/runtime-manifest.json").read_text(encoding="utf-8-sig"))
         bat = "\u542f\u52a8AI.bat"
-        for relative in ("env.ps1", "run-ai.ps1", "run-codex.ps1", bat, "tool/runtime-manifest.json",
+        for relative in ("env.ps1", "run-ai.ps1", "run-codex.ps1", bat, "cores/codex/runtime-manifest.json",
                          "tool/portable-process.ps1", "tool/portable-extension-toml.py",
                          "tool/python", "tool/node", "tool/bin",
                          "tool/android/platform-tools", "tool/portable-adb.py", "home/skills", *manifest["files"]):
@@ -926,7 +926,7 @@ def main():
             source = ROOT / "Version_History/YOLO mode\u4e13\u7528\u5305-env.ps1"
             m.ordinary(source)
             (fixture / "env.ps1").write_bytes(source.read_bytes())
-        (fixture / "codex-resources").mkdir()
+        (fixture / "cores/codex/codex-resources").mkdir()
         probe = fixture / "work/tool-probe"
         probe.mkdir(parents=True)
         argv_probe = Path(__file__).absolute().with_name("r3_native_argv.py")

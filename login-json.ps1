@@ -1307,8 +1307,7 @@ function Get-CodexClientVersion {
         '83751f15cb6a0a7b97df67752c001e3fe1c20e18ffbfec3ff63567296205eb6c' = '0.145.0'
     }
     foreach ($candidate in @(
-        (Join-Path $Root "codex.exe"),
-        (Join-Path $Root "bin\codex.exe")
+        (Join-Path $Root "cores/codex/codex.exe")
     )) {
         if ((Test-IsUnderDirectory -Path $candidate -Directory $Root) -and
             (Test-IsPortableSingleLinkRegularFile -Path $candidate -Directory $Root)) {

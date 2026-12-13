@@ -40,7 +40,7 @@ def _office_import_directory() -> Path:
         info = entry.lstat()
         if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
             raise RuntimeError("Office validator import path crosses a link or non-directory")
-    for entry in (script, root / "env.ps1", root / "codex.exe",
+    for entry in (script, root / "env.ps1", root / "run-ai.ps1",
                   directory / "helpers/__init__.py", directory / "validators/__init__.py"):
         info = entry.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or

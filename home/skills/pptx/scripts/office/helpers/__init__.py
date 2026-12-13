@@ -67,7 +67,7 @@ def portable_root() -> Path:
     for entry in (*reversed(script.parents), script):
         if _is_reparse(entry):
             raise RuntimeError(f"Portable helper path crosses a symlink/junction/reparse point: {entry}")
-    for entry in (script, root / "codex.exe", root / "env.ps1"):
+    for entry in (script, root / "run-ai.ps1", root / "env.ps1"):
         if _is_reparse(entry) or not entry.is_file():
             raise RuntimeError(f"Portable helper requires a regular package file: {entry}")
         _reject_hardlinked_file(entry)

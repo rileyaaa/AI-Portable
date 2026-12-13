@@ -64,7 +64,7 @@ def _checked_root() -> Path:
         info = path.lstat()
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
             raise RuntimeError("PDF library path contains a link/reparse point")
-    for path in (script, root / "env.ps1", root / "codex.exe"):
+    for path in (script, root / "env.ps1", root / "run-ai.ps1"):
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
                 getattr(info, "st_file_attributes", 0) & 0x400):

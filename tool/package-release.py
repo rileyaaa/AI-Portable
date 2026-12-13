@@ -22,8 +22,8 @@ import zipfile
 CHUNK = 1024 * 1024
 LFS_HEADER = b"version https://git-lfs.github.com/spec/v1"
 RUNTIME_FILES = {
-    "codex.exe", "codex-code-mode-host.exe", "codex-command-runner.exe",
-    "codex-windows-sandbox-setup.exe", "codex-package.json", "codex-path/rg.exe",
+    "cores/codex/codex.exe", "cores/codex/codex-code-mode-host.exe", "cores/codex/codex-command-runner.exe",
+    "cores/codex/codex-windows-sandbox-setup.exe", "cores/codex/codex-package.json", "cores/codex/codex-path/rg.exe",
 }
 STATE_ROOTS = {
     "tmp", "cache", "logs", "sqlite", "appdata", "localappdata", "programdata",
@@ -33,8 +33,8 @@ PLACEHOLDERS = {".keep", ".gitkeep"}
 AI_PREFIX = "AI-Portable/"
 AI_CODEX_VERSION = "0.177.3"
 AI_REVISION = "r1"
-AGY_MEMBER = "bin/agy.exe"
-AGY_LOCK = "tool/antigravity-core.json"
+AGY_MEMBER = "cores/antigravity/agy.exe"
+AGY_LOCK = "cores/antigravity/antigravity-core.json"
 AGY_PIN = {
     "version": "1.5.29",
     "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/"
@@ -47,7 +47,7 @@ AI_REQUIRED = RUNTIME_FILES | {
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/install-antigravity.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
-    "tool/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
+    "cores/codex/runtime-manifest.json", "tool/portable-process.ps1", "tool/python/python.exe",
     "tool/node/node.exe", "b01/chrome.exe", "README.md",
 }
 HOME_SOURCE_FILES = {
@@ -86,7 +86,7 @@ REQUIRED_175_CUSTOMER_ENTRIES = RUNTIME_FILES | {
     "启动Codex.bat", "tool/portable-process.ps1", "tool/portable-extension-toml.py",
     "tool/python/python.exe", "login-json.ps1", "login-json-http.py",
     "tool/python/_portable_skill.py", "tool/python/python314._pth",
-    "tool/runtime-manifest.json", "env.ps1", "run-codex.ps1",
+    "cores/codex/runtime-manifest.json", "env.ps1", "run-codex.ps1",
     "Version_History/AI account format conversion/index.html",
     "Version_History/AI account format conversion/app/app.js",
     "Version_History/AI account format conversion/app/converter.js",
@@ -138,7 +138,7 @@ def safe_name(name: str) -> None:
     if (lowered[0] in {"env.local.ps1", ".codex-portable.instance.lock", ".codex-browser.instance.lock",
                         ".antigravity.instance.lock", "antigravity", "home-api", ".gemini",
                         "gp.local.json", "antigravity.local.json"}
-            or lowered[-1] == "agy.exe"):
+            or lowered[-1] == "agy.exe" or lowered[-1].startswith(".agy-")):
         raise ValueError("Private runtime state cannot be released: " + name)
     if lowered[0] in STATE_ROOTS and lowered[-1] not in PLACEHOLDERS:
         raise ValueError("Private runtime state cannot be released: " + name)
@@ -246,7 +246,7 @@ def digest_stream(stream) -> str:
 
 
 def runtime_identity(root: Path, names: list[str]) -> dict:
-    manifest_path = package_file(root, "tool/runtime-manifest.json")
+    manifest_path = package_file(root, "cores/codex/runtime-manifest.json")
     if manifest_path.stat().st_size > CHUNK:
         raise ValueError("Runtime manifest is unexpectedly large.")
     raw = manifest_path.read_bytes()
@@ -275,15 +275,15 @@ def runtime_identity(root: Path, names: list[str]) -> dict:
                 stream.seek(offset)
                 if stream.read(6) != b"PE\0\0\x64\x86":
                     raise ValueError("Runtime file is not Windows x64: " + name)
-    metadata = json.loads(package_file(root, "codex-package.json").read_bytes())
+    metadata = json.loads(package_file(root, "cores/codex/codex-package.json").read_bytes())
     if any(metadata.get(key) != value for key, value in {
         "version": manifest["version"], "target": manifest["target"],
         "entrypoint": "codex.exe", "resourcesDir": "codex-resources", "pathDir": "codex-path",
     }.items()):
         raise ValueError("Codex package metadata does not match the release layout.")
-    if "execServer" in metadata or "codex-exec-server.exe" in names:
+    if "execServer" in metadata or any(Path(n).name.casefold() == "codex-exec-server.exe" for n in names):
         raise ValueError("Standalone exec server is not part of this local-only portable package.")
-    ordinary(root / "codex-resources", directory=True)
+    ordinary(root / "cores/codex/codex-resources", directory=True)
     return manifest
 
 
@@ -328,6 +328,15 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
 
 def require_ai_members(names) -> None:
     members = set(names)
+    core_inputs = RUNTIME_FILES | {AGY_LOCK, "cores/codex/runtime-manifest.json",
+                                   "cores/codex/codex-resources/.gitkeep"}
+    for path in members:
+        folded = path.casefold()
+        if (folded.startswith("cores/") and path not in core_inputs or
+                folded.startswith(("codex-path/", "codex-resources/", "bin/")) or
+                folded in {"codex.exe", "codex-package.json", "codex-code-mode-host.exe",
+                           "codex-command-runner.exe", "codex-windows-sandbox-setup.exe"}):
+            raise ValueError("Unexpected or legacy core path: " + path)
     missing = AI_REQUIRED - members
     if missing:
         raise ValueError("Missing AI Portable inputs: " + ", ".join(sorted(missing)))
@@ -599,9 +608,10 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     names, excluded, ocr_identity, manifest, browser, version = release_inputs(
         root, source_names, version, ai_development)
     if ai_development:
-        # Never admit bin/ or untracked files to source selection. Only the exact
+        # Never admit a runtime directory or arbitrary untracked files to source selection. Only the exact
         # pinned Google object can enter as a separate, verified build input.
-        ordinary(root / "bin", directory=True)
+        ordinary(root / "cores", directory=True)
+        ordinary(root / "cores/antigravity", directory=True)
         google = root / AGY_MEMBER
         ordinary(google)
         with google.open("rb") as stream:

@@ -29,7 +29,7 @@ BOOT_FILES = {
 }
 CORE = BOOT_FILES | {
     "tool/portable-adb.py", "tool/android/platform-tools/adb.exe", "env.ps1", "run-codex.ps1",
-    "tool/runtime-manifest.json",
+    "cores/codex/runtime-manifest.json",
     "Version_History/YOLO mode专用包-env.ps1", "Version_History/YOLO mode专用包-run-codex.ps1",
     "Version_History/AI account format conversion/index.html",
     "Version_History/AI account format conversion/app/app.js",
@@ -72,8 +72,8 @@ class CohortTests(unittest.TestCase):
         for name in (CORE | TEST_ONLY | SIMILAR | {CHERRY, "README.md"}) - {"tool/package-release.py"}:
             self.write(name, b"ordinary synthetic fixture\n")
         self.write("tool/package-release.py", (ROOT / "tool/package-release.py").read_bytes())
-        self.write("codex-resources/.gitkeep", b"")
-        for name in release.RUNTIME_FILES - {"codex-package.json"}:
+        self.write("cores/codex/codex-resources/.gitkeep", b"")
+        for name in release.RUNTIME_FILES - {"cores/codex/codex-package.json"}:
             self.write(name, fake_pe())
         self.set_runtime("0.175.0")
         exe = "b01/chrome.exe"
@@ -106,17 +106,17 @@ class CohortTests(unittest.TestCase):
         self.write(name, json.dumps(data).encode("utf-8"))
 
     def set_runtime(self, version):
-        self.write_json("codex-package.json", {
+        self.write_json("cores/codex/codex-package.json", {
             "version": version, "target": TARGET, "entrypoint": "codex.exe",
             "resourcesDir": "codex-resources", "pathDir": "codex-path",
         })
-        self.write_json("tool/runtime-manifest.json", {
+        self.write_json("cores/codex/runtime-manifest.json", {
             "version": version, "target": TARGET, "files": {
                 name: {"sha256": hashlib.sha256((self.root / name).read_bytes()).hexdigest()}
                 for name in sorted(release.RUNTIME_FILES)
             },
         })
-        sha = hashlib.sha256((self.root / "tool/runtime-manifest.json").read_bytes()).hexdigest()
+        sha = hashlib.sha256((self.root / "cores/codex/runtime-manifest.json").read_bytes()).hexdigest()
         self.write("run-codex.ps1", f'$ExpectedRuntimeManifestSha256 = "{sha}"\n'.encode())
 
     def commit(self):

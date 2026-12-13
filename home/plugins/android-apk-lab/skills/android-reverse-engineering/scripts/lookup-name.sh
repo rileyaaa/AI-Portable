@@ -5,13 +5,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$SCRIPT_DIR"
 for _ in 1 2 3 4 5 6 7 8; do
-  if [[ -f "$ROOT/codex.exe" && -f "$ROOT/env.ps1" ]]; then break; fi
+  if [[ -f "$ROOT/run-ai.ps1" && -f "$ROOT/env.ps1" ]]; then break; fi
   PARENT="$(dirname "$ROOT")"
   [[ "$PARENT" == "$ROOT" ]] && break
   ROOT="$PARENT"
 done
 PY="$ROOT/tool/python/python.exe"
-if [[ ! -f "$ROOT/codex.exe" || ! -f "$ROOT/env.ps1" ]]; then
+if [[ ! -f "$ROOT/run-ai.ps1" || ! -f "$ROOT/env.ps1" ]]; then
   echo "ERROR: cannot locate Codex portable root" >&2; exit 2
 fi
 if [[ ! -f "$PY" ]]; then

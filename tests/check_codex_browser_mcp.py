@@ -174,9 +174,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="codex-browser-native-", dir=scratch) as owned:
         fixture = Path(owned) / "Relocated Portable"
         fixture.mkdir()
-        manifest = json.loads((ROOT / "tool/runtime-manifest.json").read_text(encoding="utf-8-sig"))
+        manifest = json.loads((ROOT / "cores/codex/runtime-manifest.json").read_text(encoding="utf-8-sig"))
         bat_name = "\u542f\u52a8AI.bat"
-        for relative in ("env.ps1", "run-ai.ps1", "run-codex.ps1", bat_name, "tool/runtime-manifest.json",
+        for relative in ("env.ps1", "run-ai.ps1", "run-codex.ps1", bat_name, "cores/codex/runtime-manifest.json",
                          "tool/portable-process.ps1", "tool/node/node.exe",
                          "tool/portable-extension-toml.py",
                          "tool/automation", "b01", *manifest["files"]):
@@ -186,7 +186,7 @@ def main():
             ordinary(source)
             if source.is_file():
                 copy_input(source.relative_to(ROOT).as_posix(), fixture)
-        (fixture / "codex-resources").mkdir()
+        (fixture / "cores/codex/codex-resources").mkdir()
         with serving(NativePage) as page_port, serving(provider(
                 f"http://127.0.0.1:{page_port}/",
                 expected_headers={"X-Portable-Audit": "synthetic-package-value"},

@@ -12,11 +12,11 @@ fi
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$SCRIPT_DIR"
 for _ in {1..9}; do
-  if [[ -f "$ROOT/codex.exe" && -f "$ROOT/env.ps1" ]]; then break; fi
+  if [[ -f "$ROOT/run-ai.ps1" && -f "$ROOT/env.ps1" ]]; then break; fi
   [[ "$ROOT" == "/" ]] && { echo "ERROR: unable to locate Codex Portable root." >&2; exit 2; }
   ROOT="$(dirname -- "$ROOT")"
 done
-[[ -f "$ROOT/codex.exe" && -f "$ROOT/env.ps1" && ! -L "$ROOT" ]] || { echo "ERROR: unsafe Codex Portable root." >&2; exit 2; }
+[[ -f "$ROOT/run-ai.ps1" && -f "$ROOT/env.ps1" && ! -L "$ROOT" ]] || { echo "ERROR: unsafe Codex Portable root." >&2; exit 2; }
 if [[ -n "${CODEX_INSTALL_DIR:-}" ]]; then
   declared="$(realpath -m -- "$CODEX_INSTALL_DIR")"
   [[ "$declared" == "$ROOT" ]] || { echo "ERROR: CODEX_INSTALL_DIR does not match this package." >&2; exit 2; }

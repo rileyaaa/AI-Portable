@@ -174,10 +174,10 @@ class PythonLockTests(unittest.TestCase):
             base = Path(temp)
             package = base / "便携 New Package"
             (package / "tool").mkdir(parents=True)
-            for marker in ("codex.exe", "env.ps1"):
+            for marker in ("run-ai.ps1", "env.ps1"):
                 (package / marker).write_bytes(b"synthetic marker")
             # Runtime markers are only inspected, never parsed as lock inputs.
-            with (package / "codex.exe").open("r+b") as marker:
+            with (package / "run-ai.ps1").open("r+b") as marker:
                 marker.truncate(lock.MAX_INPUT_BYTES + 1)
             script = package / "tool/python-lock.py"
             shutil.copyfile(SCRIPT, script)

@@ -204,7 +204,7 @@ async function preflightConfigFiles({root, cwd, npmPath, parser}, config) {
 
 async function main() {
   const root = path.resolve(__dirname, '..', '..');
-  for (const marker of ['codex.exe', 'env.ps1', 'tool/node/node.exe', 'tool/node/portable-npm.js'])
+  for (const marker of ['run-ai.ps1', 'env.ps1', 'tool/node/node.exe', 'tool/node/portable-npm.js'])
     inside(root, path.join(root, marker), {required: true});
   const npmPath = path.join(__dirname, 'node_modules/npm');
   const [mode, ...args] = process.argv.slice(2);

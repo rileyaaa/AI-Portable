@@ -59,9 +59,9 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Google CLI user state and verified first-run installation are machine-local.
+# Google CLI user state and verified build input are machine-local.
 /antigravity/
 /.antigravity.instance.lock
-/bin/agy.exe
-/bin/agy.exe.*
-/bin/.agy-*
+/cores/antigravity/agy.exe
+/cores/antigravity/agy.exe.*
+/cores/antigravity/.agy-*

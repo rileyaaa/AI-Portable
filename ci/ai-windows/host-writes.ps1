@@ -59,8 +59,8 @@ try {
             Write-Host "PASS $command ($($p.ExitCode))"
         } finally { $p.Dispose() }
     }
-    $runtime = Get-Content "$root\tool\runtime-manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-    $lock = Get-Content "$root\tool\antigravity-core.json" -Raw | ConvertFrom-Json
+    $runtime = Get-Content "$root\cores\codex\runtime-manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    $lock = Get-Content "$root\cores\antigravity\antigravity-core.json" -Raw | ConvertFrom-Json
     Invoke-Managed '--codex --version' 0 ([regex]::Escape($runtime.version)+'(?![.0-9-])')
     Invoke-Managed '--antigravity --version' 0 ([regex]::Escape($lock.version)+'(?![.0-9-])')
     Invoke-Managed '--antigravity login --status' 1
@@ -80,7 +80,7 @@ try {
     foreach ($file in $runtime.files.psobject.Properties) {
         if ((Get-FileHash -LiteralPath (Join-Path $root $file.Name)).Hash -ne $file.Value.sha256) { throw 'Runtime drift' }
     }
-    if ((Get-FileHash "$root\bin\agy.exe" -Algorithm SHA512).Hash -ne $lock.sha512) { throw 'Google runtime drift' }
+    if ((Get-FileHash "$root\cores\antigravity\agy.exe" -Algorithm SHA512).Hash -ne $lock.sha512) { throw 'Google runtime drift' }
     Write-Host 'PASS inherited paths, selected host directories and runtime integrity'
 } finally {
     foreach ($probe in $watch) { $probe.Dispose() }

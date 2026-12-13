@@ -37,7 +37,7 @@ while ($bootstrapAncestors.Count -gt 0) {
     }
 }
 
-foreach ($g in @('codex.exe', 'run-codex.ps1', 'env.ps1')) {
+foreach ($g in @('run-ai.ps1', 'run-codex.ps1', 'env.ps1')) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $g))) {
         Write-Host "[安全终止] 当前目录不像 Codex 便携包（缺少 $g），未删除任何文件。" -ForegroundColor Red
         exit 1

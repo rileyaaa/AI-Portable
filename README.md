@@ -1,10 +1,26 @@
 # AI Portable（Windows x64 开发版）
 
-将 Codex、Antigravity 启动适配器、包内工具和运行状态放在同一目录的便携项目，面向 **Windows x86-64、Windows PowerShell 5.1、本地 NTFS**，不支持 32 位 Windows。当前主客户端与 Code Mode Host 均为官方 **0.177.3**，用于文字与 Agent 工作，保留配套执行、搜索和沙箱组件，不包含语音聊天资源；来源和摘要见 [运行包清单](tool/runtime-manifest.json)。
+将 Codex、Antigravity 启动适配器、包内工具和运行状态放在同一目录的便携项目，面向 **Windows x86-64、Windows PowerShell 5.1、本地 NTFS**，不支持 32 位 Windows。当前主客户端与 Code Mode Host 均为官方 **0.177.3**，用于文字与 Agent 工作，保留配套执行、搜索和沙箱组件，不包含语音聊天资源；来源和摘要见 [运行包清单](cores/codex/runtime-manifest.json)。
 
 默认面向 DBA 日常工作、爬虫与数据处理，也保留 Python 开发和调试能力。Python、Node 及已有文档/自动化运行依赖留在包内；Go 编译仍交给独立项目的手动 GitHub Actions，不预装 Go 编译器。Python EXE 打包已按用户授权恢复历史 PyInstaller，由 AI 直接调用包内 Python 的原生模块按任务使用，46339941069 的开发候选已在实际 Windows 受限 documents 任务完成最小 onedir EXE 构建、运行及清理；其他打包任务仍须按需验收。
 
 **`D:\Codex` 只是常用位置，不是固定路径。** 解压到其他本地目录后，启动器从自身位置确定包根，重新设置工具、配置、用户状态、缓存和临时目录。正式发行的实际验证范围与来源见对应 Release；附件须上传回读校验。真实账号、在线 Agent/Host 和跨电脑迁移仍需本机验收。
+
+## 先看这里
+
+双击 **启动AI.bat** 即可选择 Codex 或 Google Antigravity。日常项目放在 **work**。不需要进入程序目录手动运行 EXE。
+
+| 要找的内容 | 相对便携包根目录的位置 |
+| --- | --- |
+| OpenAI Codex 主程序 | [cores/codex/](cores/codex/) 下的 `codex.exe` |
+| Google Antigravity 主程序 | [cores/antigravity/](cores/antigravity/) 下的 `agy.exe`，完整包内置，公开源码仅保存版本和摘要 |
+| 共用工具与浏览器 | `tool/` 存放工具箱，`b01/` 是 Chromium 的短路径目录 |
+| 共用技能与扩展 | `home/skills/` 是技能源，`home/plugins/` 保留原有扩展和启用限制 |
+| Codex 个人数据 | `home/`、`sqlite/`、`login_json/`，保留原有配置和登录路径 |
+| Google 个人数据 | `antigravity/`，其中 `home/menu.json` 保存偏好 |
+| 共用项目、缓存、临时文件 | `work/`、`cache/`、`tmp/`，部分目录在第一次使用时创建 |
+
+根目录保留启动、设置、检查和清理入口。`run-*.ps1` 是启动脚本，`login-json*` 仅供 Codex 使用。详见[目录与配置](#目录与配置)。从旧布局升级请解压到新目录，避免原来的根目录 EXE 和 `bin/` 残留。启动器不回退到旧位置，不会删除旧包的用户数据。
 
 ## 从统一入口开始
 
@@ -24,7 +40,7 @@
 
 ### Google Antigravity 1.5.29
 
-完整开发包已内置 `bin/agy.exe`。启动只做[固定 SHA-512 校验](tool/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。公开源码不含 Google 二进制，源码构建见 [开发说明](DEVELOPMENT.md)。
+完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。公开源码不含 Google 二进制，源码构建见 [开发说明](DEVELOPMENT.md)。
 
 菜单 1 开始，2 继续，3 列出会话，4 手动登录，5 查状态，6 切换账号，7 退出账号，8 设置模型、思考等级及运行模式，9 设置代理，W 选择或创建 work 下的项目目录，I 检查环境。模型按 Google 账号可用名称填写，留空使用官方默认。启动请求官方 `--sandbox`，实际权限由 CLI 和 Windows 决定。Google 代理也传给授权的任务子进程，浏览器任务仅支持 HTTP 和 SOCKS5。代理与偏好写入 `antigravity/home/menu.json`。仅提供 Google 官方账号，未接入 API、第三方网关或导入账号。
 
@@ -57,7 +73,7 @@
 新版官方 EXE、搜索程序和配套浏览器使用 Git LFS 管理。通过 Git 克隆后先执行 `git lfs pull`；使用源码 ZIP 时确认其中包含实际 EXE，而不是文本形式的 LFS 指针。缺少实际工件时按[工具文档](#工具更新与包内命令)取得并校验完整运行包。
 
 1. 解压到独立目录，例如 `D:\Codex` 或 `E:\Tools\Codex Portable`。不要从压缩包、网络盘或 symlink/junction 路径运行。
-2. 保留清单中的六个运行文件：主客户端、Code Mode Host、两个根目录沙箱助手、`codex-package.json` 和 `codex-path/rg.exe`，以及布局所需的 `codex-resources` 目录，不要只复制两个 EXE。
+2. 保留清单中的六个运行文件：`cores/codex/` 内的主客户端、Code Mode Host、两个沙箱助手、`codex-package.json` 和 `codex-path/rg.exe`，以及布局所需的 `codex-resources` 目录，不要只复制两个 EXE。
 3. 按下文配置认证方式。使用自定义 API 时，需要接口地址、Key 和上游实际支持的模型名；官方账号可在启动菜单选择账号 JSON 或手动网页授权。 有 Key 的自订端点必须走 HTTPS；HTTP 仅限 127.0.0.1 和 ::1 两个本机回环 IP。不要在 URL 中放入账号密码或查询参数。
 4. 双击 `启动AI.bat`，选择 1 后按菜单选择登录、思考等级、网络和代理。默认工作目录为包内 `work`。
 
@@ -65,7 +81,7 @@
 
 ### Codex 的几个 EXE 分别做什么
 
-这些程序来自同一官方版本，承担不同的运行职责：
+下表中的路径相对于 `cores/codex/`。
 
 | 文件 | 用途及保留理由 |
 | --- | --- |
@@ -76,7 +92,7 @@
 | `codex-path/rg.exe` | Codex 自带的文件内容搜索程序，避免依赖宿主安装。 |
 | `codex-voice-host.exe` 及语音资源 | 已按文字/Agent 用途移除；有效的 App 语音/听写开关保持关闭，TUI 语音快捷键解除绑定。上游 0.166.0 仍可显示 `/voice`，本包不支持该语音功能。 |
 
-之前只有 Codex 和 Host 也能运行，是因为默认的 `windows.sandbox="unelevated"` 使用客户端内置的受限令牌执行路径。仍保留一对根目录沙箱助手，是因为 TUI 的 `/elevate-sandbox` 入口可达，不能靠普通配置可靠地移除；缺少助手时，上游还可能退回按文件名查找程序。保留包内匹配文件可避免该功能缺件及宿主程序回退。提权沙箱的系统级初始化需要另行明确授权。
+之前只有 Codex 和 Host 也能运行，是因为默认的 `windows.sandbox="unelevated"` 使用客户端内置的受限令牌执行路径。仍保留一对与 Codex 同目录的沙箱助手，是因为 TUI 的 `/elevate-sandbox` 入口可达，不能靠普通配置可靠地移除；缺少助手时，上游还可能退回按文件名查找程序。保留包内匹配文件可避免该功能缺件及宿主程序回退。提权沙箱的系统级初始化需要另行明确授权。
 
 当前为 0.177.3；运行组件的查找顺序须经发布前兼容检查确认，省略 `codex-resources` 中两份重复助手和语音组件。当前保留六个运行文件（体积及摘要以清单为准）；不含 `tool` 工具和用户状态。0.166.0 新增的独立 `codex-exec-server.exe` 属于可选服务端程序，本地文字/TUI/Agent 不依赖它，本包已将其及 `codex-package.json` 的 `execServer` 字段一并省略；官方 npm 包也采用这种精简布局。`codex.exe` 本身仍内置 `exec-server` 子命令，便携启动器会拒绝直接调用该入口；删除独立 EXE 不等于在二进制级别移除全部网络/远程代码。
 
@@ -97,7 +113,8 @@
 ```powershell
 .\启动AI.bat exec "检查当前项目"
 .\启动AI.bat resume --last
-.\codex.exe --version
+.\启动AI.bat --codex --version
+.\启动AI.bat --antigravity --version
 ```
 
 带参数启动时，`CODEX_AUTH_MODE=menu` 默认使用 API；如需沿用上次选择，设为 `last`，或明确设为 `api`、`account_json`、`browser`。命令行显式 `--portable-auth <模式>`（或等号写法）即使不附加 Codex 子命令或提示词，也沿用原有非菜单认证路径；显式 `menu` 和普通无参数双击保留启动菜单。

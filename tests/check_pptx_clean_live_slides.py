@@ -75,7 +75,7 @@ class CleanupLiveSlides(unittest.TestCase):
             for file in (script, helper):
                 shutil.copyfile(ROOT / file.relative_to(package), file)
             # Non-executed test markers for the ordinary portable-layout guard.
-            for marker in ("codex.exe", "env.ps1"):
+            for marker in ("run-ai.ps1", "env.ps1"):
                 (package / marker).write_bytes(b"synthetic layout marker\n")
             tree = package / "work/unpacked"
             tree.mkdir(parents=True)

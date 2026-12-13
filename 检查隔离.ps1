@@ -166,10 +166,10 @@ foreach ($relative in @('antigravity\home','antigravity\home\.gemini',
     Write-FixedPackageDirectoryState -Path (Join-Path $Root $relative) -State $state -Optional
     if ($state -in @('WRONG_TYPE','UNVERIFIABLE')) { $PackageWarnings = $true }
 }
-$binState = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'bin'
+$binState = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'cores\antigravity'
 try {
-    if ($binState -in @('WRONG_TYPE','UNVERIFIABLE')) { throw 'Unsafe bin' }
-    if ($binState -eq 'DIRECTORY' -and (Test-Path -LiteralPath (Join-Path $Root 'bin\agy.exe') -ErrorAction Stop)) {
+    if ($binState -in @('WRONG_TYPE','UNVERIFIABLE')) { throw 'Unsafe Google core directory' }
+    if ($binState -eq 'DIRECTORY' -and (Test-Path -LiteralPath (Join-Path $Root 'cores\antigravity\agy.exe') -ErrorAction Stop)) {
         if ($KnownInsideStates['tool'] -ne 'DIRECTORY') { throw 'Unsafe tool directory' }
         $helper = Get-Item -LiteralPath (Join-Path $Root 'tool\antigravity-core.ps1') -Force -ErrorAction Stop
         if ($helper.PSIsContainer -or $helper.LinkType -or ([string]$helper.Mode).Contains('l') -or

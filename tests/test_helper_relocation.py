@@ -40,7 +40,7 @@ class HelperRelocationTests(unittest.TestCase):
         self.new = self.base / "新目录 New Package"
         for package in (self.old, self.new):
             package.mkdir()
-            for marker in ("codex.exe", "env.ps1"):
+            for marker in ("run-ai.ps1", "env.ps1"):
                 (package / marker).write_bytes(b"synthetic test marker")
             for relative in HELPERS:
                 target = package / relative

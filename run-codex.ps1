@@ -37,7 +37,7 @@ function Find-CodexPortableRoot {
         if (-not (Test-Path -LiteralPath $pair -PathType Leaf -ErrorAction Stop)) { throw 'Missing paired historical mode configuration.' }
         $current = Split-Path -Parent $current
     }
-    foreach ($marker in @('codex.exe','env.ps1')) {
+    foreach ($marker in @('run-ai.ps1','env.ps1')) {
         if (-not (Test-Path -LiteralPath (Join-Path $current $marker) -PathType Leaf -ErrorAction Stop)) {
             throw "Required package marker is missing: $current\$marker"
         }
@@ -314,15 +314,9 @@ try {
 # ------------------------------------------------------------
 # 0.5 锁定目标 Codex 主程序；任何包体写入/配置迁移之前先验收
 # ------------------------------------------------------------
-$CodexExeRoot = Join-Path $Root "codex.exe"
-$CodexExeBin  = Join-Path $Root "bin\codex.exe"
-if (Test-Path -LiteralPath $CodexExeRoot -PathType Leaf) {
-    $CodexExe = $CodexExeRoot
-} elseif (Test-Path -LiteralPath $CodexExeBin -PathType Leaf) {
-    $CodexExe = $CodexExeBin
-} else {
-    Write-Host "未找到 codex.exe。请把官方 codex.exe 放到：$Root\codex.exe" -ForegroundColor Red
-    Write-Host "也可以放到：$Root\bin\codex.exe" -ForegroundColor Yellow
+$CodexExe = Join-Path $Root 'cores/codex/codex.exe'
+if (-not (Test-Path -LiteralPath $CodexExe -PathType Leaf)) {
+    Write-Host "缺少 cores/codex/codex.exe，请重新解压完整便携包。" -ForegroundColor Red
     exit 1
 }
 Assert-PortablePath "codex.exe" $CodexExe
@@ -332,9 +326,9 @@ Assert-PortablePinnedExecutableAcl "codex.exe" $CodexExe
 # This hardened launcher is version-specific.  Never run the 0.177.3 config/schema
 # assumptions against an older, newer, zero-byte, or locally modified Codex binary.
 $ExpectedCodexVersion = "0.177.3"
-$ExpectedRuntimeManifestSha256 = "9763AC719F9D353E07383CFB23314EFA511BE09A0FE59FAC4DB8A54441A6018B"
+$ExpectedRuntimeManifestSha256 = "6E75E2C41A09D81EAE6F4C693FD94AEBDCE57EE0C73127A884766E8791DA278A"
 $ExpectedCodexSha256 = "93964F27DBF1E66E88ABB933A8DC31E8E8985228ED3A12D001EDFF8753D082C2"
-$CodeModeHost = Join-Path $Root "codex-code-mode-host.exe"
+$CodeModeHost = Join-Path $Root "cores/codex/codex-code-mode-host.exe"
 $ExpectedCodeModeHostSha256 = "A3CE11DD2B2C6B3BBAC393D0B048BBBA63C346E425C291C7C0C16E92808ED247"
 $KnownStagingCodexSha256 = "83751F15CB6A0A7B97DF67752C001E3FE1C20E18FFBFEC3FF63567296205EB6C"
 try {
@@ -361,7 +355,7 @@ function Assert-PinnedCodeModeHost {
     # 0.177.3 resolves a resource-directory host before the sibling executable.
     # Validate every present candidate so another path cannot bypass the root pin.
     $hostCandidates = @($CodeModeHost)
-    $resourceHost = Join-Path $Root "codex-resources\codex-code-mode-host.exe"
+    $resourceHost = Join-Path $Root "cores/codex/codex-resources\codex-code-mode-host.exe"
     if (Test-Path -LiteralPath $resourceHost) { $hostCandidates += $resourceHost }
     foreach ($hostPath in $hostCandidates) {
         Assert-PortableRegularInputFile "codex-code-mode-host.exe" $hostPath
@@ -385,7 +379,7 @@ function Assert-PinnedCodeModeHost {
 # DLLs independently. Pin the manifest itself before trusting any of its paths or
 # hashes, then validate every recorded input before the first native invocation.
 function Assert-PinnedRuntimePackage {
-    $manifestPath = Join-Path $Root 'tool\runtime-manifest.json'
+    $manifestPath = Join-Path $Root 'cores\codex\runtime-manifest.json'
     Assert-PortableRegularInputFile 'runtime manifest' $manifestPath
     $manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
     if ($manifestHash -ne $ExpectedRuntimeManifestSha256) {
@@ -434,7 +428,7 @@ function Assert-PinnedRuntimePackage {
     }
     # Upstream reuses materialized helpers by size+mtime, not digest. Validate
     # files it would reuse; stale copies remain eligible for upstream replacement.
-    $runtimeExecutables['codex-command-runner-' + $ExpectedCodexVersion + '.exe'] = Join-Path $Root 'codex-command-runner.exe'
+    $runtimeExecutables['codex-command-runner-' + $ExpectedCodexVersion + '.exe'] = Join-Path $Root 'cores/codex/codex-command-runner.exe'
     foreach ($name in @($runtimeExecutables.Keys)) {
         $cachedPath = Join-Path (Join-Path $Root 'home\.sandbox-bin') $name
         Assert-PortablePath 'cached sandbox helper' $cachedPath

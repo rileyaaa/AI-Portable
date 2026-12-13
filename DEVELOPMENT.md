@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-13 双核心目录整理
+
+- `cores/codex/` 保持官方 exe、Host、沙箱助手、资源及搜索路径的相对关系。`codex-package.json` 中的路径相对核心目录，`runtime-manifest.json` 的 files 键始终相对便携包根。upstream_path 仍表示官方压缩包内路径。
+- `cores/antigravity/` 保存固定清单和构建时校验的 agy.exe。运行时只离线校验。禁止将账户状态放入 cores。根目录 `antigravity/` 只保存 Google 运行数据。
+- 共用工具以 `run-ai.ps1` 和 `env.ps1` 定位根目录，避免把 Codex 主程序当作使用共用技能的前提。维护、隔离检查、历史模式及测试夹具使用相同布局。既有认证、用户配置和工作目录均未迁移。
+- Windows 集成可从 Actions 在 main 手动运行，不需要保留固定开发分支。工作流只生成验收结果，不发布 Release。
+
 ## 2026-12-12：Codex 0.177.3 官方运行时升级候选（人工维护）
 
 在独立检出目录中从官方 rust-v0.177.3 准备固定 Windows x64 工件，核对官方发布摘要与独立程序摘要，替换本地文字/Agent 所需主程序、Host、搜索和沙箱助手，并同步版本固定值、登录映射、运行清单、相关配置与模式副本。语音及独立 Exec Server 继续不打包；官方原始程序字节不修改。
@@ -15,7 +22,7 @@
 - `启动AI.bat` 保留原先的系统解释器和路径检查，经 `run-ai.ps1` 选择适配器。没有参数才显示选择菜单，带参数默认走 Codex。二级菜单首屏的返回值 80 由无参 BAT 重新进入选择流程，重新创建 PowerShell 进程，丢弃旧进程环境。
 - `run-codex.ps1`、`env.ps1` 及两个模式模板保持同步。保留现有 Codex 活动槽、快照、退出及过渡标记。未重命名文件，避免新旧快照冲突。网页登录委托固定版本 app-server 的 `account/login/start` 和本机回调，辅助程序只处理终端交互与完成通知。入口不调用普通 `codex login`。原生 TUI 的内部认证不经过适配器。
 - `run-antigravity.ps1` 单独持有 `.antigravity.instance.lock`，使用包内 Python 执行 `tool/antigravity/menu.py`，在自己的 Windows Job 中收束子进程。Google 的用户目录、AppData 和临时目录位于 `antigravity`。环境白名单参照 Gp 的 environment.go，保留系统组件。登录、状态和退出调用官方 CLI。未移入 Gp 的 API 分支或二进制启动器。
-- `tool/antigravity-core.json` 源自 Gp 的 sources.json。变更版本时同步审核打包器的独立固定值，先验证 CLI 参数、下载与 SHA-512，再交付。只下载到当前包，已安装文件不匹配即停止。不要复制其他机器的用户目录来修复核心。
+- `cores/antigravity/antigravity-core.json` 源自 Gp 的 sources.json。变更版本时同步审核打包器的独立固定值，先验证 CLI 参数、下载与 SHA-512，再交付。只下载到当前包，已安装文件不匹配即停止。不要复制其他机器的用户目录来修复核心。
 - 两个源码树按实际文件字节或 LFS SHA-256 比较。Chromium 305 个文件和 Android 16 个文件全部一致。Node 1,996 个文件仅 npm 包装器不同。自动化目录 201 个文件中有 5 个适配脚本不同。继续使用 Portable 的路径校验和浏览器任务锁。Python 使用已有的固定 wheel 构建步骤，未重复导入 Gp 的安装结果。Gp 额外携带的 MinGit 未纳入当前包，`tool/git` 仅为预留目录，不能假设 Git 可用。
 - 公共技能源为 `home/skills`。对九个适用的内置技能和格式兼容的新增技能生成轻量指引。Google 侧发现目录中的用户改动优先。没有改写 Codex 插件或注册新的 MCP。清理及共享依赖更新同时检查两套锁。浏览器任务另用 `.codex-browser.instance.lock`。
 
@@ -36,7 +43,7 @@ python tool/package-release.py --ai-development --version r1 --check
 python tool/package-release.py --ai-development --version r1
 ```
 
-Windows 集成工作流在开发分支修改 `.github/workflows/ai-windows.yml` 或 `ci/ai-windows/` 后运行。构建阶段从 Google 取得固定版本并校验，打包器仅将精确匹配的 bin/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
+Windows 集成工作流在开发分支修改 `.github/workflows/ai-windows.yml` 或 `ci/ai-windows/` 后运行。构建阶段从 Google 取得固定版本并校验，打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
 
 首次整包 [160dbe6 的 Windows 运行](https://github.com/rileyaaa/Portable/actions/runs/48984781636) 与 Linux 按同一提交重建的 SHA-256 均为 `2dc070c4c1fbbadfb20a95a252e4ce1448148caaaa7845f787c17cef1416d8e2`，9,153 个文件，564,157,245 字节。该轮在解压后遇到 WinPS 读取无 BOM 中文命令的问题。第二轮发现干净目录的 Codex 版本查询依赖未配置的 API Key。以上为历史开发证据，不代表之后提交的工件。
 
@@ -122,7 +129,7 @@ Windows 集成工作流在开发分支修改 `.github/workflows/ai-windows.yml` 
 
 | 组件 | 固定版本 / 来源与文件 |
 | --- | --- |
-| Codex 与 Code Mode Host | 0.172.0；[官方 rust-v0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)，x86_64-pc-windows-msvc；[runtime-manifest.json](tool/runtime-manifest.json) 含六个文件及省略组件、官方工件摘要；tar.gz SHA-256 `b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af`。保留 [LICENSE](tool/licenses/codex/LICENSE)、[NOTICE](tool/licenses/codex/NOTICE)。 |
+| Codex 与 Code Mode Host | 0.172.0；[官方 rust-v0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)，x86_64-pc-windows-msvc；[runtime-manifest.json](cores/codex/runtime-manifest.json) 含六个文件及省略组件、官方工件摘要；tar.gz SHA-256 `b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af`。保留 [LICENSE](tool/licenses/codex/LICENSE)、[NOTICE](tool/licenses/codex/NOTICE)。 |
 | Python | Windows embeddable 3.14.10，[官方 Windows 发行](https://www.python.org/downloads/windows/)；tool/python/python314._pth 保留隔离与本地 site-packages。实际 Windows 版本已在正式发布日志验证。 |
 | Node.js / npm / Corepack | 26.13.1 / 11.20.0 / 0.35.0；[Node 官方发行](https://nodejs.org/dist/v26.13.1/)，包内 npm、Corepack package.json 和固定 Git/LFS 字节；不运行系统安装器。 |
 | fd / ripgrep / jq | 10.5.2 / 15.2.0 / 1.8.2；[cli-versions.json](tool/cli-versions.json) 含官方 Windows 资产及 EXE 摘要，也记录独立 Linux 资产。 |
@@ -192,7 +199,7 @@ Python wheel 来源统一以实际 PyPI URL/hash 锁、运行时 manifest、历�
 5. **目录边界。** 默认只处理当前包内任务文件，不主动扫描、读写或清理宿主用户目录、其他目录及旧包。包外任务文件按用户已授权的具体范围访问；Windows 必需程序、系统依赖和固定系统策略存在性检查属于明确的系统访问。维护模式扩大包内可写范围，不自动授权包外操作；`workspace-write` 不能保证阻止全部包外读取。
 6. **先验证路径，再访问。** 先检查词法边界，再检查完整祖先及目标的 reparse/junction/symlink、输入硬链接和适用的 ACL；检查应早于创建目录、读取内容或执行程序。保留正常/维护模式分界、受保护变量和 CLI 覆盖限制，不通过关闭身份校验、放开路径或关闭 Code Mode 掩盖故障。MCP/插件的外部命令及绝对路径需另行核对。
 7. **每次升级复核变量。** 更新 Codex、Host 或任何工具后，核对对应变量的声明、默认值、加载/覆盖、生成配置、子进程最终值和新版实际消费点，并查看上游 schema/发行说明。区分启动器私有接口、原生变量、兼容别名和仅预留路径；确认失效时移除或替换并同步文档、回归。变量存在或程序安装成功都不等于功能生效。
-8. **保持工件与工具来源。** Codex/Host 使用同一官方稳定 release 的 Windows x64 工件，校验来源和摘要，更新固定身份、登录版本映射及 `tool/runtime-manifest.json`；保留所需配套资源与许可证，不修改官方 EXE/DLL 字节。本包明确只做文字与 Agent 工作，省略语音组件并关闭仍有效的语音开关；无开关的上游入口如实说明不支持，不能保留失效配置冒充禁用。今后升级也保留文字/Agent 范围。其他工具按 [固定组件清单](#固定组件与来源) 在包内安装/更新，工具缺失时明确报告，不静默调用宿主或全局包管理器，不永久修改系统/用户 PATH，不运行 Node 随附的系统安装脚本。
+8. **保持工件与工具来源。** Codex/Host 使用同一官方稳定 release 的 Windows x64 工件，校验来源和摘要，更新固定身份、登录版本映射及 `cores/codex/runtime-manifest.json`；保留所需配套资源与许可证，不修改官方 EXE/DLL 字节。本包明确只做文字与 Agent 工作，省略语音组件并关闭仍有效的语音开关；无开关的上游入口如实说明不支持，不能保留失效配置冒充禁用。今后升级也保留文字/Agent 范围。其他工具按 [固定组件清单](#固定组件与来源) 在包内安装/更新，工具缺失时明确报告，不静默调用宿主或全局包管理器，不永久修改系统/用户 PATH，不运行 Node 随附的系统安装脚本。
 9. **保护状态与清理边界。** 不读取、记录或提交真实账号 JSON、API Key、认证快照、会话、机器私密配置及其内容/哈希。测试使用合成数据，临时文件放包内 `tmp` 的独立目录，创建前检查链接；只清理本次创建的文件和启动的进程。认证 snapshot、transition/logout/recovery 标记及 installation identity 不当作缓存删除，既有用户数据和进程应保留。配套浏览器资料固定在 `cache/browser`，任务退出只关闭进程，默认保留资料；默认清理仅匹配包内可重建 pip HTTP、npm 下载缓存及 CPython 字节码的已知结构，不删除本地对话、认证、配置、工作内容或浏览器资料，不重写配置；额外工作/技能/插件按明确开关才进入逐路径预览；默认和这些单项选择仅处理冻结清单中的文件与空目录。完整重置预览只给出类别摘要；只有显式完整重置按原规则清除浏览器资料并重建配置，由专用锁拒绝清理活动会话。
 10. **单一维护来源与模式副本同步。** Android 完整流程统一维护在 `home/plugins/android-apk-lab/skills`，外层只保留精简 `apk-test-router`，保留用户编写的 `mumu-adb`。Office 的 docx/pptx/xlsx 共用 helper 副本保持一致。根 `env.ps1` / `run-codex.ps1` 更新时，必须同步 `Version_History` 下的四份常用/YOLO 模式文件：常用两份与根文件逐字节相同；YOLO 启动脚本与根相同，env 基于根生成，保持 `CODEX_PORTABLE_PROFILE=strict`，仅将 approval 改为 `never`、sandbox 改为 `danger-full-access`，并保留原 YOLO 的 `CODEX_SANDBOX_NETWORK_ACCESS=true`。Fast、扩展默认值及其他修复全部同步，不另维护旧版客户端身份。用回归验证差异仅为这三项赋值。其他真正历史资料不批量替换；账号格式转换器代码与测试仍独立维护，用户说明在根 README。
 11. **验证与交付。** 运行与变更相关的回归，明确区分通过、失败、跳过和未运行；不能用假输出或空程序冒充工具可用。保留用户改动，使用现有 checkout，不另建 worktree，除非用户要求。提交/推送前核对差异、引用、Git LFS 工件及私密/临时文件排除；没有执行的 Windows、真实账号或设备流程不得写成已通过。正式包从干净提交的文件清单生成，包含实际 LFS 工件，逐项验证 ZIP，并附来源提交与 SHA-256；不递归打包整个工作目录。

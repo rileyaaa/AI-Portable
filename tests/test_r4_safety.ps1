@@ -57,12 +57,12 @@ function Get-R4TreeSnapshot([string]$Package) {
 function New-R4CleanupFixture([string]$Label) {
     $package = New-AutomationDirectory -Root $root -Path (Join-Path $owned ('cleanup & ' + $Label))
     foreach ($name in @('清理缓存.bat','清理缓存.ps1','env.ps1','run-codex.ps1','tool/automation/portable-automation.ps1')) { Copy-R4Exact $package $name }
-    [IO.File]::WriteAllText((Join-Path $package 'codex.exe'),'owned marker; never executable',$utf8)
+    [IO.File]::WriteAllText((Join-Path $package 'run-ai.ps1'),'owned marker; never executable',$utf8)
     foreach ($name in @('work','cache')) { [void](New-AutomationDirectory -Root $root -Path (Join-Path $package $name)) }
     [IO.File]::WriteAllText((Join-Path $package 'work/project.txt'),'synthetic user project',$utf8)
     [IO.File]::WriteAllText((Join-Path $package 'cache/residue.txt'),'synthetic cache',$utf8)
     $initial = @(Get-R4TreeSnapshot $package)
-    $expected = @('cache','cache\residue.txt','codex.exe','env.ps1','run-codex.ps1','tool','tool\automation',
+    $expected = @('cache','cache\residue.txt','run-ai.ps1','env.ps1','run-codex.ps1','tool','tool\automation',
                   'tool\automation\portable-automation.ps1','work','work\project.txt','清理缓存.bat','清理缓存.ps1')
     Assert-R4 ($initial.Count -eq $expected.Count -and @($initial | Where-Object {$_.Path -cnotin $expected}).Count -eq 0) 'sparse initial cleanup fixture'
     Write-Host ('R4_CLEANUP_INITIAL stage=' + $Label + ' paths=' + (ConvertTo-Json -InputObject @($initial.Path) -Compress))
@@ -192,11 +192,11 @@ param([switch]$WhatIf)
 function Test-R4LoginEntry {
     $package = New-AutomationDirectory -Root $root -Path (Join-Path $owned 'login & paths')
     foreach ($name in @('检查login_json.bat','env.ps1','login-json.ps1')) { Copy-R4Exact $package $name }
-    # env.ps1 resolves its own root by codex.exe + env.ps1. Without this
+    # env.ps1 resolves its own root by run-ai.ps1 + env.ps1. Without this
     # owned marker it walks up to the source checkout/extraction, ignores
     # our env.local.ps1, and can load an unrelated local configuration.
     # Get-CodexClientVersion only hashes the marker; never execute it.
-    [IO.File]::WriteAllText((Join-Path $package 'codex.exe'),'owned login root marker; never executable',$utf8)
+    [IO.File]::WriteAllText((Join-Path $package 'run-ai.ps1'),'owned login root marker; never executable',$utf8)
     $login = New-AutomationDirectory -Root $root -Path (Join-Path $package 'login_json')
     [IO.File]::WriteAllText((Join-Path $package 'env.local.ps1'),'$env:CODEX_LOGIN_JSON_PROXY_MODE = "direct"',$utf8)
     $fixtures = [ordered]@{

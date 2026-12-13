@@ -1,4 +1,4 @@
-"""Windows release smoke. Use --root on a fresh, disposable extracted ZIP with bin/agy.exe prepared."""
+"""Windows release smoke. Use --root on a fresh, disposable extracted ZIP with cores/antigravity/agy.exe prepared."""
 import argparse
 import contextlib
 import ctypes
@@ -256,7 +256,7 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
                 before = child.output.count(MENU)
                 child.send(b"i\r\n")
                 child.until(lambda: child.output.count(MENU) > before, "Google offline tools check")
-                require(b"bin/agy.exe" in child.output, "Google did not verify the prepared official core")
+                require(b"cores/antigravity/agy.exe" in child.output, "Google did not verify the prepared official core")
                 child.send(b"q\r\n")
                 child.finish()
             else:
@@ -292,9 +292,9 @@ def main():
     for path in ("home/auth.json", "home/auth-browser.json", "home/auth-account-json.json",
                  "antigravity/home/.gemini", "antigravity/home/menu.json"):
         require(not (root / path).exists(), "The smoke test needs unused AI profiles")
-    pin = json.loads((root / "tool/antigravity-core.json").read_bytes())
-    with (root / "bin/agy.exe").open("rb") as exe:
-        require(hashlib.file_digest(exe, "sha512").hexdigest() == pin["sha512"], "Prepare official bin/agy.exe first")
+    pin = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())
+    with (root / "cores/antigravity/agy.exe").open("rb") as exe:
+        require(hashlib.file_digest(exe, "sha512").hexdigest() == pin["sha512"], "Prepare official cores/antigravity/agy.exe first")
     keep = ("SystemRoot", "SystemDrive", "WINDIR", "ComSpec", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE",
             "USERNAME", "COMPUTERNAME", "NUMBER_OF_PROCESSORS")
     env = {key: os.environ[key] for key in keep if key in os.environ}

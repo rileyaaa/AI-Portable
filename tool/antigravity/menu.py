@@ -179,7 +179,7 @@ class Session:
             self.unavailable = False
         except PortableError:
             self.unavailable = True
-        self.exe = root / "bin" / "agy.exe"
+        self.exe = root / "cores/antigravity/agy.exe"
         self.verified = False
 
     def environment(self):
@@ -213,7 +213,7 @@ class Session:
             raise PortableError("内置 Google CLI 缺失或校验失败，请重新解压完整便携包。")
         ordinary(self.exe)
         if not self.exe.is_file():
-            raise PortableError("缺少已校验的 bin/agy.exe。")
+            raise PortableError("缺少已校验的 cores/antigravity/agy.exe。")
         self.verified = True
 
     def native(self, args, *, quiet=False, timeout=None):
@@ -324,7 +324,7 @@ class Session:
             raise PortableError("Antigravity 子进程仍含 Codex 专属环境变量。")
         ordinary(self.exe)
         if not self.exe.is_file():
-            raise PortableError("缺少内置 bin/agy.exe，请重新解压完整便携包。")
+            raise PortableError("缺少内置 cores/antigravity/agy.exe，请重新解压完整便携包。")
         private = self.root / "antigravity"
         paths = """HOME USERPROFILE GEMINI_HOME APPDATA LOCALAPPDATA PROGRAMDATA ALLUSERSPROFILE
             TEMP TMP TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
@@ -371,7 +371,7 @@ class Session:
                               stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS).returncode:
                 raise PortableError(f"{program} 版本检查失败。")
         self.prepare(offline=True)
-        print("bin/agy.exe 官方摘要已校验。")
+        print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")
         return 0
 

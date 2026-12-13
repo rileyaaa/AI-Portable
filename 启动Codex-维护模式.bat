@@ -145,7 +145,7 @@ echo [Codex] Use this mode only for intentional package maintenance; do not open
 set "CODEX_EXIT_CODE=%ERRORLEVEL%"
 if not "%CODEX_EXIT_CODE%"=="0" (
   echo.
-  echo [Codex] Failed to start. Please check env.ps1 and codex.exe.
+  echo [Codex] Failed to start. Please check env.ps1 and cores\codex\codex.exe.
   if "%~1"=="" pause
 )
 exit /b %CODEX_EXIT_CODE%

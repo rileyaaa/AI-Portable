@@ -18,7 +18,7 @@ catch { Write-Host 'Antigravity 已启动或正在维护。'; exit 2 }
 $session = $null
 try {
     foreach ($file in @('tool\portable-process.ps1','tool\antigravity-skills.ps1',
-        'tool\antigravity\menu.py','tool\antigravity-core.ps1','tool\antigravity-core.json',
+        'tool\antigravity\menu.py','tool\antigravity-core.ps1','cores\antigravity\antigravity-core.json',
         'tool\install-antigravity.ps1','tool\python\python.exe','tool\node\node.exe')) {
         [void](Assert-AutomationPath $Root (Join-Path $Root $file))
     }

@@ -25,7 +25,7 @@ def codex(root, ready, release):
                 ready.set()
 
     try:
-        helper["login_attempt"]([str(root / "codex.exe"), "app-server", "--listen", "stdio://"],
+        helper["login_attempt"]([str(root / "cores/codex/codex.exe"), "app-server", "--listen", "stdio://"],
                                 display, key=lambda: "q" if received and release.is_set() else "")
     except KeyboardInterrupt:
         if received:
@@ -34,7 +34,7 @@ def codex(root, ready, release):
 
 
 def google(root, ready, release, env):
-    child = subprocess.Popen([str(root / "bin/agy.exe"), "login", "--no-browser"],
+    child = subprocess.Popen([str(root / "cores/antigravity/agy.exe"), "login", "--no-browser"],
                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     observed = threading.Event()
 

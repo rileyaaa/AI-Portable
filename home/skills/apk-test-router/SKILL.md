@@ -7,7 +7,7 @@ description: Use only when the user explicitly requests APK analysis, modificati
 
 This is the lightweight entry point. The maintained workflows live once under `home/plugins/android-apk-lab/skills`; reading them does not require enabling plugins or starting MCP.
 
-Resolve the current package root from this skill's location (`home/skills/apk-test-router/SKILL.md`), validate that it contains `env.ps1` and `codex.exe`, and reject linked paths. Never use an inherited old install root. Read only the workflow needed by the user's current request:
+Resolve the current package root from this skill's location (`home/skills/apk-test-router/SKILL.md`), validate that it contains `env.ps1` and `run-ai.ps1`, and reject linked paths. Never use an inherited old install root. Read only the workflow needed by the user's current request:
 
 | Requested work | Workflow relative to the current package root |
 | --- | --- |

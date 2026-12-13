@@ -1,19 +1,19 @@
-codex.exe filter=lfs diff=lfs merge=lfs -text
+cores/codex/codex.exe filter=lfs diff=lfs merge=lfs -text
 # Preserve verified upstream payload bytes on Windows checkouts too.
 tool/python/** -text
 tool/automation/playwright/** -text
-codex-resources/** -text
-codex-path/** -text
-codex-package.json -text
-tool/runtime-manifest.json -text
+cores/codex/codex-resources/** -text
+cores/codex/codex-path/** -text
+cores/codex/codex-package.json -text
+cores/codex/runtime-manifest.json -text
 tool/python-packages.in.txt -text
 tool/licenses/** -text
 # Keep the legacy pattern; the one pinned payload now uses its shallow tree.
 tool/automation/browsers/** filter=lfs diff=lfs merge=lfs -text
 b01/** filter=lfs diff=lfs merge=lfs -text
-codex-code-mode-host.exe filter=lfs diff=lfs merge=lfs -text
-codex-command-runner.exe filter=lfs diff=lfs merge=lfs -text
-codex-windows-sandbox-setup.exe filter=lfs diff=lfs merge=lfs -text
-codex-path/rg.exe filter=lfs diff=lfs merge=lfs -text
+cores/codex/codex-code-mode-host.exe filter=lfs diff=lfs merge=lfs -text
+cores/codex/codex-command-runner.exe filter=lfs diff=lfs merge=lfs -text
+cores/codex/codex-windows-sandbox-setup.exe filter=lfs diff=lfs merge=lfs -text
+cores/codex/codex-path/rg.exe filter=lfs diff=lfs merge=lfs -text
 tool/node/node.exe filter=lfs diff=lfs merge=lfs -text
 tool/bin/rg.exe filter=lfs diff=lfs merge=lfs -text

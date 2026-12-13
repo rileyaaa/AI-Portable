@@ -47,7 +47,7 @@ class PdfLibraryTests(unittest.TestCase):
         self.base = Path(self.fixture.name)
         self.package = self.base / "便携 Package"
         self.package.mkdir()
-        for marker in ("env.ps1", "codex.exe"):
+        for marker in ("env.ps1", "run-ai.ps1"):
             (self.package / marker).write_bytes(b"synthetic marker; never executable")
         for relative in (SCRIPT, SAFETY):
             destination = self.package / relative

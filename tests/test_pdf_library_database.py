@@ -35,7 +35,7 @@ class PdfLibraryDatabaseTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.package = Path(temporary.name) / 'synthetic package'
         self.package.mkdir()
-        for name in ('codex.exe', 'env.ps1'):
+        for name in ('run-ai.ps1', 'env.ps1'):
             (self.package / name).write_bytes(b'synthetic marker, never executed')
         for relative in (SCRIPT, SAFETY):
             destination = self.package / relative

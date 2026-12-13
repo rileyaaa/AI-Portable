@@ -156,7 +156,7 @@ def package_root() -> Path:
     for ancestor in (*reversed(root.parents), root):
         _ordinary(ancestor, directory=True)
     checked_path(root, script)
-    for name in ("codex.exe", "env.ps1"):
+    for name in ("run-ai.ps1", "env.ps1"):
         checked_path(root, root / name, bounded=False)
     return root
 

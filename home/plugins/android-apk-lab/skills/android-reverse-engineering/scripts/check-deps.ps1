@@ -5,7 +5,7 @@ function Find-ApkLabRoot {
     # 便携根只从当前脚本位置向上寻找最近匹配项，不信任外部 CODEX_INSTALL_DIR/CODEX_HOME。
     $cursor = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
     for ($i = 0; $i -lt 8 -and -not [string]::IsNullOrWhiteSpace($cursor); $i++) {
-        if ((Test-Path -LiteralPath (Join-Path $cursor 'codex.exe') -PathType Leaf) -and
+        if ((Test-Path -LiteralPath (Join-Path $cursor 'run-ai.ps1') -PathType Leaf) -and
             (Test-Path -LiteralPath (Join-Path $cursor 'env.ps1') -PathType Leaf)) {
             $rootItem = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
             if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Refusing reparse-point portable root: $cursor" }

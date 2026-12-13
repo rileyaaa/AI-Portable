@@ -25,25 +25,25 @@ TARGET = "x86_64-pc-windows-msvc"
 LATEST_STABLE_API = "https://api.github.com/repos/openai/codex/releases/latest"
 ARCHIVE = "codex-package-x86_64-pc-windows-msvc.tar.gz"
 UPSTREAM = {
-    "codex.exe": "bin/codex.exe",
-    "codex-code-mode-host.exe": "bin/codex-code-mode-host.exe",
-    "codex-command-runner.exe": "codex-resources/codex-command-runner.exe",
-    "codex-windows-sandbox-setup.exe": "codex-resources/codex-windows-sandbox-setup.exe",
-    "codex-path/rg.exe": "codex-path/rg.exe",
+    "cores/codex/codex.exe": "bin/codex.exe",
+    "cores/codex/codex-code-mode-host.exe": "bin/codex-code-mode-host.exe",
+    "cores/codex/codex-command-runner.exe": "codex-resources/codex-command-runner.exe",
+    "cores/codex/codex-windows-sandbox-setup.exe": "codex-resources/codex-windows-sandbox-setup.exe",
+    "cores/codex/codex-path/rg.exe": "codex-path/rg.exe",
 }
 RAW_ASSETS = {
-    "codex.exe": "codex-x86_64-pc-windows-msvc.exe",
-    "codex-code-mode-host.exe": "codex-code-mode-host-x86_64-pc-windows-msvc.exe",
-    "codex-command-runner.exe": "codex-command-runner-x86_64-pc-windows-msvc.exe",
-    "codex-windows-sandbox-setup.exe": "codex-windows-sandbox-setup-x86_64-pc-windows-msvc.exe",
+    "cores/codex/codex.exe": "codex-x86_64-pc-windows-msvc.exe",
+    "cores/codex/codex-code-mode-host.exe": "codex-code-mode-host-x86_64-pc-windows-msvc.exe",
+    "cores/codex/codex-command-runner.exe": "codex-command-runner-x86_64-pc-windows-msvc.exe",
+    "cores/codex/codex-windows-sandbox-setup.exe": "codex-windows-sandbox-setup-x86_64-pc-windows-msvc.exe",
 }
 OPTIONAL_EXEC = "bin/codex-exec-server.exe"
 # The canonical archive supplies these helpers under codex-resources/.
 # Our portable layout RELOCATES their bytes into the root-level names.
 # This is not an upstream duplicate-copy digest comparison.
 ROOT_RELOCATIONS = {
-    "codex-resources/codex-command-runner.exe": "codex-command-runner.exe",
-    "codex-resources/codex-windows-sandbox-setup.exe": "codex-windows-sandbox-setup.exe",
+    "codex-resources/codex-command-runner.exe": "cores/codex/codex-command-runner.exe",
+    "codex-resources/codex-windows-sandbox-setup.exe": "cores/codex/codex-windows-sandbox-setup.exe",
 }
 MODE_LAUNCHERS = (
     "run-codex.ps1", "Version_History/常用模式专用包-run-codex.ps1",
@@ -55,7 +55,7 @@ MODE_ENVS = (
 )
 ALLOWED = frozenset(
     set(UPSTREAM) | {
-        "codex-package.json", "tool/runtime-manifest.json",
+        "cores/codex/codex-package.json", "cores/codex/runtime-manifest.json",
         "run-codex.ps1", "env.ps1", "login-json.ps1",
         "README.md", "DEVELOPMENT.md",
         "tests/test_runtime_preflight.ps1", "tool/package-release.py", "tests/check_r4_launcher_policy.py",
@@ -336,7 +336,7 @@ def latest_stable_release_url(repo: Path) -> str | None:
     Returning None means the checkout already pins this exact stable release;
     no candidate file, download, commit or release is needed.
     """
-    current = json.loads(read_safe(repo, "tool/runtime-manifest.json"))
+    current = json.loads(read_safe(repo, "cores/codex/runtime-manifest.json"))
     require(current.get("target") == TARGET, "Current runtime target differs")
     previous = current.get("version")
     require(isinstance(previous, str), "Missing current Codex version")
@@ -367,7 +367,7 @@ def latest_stable_release_url(repo: Path) -> str | None:
 def official_plan(repo: Path, release_url: str) -> dict:
     target_version = parse_official_release_url(release_url)
     is_prerelease = "-" in target_version
-    old = json.loads(read_safe(repo, "tool/runtime-manifest.json"))
+    old = json.loads(read_safe(repo, "cores/codex/runtime-manifest.json"))
     require(old.get("target") == TARGET, "Current runtime target differs")
     previous = old.get("version")
     require(version_tuple(target_version) > version_tuple(previous),
@@ -510,7 +510,7 @@ def collect(archive: Path, plan: dict) -> tuple[dict[str, bytes], dict, int, str
         server_sha = digest(files[OPTIONAL_EXEC])
     original["entrypoint"] = "codex.exe"
     original.pop("execServer", None)
-    result["codex-package.json"] = (json.dumps(
+    result["cores/codex/codex-package.json"] = (json.dumps(
         original, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     return result, original, voice_count, server_sha
 
@@ -523,8 +523,8 @@ def patch_launcher(data: bytes, old: str, target: str,
     data = data.replace(old_bytes, new_bytes)
     for variable, value in (
         ("ExpectedRuntimeManifestSha256", manifest_sha),
-        ("ExpectedCodexSha256", hashes["codex.exe"]),
-        ("ExpectedCodeModeHostSha256", hashes["codex-code-mode-host.exe"]),
+        ("ExpectedCodexSha256", hashes["cores/codex/codex.exe"]),
+        ("ExpectedCodeModeHostSha256", hashes["cores/codex/codex-code-mode-host.exe"]),
     ):
         pattern = rb'\$' + variable.encode("ascii") + rb' = "[a-fA-F0-9]{64}"'
         found = re.findall(pattern, data)
@@ -538,7 +538,7 @@ def patch_launcher(data: bytes, old: str, target: str,
 
 def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
     result, metadata, voice_count, server_sha = collect(archive, plan)
-    old = json.loads(read_safe(repo, "tool/runtime-manifest.json"))
+    old = json.loads(read_safe(repo, "cores/codex/runtime-manifest.json"))
     old_version = plan["old_version"]
     require(old.get("version") == old_version and old.get("target") == TARGET,
             "Runtime baseline changed since official metadata was checked")
@@ -548,10 +548,10 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
         "archive": plan["archive"]["url"], "archive_sha256": plan["archive"]["sha256"]})
     manifest["files"] = {}
     for local, data in sorted(result.items()):
-        row = {"upstream_path": "codex-package.json" if local == "codex-package.json"
+        row = {"upstream_path": "codex-package.json" if local == "cores/codex/codex-package.json"
                else UPSTREAM[local], "sha256": digest(data)}
-        if local == "codex-package.json":
-            row["adaptation"] = ("Package-root entrypoint; standalone exec-server executable "
+        if local == "cores/codex/codex-package.json":
+            row["adaptation"] = ("Codex core directory entrypoint; standalone exec-server executable "
                                  "and execServer metadata intentionally omitted.")
         manifest["files"][local] = row
     excluded = manifest.get("excluded_components")
@@ -565,7 +565,7 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
     if server_sha:
         excluded["standalone_exec_server"]["sha256"] = server_sha
     manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    result["tool/runtime-manifest.json"] = manifest_bytes
+    result["cores/codex/runtime-manifest.json"] = manifest_bytes
     hashes = {name: digest(contents) for name, contents in result.items()
               if name in UPSTREAM}
     original_launcher = read_safe(repo, "run-codex.ps1")
@@ -584,9 +584,9 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
         result[name] = current.replace(old_version.encode("ascii"),
                                        plan["version"].encode("ascii"))
     login = read_safe(repo, "login-json.ps1")
-    old_hash = old["files"]["codex.exe"]["sha256"].encode("ascii")
+    old_hash = old["files"]["cores/codex/codex.exe"]["sha256"].encode("ascii")
     old_row = b"'" + old_hash + b"' = '" + old_version.encode("ascii") + b"'"
-    new_row = (b"'" + hashes["codex.exe"].encode("ascii") + b"' = '" +
+    new_row = (b"'" + hashes["cores/codex/codex.exe"].encode("ascii") + b"' = '" +
                plan["version"].encode("ascii") + b"'")
     result["login-json.ps1"] = replace_once(
         login, old_row, new_row + b"\r\n        " + old_row, "login version mapping")
@@ -697,8 +697,8 @@ def check_index(repo: Path, location: Path) -> None:
             expected.add(rel)
     require(names == expected, "Index must match the complete candidate. Missing=" +
             repr(sorted(expected - names)) + " unexpected=" + repr(sorted(names - expected)))
-    mandatory = {"codex.exe", "codex-code-mode-host.exe",
-                 "tool/runtime-manifest.json", "codex-package.json",
+    mandatory = {"cores/codex/codex.exe", "cores/codex/codex-code-mode-host.exe",
+                 "cores/codex/runtime-manifest.json", "cores/codex/codex-package.json",
                  "run-codex.ps1", "login-json.ps1", "DEVELOPMENT.md"}
     require(mandatory <= names, "Missing required staged runtime updates")
     attrs = git(repo, "check-attr", "-z", "filter", "--", *UPSTREAM.keys()).split(b"\0")
@@ -707,9 +707,9 @@ def check_index(repo: Path, location: Path) -> None:
     for i in range(0, len(records), 3):
         require(records[i + 1] == "filter" and records[i + 2] == "lfs",
                 "Binary must remain managed by Git LFS: " + records[i])
-    manifest = json.loads(read_safe(repo, "tool/runtime-manifest.json"))
+    manifest = json.loads(read_safe(repo, "cores/codex/runtime-manifest.json"))
     require(manifest.get("version") == candidate["version"], "Runtime version differs from candidate")
-    require(set(manifest.get("files", {})) == set(UPSTREAM) | {"codex-package.json"},
+    require(set(manifest.get("files", {})) == set(UPSTREAM) | {"cores/codex/codex-package.json"},
             "Staged runtime inventory no longer matches the local-only contract")
     total_lfs_bytes = 0
     for path in UPSTREAM:
@@ -750,7 +750,7 @@ def main() -> int:
                         help="outside-checkout staging overlay (new for --apply, sealed for --check-index)")
     args = parser.parse_args()
     root = args.repo.resolve(strict=True)
-    require((root / ".git").exists() and (root / "codex.exe").is_file(),
+    require((root / ".git").exists() and (root / "cores/codex/codex.exe").is_file(),
             "Must use a complete checked-out portable repository")
     if not args.check_index:
         base = git(root, "rev-parse", "HEAD").decode("ascii").strip()

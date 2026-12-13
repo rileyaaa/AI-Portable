@@ -18,7 +18,7 @@ description: Use for an explicitly requested browser task, including opening and
 
 ## 便携入口
 
-普通 Codex 会话的当前目录通常是 `work`，不是包根。在已由 BAT 初始化的终端，通过本次会话的 `CODEX_INSTALL_DIR` 找到当前包，核对其中存在 `env.ps1` 和 `codex.exe`；不要使用旧包或固定盘符。以下命令直接从任意当前包内工作目录调用：
+普通 Codex 会话的当前目录通常是 `work`，不是包根。在已由 BAT 初始化的终端，通过本次会话的 `CODEX_INSTALL_DIR` 找到当前包，核对其中存在 `env.ps1` 和 `run-ai.ps1`；不要使用旧包或固定盘符。以下命令直接从任意当前包内工作目录调用：
 
 ```powershell
 & (Join-Path $env:CODEX_INSTALL_DIR 'tool\automation\start-browser.ps1') -Check

@@ -5,7 +5,7 @@ description: Use local ADB to connect to a MuMu Android emulator on Windows and 
 
 # MuMu ADB
 
-Resolve the current portable package root from this skill file (`home/skills/mumu-adb/SKILL.md`: three parent directories above the skill directory), then use `<package-root>\tool\android\platform-tools\adb.exe` by absolute path. Validate that the root contains `env.ps1` and `codex.exe`; do not assume a drive letter or installation folder. This standalone Platform Tools directory is separate from the full SDK location `tool\android\sdk` used by `ANDROID_HOME`. Keep Platform Tools in its package-local directory and do not add it to `PATH`. Do not run ADB when this skill is merely loaded. Start it only when a task needs it; after finishing, stop the ADB processes started for that task. A later task can start it again.
+Resolve the current portable package root from this skill file (`home/skills/mumu-adb/SKILL.md`: three parent directories above the skill directory), then use `<package-root>\tool\android\platform-tools\adb.exe` by absolute path. Validate that the root contains `env.ps1` and `run-ai.ps1`; do not assume a drive letter or installation folder. This standalone Platform Tools directory is separate from the full SDK location `tool\android\sdk` used by `ANDROID_HOME`. Keep Platform Tools in its package-local directory and do not add it to `PATH`. Do not run ADB when this skill is merely loaded. Start it only when a task needs it; after finishing, stop the ADB processes started for that task. A later task can start it again.
 
 ## Before using ADB
 

@@ -35,7 +35,7 @@ class AndroidExtensionTests(unittest.TestCase):
         self.base = Path(fixture.name)
         self.package = self.base / "移动 Package"
         self.package.mkdir()
-        for marker in ("codex.exe", "env.ps1"):
+        for marker in ("run-ai.ps1", "env.ps1"):
             (self.package / marker).write_bytes(b"synthetic marker")
         self.server = self.package / SERVER
         self.server.parent.mkdir(parents=True)

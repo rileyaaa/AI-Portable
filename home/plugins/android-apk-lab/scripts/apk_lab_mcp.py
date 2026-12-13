@@ -64,7 +64,7 @@ def find_package_root() -> pathlib.Path:
     if RAW_PLUGIN_ROOT != root / "home" / "plugins" / "android-apk-lab":
         raise RuntimeError("APK Lab must run from home/plugins/android-apk-lab")
     _reject_raw_reparse_chain(pathlib.Path(root.anchor), RAW_PLUGIN_ROOT)
-    for marker in ("codex.exe", "env.ps1"):
+    for marker in ("run-ai.ps1", "env.ps1"):
         path = root / marker
         if _raw_is_reparse_or_symlink(path):
             raise RuntimeError(f"portable root marker may not be a link: {path}")

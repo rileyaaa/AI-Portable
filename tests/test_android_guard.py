@@ -33,7 +33,7 @@ class AndroidGuardTests(unittest.TestCase):
         self.old = self.base / "旧 Package"
         for root in (self.package, self.old):
             root.mkdir()
-            for marker in ("codex.exe", "env.ps1"):
+            for marker in ("run-ai.ps1", "env.ps1"):
                 (root / marker).write_bytes(b"synthetic marker")
         (self.package / SCRIPTS).mkdir(parents=True)
         self.guard_path = self.package / SCRIPTS / "portable_guard.py"
@@ -169,7 +169,7 @@ class AndroidGuardTests(unittest.TestCase):
         with self.assertRaises(self.guard.PortablePathError):
             self.guard.ensure_tree_has_no_reparse(self.package, source)
         self.assertEqual(sorted(path.name for path in self.old.iterdir()),
-                         ["codex.exe", "env.ps1"])
+                         ["env.ps1", "run-ai.ps1"])
 
 
     def test_atomic_writer_stages_only_in_package_tmp(self):
@@ -194,7 +194,7 @@ class AndroidGuardTests(unittest.TestCase):
                 self.guard.atomic_write_text(self.package, output, "replacement")
             create_temp.assert_not_called()
         self.assertFalse(output.parent.exists())
-        self.assertEqual(sorted(p.name for p in self.old.iterdir()), ["codex.exe", "env.ps1"])
+        self.assertEqual(sorted(p.name for p in self.old.iterdir()), ["env.ps1", "run-ai.ps1"])
 
     def test_atomic_writer_rejects_file_tmp_before_output_creation(self):
         scratch = self.package / "tmp"

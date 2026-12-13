@@ -29,7 +29,7 @@ function Assert-SetupPathAncestors([string]$Path) {
 }
 
 Assert-SetupPathAncestors $PSCommandPath
-foreach ($marker in @('codex.exe','env.ps1')) {
+foreach ($marker in @('run-ai.ps1','env.ps1')) {
     $markerPath = Join-Path $Root $marker
     Assert-SetupPathAncestors $markerPath
     if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { throw 'Current tool directory is not a valid portable package.' }

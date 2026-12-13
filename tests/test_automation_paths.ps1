@@ -121,7 +121,7 @@ try {
     Write-Output 'PASS persistent browser data, browser/cleanup mutual exclusion and unsafe state rejection'
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         # Run the complete real cache cleaner only against synthetic Windows state.
-        foreach ($marker in @('codex.exe','run-codex.ps1','env.ps1')) {
+        foreach ($marker in @('run-ai.ps1','run-codex.ps1','env.ps1')) {
             [IO.File]::WriteAllText((Join-Path $fixture $marker), 'synthetic fixture')
         }
         $fixtureWork = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'work')

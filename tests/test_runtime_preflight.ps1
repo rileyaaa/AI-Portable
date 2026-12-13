@@ -50,21 +50,21 @@ try {
         $CaseRoot = Join-Path $FixtureRoot $Case
         $Package = Join-Path $CaseRoot ('portable ' + [char]0x4FBF + [char]0x643A)
         [void][IO.Directory]::CreateDirectory((Join-Path $Package 'tool'))
-        [void][IO.Directory]::CreateDirectory((Join-Path $Package 'codex-resources'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $Package 'cores/codex/codex-resources'))
         [void][IO.Directory]::CreateDirectory((Join-Path $Package 'home/.sandbox-bin'))
         $Files = [ordered]@{}
-        foreach ($Relative in @('codex.exe','codex-command-runner.exe','codex-package.json','codex-resources/codex-command-runner.exe')) {
+        foreach ($Relative in @('cores/codex/codex.exe','cores/codex/codex-command-runner.exe','cores/codex/codex-package.json','cores/codex/codex-resources/codex-command-runner.exe')) {
             $Path = Join-Path $Package $Relative
             [IO.File]::WriteAllText($Path, ('synthetic runtime ' + $Relative), $Utf8)
             $Files[$Relative] = @{ sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
         }
-        $Manifest = Join-Path $Package 'tool/runtime-manifest.json'
+        $Manifest = Join-Path $Package 'cores/codex/runtime-manifest.json'
         [IO.File]::WriteAllText($Manifest, (@{version='0.177.3';target='x86_64-pc-windows-msvc';files=$Files} | ConvertTo-Json -Depth 8), $Utf8)
         $ManifestHash = (Get-FileHash -LiteralPath $Manifest -Algorithm SHA256).Hash
-        $Resource = Join-Path $Package 'codex-resources/codex-command-runner.exe'
+        $Resource = Join-Path $Package 'cores/codex/codex-resources/codex-command-runner.exe'
         $ExpectedSuccess = $Case -in @('valid','stale-cache')
         switch ($Case) {
-            'metadata-tamper' { [IO.File]::WriteAllText((Join-Path $Package 'codex-package.json'), '{}', $Utf8) }
+            'metadata-tamper' { [IO.File]::WriteAllText((Join-Path $Package 'cores/codex/codex-package.json'), '{}', $Utf8) }
             'manifest-tamper' { [IO.File]::WriteAllText($Manifest, 'untrusted invalid JSON', $Utf8) }
             'resource-tamper' { [IO.File]::WriteAllText($Resource, 'changed', $Utf8) }
             'missing-resource' { [IO.File]::Delete($Resource) }
@@ -76,7 +76,7 @@ try {
                 [void](New-Item -ItemType $Kind -Path $Resource -Target $Outside)
             }
             { $_ -in @('fresh-cache-tamper','stale-cache') } {
-                $Source = Join-Path $Package 'codex-command-runner.exe'
+                $Source = Join-Path $Package 'cores/codex/codex-command-runner.exe'
                 $Cache = Join-Path $Package 'home/.sandbox-bin/codex-command-runner-0.177.3.exe'
                 $Length = (Get-Item -LiteralPath $Source).Length
                 [IO.File]::WriteAllText($Cache, (('X' * $Length) -join ''), $Utf8)

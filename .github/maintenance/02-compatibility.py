@@ -17,8 +17,8 @@ import subprocess
 import tempfile
 
 REQUIRED = {
-    "codex.exe", "codex-code-mode-host.exe", "codex-command-runner.exe",
-    "codex-windows-sandbox-setup.exe", "codex-path/rg.exe", "codex-package.json"
+    "cores/codex/codex.exe", "cores/codex/codex-code-mode-host.exe", "cores/codex/codex-command-runner.exe",
+    "cores/codex/codex-windows-sandbox-setup.exe", "cores/codex/codex-path/rg.exe", "cores/codex/codex-package.json"
 }
 NORMAL = {
     "CODEX_PORTABLE_PROFILE": "strict",
@@ -82,7 +82,7 @@ def pin(source: str, variable: str) -> str:
 
 
 def source_check(root: Path) -> dict:
-    manifest = json.loads(txt(root, "tool/runtime-manifest.json"))
+    manifest = json.loads(txt(root, "cores/codex/runtime-manifest.json"))
     version = manifest.get("version")
     check(isinstance(version, str) and
           re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", version) is not None,
@@ -99,14 +99,14 @@ def source_check(root: Path) -> dict:
           "bin/codex-exec-server.exe", "Standalone server omission policy changed")
     check(not (root / "codex-exec-server.exe").exists() and
           not (root / "codex-voice-host.exe").exists() and
-          not (root / "codex-resources/voice").exists() and
-          (root / "codex-resources").is_dir(),
+          not (root / "cores/codex/codex-resources/voice").exists() and
+          (root / "cores/codex/codex-resources").is_dir(),
           "Voice or standalone server returned, or resources folder missing")
     for name, record in files.items():
         regular(root / name)
         check(sha256(root / name) == record["sha256"],
               "Verified runtime SHA-256 mismatch: " + name)
-    meta = json.loads(txt(root, "codex-package.json"))
+    meta = json.loads(txt(root, "cores/codex/codex-package.json"))
     check(meta.get("version") == version and
           meta.get("target") == "x86_64-pc-windows-msvc" and
           meta.get("entrypoint") == "codex.exe" and
@@ -119,15 +119,15 @@ def source_check(root: Path) -> dict:
     check(re.findall(r'\$ExpectedCodexVersion\s*=\s*"([^"]+)"', launcher) == [version],
           "Launcher version mismatch")
     check(pin(launcher, "ExpectedRuntimeManifestSha256") ==
-          sha256(root / "tool/runtime-manifest.json"),
+          sha256(root / "cores/codex/runtime-manifest.json"),
           "Launcher manifest pin mismatch")
     for file, var in [
-        ("codex.exe", "ExpectedCodexSha256"),
-        ("codex-code-mode-host.exe", "ExpectedCodeModeHostSha256"),
+        ("cores/codex/codex.exe", "ExpectedCodexSha256"),
+        ("cores/codex/codex-code-mode-host.exe", "ExpectedCodeModeHostSha256"),
     ]:
         check(pin(launcher, var) == files[file]["sha256"],
               "Launcher native binary pin mismatch: " + file)
-    check(re.search(r"'" + files["codex.exe"]["sha256"] +
+    check(re.search(r"'" + files["cores/codex/codex.exe"]["sha256"] +
                     r"'\s*=\s*'" + re.escape(version) + r"'", login) is not None,
           "Login client version/hash mapping missing")
     run_bytes = binary(root, "run-codex.ps1")
@@ -197,7 +197,7 @@ def source_check(root: Path) -> dict:
           "'CODEX_TUI_FULLSCREEN_TRANSCRIPT'" in allowlist[1],
           "Fullscreen preference is not in the local override allowlist")
     attributes = txt(root, ".gitattributes")
-    for name in REQUIRED - {"codex-package.json"}:
+    for name in REQUIRED - {"cores/codex/codex-package.json"}:
         check(name + " filter=lfs diff=lfs merge=lfs -text" in attributes,
               "Native binary not Git LFS-tracked: " + name)
     # The sole development workflow builds artifacts without publishing.
@@ -306,7 +306,7 @@ def native_check(root: Path, info: dict) -> None:
                 env[name] = str(path)
             env["PIP_CONFIG_FILE"] = "nul"
             env["PYTHONDONTWRITEBYTECODE"] = "1"
-            cli = root / "codex.exe"
+            cli = root / "cores/codex/codex.exe"
             check(run_exe(cli, ["--version"], env) == "codex-cli " + info["version"],
                   "Real binary version differs from pinned manifest")
             catalog = json.loads(run_exe(cli, ["debug", "models", "--bundled"], env))

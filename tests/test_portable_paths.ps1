@@ -123,7 +123,7 @@ try {
     $OldLocalBefore = [IO.File]::ReadAllText($OldLocal)
     $UnrelatedLocalBefore = [IO.File]::ReadAllText($UnrelatedLocal)
     Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'env.ps1') -Destination (Join-Path $CurrentRoot 'env.ps1')
-    [IO.File]::WriteAllText((Join-Path $CurrentRoot 'codex.exe'), 'synthetic marker; never executable', $Utf8)
+    [IO.File]::WriteAllText((Join-Path $CurrentRoot 'run-ai.ps1'), 'synthetic marker; never executable', $Utf8)
     Set-SyntheticLocalEnv $CurrentRoot
     $WorkerPath = Join-Path $FixtureRoot 'env-worker.ps1'
     $WorkerSource = @'

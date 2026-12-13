@@ -151,7 +151,7 @@ class RuntimeUpgradeOverlayTest(unittest.TestCase):
         for name, contents in LICENSES.items():
             before[f"tool/licenses/codex/{name}"] = contents.replace(b"\n", b"\r\n")
         pins = {n: {"sha256": sha256(before[n])} for n in u.UPSTREAM}
-        before["tool/runtime-manifest.json"] = json.dumps({
+        before["cores/codex/runtime-manifest.json"] = json.dumps({
             "version": OLD, "target": u.TARGET, "files": pins,
             "excluded_components": {"voice": {}, "duplicate_sandbox_resources": {},
                                     "standalone_exec_server": {}},
@@ -165,7 +165,7 @@ class RuntimeUpgradeOverlayTest(unittest.TestCase):
         ).encode("utf-8")
         before.update({n: launcher for n in u.MODE_LAUNCHERS})
         before.update({n: f"# {OLD} {OLD}\r\n".encode() for n in u.MODE_ENVS})
-        before["login-json.ps1"] = (f"'{pins['codex.exe']['sha256']}' = '{OLD}'\r\n").encode()
+        before["login-json.ps1"] = (f"'{pins['cores/codex/codex.exe']['sha256']}' = '{OLD}'\r\n").encode()
         before["tool/package-release.py"] = f'AI_CODEX_VERSION = "{OLD}"\n'.encode()
         before["tests/check_r4_launcher_policy.py"] = f"manifest['version'] == '{OLD}'\n".encode()
         before["tests/test_runtime_preflight.ps1"] = f"# {OLD} {OLD} {OLD}\r\n".encode()
@@ -181,9 +181,9 @@ class RuntimeUpgradeOverlayTest(unittest.TestCase):
         self.original = snapshot(self.source, u.ALLOWED)
         self.index = (self.source / ".git/index").read_bytes()
         # This is real git-lfs, not a fake clean filter or a fixture-written pointer.
-        pointer = self.git(self.source, "show", ":codex.exe")
-        self.assertIn(sha256(before["codex.exe"]).encode(), pointer)
-        self.assertNotEqual(pointer, before["codex.exe"])
+        pointer = self.git(self.source, "show", ":cores/codex/codex.exe")
+        self.assertIn(sha256(before["cores/codex/codex.exe"]).encode(), pointer)
+        self.assertNotEqual(pointer, before["cores/codex/codex.exe"])
         self.assert_original_unchanged()
 
     def make_release_inputs(self):
@@ -275,7 +275,7 @@ class RuntimeUpgradeOverlayTest(unittest.TestCase):
         self.assertIn(b"\r\n", self.original["tool/licenses/codex/LICENSE"][0])
         self.assertEqual(changes["tool/licenses/codex/LICENSE"], LICENSES["LICENSE"])
         self.assertEqual(self.git(target, "show", ":tool/licenses/codex/LICENSE"), LICENSES["LICENSE"])
-        self.assertIn(sha256(changes["codex.exe"]).encode(), self.git(target, "show", ":codex.exe"))
+        self.assertIn(sha256(changes["cores/codex/codex.exe"]).encode(), self.git(target, "show", ":cores/codex/codex.exe"))
         log = io.StringIO()
         self.assertEqual(self.index_check(target, stdout=log), 0)
         self.assertIn("STAGED_EXACT_ALLOWLIST=PASS", log.getvalue())

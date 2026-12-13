@@ -1,5 +1,6 @@
 name: AI Portable Windows integration
 on:
+  workflow_dispatch:
   push:
     branches: [dev/ai-portable]
     paths: ['.github/workflows/ai-windows.yml', 'ci/ai-windows/**']
@@ -36,7 +37,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_codex_manual_login','test_mode_copies','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
