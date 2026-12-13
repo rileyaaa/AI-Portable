@@ -287,3 +287,41 @@ test('offline npm run resolves a plain node command from the package, not cwd or
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), win ? process.version : 'CURRENT_PACKAGE');
 });
+
+test('npm and Corepack keep provider state separate even when package-local paths are stale', async t => {
+  const f = fixture(t);
+  const at = relative => path.resolve(f.root, relative);
+  const google = {
+    ANTIGRAVITY_PORTABLE_ROOT: f.root, ANTIGRAVITY_PORTABLE_HOME: at('antigravity/home'),
+    HOME: at('antigravity/home'), XDG_CACHE_HOME: at('antigravity/cache/xdg'),
+  };
+  const codex = {CODEX_HOME: at('home')};
+  for (const [side, relative] of [['codex', 'home-runtime'], ['google', 'antigravity/home']]) {
+    fs.mkdirSync(at(relative), {recursive: true});
+    fs.writeFileSync(at(relative + '/.npmrc'), 'tag=' + side + '\n');
+  }
+  const session = at('antigravity/tmp/' + 'a'.repeat(32));
+  const googleCache = at('antigravity/cache/npm');
+  for (const create of [portableEnvironment, corepackEnvironment]) {
+    const expected = create(f.root, {...google, TEMP: session});
+    const inherited = create(f.root, {...f.env, ...google, TEMP: session});
+    for (const env of [expected, inherited]) {
+      assert.equal(env.NPM_CONFIG_CACHE, googleCache);
+      assert.equal(env.NPM_CONFIG_PREFIX, at('antigravity/cache/npm-prefix'));
+      assert.equal(env.NPM_CONFIG_USERCONFIG, at('antigravity/home/.npmrc'));
+      assert.equal(env.NPM_CONFIG_GLOBALCONFIG, path.join(googleCache, 'global.npmrc'));
+      assert.equal(env.NODE_REPL_HISTORY, at('antigravity/home/.node_repl_history'));
+      for (const key of ['TEMP', 'TMP', 'TMPDIR']) assert.equal(env[key], session);
+      const npm = {...f, env};
+      const cfg = await actualConfig(npm, plan(npm, 'npm', ['prefix']).args);
+      assert.equal(cfg.get('tag'), 'google');
+    }
+    const back = create(f.root, {...inherited, ...codex});
+    for (const [key, value] of Object.entries(f.env)) {
+      if (typeof value === 'string' && path.isAbsolute(value) && key !== 'PATH')
+        assert.equal(back[key], value, key);
+    }
+    const npm = {...f, env: back};
+    assert.equal((await actualConfig(npm, plan(npm, 'npm', ['prefix']).args)).get('tag'), 'codex');
+  }
+});

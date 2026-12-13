@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-14 工具子进程隔离、编译缓存识别和测试超时
+
+- Google 环境下，缺失的 npm 路径原来会回退到另一端，包内的旧设置也可能让 npm 使用错误的用户配置。现在 npm、npx 和 Corepack 按启动器的专属布局恢复路径，带回 Codex 的 Google 路径不沿用。pip、pip3 等入口也区分两套工具环境；启动离线构建子进程前，清除旧 Python 安装设置并限定工具查找路径。命令别名不是选择器：测试两端时必须传各自的启动器标记。Windows 验收对 Google 注入另一端的旧路径，检查返回值和实际配置。
+- 过去只看 Node 缓存文件名，符合命名的普通文档也可能出现在删除清单。现对原有范围增加 [Node 26.14.0 头部](https://github.com/nodejs/node/blob/v26.14.0/src/compile_cache.h#L113-L118)和 [V8 x64 结构](https://github.com/nodejs/node/blob/v26.14.0/deps/v8/src/snapshot/code-serializer.h#L118-L127)检查：核对外层标记及长度、V8 标记高位和内层长度。无法识别的记录（包括不是 V8 字节码的 TypeScript 转写结果）保留；不执行或反序列化缓存，不等同于验证完整内容。
+- Linux 离线测试：原包 npm 11.21.3 配合 Node 26.14.0 全部 17 组通过，包内 pip 26.1.2 共 11 组和配置隔离 1 组通过。PowerShell 7 的实际预览、冻结和删除函数使用 Node 24.24.0 与 26.14.0 生成的 7 份已知记录和 31 份保留样本。已知记录全部移除，误删 30 → 0；锁定、只读、硬链接和替换样本均保留。Windows 另测解压包中的 Node 真实记录和 4 个修改头部的副本。
+- [Windows #49158166515](https://github.com/rileyaaa/Portable/actions/runs/49158166515) 在工具搜索回归的 20 秒等待内没有返回，未确定具体耗时点。改为只遍历启动器和外层 try 的语句，不再两次遍历所有函数体；增加阶段标记与 40 秒总上限，保留原生 cmd 的 5 秒限制和实际命令来源断言。主机模式 4 组和两项负例通过，不能替代 Windows 结果。
+
 ## 2026-12-14 搬移后优先调用当前包里的工具
 
 - 原 npm、npx 和 Corepack 的首个 Node 已固定，但 npm 脚本仍可能从旧包目录、空路径或工作目录选到同名程序。现在把当前包的 Node、工具箱与 Python 放在搜索路径最前，继承项只保留本包工具、当前 AI 的指定工具目录和识别到的 Windows 系统目录。Codex 启动器、两份模式模板及生成的子进程设置也与 Google 一致，给 cmd 传递 `NoDefaultCurrentDirectoryInExePath`。这是默认命令查找规则，不限制显式路径或 npm 提供的项目本地命令。

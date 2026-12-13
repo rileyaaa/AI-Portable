@@ -63,30 +63,67 @@ def _configure_portable_environment(root: Path, env: dict[str, str]) -> None:
                     or getattr(info, 'st_file_attributes', 0) & 0x400):
                 raise RuntimeError(f'Unsafe portable directory: {item}')
     inspect_directory(root, False)
+    if os.pathsep in str(root):
+        raise RuntimeError('Unsupported package search path')
+    inherited = {name.upper(): value for name, value in env.items()}
+    # Only the paired launcher markers for this copy can select Google state.
+    google = ('CODEX_HOME' not in inherited
+              and Path(inherited.get('ANTIGRAVITY_PORTABLE_ROOT', '')) == root
+              and Path(inherited.get('ANTIGRAVITY_PORTABLE_HOME', '')) == root / 'antigravity/home')
+    profile = root / 'antigravity' if google else root
+    home = 'home' if google else 'home-runtime'
     defaults = {
-        'HOME': 'home-runtime', 'USERPROFILE': 'home-runtime',
-        'APPDATA': 'appdata', 'LOCALAPPDATA': 'localappdata',
+        'HOME': home, 'USERPROFILE': home,
+        'APPDATA': 'appdata/roaming' if google else 'appdata',
+        'LOCALAPPDATA': 'appdata/local' if google else 'localappdata',
         'TEMP': 'tmp', 'TMP': 'tmp', 'TMPDIR': 'tmp',
-        'PIP_CACHE_DIR': 'cache/pip',
+        'PIP_CACHE_DIR': 'cache/pip', 'PYTHONUSERBASE': 'cache/python-userbase',
+        'PYTHONPYCACHEPREFIX': 'cache/pycache',
     }
     resolved = {}
     for key, relative in defaults.items():
-        # Retain valid package-local session directories. Do not probe stale
-        # outside locations before replacing them with package defaults.
-        inherited = next((value for name, value in env.items()
-                          if name.upper() == key), '')
-        candidate = root / relative
-        if inherited and os.path.isabs(inherited):
-            path = Path(os.path.abspath(inherited))
-            if path.is_relative_to(root):
+        # Retain valid session directories only for the active profile.
+        candidate = profile / relative
+        value = inherited.get(key)
+        if value and os.path.isabs(value):
+            path = Path(os.path.abspath(value))
+            if path.is_relative_to(profile) and (google or not path.is_relative_to(root / 'antigravity')):
                 candidate = path
         inspect_directory(candidate, True)
         resolved[key] = str(candidate)
+
+    # -E -s protects the first interpreter only. An offline wheel backend
+    # starts a fresh process, and tools it looks up must use this copy too.
+    search = [root / 'tool/python', root / 'tool/bin']
+    extras = {profile / 'cache' / part for part in
+              ('python-userbase/Scripts', 'npm-prefix', 'npm-prefix/node_modules/.bin', 'pnpm')}
+    system = set()
+    windows = Path(inherited.get('SYSTEMROOT', ''))
+    if os.name == 'nt' and windows.is_absolute():
+        system = {windows / part for part in
+                  ('.', 'System32', 'System32/Wbem', 'System32/WindowsPowerShell/v1.0')}
+    for entry in inherited.get('PATH', '').split(os.pathsep):
+        if not Path(entry).is_absolute():
+            continue
+        path = Path(os.path.abspath(entry))
+        if path in system or path.is_relative_to(root / 'tool') or path in extras:
+            search.append(path)
+    selected = []
+    for directory in dict.fromkeys(search):
+        if directory not in system:
+            try:
+                inspect_directory(directory, False)
+            except FileNotFoundError:
+                continue  # Optional packaged tools need not be installed.
+        selected.append(str(directory))
     for name in list(env):
-        if name.upper() in {*defaults, 'PIP_CONFIG_FILE'}:
+        if name.upper() in {*defaults, 'PIP_CONFIG_FILE', 'PYTHONHOME', 'PYTHONPATH',
+                            'PATH', 'PYTHONNOUSERSITE', 'PYTHONDONTWRITEBYTECODE',
+                            'NODEFAULTCURRENTDIRECTORYINEXEPATH'}:
             del env[name]
     env.update(resolved)
-    env['PIP_CONFIG_FILE'] = os.devnull
+    env.update(PIP_CONFIG_FILE=os.devnull, PATH=os.pathsep.join(selected), PYTHONNOUSERSITE='1',
+               PYTHONDONTWRITEBYTECODE='1', NoDefaultCurrentDirectoryInExePath='1')
 
 
 # pip otherwise accepts every inherited PIP_* key as an option, even with

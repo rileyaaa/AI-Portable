@@ -249,6 +249,15 @@ def verify_pip(entry, cache):
         env.update(PATH=str(cmd.parent), HOME=tmp, USERPROFILE=tmp, APPDATA=tmp, LOCALAPPDATA=tmp,
                    TEMP=tmp, TMP=tmp, TMPDIR=tmp, PIP_CACHE_DIR=str(cache), PIP_NO_INDEX="1",
                    PIP_DISABLE_PIP_VERSION_CHECK="1")
+        if entry == "pip3.cmd":
+            # Reproduce the Google launcher rather than treating a bare
+            # PIP_CACHE_DIR from the other profile as authoritative.
+            profile = root / "antigravity"
+            env.update(ANTIGRAVITY_PORTABLE_ROOT=str(root),
+                       ANTIGRAVITY_PORTABLE_HOME=str(profile / "home"),
+                       HOME=str(profile / "home"), USERPROFILE=str(profile / "home"),
+                       XDG_CACHE_HOME=str(profile / "cache/xdg"),
+                       PIP_CACHE_DIR=str(root / "cache/pip"))
         check = subprocess.run([str(cmd), "/d", "/v:off", "/c", "tool\\bin\\" + entry, "cache", "dir"],
                                cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, timeout=60, check=True)
@@ -293,7 +302,6 @@ discard = [
     f"{session}/pycache/{key}.cpython-314.pyc",
     f"{session}/npm/_cacache/index-v5/ab/cd/" + "c"*60,
     "antigravity/cache/pip/http-v2/a/b/c/d/e/abcde" + "c"*51 + ".body",
-    f"antigravity/cache/node/v24.0.0-x64-{key[:8]}/{key[8:16]}",
     *known,
     "cache/browser/runtime/npm-cache/_cacache/index-v5/ab/cd/" + key + "a"*28,
     "cache/browser/runtime/npm-cache/_cacache/content-v2/sha512/ab/cd/" + key + "a"*92,
@@ -306,6 +314,7 @@ keep = [*unrelated, f"{session}/pycache/notes.txt", f"{session}/work.txt",
         f"cache/browser/runtime/npm-cache/{key}.npmrc",
         f"home/skills/{key}/SKILL.md", f"antigravity/home/.gemini/config/skills/{key}/SKILL.md",
         f"home/sessions/{key}.jsonl", f"antigravity/home/.gemini/antigravity-cli/{key}.db",
+        f"antigravity/cache/node/v24.0.0-x64-{key[:8]}/{key[8:16]}",
         f"antigravity/cache/node/{key[:8]}", f"work/{key}.txt"]
 owned = []
 try:
@@ -331,13 +340,20 @@ const path = require("node:path");
 const root = process.cwd();
 const wrapper = require("./tool/node/portable-npm.js");
 const env = wrapper.corepackEnvironment(root, process.env);
+for (const [field, suffix] of Object.entries({
+  NPM_CONFIG_CACHE: "cache/npm", NPM_CONFIG_PREFIX: "cache/npm-prefix",
+  NPM_CONFIG_USERCONFIG: "home/.npmrc", NPM_CONFIG_GLOBALCONFIG: "cache/npm/global.npmrc",
+})) {
+  if (env[field] !== path.join(root, "antigravity", suffix)) throw new Error(field);
+}
 for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE_DIR", "PNPM_STORE_DIR"]) {
   const leaf = field === "COREPACK_HOME" ? "corepack" : "pnpm-store";
   if (env[field] !== path.join(root, "antigravity", "cache", leaf)) throw new Error(field);
 }
 """
     probe_env = dict(env, ANTIGRAVITY_PORTABLE_ROOT=str(root), ANTIGRAVITY_PORTABLE_HOME=env["HOME"],
-                     XDG_CACHE_HOME=str(root / "antigravity/cache/xdg"), COREPACK_HOME=str(root / "cache"))
+                     XDG_CACHE_HOME=str(root / "antigravity/cache/xdg"), COREPACK_HOME=str(root / "cache"),
+                     NPM_CONFIG_CACHE=str(root / "cache/npm"), NPM_CONFIG_USERCONFIG=str(root / "home-runtime/.npmrc"))
     probe_env.pop("NODE_COMPILE_CACHE")
     subprocess.run([str(root / "tool/node/node.exe"), "-e", cache_probe], cwd=root, env=probe_env,
                    timeout=30, check=True, stdin=subprocess.DEVNULL)
@@ -346,7 +362,21 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
     records = [p for p in node_dir.rglob("*") if p.is_file() and p not in before]
     if not records:
         raise AssertionError("packaged Node emitted no compile cache")
+    # A filename-shaped user note and broken records belong in neither
+    # the preview nor the actual deletion. Only mutate disposable copies.
+    sample = records[0].read_bytes()
+    node_controls = {}
+    for offset in (0, 8, 22, 40):
+        changed = bytearray(sample)
+        changed[offset] ^= 1
+        path = records[0].with_name(uuid.uuid4().hex[:8])
+        with path.open("xb") as f:
+            owned.append(path)
+            f.write(changed)
+        node_controls[path] = bytes(changed)
     preview = run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
+    if any(p.name.encode() in preview for p in node_controls):
+        raise AssertionError("unrecognized Node record appeared in cleanup preview")
 
     def planned(output):
         return {name for name in contents if Path(name).name.encode() in output}
@@ -399,9 +429,12 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
         raise AssertionError("preservation failure")
     if marker.read_bytes() != identity:
         raise AssertionError("Simple cache marker was modified")
+    if any(p.read_bytes() != expected for p, expected in node_controls.items()):
+        raise AssertionError("unrecognized Node record not preserved")
     if any(p.exists() for p in records):
         raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
     print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, orphan, truncated, mixed and junction skipped")
+    print(f"PASS Node cache: packaged records removed={len(records)}, altered headers retained={len(node_controls)}")
     print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
 finally:
     for p in owned:

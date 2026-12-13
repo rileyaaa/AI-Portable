@@ -90,6 +90,87 @@ class PackagedPipPathTests(unittest.TestCase):
             self.assertIn(b"unsafe pip path or mode", child.stderr)
         return child.stdout, json.loads(rows[0].split(b"=", 1)[1])
 
+    def test_standalone_pip_backend_uses_this_python_not_an_old_installation(self):
+        # The shim's -E -s flags protect the first process only. Exercise a
+        # real offline metadata child; the marker executables are never run.
+        source = self.package / "local wheel source"
+        python = self.package / "tool/python"
+        source.mkdir()
+        python.mkdir()
+        name = "python.exe" if os.name == "nt" else "python"
+        for directory in (self.foreign, source, python):
+            marker = directory / name
+            marker.write_bytes(b"lookup marker only")
+            marker.chmod(0o700)
+        (source / "pyproject.toml").write_text(
+            '[build-system]\nrequires=[]\nbuild-backend="qa_backend"\nbackend-path=["."]\n',
+            encoding="utf-8")
+        (source / "qa_backend.py").write_text("""
+import json, os, shutil, sys
+from pathlib import Path
+
+def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
+    info = Path(metadata_directory) / "routing_marker-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\\nName: routing-marker\\nVersion: 1.0\\n\\n")
+    state = {key: os.environ.get(key) for key in
+             ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PYTHONPYCACHEPREFIX",
+              "PYTHONNOUSERSITE", "PIP_CACHE_DIR", "PATH")}
+    state.update(selected=shutil.which("python"), imports=sys.path)
+    Path("observed.json").write_text(json.dumps(state), encoding="utf-8")
+    return info.name
+""", encoding="utf-8")
+        for alias in ("pip", "pip3"):
+            google = alias == "pip3"
+            local = self.package / "antigravity" if google else self.package
+            state = local / "cache" if google else local / "tmp" / ("session-state-" + "1" * 32)
+            inherited = dict(PATH=os.pathsep.join((".", str(self.foreign), "", str(python))),
+                             PYTHONPATH=str(self.foreign), PYTHONUSERBASE=str(self.foreign / "usersite"),
+                             PIP_CACHE_DIR=str(state / "pip"), PYTHONPYCACHEPREFIX=str(state / "pycache"))
+            if google:
+                inherited.update(ANTIGRAVITY_PORTABLE_ROOT=str(self.package),
+                    ANTIGRAVITY_PORTABLE_HOME=str(local / "home"), HOME=str(local / "home"),
+                    XDG_CACHE_HOME=str(local / "cache/xdg"), PYTHONHOME=str(self.foreign / "old-python"))
+            with self.subTest(alias=alias):
+                observation = source / "observed.json"
+                observation.unlink(missing_ok=True)
+                self.real_pip("install", "--dry-run", "--no-index", "--no-build-isolation",
+                              *RESTRICTIONS, source, env=inherited, mode=alias)
+                actual = json.loads(observation.read_text(encoding="utf-8"))
+                self.assertEqual(Path(actual["selected"]), python / name)
+                self.assertIsNone(actual["PYTHONPATH"])
+                self.assertIsNone(actual["PYTHONHOME"])
+                self.assertNotIn(str(self.foreign), actual["PATH"].split(os.pathsep))
+                self.assertNotIn(str(self.foreign), actual["imports"])
+                self.assertEqual(actual["PYTHONNOUSERSITE"], "1")
+                self.assertEqual(actual["PYTHONUSERBASE"], str(local / "cache/python-userbase"))
+                self.assertEqual(actual["PYTHONPYCACHEPREFIX"], str(state / "pycache"))
+                self.assertEqual(actual["PIP_CACHE_DIR"], str(state / "pip"))
+
+    def test_python_keeps_only_current_profile_directories_and_tools(self):
+        configure = runpy.run_path(str(self.package / HELPER))["_configure_portable_environment"]
+        google = self.package / "antigravity"
+        script = Path("cache/python-userbase/Scripts")
+        tool = self.package / "tool/git/cmd"
+        for path in (tool, google / script, self.package / script):
+            path.mkdir(parents=True)
+        for active, other in ((google, self.package), (self.package, google)):
+            with self.subTest(active=active.name):
+                env = {"Path": os.pathsep.join(map(str, (self.foreign, other / script, tool, active / script))),
+                       "PYTHONUSERBASE": str(other / "cache/python-userbase"),
+                       "PIP_CACHE_DIR": str(other / "cache/pip"),
+                       "PYTHONPYCACHEPREFIX": str(other / "cache/pycache")}
+                if active == google:
+                    env.update(ANTIGRAVITY_PORTABLE_ROOT=str(self.package),
+                               ANTIGRAVITY_PORTABLE_HOME=str(google / "home"))
+                configure(self.package, env)
+                self.assertEqual(env["PIP_CACHE_DIR"], str(active / "cache/pip"))
+                self.assertEqual(env["PYTHONUSERBASE"], str(active / "cache/python-userbase"))
+                self.assertEqual(env["PYTHONPYCACHEPREFIX"], str(active / "cache/pycache"))
+                self.assertEqual(env["PATH"].split(os.pathsep), list(map(str, (
+                    self.package / "tool/bin", tool, active / script))))
+                self.assertNotIn("Path", env)
+
     def test_early_help_uses_the_public_command_not_the_dispatch_helper(self):
         for mode, args, usage in (
             ("pip", [], b"pip <command>"),

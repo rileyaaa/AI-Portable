@@ -60,10 +60,25 @@ class ModeCopyTests(unittest.TestCase):
             worker.write_text(r"""
 param($Launcher)
 $ErrorActionPreference = 'Stop'
+[Console]::WriteLine('MODE_STAGE=parse')
 $tokens = $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($Launcher, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'parse' }
-$functions = $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]}, $true)
+[Console]::WriteLine('MODE_STAGE=extract')
+# The launcher has two surrounding try/finally scopes. Visit only top-level
+# statements and their try bodies, never every token in every function body.
+function Get-LauncherStatements($block) {
+    foreach ($statement in $block.Statements) {
+        if ($statement -is [Management.Automation.Language.TryStatementAst]) {
+            Get-LauncherStatements $statement.Body
+        } elseif ($statement -is [Management.Automation.Language.FunctionDefinitionAst] -or
+                  $statement -is [Management.Automation.Language.PipelineAst]) {
+            $statement
+        }
+    }
+}
+$statements = @(Get-LauncherStatements $ast.EndBlock)
+$functions = @($statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] })
 foreach ($name in 'Get-PortableFixedChildEnvironmentNames','Reset-CodexTrustedSystemEnvironment',
     'Set-ProcessEnvironmentValue','Set-CodexChildPortableEnvironment','Get-ConfiguredHeaderEnvironmentVariableNames',
     'Append-TomlSet','Convert-ToTomlString','Set-PortableProcessPath','Assert-PortablePath','Test-IsUnderDirectory') {
@@ -71,6 +86,7 @@ foreach ($name in 'Get-PortableFixedChildEnvironmentNames','Reset-CodexTrustedSy
     if ($definition.Count -ne 1) { throw $name }
     . ([scriptblock]::Create($definition[0].Extent.Text))
 }
+[Console]::WriteLine('MODE_STAGE=child')
 $root = Join-Path $PSScriptRoot 'current'
 $windowsHost = [Environment]::OSVersion.Platform -eq 'Win32NT'
 $PortableWindowsRoot = if ($windowsHost) { [Environment]::GetFolderPath('Windows') } else { $root }
@@ -84,12 +100,14 @@ Set-CodexChildPortableEnvironment $child
 if ($child.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] -cne '1') { throw 'child search' }
 if ($child.EnvironmentVariables['PATH'] -cne $ToolPaths[0]) { throw 'child PATH' }
 $Builder = New-Object Text.StringBuilder
-$line = $ast.FindAll({param($n) $n -is [Management.Automation.Language.CommandAst] -and
-    $n.Extent.Text.StartsWith('Append-TomlSet $Builder "NoDefaultCurrentDirectoryInExePath"')}, $true)
+[Console]::WriteLine('MODE_STAGE=shell')
+$line = @($statements | Where-Object { $_ -is [Management.Automation.Language.PipelineAst] -and
+    $_.Extent.Text.StartsWith('Append-TomlSet $Builder "NoDefaultCurrentDirectoryInExePath"') })
 if ($line.Count -ne 1) { throw 'missing shell search' }
 . ([scriptblock]::Create($line[0].Extent.Text))
 if ($Builder.ToString().Trim() -cne 'NoDefaultCurrentDirectoryInExePath = "1"') { throw 'shell search' }
 if ($windowsHost) {
+    [Console]::WriteLine('MODE_STAGE=cmd')
     $child.FileName = $env:ComSpec
     $child.WorkingDirectory = Join-Path $root 'work'
     $child.Arguments = '/d /c portable-marker'
@@ -105,9 +123,16 @@ if ($windowsHost) {
             env = {k: os.environ[k] for k in ("SystemRoot", "COMSPEC", "PATH", "WINDIR") if k in os.environ}
             env.update(HOME=tmp, TEMP=tmp, TMP=tmp, USERPROFILE=tmp, PSModuleAnalysisCachePath="NUL",
                        POWERSHELL_TELEMETRY_OPTOUT="1")
-            result = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", str(worker),
-                                     str(ROOT / "run-codex.ps1")], cwd=base, env=env, capture_output=True, timeout=20)
+            try:
+                result = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", str(worker),
+                                         str(ROOT / "run-codex.ps1")], cwd=base, env=env,
+                                        capture_output=True, timeout=40)
+            except subprocess.TimeoutExpired as error:
+                reached = [line for line in (error.stdout or b"").splitlines() if line.startswith(b"MODE_STAGE=")]
+                self.fail(f"tool lookup timed out; last marker: {reached[-1:]}")
             self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+            expected = b"MODE_STAGE=cmd" if os.name == "nt" else b"MODE_STAGE=shell"
+            self.assertIn(expected, result.stdout.splitlines())
 
     def test_common_mode_is_identical_to_root(self):
         for name in ("env.ps1", "run-codex.ps1"):

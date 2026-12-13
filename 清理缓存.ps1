@@ -582,6 +582,26 @@ function Get-PortableCleanupTargets {
     }
 }
 
+function Test-NodeCompileRecord($Item) {
+    # Only the x64 JavaScript format. Stripped TypeScript and other layouts
+    # have no recognized V8 header here. Do not deserialize the cache.
+    if ($Item.Length -le 52) { return $false }
+    $reader = $null
+    try {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Item.FullName))
+        $stream = $reader.BaseStream
+        if ($reader.ReadUInt32() -ne [Convert]::ToUInt32('8adfdbb2',16)) { return $false }
+        $stream.Position = 8 # Node's third uint32 is the cache size.
+        $length = $reader.ReadUInt32()
+        if ($length -le 32 -or 20L + $length -ne $stream.Length) { return $false }
+        $stream.Position = 22 # Top half of V8's magic number.
+        if ($reader.ReadUInt16() -ne 0xc0de) { return $false }
+        $stream.Position = 40 # Payload length within the aligned V8 header.
+        return (32L + $reader.ReadUInt32() -eq $length)
+    } catch { return $false }
+    finally { if ($null -ne $reader) { $reader.Dispose() } }
+}
+
 function Test-ChromiumSimpleIndex($Item) {
     # Chromium 158 FakeIndexData for an ordinary, unencrypted Simple HTTP cache.
     # A record header alone cannot distinguish a live cache from leftover files.
@@ -658,7 +678,10 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
     $relative = (Resolve-FullPath $Item.FullName).Substring((Resolve-FullPath $Directory).Length + 1).Replace('\','/')
     switch ($Kind) {
         'pyc' { return $Item.Name -cmatch '^.+\.cpython-314(?:\.opt-[12])?\.pyc$' }
-        'node-compile' { return $relative -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}$' }
+        'node-compile' {
+            return ($relative -cmatch '\Av[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}\z' -and
+                (Test-NodeCompileRecord $Item))
+        }
         'chromium-http' {
             # Windows Chromium may use a single Blockfile database instead of Simple.
             # Never select its index or any data segment for file-by-file removal.

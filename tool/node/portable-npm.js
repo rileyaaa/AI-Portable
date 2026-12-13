@@ -89,6 +89,26 @@ function setPortableToolSearch(root, env, google) {
   if (win) env.PATHEXT = '.COM;.EXE;.BAT;.CMD';
 }
 
+// Missing or stale package-local values must not switch providers. A
+// recognized Google profile has fixed paths except for the launcher's TEMP.
+function googleState(root, inherited) {
+  const keys = Object.keys(inherited).filter(key => key.toUpperCase() === 'TEMP');
+  const temp = keys.length === 1 && inherited[keys[0]];
+  const relative = temp && path.isAbsolute(temp) && path.relative(root, temp).split(path.sep).join('/');
+  const session = relative && /^antigravity\/tmp\/[0-9a-f]{32}$/i.test(relative) ? relative : 'antigravity/tmp';
+  return {
+    HOME: 'antigravity/home', USERPROFILE: 'antigravity/home',
+    APPDATA: 'antigravity/appdata/roaming', LOCALAPPDATA: 'antigravity/appdata/local',
+    PROGRAMDATA: 'antigravity/appdata/program', ALLUSERSPROFILE: 'antigravity/appdata/program',
+    TEMP: session, TMP: session, TMPDIR: session,
+    XDG_CONFIG_HOME: 'antigravity/appdata/config', XDG_DATA_HOME: 'antigravity/appdata/data',
+    XDG_STATE_HOME: 'antigravity/appdata/state', XDG_CACHE_HOME: 'antigravity/cache/xdg',
+    NPM_CONFIG_CACHE: 'antigravity/cache/npm', NPM_CONFIG_PREFIX: 'antigravity/cache/npm-prefix',
+    NPM_CONFIG_USERCONFIG: 'antigravity/home/.npmrc', NPM_CONFIG_GLOBALCONFIG: 'antigravity/cache/npm/global.npmrc',
+    NODE_REPL_HISTORY: 'antigravity/home/.node_repl_history',
+  };
+}
+
 function portableEnvironment(root, inherited) {
   const env = {...inherited};
   const google = isGoogleProfile(root, inherited);
@@ -104,6 +124,7 @@ function portableEnvironment(root, inherited) {
     NPM_CONFIG_USERCONFIG: 'home-runtime/.npmrc', NPM_CONFIG_GLOBALCONFIG: 'cache/npm/global.npmrc',
     NODE_REPL_HISTORY: 'home-runtime/.node_repl_history',
     NPM_CONFIG_STORE_DIR: store, PNPM_CONFIG_STORE_DIR: store, PNPM_STORE_DIR: store,
+    ...(google ? googleState(root, inherited) : {}),
   };
   const files = new Set(['NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG', 'NODE_REPL_HISTORY']);
   // Preserve the main launcher's package-local session caches. A stale inherited
@@ -111,10 +132,11 @@ function portableEnvironment(root, inherited) {
   for (const [key, relative] of Object.entries(values)) {
     let value = path.join(root, relative);
     const inheritedName = Object.keys(inherited).find(name => name.toUpperCase() === key);
-    if (inheritedName && inherited[inheritedName] && !(google && relative === store)) {
+    if (!google && inheritedName && path.isAbsolute(inherited[inheritedName] || '')) {
       const candidate = path.resolve(inherited[inheritedName]);
       const rel = path.relative(root, candidate);
-      if (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) value = candidate;
+      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) &&
+          rel.split(path.sep)[0].toLowerCase() !== 'antigravity') value = candidate;
     }
     for (const name of Object.keys(env)) if (name.toUpperCase() === key) delete env[name];
     env[key] = inside(root, value, {directory: !files.has(key)});
