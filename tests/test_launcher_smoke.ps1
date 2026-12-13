@@ -14,7 +14,6 @@ $systemDir = [Environment]::SystemDirectory
 $trustedCmd = Join-Path $systemDir 'cmd.exe'
 $trustedEngine = Join-Path $systemDir 'WindowsPowerShell\v1.0\powershell.exe'
 $entry = ([string][char]0x542f + [char]0x52a8 + 'AI.bat')
-$maintenance = ([string][char]0x542f + [char]0x52a8 + 'Codex-' + [char]0x7ef4 + [char]0x62a4 + [char]0x6a21 + [char]0x5f0f + '.bat')
 function Invoke-OwnedSmokeProcess {
     param([Diagnostics.ProcessStartInfo]$StartInfo, [switch]$ExpectFailure, [int]$ExpectedExitCode = -1, [string]$InputText = '', [string]$InputPrompt = '',
           [ValidateSet('Writer','Raw')][string]$InputMode = 'Writer', [hashtable]$InputProbe = $null)
@@ -84,9 +83,8 @@ function Test-TrustedSystemEngineLocation {
     # No executable selected by this probe is launched.
     $probe = Join-Path $owned 'engine-location-probe.bat'
     $normal = [regex]::Match([IO.File]::ReadAllText((Join-Path $root $entry)), '(?ms)^:RejectReparse\r?\n.*\z')
-    $maint = [regex]::Match([IO.File]::ReadAllText((Join-Path $root $maintenance)), '(?ms)^:RejectReparse\r?\n.*\z')
-    if (-not $normal.Success -or -not $maint.Success -or $normal.Value -cne $maint.Value) {
-        throw 'Launcher ancestor gates are missing or differ.'
+    if (-not $normal.Success) {
+        throw 'Unified launcher ancestor gate missing.'
     }
     $probeBody = @'
 @echo off
@@ -318,7 +316,6 @@ function Test-BatPreflightHardening {
     })
     $cases = @(
         @{Name=$entry; Script='run-ai.ps1'; Args='--version'; Login=$false},
-        @{Name=$maintenance; Script='run-codex.ps1'; Args='--version'; Login=$false},
         @{Name='检查隔离.bat'; Script='检查隔离.ps1'; Args='-PromptHostScan'; Login=$false},
         @{Name='检查login_json.bat'; Script='login-json.ps1'; Args='-NoProxyPrompt -Sequential'; Login=$true},
         @{Name='清理缓存.bat'; Script='清理缓存.ps1'; Args='-WhatIf'; Login=$false}
@@ -455,7 +452,7 @@ function Test-CleanupPlanFailure([string]$PackageRoot, [string]$Sentinel) {
 function Test-R4RepackExecutionPolicy {
     # Use shipped BAT bytes and the actual launcher functions/config, but no
     # credentials, native Codex session, or changes to machine/user policies.
-    foreach ($bat in @($entry,$maintenance)) {
+    foreach ($bat in @($entry)) {
         $probe = New-AutomationDirectory -Root $root -Path (Join-Path $owned ('policy-' + [Guid]::NewGuid().ToString('N')))
         Copy-Item -LiteralPath (Join-Path $root $bat) -Destination (Join-Path $probe $bat)
         Copy-Item -LiteralPath (Join-Path $root 'env.ps1') -Destination (Join-Path $probe 'env.ps1')
@@ -522,7 +519,7 @@ function Test-R4RepackLogoutHelp([string]$PackageRoot) {
         [IO.File]::WriteAllText($path,('synthetic help state '+$leaf),$utf8)
     }
     try {
-        foreach ($bat in @($entry,$maintenance)) {
+        foreach ($bat in @($entry)) {
             foreach ($command in @('--portable-auth browser logout --help','--portable-auth account_json logout -h','help logout')) {
                 $psi = New-OwnedCmdSmokeStartInfo
                 $psi.Arguments = '/d /s /c ""' + (Join-Path $PackageRoot $bat) + '" ' + $command + '"'
@@ -1131,14 +1128,14 @@ function Test-LauncherSessionCleanup {
 
 function Test-SemicolonLaunchers {
     $bad = New-AutomationDirectory -Root $root -Path (Join-Path $owned 'reject;semicolon')
-    foreach ($name in @('run-codex.ps1','env.ps1',$entry,$maintenance)) {
+    foreach ($name in @('run-codex.ps1','env.ps1',$entry)) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $bad $name)
     }
     # Root discovery only; the semicolon guard must stop before any native
     # child or pinned runtime check, and before any package-state creation.
     [IO.File]::WriteAllText((Join-Path $bad 'run-ai.ps1'), 'non-executable root marker', $utf8)
     $scratch = New-AutomationDirectory -Root $root -Path (Join-Path $owned 'reject-runtime')
-    foreach ($name in @($entry,$maintenance,'run-codex.ps1')) {
+    foreach ($name in @($entry,'run-codex.ps1')) {
         $negative = New-Object Diagnostics.ProcessStartInfo
         if ($name -eq 'run-codex.ps1') {
             $negative.FileName = $trustedEngine
@@ -1158,7 +1155,7 @@ function Test-SemicolonLaunchers {
             if (Test-Path -LiteralPath (Join-Path $bad $leaf)) { throw ('Semicolon rejection created state: ' + $leaf) }
         }
     }
-    Write-Output 'PASS actual BAT, maintenance BAT and direct PowerShell semicolon rejection before package state'
+    Write-Output 'PASS actual BAT and direct PowerShell semicolon rejection before package state'
 }
 try {
     if ($BatPreflightOnly) {
@@ -1169,7 +1166,7 @@ try {
     }
     Test-SemicolonLaunchers
     $manifest = Get-Content -LiteralPath (Join-Path $root 'cores/codex/runtime-manifest.json') -Raw | ConvertFrom-Json
-    $relativeFiles = @('env.ps1','run-ai.ps1','run-codex.ps1','cores/codex/runtime-manifest.json','tool/portable-process.ps1','tool/portable-extension-toml.py',$entry,$maintenance)
+    $relativeFiles = @('env.ps1','run-ai.ps1','run-codex.ps1','cores/codex/runtime-manifest.json','tool/portable-process.ps1','tool/portable-extension-toml.py',$entry)
     $relativeFiles += @($manifest.files.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($relative in $relativeFiles) {
         $source = Assert-AutomationPath -Root $root -Path (Join-Path $root $relative)
@@ -1209,7 +1206,7 @@ assert catalog['models'][0]['slug']==cfg['model']
 assert catalog['models'][0]['use_responses_lite'] is False, 'Custom API silently selected private Responses Lite'
 assert cfg['windows']['sandbox'] == 'unelevated'
 assert cfg['sandbox_workspace_write']['network_access'] is False
-expected = [root] if mode == 'maintenance' else [root/'work', root/'tmp']
+expected = [root/'work', root/'tmp']
 norm = lambda p: os.path.normcase(os.path.normpath(str(p)))
 assert set(map(norm, cfg['sandbox_workspace_write']['writable_roots'])) == set(map(norm, expected))
 for feature in ('apps','plugins','plugin_sharing','fast_mode','in_app_voice','in_app_dictation'):
@@ -1393,7 +1390,7 @@ else:
     & $fixturePython -I -B $moveHelper capture
     if ($LASTEXITCODE -ne 0) { throw 'Could not capture owned relocation identity.' }
     $oldRoot = $fixture
-    foreach ($case in @('normal', 'relocated', 'maintenance')) {
+    foreach ($case in @('normal', 'relocated')) {
         if ($case -eq 'relocated') {
             $newRoot = Join-Path $owned '交付 [客戶 A]'
             [void](Assert-AutomationPath -Root $root -Path $newRoot -Directory -MayNotExist)
@@ -1406,7 +1403,7 @@ else:
             [void](New-AutomationDirectory -Root $root -Path $oldRoot)
             [IO.File]::WriteAllText((Join-Path $oldRoot 'env.local.ps1'), 'SENTINEL - obsolete path must not be read', $utf8)
         }
-        $bat = if ($case -eq 'maintenance') { $maintenance } else { $entry }
+        $bat = $entry
         $expectedModel = if ($case -eq 'relocated') { 'portable-model-smoke' } else { '' }
         $modelArgument = if ($expectedModel) { ' "Logout" -m=' + $expectedModel } else { '' }
         $start = New-Object Diagnostics.ProcessStartInfo
@@ -1455,7 +1452,7 @@ else:
         if ((Get-FileHash -LiteralPath $configPath -Algorithm SHA256).Hash -cne $configHash) { throw 'Read-only config inspection changed the generated configuration.' }
         Write-Output ('PASS native client consumes generated configuration: ' + $case)
         $python = Join-Path $root 'tool/python/python.exe'
-        $policy = if ($case -eq 'maintenance') { 'maintenance' } else { 'normal' }
+        $policy = $case
         & $python -B $validator $fixture $policy $expectedModel
         if ($LASTEXITCODE -ne 0) { throw 'Full launcher generated configuration did not match the portable contract.' }
         Write-Output ('PASS real BAT/native launch: ' + $case)
@@ -1469,32 +1466,26 @@ else:
         throw 'Legacy file/directory false rejection was not demonstrated in the real native context.'
     }
     Write-Output 'PASS legacy file-dot false rejection reproduced; real launchers retained the ancestor gate'
-    # A real offline maintenance lifecycle must keep the inactive plugin sidecar.
-    # These stdio entries are synthetic non-existent commands; add/list/remove
-    # manage configuration only and must never launch an MCP server.
+    # The unified entry rejects management commands without losing saved settings.
     $store = Join-Path $fixture 'home/portable-extensions.toml'
     $seed = "[mcp_servers.existing]`ncommand = 'synthetic-never-executed'`n[plugins.'saved@local']`nenabled = false`n"
     if (Test-Path -LiteralPath $store) { throw 'Fresh fixture unexpectedly has an extension store.' }
     # Simulate upgrading a legacy installation whose only copy is config.toml.
     [IO.File]::WriteAllText((Join-Path $fixture 'home/config.toml'), $seed, $utf8)
-    $start.Arguments = '/d /s /c ""' + (Join-Path $fixture $maintenance) + '" mcp list"'
+    $start.Arguments = '/d /s /c ""' + (Join-Path $fixture $entry) + '" mcp list"'
     $denied = Invoke-OwnedSmokeProcess -StartInfo $start -ExpectFailure
-    if ($denied -notmatch 'Extension configuration management requires') { throw 'MCP command failed for an unexpected reason.' }
+    if ($denied -notmatch 'MCP .* Plugin') { throw 'MCP command failed for an unexpected reason.' }
     $migrated = [IO.File]::ReadAllText($store)
     if ($migrated -notmatch '\[mcp_servers.existing\]' -or $migrated -notmatch 'saved@local') { throw 'Rejected startup discarded legacy extensions.' }
     Write-Output 'PASS rejected real launcher preserves legacy extensions for retry'
     [IO.File]::AppendAllText((Join-Path $fixture 'env.local.ps1'), "`n" + '$env:CODEX_PORTABLE_ALLOW_USER_MCP = "true"' + "`n", $utf8)
     foreach ($command in @('mcp add added -- synthetic-never-executed', 'mcp list', 'mcp remove added', 'mcp remove existing')) {
-        $start.Arguments = '/d /s /c ""' + (Join-Path $fixture $maintenance) + '" --portable-extensions ' + $command + '"'
+        $start.Arguments = '/d /s /c ""' + (Join-Path $fixture $entry) + '" --portable-extensions ' + $command + '"'
         $beforeStoreHash = (Get-FileHash -LiteralPath $store -Algorithm SHA256).Hash
-        $null = Invoke-OwnedSmokeProcess -StartInfo $start
-        if ($command -eq 'mcp list' -and (Get-FileHash -LiteralPath $store -Algorithm SHA256).Hash -cne $beforeStoreHash) { throw 'Read-only native command rewrote persistent settings.' }
-        $saved = [IO.File]::ReadAllText($store)
-        if ($saved -notmatch '\[plugins\.' -or $saved -notmatch 'saved@local') { throw 'Native MCP command lost the inactive plugin settings.' }
-        if ($command -eq 'mcp add added -- synthetic-never-executed' -and ($saved -notmatch '\[mcp_servers.added\]' -or $saved -notmatch '\[mcp_servers.existing\]')) { throw 'Native MCP add did not retain both servers.' }
+        $null = Invoke-OwnedSmokeProcess -StartInfo $start -ExpectFailure
+        if ((Get-FileHash -LiteralPath $store -Algorithm SHA256).Hash -cne $beforeStoreHash) { throw 'Rejected command changed extension settings.' }
     }
-    if ([IO.File]::ReadAllText($store) -match '\[mcp_servers\.') { throw 'Deleted last MCP entry was resurrected.' }
-    Write-Output 'PASS real maintenance MCP add/list/remove and inactive plugin preservation'
+    Write-Output 'PASS unified launcher denies management with active MCP and preserves saved settings'
     if ([IO.File]::ReadAllText((Join-Path $oldRoot 'env.local.ps1')) -cne 'SENTINEL - obsolete path must not be read') { throw 'Old fixture was modified.' }
     Test-BatPreflightHardening
     Test-AuxiliaryBatEntries

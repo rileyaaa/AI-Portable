@@ -40,7 +40,7 @@
 
 ### Google Antigravity 1.5.29
 
-源码和成品分开管理。打包时排除开发测试、构建材料、旧 Cherry 辅助脚本和 13 个空占位文件，保留 Codex 所需的 codex-resources 目录。首次启动 Codex 会生成 login_json 等目录。
+源码和成品分开管理。打包时排除开发测试、构建材料、三份依赖维护脚本、两份重复的模式启动脚本、旧 Cherry 辅助脚本和 13 个空占位文件，保留 Codex 所需的 codex-resources 目录。首次启动 Codex 会生成 login_json 等目录。
 
 完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。从源码构建需完整检出 Git LFS，详见 [开发说明](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md)。
 
@@ -276,9 +276,9 @@ Go、uv 系列和可再生 Python 字节码仍不包含在默认包中。已恢�
 
 ### 工具更新与包内命令
 
-正式 r2 的包内 Python 为 **3.14.10**、Node.js **26.13.1**、npm **11.20.0**、Corepack **0.35.0**；pip 使用固定 wheel 锁。HTTPX CLI 在正式 ZIP 中使用 HTTPX 0.29.0 / Rich 14.3.4 / Click 8.5.1，从 `tool/bin/httpx.cmd` 进入，普通运行无需联网安装。源码检出保留构建输入版本，不能当成发行包版本。
+当前开发包的 Python 为 **3.14.10**、Node.js **26.14.0**、npm **11.21.3**、Corepack **0.35.0**；pip 使用固定 wheel 锁。HTTPX CLI 在开发 ZIP 中使用 HTTPX 0.29.0 / Rich 14.3.4 / Click 8.5.1，从 `tool/bin/httpx.cmd` 进入，普通运行无需联网安装。源码检出保留构建输入版本，不能当成发行包版本。
 
-工具来源与维护版本以 [DEVELOPMENT.md](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md) 及各清单为准。常见工具不足时按包内位置补齐经授权的固定版本；先退出活动会话，不修改宿主 PATH，不回退宿主同名程序。依赖损坏优先重新解压已校验的正式 ZIP，维护者才在受控环境执行 `tool/setup-tools.ps1`、锁定 wheel 同版修复。
+工具来源与维护版本以 [DEVELOPMENT.md](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md) 及各清单为准。常见工具不足时按包内位置补齐经授权的固定版本；先退出活动会话，不修改宿主 PATH，不回退宿主同名程序。依赖损坏优先重新解压已校验的正式 ZIP，三份 Python 依赖维护脚本仅在源码仓库保留，维护者在受控检出目录执行 `tool/setup-tools.ps1`、锁定 wheel 同版修复。
 
 已由 BAT 初始化的包内终端可使用：
 
@@ -305,7 +305,7 @@ ADB 仍只允许包内受保护检查 `tool\python\python.exe -I -B tool\portabl
 
 ### 升级已有便携包
 
-只在新修订的实际 Release 和三份附件校验完成后升级。先正常退出旧包的 Codex、Host、浏览器及工具，另建新目录解压完整 ZIP，按 SHA256SUMS 校验；不要直接覆盖旧版本的运行组件或混用 DLL、浏览器和 Python 依赖。按上面的迁移规则选择所需 work 项目、个人纯数据配置，必要时重新登录；SSH 的 keys/known_hosts 由本人经私有受控方式选择迁移并保持权限，不复制宿主 SSH 目录。保留旧包直到新包的本机常用操作已验证。
+只在新修订的实际 Release 和三份附件校验完成后升级。先正常退出旧包的 Codex、Antigravity、Host、浏览器及工具，另建新目录解压完整 ZIP，按 SHA256SUMS 校验；不要直接覆盖旧版本的运行组件或混用 DLL、浏览器和 Python 依赖。按上面的迁移规则选择所需 work 项目、个人纯数据配置，必要时重新登录；SSH 的 keys/known_hosts 由本人经私有受控方式选择迁移并保持权限，不复制宿主 SSH 目录。保留旧包直到新包的本机常用操作已验证。
 
 ## SSH / SFTP 扩展
 

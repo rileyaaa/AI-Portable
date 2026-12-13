@@ -32,6 +32,22 @@ for option, scope in (("-PackageOnly", "NOT_SCANNED"), ("-ScanHostResidue", "KNO
         raise AssertionError("incomplete host snapshot")
 print("PASS both core manifests, retired launcher rejected, opt-in host snapshot")
 
+# Negative checks on the disposable extraction only. The other core must
+# still verify, and a missing Google CLI must never be replaced.
+for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "CODEX"),
+                                ("cores/codex/codex-path/rg.exe", "CODEX", "ANTIGRAVITY")):
+    core = root / member
+    moved = core.with_name(uuid.uuid4().hex)
+    core.rename(moved)
+    try:
+        run("检查隔离.bat", "-PackageOnly", f"{broken}_CORE=UNVERIFIABLE",
+            f"{intact}_CORE=VERIFIED", "PACKAGE_CHECK=WARN")
+        if core.exists():
+            raise AssertionError("inspection replaced " + member)
+    finally:
+        moved.rename(core)
+print("PASS each missing core reported independently without downloads")
+
 # Use exclusively created synthetic files in the disposable Windows checkout.
 key = uuid.uuid4().hex
 session = f"tmp/session-state-{key}"
@@ -56,8 +72,23 @@ try:
         with path.open("xb") as f:
             owned.append(path)
             f.write(key.encode())
+    # Also exercise the actual bundled Node format in a fresh temp package tree.
+    node_dir = root / "antigravity/cache/node"
+    before = set(node_dir.rglob("*"))
+    source = root / "work" / (key + ".cjs")
+    with source.open("x", encoding="ascii") as f:
+        owned.append(source)
+        f.write("module.exports = '" + key + "';")
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR")}
+    env.update(NODE_COMPILE_CACHE=str(node_dir), TEMP=str(root / "tmp"), TMP=str(root / "tmp"),
+               HOME=str(root / "antigravity/home"), USERPROFILE=str(root / "antigravity/home"))
+    subprocess.run([str(root / "tool/node/node.exe"), str(source)], cwd=root, env=env,
+                   timeout=30, check=True, stdin=subprocess.DEVNULL)
+    records = [p for p in node_dir.rglob("*") if p.is_file() and p not in before]
+    if not records:
+        raise AssertionError("packaged Node emitted no compile cache")
     run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
-    if not all(p.read_bytes() == key.encode() for p in owned):
+    if not all(p.read_bytes() == key.encode() for p in owned if p != source) or not all(p.exists() for p in records):
         raise AssertionError("preview changed data")
     run("清理缓存.bat", "-Yes")
     for item in discard:
@@ -65,7 +96,9 @@ try:
             raise AssertionError("missed synthetic cache " + item)
     if not all((root / item).read_bytes() == key.encode() for item in keep):
         raise AssertionError("preservation failure")
-    print("PASS BAT preview, 5 disposable cache records, 10 protected fixtures")
+    if any(p.exists() for p in records):
+        raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
+    print("PASS BAT preview, bundled Node compile cache, 5 disposable cache records, 10 protected fixtures")
 finally:
     for p in owned:
         p.unlink(missing_ok=True)

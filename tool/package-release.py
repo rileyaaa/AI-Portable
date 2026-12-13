@@ -51,6 +51,7 @@ tool/git/.gitkeep tool/git/bin/.gitkeep tool/git/cmd/.gitkeep
 tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
 """.split())
 AI_SOURCE_LAUNCHERS = {f"Version_History/{mode}专用包-run-codex.ps1" for mode in ("常用模式", "YOLO mode")}
+AI_MAINTAINER_FILES = {"tool/setup-tools.ps1", "tool/python-lock.py", "tool/refresh-python-cli-shims.py"}
 AI_REQUIRED = RUNTIME_FILES | {
     "启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
@@ -360,6 +361,8 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
 
 def require_ai_members(names) -> None:
     members = set(names)
+    if members & AI_MAINTAINER_FILES:
+        raise ValueError("Source maintenance script in AI package")
     if members & AI_SOURCE_LAUNCHERS:
         raise ValueError("Duplicate launcher in AI package")
     if CHERRY_LEGACY in members:
@@ -541,6 +544,8 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
             if package_file(root, name).stat().st_size:
                 raise ValueError("Nonempty source placeholder: " + name)
             excluded[name] = "Empty source directory placeholder"
+        for name in AI_MAINTAINER_FILES.intersection(names):
+            excluded[name] = "Source-only dependency repair and build helpers"
         for name in AI_SOURCE_LAUNCHERS.intersection(names):
             if package_file(root, name).read_bytes() != package_file(root, "run-codex.ps1").read_bytes():
                 raise ValueError("Diverging mode launcher: " + name)

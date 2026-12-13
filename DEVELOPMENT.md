@@ -34,7 +34,7 @@ Google 个人目录检查用 os.stat(..., follow_symlinks=False) 获取真实硬
 - `启动AI.bat` 保留原先的系统解释器和路径检查，经 `run-ai.ps1` 选择适配器。没有参数才显示选择菜单，带参数默认走 Codex。二级菜单首屏的返回值 80 由无参 BAT 重新进入选择流程，重新创建 PowerShell 进程，丢弃旧进程环境。
 - `run-codex.ps1`、`env.ps1` 及两个模式模板保持同步。保留现有 Codex 活动槽、快照、退出及过渡标记。未重命名文件，避免新旧快照冲突。网页登录委托固定版本 app-server 的 `account/login/start` 和本机回调，辅助程序只处理终端交互与完成通知。入口不调用普通 `codex login`。原生 TUI 的内部认证不经过适配器。
 - `run-antigravity.ps1` 单独持有 `.antigravity.instance.lock`，使用包内 Python 执行 `tool/antigravity/menu.py`，在自己的 Windows Job 中收束子进程。Google 的用户目录、AppData 和临时目录位于 `antigravity`。环境白名单参照 Gp 的 environment.go，保留系统组件。登录、状态和退出调用官方 CLI。未移入 Gp 的 API 分支或二进制启动器。
-- `cores/antigravity/antigravity-core.json` 源自 Gp 的 sources.json。变更版本时同步审核打包器的独立固定值，先验证 CLI 参数、下载与 SHA-512，再交付。只下载到当前包，已安装文件不匹配即停止。不要复制其他机器的用户目录来修复核心。
+- `cores/antigravity/antigravity-core.json` 源自 Gp 的 sources.json。变更版本时同步审核打包器的独立固定值，先验证 CLI 参数、下载与 SHA-512，再交付。维护者导入后提交 LFS 对象，用户端文件缺失或不匹配即停止，不联网补齐。不要复制其他机器的用户目录来修复核心。
 - 两个源码树按实际文件字节或 LFS SHA-256 比较。Chromium 305 个文件和 Android 16 个文件全部一致。Node 1,996 个文件仅 npm 包装器不同。自动化目录 201 个文件中有 5 个适配脚本不同。继续使用 Portable 的路径校验和浏览器任务锁。Python 使用已有的固定 wheel 构建步骤，未重复导入 Gp 的安装结果。Gp 额外携带的 MinGit 未纳入当前包，`tool/git` 仅为预留目录，不能假设 Git 可用。
 - 公共技能源为 `home/skills`。对九个适用的内置技能和格式兼容的新增技能生成轻量指引。Google 侧发现目录中的用户改动优先。没有改写 Codex 插件或注册新的 MCP。清理及共享依赖更新同时检查两套锁。浏览器任务另用 `.codex-browser.instance.lock`。
 
@@ -63,7 +63,7 @@ python tool/package-release.py --ai-development --version r1
 
 仓库所有者可在具备相应存储及分发许可时，从 Actions 手动运行「手动入库 Antigravity CLI」，选择 main 并勾选确认。公开仓库的 LFS 原文件也可公开下载。任务只暂存 cores/antigravity/agy.exe，校验固定摘要与指针，普通推送后从独立 LFS 缓存回读。相同版本重复执行不增加提交。若回读失败，提交可能已经推送，请检查任务日志。此任务不会发版。机器人推送不会自动触发后续集成工作流，可单独运行 AI Portable Windows integration。
 
-Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores 或打包器及其测试后运行。两个核心必须已入库。构建机离线校验 Google CLI，打包器核对 Git LFS 指针、文件大小、SHA-256 和官方 SHA-512。清单 google_input 固定为 git-lfs。打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
+Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助入口、打包器及相关测试后运行。两个核心必须已入库。构建机离线校验 Google CLI，打包器核对 Git LFS 指针、文件大小、SHA-256 和官方 SHA-512。清单 google_input 固定为 git-lfs。打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
 
 首次整包 [160dbe6 的 Windows 运行](https://github.com/rileyaaa/Portable/actions/runs/48984781636) 与 Linux 按同一提交重建的 SHA-256 均为 `2dc070c4c1fbbadfb20a95a252e4ce1448148caaaa7845f787c17cef1416d8e2`，9,153 个文件，564,157,245 字节。该轮在解压后遇到 WinPS 读取无 BOM 中文命令的问题。第二轮发现干净目录的 Codex 版本查询依赖未配置的 API Key。以上为历史开发证据，不代表之后提交的工件。
 
@@ -197,7 +197,7 @@ Python wheel 来源统一以实际 PyPI URL/hash 锁、运行时 manifest、历�
 
 统一构建默认读取 .github/build-inputs/httpx 中的三份固定官方 wheel，逐件核对 tool/httpx-build-inputs.json 中的摘要并离线重建。哈希或覆盖失败立即停止，不伪造 wheel 或新锁。客户 ZIP 不携带发布工具或构建输入文件。
 
-依赖同版修复保留 tool/setup-tools.ps1、python-lock.py 与 refresh-python-cli-shims.py：退出活动进程，已初始化的 Windows 终端内取得包独占锁，先核验清单与已安装元数据，wheel-only/--require-hashes，包内缓存和临时目录，安装/入口刷新/导入验证后才发布锁；不擅自升级、清除旧锁或使用宿主 pip。PyInstaller 使用包内 python.exe -m PyInstaller，工作与 spec 目录在任务 tmp、产物在 work、PYINSTALLER_CONFIG_DIR 在 cache/pyinstaller；只运行可信 spec/hook。Node npm/npx 保留受管入口，显式包内 --prefix，维护 Playwright 时用包内 npm ci --ignore-scripts --bin-links=false，并同步包锁、实际 b01 工件和摘要。浏览器下载限定固定来源，检查不启动浏览器。可选工具在独立包内暂存，明确授权、来源、架构、许可、摘要和实际验证后才进入默认集。
+依赖同版修复仅在源码保留 tool/setup-tools.ps1、python-lock.py 与 refresh-python-cli-shims.py，开发 ZIP 不包含这些脚本：退出活动进程，已初始化的 Windows 终端内取得包独占锁，先核验清单与已安装元数据，wheel-only/--require-hashes，包内缓存和临时目录，安装/入口刷新/导入验证后才发布锁；不擅自升级、清除旧锁或使用宿主 pip。PyInstaller 使用包内 python.exe -m PyInstaller，工作与 spec 目录在任务 tmp、产物在 work、PYINSTALLER_CONFIG_DIR 在 cache/pyinstaller；只运行可信 spec/hook。Node npm/npx 保留受管入口，显式包内 --prefix，维护 Playwright 时用包内 npm ci --ignore-scripts --bin-links=false，并同步包锁、实际 b01 工件和摘要。浏览器下载限定固定来源，检查不启动浏览器。可选工具在独立包内暂存，明确授权、来源、架构、许可、摘要和实际验证后才进入默认集。
 
 ## 历史开发验证与仍需本地验收的边界
 

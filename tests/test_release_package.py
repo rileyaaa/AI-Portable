@@ -222,7 +222,7 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Private runtime state"):
                 release.safe_name(name)
         for invalid in ("debug.LOG", "tool/trace.dmp", "tool/debug.pdb", "tool/x.whl", "tool/temp.tmp",
-                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "启动Codex-维护模式.bat", "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
+                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "tool/setup-tools.ps1", "启动Codex-维护模式.bat", "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
                         "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
@@ -510,9 +510,9 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(set(included) | set(excluded), set(names))
         self.assertTrue(set(included).isdisjoint(excluded))
         self.assertNotIn("codex-exec-server.exe", included)
-        self.assertTrue(release.AI_SOURCE_LAUNCHERS <= excluded.keys())
+        self.assertTrue((release.AI_SOURCE_LAUNCHERS | release.AI_MAINTAINER_FILES) <= excluded.keys())
         self.assertTrue((PROJECT_DOCS | (MODE_COPIES - release.AI_SOURCE_LAUNCHERS) | CONVERTER_RUNTIME | release.RUNTIME_FILES
-                         | {"env.ps1", "run-codex.ps1", "tool/setup-tools.ps1", "cores/codex/runtime-manifest.json"})
+                         | {"env.ps1", "run-codex.ps1", "cores/codex/runtime-manifest.json"})
                         .issubset(included))
         self.assertTrue({name for name in names if name.endswith(".bat") and name != release.CHERRY_LEGACY}.issubset(included))
         self.assertTrue({".gitignore", ".gitattributes", "tool/package-release.py",
@@ -528,6 +528,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual({name for name in names if name.startswith(("home/skills/", "home/plugins/"))} - release.AI_SCAFFOLD,
                          {name for name in included if name.startswith(("home/skills/", "home/plugins/"))})
         self.assertEqual({name for name in names if name.startswith("tool/")} - release.AI_SCAFFOLD
+                         - release.AI_MAINTAINER_FILES
                          - {"tool/package-release.py", "tool/httpx-build-inputs.json", "tool/release-httpx-inputs.py"},
                          {name for name in included if name.startswith("tool/")})
         for name in ("env.local.ps1", "home/auth.json", "tests/../home/auth.json"):
