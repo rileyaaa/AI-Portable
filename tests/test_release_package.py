@@ -174,6 +174,7 @@ class ReleasePackageTests(unittest.TestCase):
                      "tool/automation/playwright/node_modules/playwright/package.json",
                      "tool/automation/playwright/node_modules/playwright-core/package.json",
                      "tool/automation/playwright/node_modules/playwright-core/index.js",
+                     "tool/automation/playwright/node_modules/playwright-core/browsers.json",
                      "tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js",
                      "tool/node/node_modules/npm/bin/npm-cli.js", "tool/node/node_modules/corepack/dist/corepack.js"):
             with self.subTest(name=name):
@@ -241,12 +242,38 @@ class ReleasePackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "runtime inventory"):
                 release.check_ai_runtime_pins(bad, files)
 
+    def test_playwright_pins_cover_the_shipped_tree_not_only_the_launcher(self):
+        inventory = json.loads((ROOT / release.PLAYWRIGHT_INVENTORY).read_bytes())
+        versions = json.loads((ROOT / release.AUTOMATION_VERSIONS).read_bytes())
+        payload = {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                   for path in (ROOT / release.PLAYWRIGHT_TREE).rglob("*") if path.is_file()}
+        release.check_ai_playwright_pins(inventory, versions, payload)
+        for name in payload:
+            with self.subTest(drift=name), self.assertRaisesRegex(ValueError, "Playwright"):
+                release.check_ai_playwright_pins(inventory, versions, {**payload, name: "0" * 64})
+        for bad in ({}, {**payload, release.PLAYWRIGHT_TREE + "extra.js": "0" * 64}):
+            with self.assertRaisesRegex(ValueError, "Playwright"):
+                release.check_ai_playwright_pins(inventory, versions, bad)
+        for broken in (None, {}, dict(versions, playwrightMcp="0.0.0"),
+                       dict(versions, playwright="0.0.0", playwrightMcp="0.0.0")):
+            with self.assertRaisesRegex(ValueError, "Playwright"):
+                release.check_ai_playwright_pins(inventory, broken, payload)
+
     def test_unified_development_package_preserves_both_cores_and_excludes_state(self):
         # Use synthetic Windows files and a synthetic Git history; no installer or CLI is run.
         self.write("cores/codex/codex-resources/.gitkeep", b"")
         for name in release.AI_REQUIRED:
             if not (self.root / name).exists():
                 self.write(name, b"synthetic fixture\n")
+        versions = json.loads((self.root / release.AUTOMATION_VERSIONS).read_bytes())
+        versions.update(playwright="1.0.0", playwrightMcp="1.0.0")
+        self.write(release.AUTOMATION_VERSIONS, json.dumps(versions).encode())
+        driver_files = {name: hashlib.sha256((self.root / name).read_bytes()).hexdigest()
+                        for name in release.AI_REQUIRED if name.startswith(release.PLAYWRIGHT_TREE)}
+        self.write(release.PLAYWRIGHT_INVENTORY, json.dumps({
+            "files": driver_files,
+            "officialPackages": {k: {"version": "1.0.0"} for k in ("playwright", "playwright-core")},
+        }).encode())
         browser = "tool/automation/browser-manifest.json"
         lock = json.loads((self.root / browser).read_bytes())
         for name in ("b01/chrome.dll", "b01/chrome_elf.dll"):
@@ -315,6 +342,15 @@ class ReleasePackageTests(unittest.TestCase):
         with zipfile.ZipFile(built["archive"]) as z:
             self.assertEqual(z.namelist(), ["AI-Portable/" + name for name in info["files"]])
             self.assertEqual(z.read("AI-Portable/cores/antigravity/agy.exe"), sample)
+        # A fresh ZIP manifest alone cannot prove the bytes still match the driver lock.
+        driver = release.PLAYWRIGHT_TREE + "node_modules/playwright-core/browsers.json"
+        bad_bytes = b"!" + (self.root / driver).read_bytes()[1:]
+        records = {**info["files"], driver: {"size": len(bad_bytes), "sha256": hashlib.sha256(bad_bytes).hexdigest()}}
+        with zipfile.ZipFile(built["archive"]) as source, zipfile.ZipFile(self.root / "drift.zip", "w") as target:
+            for member in source.namelist():
+                target.writestr(member, bad_bytes if member == release.AI_PREFIX + driver else source.read(member))
+        with self.assertRaisesRegex(ValueError, "Playwright"):
+            release.verify_zip(self.root / "drift.zip", records, ai_development=True)
         # An empty source file still has a valid SHA in its generated manifest.
         for name in ("检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd"):
             records = {**info["files"], name: {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}}

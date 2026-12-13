@@ -292,12 +292,15 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/automation/playwright/node_modules/playwright/package.json',
         'tool/automation/playwright/node_modules/playwright-core/package.json',
         'tool/automation/playwright/node_modules/playwright-core/index.js',
+        'tool/automation/playwright/node_modules/playwright-core/browsers.json',
         'tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
         'b01/chrome.dll', 'b01/chrome_elf.dll'
     )
     $cli = $null
+    $playwright = $null
+    $automation = $null
     foreach ($member in $required) {
         try {
             $file = Get-CheckedPackageFile ($member.Replace('/','\'))
@@ -332,6 +335,22 @@ function Get-InvalidSharedRuntimeFiles {
                     $stream.Position = 0
                     if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $rows[0].windows_sha256) {
                         throw 'Shared CLI payload mismatch'
+                    }
+                }
+                if ($member.StartsWith('tool/automation/playwright/node_modules/')) {
+                    # Only fixed entry points are read. The inventory supplies hashes, never paths.
+                    if ($null -eq $playwright) {
+                        $playwright = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\dependency-manifest.json')) | ConvertFrom-Json
+                        $automation = [IO.File]::ReadAllText((Get-CheckedPackageFile 'tool\automation\versions.json')) | ConvertFrom-Json
+                    }
+                    $package = $member.Split('/')[4]
+                    $sha = $playwright.files.$member
+                    if ($automation.playwright -isnot [string] -or -not $automation.playwright -or
+                        $automation.playwrightMcp -cne $automation.playwright -or
+                        $playwright.officialPackages.$package.version -cne $automation.playwright -or
+                        $sha -isnot [string] -or $sha -cnotmatch '^[a-f0-9]{64}$' -or
+                        (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $sha) {
+                        throw 'Playwright version or payload mismatch'
                     }
                 }
                 if ($member.StartsWith('b01/')) {

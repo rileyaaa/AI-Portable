@@ -78,6 +78,8 @@ subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
 shared.extend(root / "tool/python" / name for name in ("_ctypes.pyd", "_socket.pyd", "_ssl.pyd", "sqlite3.dll"))
 shared.extend(root / "tool/python/Lib/site-packages" / name
               for name in ("pymupdf/extra.py", "pymupdf4llm/__init__.py", "pymupdf4llm/helpers/pymupdf_rag.py"))
+driver_registry = "tool/automation/playwright/node_modules/playwright-core/browsers.json"
+shared.extend((root / driver_registry, root / "tool/automation/playwright/node_modules/playwright/index.js"))
 original = {path: path.read_bytes() for path in shared}
 try:
     for path, payload in original.items():
@@ -88,7 +90,7 @@ try:
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS shared fd, rg, jq, 7-Zip files and seven embedded import digest checks")
+print("PASS shared fd, rg, jq, 7-Zip files, Playwright and seven embedded import digest checks")
 
 # Negative checks on the disposable extraction only. The other core must
 # still verify, and a missing Google CLI must never be replaced.
@@ -111,7 +113,7 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
                "b01/chrome.exe", "b01/chrome_elf.dll", "tool/python/python.exe", "tool/python/python314.zip",
                "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
                "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
-               "tool/automation/playwright/node_modules/playwright/index.js"):
+               "tool/automation/playwright/node_modules/playwright/index.js", driver_registry):
     path = root / member
     moved = path.with_name(uuid.uuid4().hex)
     path.rename(moved)
@@ -124,7 +126,7 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
         reported = [line for line in data.splitlines() if line.startswith(marker.encode())]
         if not member.isascii() and (len(reported) != 1 or not reported[0].endswith(Path(member).suffix.encode())):
             raise AssertionError("expected one missing entry: " + member)
-        if member in ("tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js", "b01/chrome_elf.dll",
+        if member in (driver_registry, "tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js", "b01/chrome_elf.dll",
                       "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll"):
             google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
                                      "--antigravity", "--antigravity-check"], cwd=root,

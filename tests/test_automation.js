@@ -612,6 +612,22 @@ test('real pinned MCP initializes and lists filtered tools without browser start
   } finally { await server.close(); }
 });
 
+test('every module loaded by the shared browser driver has a fixed isolation check', () => {
+  // Do not let other MCP/automation tests affect which modules the plain import actually needs.
+  const result = spawnSync(process.execPath, ['-e', `
+    const {chromium} = require('./tool/automation/playwright/node_modules/playwright');
+    if (chromium.name() !== 'chromium') process.exitCode = 1;
+    process.stdout.write(JSON.stringify(Object.keys(require.cache)));
+  `], {cwd:root, encoding:'utf8', timeout:15000});
+  assert.equal(result.status, 0, result.stderr);
+  const imports = JSON.parse(result.stdout).map(file => path.relative(root, file).split(path.sep).join('/'))
+    .filter(name => name.startsWith('tool/automation/playwright/'));
+  assert.ok(imports.includes('tool/automation/playwright/node_modules/playwright-core/browsers.json'));
+  const script = fs.readFileSync(path.join(root, '检查隔离.ps1'), 'utf8');
+  const checks = script.split('function Get-InvalidSharedRuntimeFiles {')[1].split('foreach ($member in $required)')[0];
+  for (const name of imports) assert.ok(checks.includes("'" + name + "'"), name);
+});
+
 test('bundled dependencies match recorded bytes and the upstream version lock', () => {
   const manifest = require('../tool/automation/dependency-manifest.json');
   const lock = require('../tool/automation/playwright/package-lock.json');

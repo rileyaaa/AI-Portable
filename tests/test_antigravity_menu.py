@@ -352,7 +352,7 @@ class GoogleMenuTest(unittest.TestCase):
             runtime[name] = hashlib.sha256(data).hexdigest()
         inventory = put("tool/cli-versions.json", json.dumps(dict(pins, tools=cli, runtime_sha256=runtime)).encode())
         browser = {"version": "1.2.3.4", "revision": "5"}
-        manifest("versions.json", browser=browser, playwright="1.0.0")
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
         heads = {}
         for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll"):
             data = ("MZ " + name).encode()
@@ -363,7 +363,7 @@ class GoogleMenuTest(unittest.TestCase):
         manifest("browser-manifest.json", **payload)
         files = {}
         for entry in ("playwright/index.js", "playwright/package.json", "playwright-core/index.js",
-                      "playwright-core/package.json", "playwright-core/lib/bootstrap.js",
+                      "playwright-core/package.json", "playwright-core/browsers.json", "playwright-core/lib/bootstrap.js",
                       "playwright-core/lib/coreBundle.js", "playwright-core/lib/utilsBundle.js"):
             put(modules + entry, entry.encode())
             files[modules + entry] = hashlib.sha256(entry.encode()).hexdigest()
@@ -416,10 +416,11 @@ class GoogleMenuTest(unittest.TestCase):
                 inventory.write_bytes(json.dumps(dict(pins, tools=cli, runtime_sha256=bad)).encode())
                 check()
         inventory.write_bytes(saved)
-        manifest("versions.json", browser=browser, playwright="1.0.1")
-        with self.assertRaises(menu.PortableError):
-            check()
-        manifest("versions.json", browser=browser, playwright="1.0.0")
+        for engine, mcp in (("1.0.1", "1.0.1"), ("1.0.0", "1.0.1")):
+            manifest("versions.json", browser=browser, playwright=engine, playwrightMcp=mcp)
+            with self.assertRaises(menu.PortableError):
+                check()
+        manifest("versions.json", browser=browser, playwright="1.0.0", playwrightMcp="1.0.0")
         check()
         skills.rmdir()
         skills.write_bytes(b"not a directory")

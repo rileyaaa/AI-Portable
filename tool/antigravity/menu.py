@@ -333,12 +333,18 @@ def check_shared_resources(root, env):
                 raise PortableError(f"浏览器文件大小不符：{name}")
             verify(name, pin["sha256"])
         deps = read_manifest("tool/automation/dependency-manifest.json")
+        if (not isinstance(versions["playwright"], str) or not versions["playwright"]
+                or versions["playwrightMcp"] != versions["playwright"]):
+            raise PortableError("Playwright 与 MCP 版本不符。")
         for package in ("playwright", "playwright-core"):
             if deps["officialPackages"][package]["version"] != versions["playwright"]:
                 raise PortableError("Playwright 版本与包内清单不符。")
             for entry in ("package.json", "index.js"):
                 name = modules + package + "/" + entry
                 verify(name, deps["files"][name])
+        # Required during the ordinary require("playwright") import, even with a custom executable.
+        name = modules + "playwright-core/browsers.json"
+        verify(name, deps["files"][name])
         for entry in ("bootstrap.js", "coreBundle.js", "utilsBundle.js"):
             name = modules + "playwright-core/lib/" + entry
             verify(name, deps["files"][name])
