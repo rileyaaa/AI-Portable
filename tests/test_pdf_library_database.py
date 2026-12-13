@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest import mock
+from zipfile import ZipFile
 
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -295,6 +296,91 @@ class PdfLibraryDatabaseTests(unittest.TestCase):
         with mock.patch.object(self.module, '_dependencies', return_value=versions), \
              mock.patch.object(self.module, '_render_document', return_value=[page]):
             return self.module.build_library(source, self.library, ocr=ocr, language=language, prune=prune)
+
+    def test_draft_reports_use_current_index_after_interrupted_build(self):
+        source, _ = self._synthetic_pdf()
+        self.assertTrue(self._ocr_build(source, 'eng', 'processed')['strict_ok'])
+        reports = {name: (self.library / name).read_bytes() for name in self.module.REPORTS}
+        with mock.patch.object(self.module, '_reports', side_effect=OSError("interruption")):
+            with self.assertRaisesRegex(OSError, 'interruption'):
+                self._ocr_build(source, 'chi_sim', 'failed')
+        self.assertFalse(self.module.verify_library(self.library)['strict_ok'])
+        output = self.library.parent / 'draft.zip'
+        result = self.module.export_library(self.library, output)
+        self.assertFalse(result['strict_ok'])
+        with ZipFile(output) as archive:
+            self.assertIn("自动严格检查：未完成", archive.read('VALIDATION.md').decode())
+            self.assertIn("显示保留的旧记录", archive.read('OCR.md').decode())
+            self.assertNotIn("最近导出的 ZIP", archive.read('SHA256.md').decode())
+        for name in self.module.REPORTS[:-1]:
+            self.assertEqual((self.library / name).read_bytes(), reports[name])
+
+    def test_strict_export_rechecks_after_changed_ocr_before_staging(self):
+        source, _ = self._synthetic_pdf()
+        self.assertTrue(self._ocr_build(source, 'eng', 'processed')['strict_ok'])
+        output = self.library.parent / 'strict.zip'
+        verify = self.module.verify_library
+        changed = []
+
+        def initial_audit(path):
+            audit = verify(path)
+            if not changed:
+                self._ocr_build(source, 'chi_sim', 'failed')
+                changed.append((self.library / 'SHA256.md').read_bytes())
+            return audit
+
+        with mock.patch.object(self.module, 'verify_library', side_effect=initial_audit), \
+             mock.patch.object(sys, 'stdout', io.StringIO()) as stdout:
+            rc = self.module.main(['export', '--strict', '--library', str(self.library),
+                                   '--output', str(output)])
+        self.assertEqual(rc, 2)
+        self.assertFalse(json.loads(stdout.getvalue())['strict_ok'])
+        self.assertFalse(output.exists())
+        self.assertFalse(list(output.parent.glob('.pdf-export-*')))
+        self.assertEqual((self.library / 'SHA256.md').read_bytes(), changed[0])
+
+    def test_export_rechecks_archived_manual_against_index(self):
+        source, _ = self._synthetic_pdf()
+        self._build_with_stub_renderer(source)
+        output = self.library.parent / 'changed.zip'
+        original = ZipFile.write
+        receipt = (self.library / 'SHA256.md').read_bytes()
+
+        def document_edit(archive, path, *args, **kwargs):
+            if Path(path).name == 'synthetic.md':
+                Path(path).write_text("## PDF 第 1 页\n\nEdited\n", encoding='utf-8')
+            return original(archive, path, *args, **kwargs)
+
+        with mock.patch.object(ZipFile, 'write', document_edit):
+            with self.assertRaisesRegex(ValueError, 'Markdown changed'):
+                self.module.export_library(self.library, output)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(output.parent.glob('.pdf-export-*')))
+        self.assertEqual((self.library / 'SHA256.md').read_bytes(), receipt)
+        self.assertIn("Edited", (self.library / 'manuals/synthetic.md').read_text('utf-8'))
+
+    def test_export_keeps_prior_zip_and_does_not_replace_changed_receipt(self):
+        source, _ = self._synthetic_pdf()
+        self._build_with_stub_renderer(source)
+        first = self.library.parent / 'prior.zip'
+        self.module.export_library(self.library, first)
+        prior = first.read_bytes()
+        receipt = self.library / 'SHA256.md'
+        changed = b"# User maintained report\n"
+        output = self.library.parent / 'new.zip'
+        original = ZipFile.testzip
+
+        def update_receipt(archive):
+            receipt.write_bytes(changed)
+            return original(archive)
+
+        with mock.patch.object(ZipFile, 'testzip', update_receipt):
+            with self.assertRaisesRegex(ValueError, 'receipt changed'):
+                self.module.export_library(self.library, output, strict=True)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(output.parent.glob('.pdf-export-*')))
+        self.assertEqual(first.read_bytes(), prior)
+        self.assertEqual(receipt.read_bytes(), changed)
 
     def test_retained_ocr_cannot_pass_a_later_strict_check(self):
         source, pdf = self._synthetic_pdf()

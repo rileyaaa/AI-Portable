@@ -568,7 +568,7 @@ def _summary(connection) -> dict:
     )
 
 
-def _reports(library: Path, connection, summary: dict) -> None:
+def _report_texts(connection, summary: dict) -> dict[str, str]:
     rows = connection.execute("SELECT * FROM documents ORDER BY document").fetchall()
     index = ["# PDF 手册索引", "", "先 search，再 read 所需页；不要把全部手册送入上下文。", "",
              "| 文档 | 页数 |", "| --- | ---: |"]
@@ -610,8 +610,13 @@ def _reports(library: Path, connection, summary: dict) -> None:
             reason = "OCR 更新失败，显示保留的旧记录：" + str(reason)
         ocr.append("| " + " | ".join(str(x).replace("|", "\\|") for x in
                                      (document, page, status, reason)) + " |")
-    for name, lines in zip(REPORTS, (index, validation, ocr, checksums)):
-        _write(library / name, "\n".join(lines) + "\n")
+    return {name: "\n".join(lines) + "\n"
+            for name, lines in zip(REPORTS, (index, validation, ocr, checksums))}
+
+
+def _reports(library: Path, connection, summary: dict) -> None:
+    for name, text in _report_texts(connection, summary).items():
+        _write(library / name, text)
 
 
 def _pending_document(connection):
@@ -871,10 +876,13 @@ def read_pages(library: Path, document: str, pages: list[int], max_chars=12000, 
         connection.close()
 
 
-def verify_library(library: Path) -> dict:
-    library = checked(library, exists=True, kind="dir")
+@contextlib.contextmanager
+def _verified_snapshot(library: Path):
     connection = _database(library)
     try:
+        # Use one read transaction for ownership checks, the strict result,
+        # member hashes and reports. A different client may also be building.
+        connection.execute("BEGIN")
         if _pending_document(connection) is not None:
             raise ValueError("Interrupted PDF build; rerun build to finish recovery before verification")
         for row in connection.execute("SELECT * FROM documents"):
@@ -887,32 +895,44 @@ def verify_library(library: Path) -> dict:
                 raise ValueError("Missing or repeated page mapping")
         for name in REPORTS:
             check_markdown(checked(library / name, exists=True, kind="file").read_text(encoding="utf-8"))
-        return _summary(connection)
+        yield connection, _summary(connection)
     finally:
         connection.close()
 
 
-def export_library(library: Path, destination: Path) -> dict:
+def verify_library(library: Path) -> dict:
+    with _verified_snapshot(checked(library, exists=True, kind="dir")) as (_, summary):
+        return summary
+
+
+def export_library(library: Path, destination: Path, *, strict=False) -> dict:
     library = checked(library, exists=True, kind="dir")
     destination = checked(destination)
     if destination.suffix.lower() != ".zip" or destination.is_relative_to(library):
         raise ValueError("Export must be a .zip outside the managed library, inside the package")
     if destination.exists():
         raise FileExistsError("Export destination already exists; choose a new output")
-    summary = verify_library(library)
-    connection = _database(library)
-    try:
-        files = [_output(library, row["document"])
-                 for row in connection.execute("SELECT document FROM documents ORDER BY document")]
-        files += [checked(library / name, exists=True, kind="file") for name in REPORTS]
+    with _verified_snapshot(library) as (connection, summary):
+        if strict and not summary["strict_ok"]:
+            return summary
+        manuals = {_output(library, row["document"]).relative_to(library).as_posix(): row["output_sha"]
+                   for row in connection.execute("SELECT document,output_sha FROM documents ORDER BY document")}
+        # An interrupted build can leave valid-looking, outdated report files.
+        # Render the four automatic ZIP reports from this index without changing
+        # the user's on-disk copies or including an older ZIP receipt.
+        reports = _report_texts(connection, summary)
+        for text in reports.values():
+            check_markdown(text)
+        expected_names = [*manuals, *reports]
         destination.parent.mkdir(parents=True, exist_ok=True)
         checked(destination.parent, exists=True, kind="dir")
         checksum_report = library / "SHA256.md"
         # A ZIP cannot contain its own final digest. Keep the latest ZIP receipt
         # in the existing external Markdown report, not a new non-MD artifact.
-        checksum_text = checksum_report.read_text(encoding="utf-8").split(
-            "\n## 最近导出的 ZIP（ZIP 外校验）\n", 1
-        )[0].rstrip() + "\n"
+        original = checked(checksum_report, exists=True, kind="file").read_bytes()
+        receipt_sha = hashlib.sha256(original).hexdigest()
+        checksum_text = re.split(r"(?m)^## 最近导出的 ZIP（ZIP 外校验）\r?$",
+                                 original.decode("utf-8"), maxsplit=1)[0].rstrip("\r\n") + "\n"
         descriptor, staged_name = tempfile.mkstemp(
             prefix=".pdf-export-", suffix=".zip.tmp", dir=destination.parent)
         staged = Path(staged_name)
@@ -920,24 +940,25 @@ def export_library(library: Path, destination: Path) -> dict:
         try:
             with os.fdopen(descriptor, "w+b") as stream:
                 with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                    for path in files:
-                        if path == checksum_report:
-                            archive.writestr("SHA256.md", checksum_text.encode("utf-8"))
-                        else:
-                            archive.write(path, arcname=path.relative_to(library).as_posix())
+                    for name in manuals:
+                        archive.write(checked(library / name, exists=True, kind="file"), arcname=name)
+                    for name, text in reports.items():
+                        archive.writestr(name, text.encode("utf-8"))
                 stream.flush()
                 os.fsync(stream.fileno())
                 # Verify and hash the exact open staging file instead of
                 # reopening a name that could have been substituted.
                 attested = os.fstat(stream.fileno())
-                expected_names = [path.relative_to(library).as_posix() for path in files]
                 stream.seek(0)
                 with zipfile.ZipFile(stream) as archive:
                     if (archive.namelist() != expected_names or archive.testzip() is not None
                             or any(Path(name).suffix.lower() != ".md" for name in expected_names)):
                         raise ValueError("ZIP integrity/type validation failed")
                     for name in expected_names:
-                        archive.read(name).decode("utf-8")
+                        content = archive.read(name)
+                        content.decode("utf-8")
+                        if name in manuals and hashlib.sha256(content).hexdigest() != manuals[name]:
+                            raise ValueError("Markdown changed while exporting; retry")
                 stream.seek(0)
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             checked(destination)
@@ -946,6 +967,8 @@ def export_library(library: Path, destination: Path) -> dict:
                     or (attested.st_size, attested.st_mtime_ns) !=
                        (latest.st_size, latest.st_mtime_ns)):
                 raise ValueError("Verified export staging file changed before publication")
+            if sha256(checksum_report) != receipt_sha:
+                raise ValueError("ZIP receipt changed while exporting; retry")
             # Publish only after verification, never clobber a concurrent output.
             if os.name == "nt":
                 os.rename(staged, destination)  # Windows rename fails if it exists.
@@ -966,10 +989,8 @@ def export_library(library: Path, destination: Path) -> dict:
         _write(checksum_report, checksum_text +
                "\n## 最近导出的 ZIP（ZIP 外校验）\n\n" +
                "此摘要写在库目录的报告中，不在 ZIP 内自引用。\n\n" +
-               fence(f"{digest}  {destination.relative_to(ROOT).as_posix()}"))
-        return dict(sha256=digest, files=len(files), **summary)
-    finally:
-        connection.close()
+               fence(f"{digest}  {destination.relative_to(ROOT).as_posix()}"), expected_sha=receipt_sha)
+        return dict(sha256=digest, files=len(expected_names), **summary)
 
 
 def main(argv=None) -> int:
@@ -1017,11 +1038,12 @@ def main(argv=None) -> int:
             print(read_pages(args.library, args.document, args.pages, args.max_chars, args.offset))
             return 0
         elif args.command == "export":
-            audit = verify_library(args.library)
-            if args.strict and not audit["strict_ok"]:
-                print(json.dumps(audit, ensure_ascii=False, indent=2))
-                return 2
-            result = export_library(args.library, args.output)
+            if args.strict:
+                audit = verify_library(args.library)
+                if not audit["strict_ok"]:
+                    print(json.dumps(audit, ensure_ascii=False, indent=2))
+                    return 2
+            result = export_library(args.library, args.output, strict=args.strict)
         else:
             result = verify_library(args.library)
         print(json.dumps(result, ensure_ascii=False, indent=2))

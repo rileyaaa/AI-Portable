@@ -64,7 +64,66 @@ def exclusive(lock):
         yield
 
 
-def atomic_write(path, content, *, new=False):
+def previous_file(path, digest):
+    return path.with_name(".portable-" + digest[:16] + ".previous")
+
+
+def publish_missing(source, target):
+    """No-replace publication on the supported NTFS package and test host."""
+    try:
+        if os.name == "nt":
+            os.rename(source, target)
+        else:
+            os.link(source, target)
+            source.unlink()
+    except FileExistsError:
+        return False
+    return True
+
+
+def discard_owned_previous(previous, expected):
+    if fingerprint(previous) == expected:
+        previous.unlink()
+    else:
+        print(f"Antigravity personal edit retained in {previous}", file=sys.stderr)
+
+
+def recover_guide(path, expected):
+    # Only inspect the saved copy for a recorded, interrupted replacement.
+    # Restore it if no newer file exists. A conflicting personal copy is
+    # never overwritten or deleted, even when both names are now occupied.
+    previous = previous_file(path, expected)
+    if not check(previous, missing=True):
+        return
+    if not check(path, missing=True) and publish_missing(previous, path):
+        return
+    discard_owned_previous(previous, expected)
+
+
+def change_guide(path, staged, expected):
+    # Rechecking a hash immediately before os.replace is insufficient: the
+    # editor could still save between those operations. Move the actual entry,
+    # inspect that entry and publish only to a name that is still free.
+    if expected is None:
+        return not check(path, missing=True) and publish_missing(staged, path)
+    previous = previous_file(path, expected)
+    if check(previous, missing=True) or fingerprint(path) != expected:
+        return False
+    try:
+        os.rename(path, previous)
+    except (FileNotFoundError, FileExistsError):
+        return False
+    if fingerprint(previous) != expected:
+        recover_guide(path, expected)
+        return False
+    if staged is not None and not publish_missing(staged, path):
+        recover_guide(path, expected)
+        return False
+    discard_owned_previous(previous, expected)
+    return True
+
+
+def atomic_write(path, content, *, new=False, expected=None):
     check(path, missing=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".portable-skills-", suffix=".tmp")
     temp = Path(tmp)
@@ -73,13 +132,10 @@ def atomic_write(path, content, *, new=False):
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        if new and check(path, missing=True):
-            raise FileExistsError(path)
-        if new:
-            # On supported Windows local NTFS rename refuses an existing target.
-            os.rename(temp, path)
-        else:
-            os.replace(temp, path)
+        if new or expected is not None:
+            return change_guide(path, temp, expected)
+        os.replace(temp, path)  # The launcher's own state, not a guide.
+        return True
     finally:
         temp.unlink(missing_ok=True)
 
@@ -220,6 +276,8 @@ def sync(root, profile):
         # Recover completed writes from a previously interrupted batch. A different
         # on-disk digest is an independent user file or edit and is never adopted.
         for name, digest in interrupted.items():
+            if name in installed:
+                recover_guide(destination(name), installed[name])
             if fingerprint(destination(name)) == digest:
                 if digest is None:
                     installed.pop(name, None)
@@ -234,6 +292,8 @@ def sync(root, profile):
             observed = fingerprint(path)
             if observed != installed.get(name):
                 continue  # A collision, edit, or explicit user deletion.
+            if observed is not None and check(previous_file(path, observed), missing=True):
+                continue  # Do not claim an unrelated or conflicting backup.
             if name not in source:
                 pending[name] = None
             else:
@@ -256,15 +316,17 @@ def sync(root, profile):
                 if fingerprint(path) != installed.get(name):
                     continue
                 if digest is None:
-                    path.unlink()
+                    if not change_guide(path, None, installed[name]):
+                        continue
                     # Nonempty directories and all additional user files survive.
                     if not any(path.parent.iterdir()):
                         path.parent.rmdir()
                     installed.pop(name)
                 else:
                     mkdir(path.parent)
-                    atomic_write(path, source[name], new=name not in installed)
-                    installed[name] = digest
+                    if atomic_write(path, source[name], new=name not in installed,
+                                    expected=installed.get(name)):
+                        installed[name] = digest
         if pending or interrupted:
             save_state(state, installed, {})
 

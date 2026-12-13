@@ -135,6 +135,116 @@ class Discovery(unittest.TestCase):
         self.sync()
         self.assertEqual(self.output("edited").read_text(), "customized discovery")
 
+    def test_preserve_edit_or_removal_while_replacement_is_staged(self):
+        for change in ("edit", "remove", "unchanged"):
+            with self.subTest(change=change):
+                name = "guide-" + change
+                source = self.source(name, "Original")
+                self.sync()
+                target = self.output(name)
+                old_digest = skills.fingerprint(target)
+                self.source(name, "Updated")
+                original = source.read_bytes()
+                observed = []
+                sync_file = os.fsync
+
+                def edit_while_staging(fd):
+                    sync_file(fd)
+                    if not observed and any(target.parent.glob(".portable-skills-*.tmp")):
+                        observed.append(True)
+                        if change == "edit":
+                            target.write_bytes(b"Personal note")
+                        elif change == "remove":
+                            target.unlink()
+
+                with patch.object(skills.os, "fsync", edit_while_staging):
+                    self.sync()
+                self.assertEqual(observed, [True])
+                self.sync()
+                self.assertEqual(source.read_bytes(), original)
+                self.assertFalse(list(target.parent.glob(".portable-skills-*.tmp")))
+                installed, pending = skills.load_state(self.profile / ".portable-skills.json")
+                self.assertFalse(pending)
+                if change == "unchanged":
+                    self.assertEqual(target.read_bytes(), skills.guide(name, "Updated"))
+                    self.assertEqual(installed[name], skills.fingerprint(target))
+                else:
+                    self.assertEqual(installed[name], old_digest)
+                    if change == "edit":
+                        self.assertEqual(target.read_bytes(), b"Personal note")
+                    else:
+                        self.assertFalse(target.exists())
+
+    def test_guide_final_move_never_overwrites_a_newer_user_file(self):
+        for change in ("edit", "delete", "new", "both", "retired"):
+            with self.subTest(change=change):
+                name = "save-" + change
+                self.source(name, "Old description")
+                self.sync()
+                path = self.output(name)
+                old_digest = skills.fingerprint(path)
+                previous = skills.previous_file(path, old_digest)
+                if change == "retired":
+                    (self.src / name / "SKILL.md").unlink()
+                else:
+                    self.source(name, "Replacement")
+                rename = os.rename
+                events = []
+
+                def save_before_move(source, dest):
+                    if Path(source) != path:
+                        return rename(source, dest)
+                    events.append(change)
+                    if change == "delete":
+                        path.unlink()
+                    elif change in ("edit", "both", "retired"):
+                        path.write_bytes(b"Personal edit")
+                    rename(source, dest)
+                    if change in ("new", "both"):
+                        path.write_bytes(b"Newer personal edit")
+
+                with patch.object(skills.os, "rename", save_before_move):
+                    self.sync()
+                self.assertEqual(events, [change])
+                self.sync()
+                if change == "delete":
+                    self.assertFalse(path.exists())
+                else:
+                    expected = b"Newer personal edit" if change in ("new", "both") else b"Personal edit"
+                    self.assertEqual(path.read_bytes(), expected)
+                if change == "both":
+                    self.assertEqual(previous.read_bytes(), b"Personal edit")
+                else:
+                    self.assertFalse(previous.exists())
+
+    def test_interrupted_move_restores_edit_or_finishes_managed_refresh(self):
+        for edit in (False, True):
+            with self.subTest(edit=edit):
+                name = "suspended-" + str(int(edit))
+                self.source(name, "Old description")
+                self.sync()
+                path = self.output(name)
+                previous = skills.previous_file(path, skills.fingerprint(path))
+                self.source(name, "Replacement")
+                rename = os.rename
+
+                def stop_after_move(source, dest):
+                    if Path(source) == path:
+                        if edit:
+                            path.write_bytes(b"Personal edit")
+                        rename(source, dest)
+                        raise OSError("Interrupted")
+                    return rename(source, dest)
+
+                with patch.object(skills.os, "rename", stop_after_move), self.assertRaises(OSError):
+                    self.sync()
+                self.assertTrue(previous.exists())
+                self.sync()
+                self.sync()
+                expected = b"Personal edit" if edit else skills.guide(name, "Replacement")
+                self.assertEqual(path.read_bytes(), expected)
+                self.assertFalse(previous.exists())
+
     def test_google_first_after_a_legacy_reset_preserves_personal_guides(self):
         original = self.source("xlsx")
         self.sync()

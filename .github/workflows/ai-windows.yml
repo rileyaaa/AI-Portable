@@ -43,6 +43,9 @@ on:
       - 'tests/test_release_package.py'
       - 'tests/test_antigravity*'
       - 'home/skills/docx/scripts/comment.py'
+      - 'home/skills/pdf-library/scripts/pdf_library.py'
+      - 'tests/test_pdf_library.py'
+      - 'tests/test_pdf_library_database.py'
       - 'home/skills/*/scripts/office/helpers/__init__.py'
       - 'home/skills/*/scripts/office/soffice.py'
       - 'tests/test_helper_relocation.py'
@@ -92,6 +95,20 @@ jobs:
           )
           .\tool\python\python.exe -I -B -X utf8 tests/test_office_output_boundaries.py -v @docxCases
           if ($LASTEXITCODE) { throw 'DOCX comment round trip failed' }
+          $pdfIndexCases = @(
+              'PdfLibraryDatabaseTests.test_draft_reports_use_current_index_after_interrupted_build',
+              'PdfLibraryDatabaseTests.test_strict_export_rechecks_after_changed_ocr_before_staging',
+              'PdfLibraryDatabaseTests.test_export_rechecks_archived_manual_against_index',
+              'PdfLibraryDatabaseTests.test_export_keeps_prior_zip_and_does_not_replace_changed_receipt'
+          )
+          .\tool\python\python.exe -I -B -X utf8 tests/test_pdf_library_database.py -v @pdfIndexCases
+          if ($LASTEXITCODE) { throw 'PDF snapshot and interrupted export checks failed' }
+          $pdfCases = @(
+              'PdfLibraryTests.test_export_contains_only_utf8_markdown_and_matches_digest',
+              'PdfLibraryTests.test_strict_cli_reports_missing_ocr_and_refuses_strict_export'
+          )
+          .\tool\python\python.exe -I -B -X utf8 tests/test_pdf_library.py -v @pdfCases
+          if ($LASTEXITCODE) { throw 'PDF conversion and ZIP checks failed' }
           foreach ($test in 'test_browser_login_flow','test_antigravity_core','test_auth_snapshot_type','test_auth_fresh_transition') {
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
