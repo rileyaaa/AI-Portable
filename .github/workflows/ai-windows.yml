@@ -81,10 +81,11 @@ jobs:
         run: |
           python -X utf8 ci/ai-windows/readback.py
       - name: Check bundled native startup, inherited paths, host write notifications and blocked updates
+        id: smoke
         timeout-minutes: 10
         run: .\ci\ai-windows\host-writes.ps1
       - name: Real launcher and verified upstream executables
-        if: always() && env.AI_ROOT != ''
+        if: success() && env.AI_ROOT != ''
         id: native
         run: |
           Push-Location $env:AI_ROOT
@@ -110,7 +111,7 @@ jobs:
         run: .\ci\ai-windows\observe.ps1
 
       - name: Additional dispatcher, isolation, cleanup and automation regressions
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.smoke.outcome == 'success'
         run: |
           python -X utf8 tests/test_ai_dispatcher.py
           if ($LASTEXITCODE) { throw 'AI dispatcher tests failed' }
@@ -120,11 +121,11 @@ jobs:
           }
 
       - name: Verify pinned native CLI model schema and feature compatibility
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.smoke.outcome == 'success'
         timeout-minutes: 4
         run: python -X utf8 .github/maintenance/02-compatibility.py --repo . --native
       - name: Verify argument handling and synthetic runtime tamper cases
-        if: always() && steps.build.outcome == 'success'
+        if: always() && steps.smoke.outcome == 'success'
         timeout-minutes: 9
         run: |
           foreach ($test in 'test_launcher_argument_boundaries','test_runtime_preflight') {

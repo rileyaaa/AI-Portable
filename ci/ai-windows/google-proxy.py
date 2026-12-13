@@ -101,7 +101,8 @@ def console(root, events, hit):
         time.sleep(1)
         events.set()
         os.write(writer, b"synthetic-invalid-input\r")
-        check(hit.wait(35), "no proxy protocol greeting after synthetic input")
+        if not hit.wait(35):
+            raise RuntimeError(f"no proxy greeting; stages {sorted(milestones)}")
         # Decline the launcher's retry prompt. The terminal is disposable.
         for _ in range(15):
             if kernel.WaitForSingleObject(handle(process.process), 1000) == 0:
@@ -161,11 +162,20 @@ if __name__ == "__main__":
           and not (root / ".git").exists() and c.sizeof(handle) == 8, "disposable x64 runner only")
     if sys.argv[1:] == ["--attached"]:
         cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
-        with (os.fdopen(os.open("CONIN$", os.O_RDWR | os.O_BINARY), "r+b", buffering=0) as keyboard,
-              os.fdopen(os.open("CONOUT$", os.O_RDWR | os.O_BINARY), "r+b", buffering=0) as display):
-            display.write(b"CONSOLE_READY\r\n")
-            sys.exit(subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", "login"],
-                                     stdin=keyboard, stdout=display, stderr=display, cwd=root))
+        # Use native descriptors. WindowsConsoleIO rejects a bidirectional
+        # file object even though Win32 console devices support both rights.
+        display = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+        try:
+            os.write(display, b"CONSOLE_READY\r\n")
+            keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
+            try:
+                rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", "login"],
+                                     stdin=keyboard, stdout=display, stderr=display, cwd=root)
+            finally:
+                os.close(keyboard)
+        finally:
+            os.close(display)
+        sys.exit(rc)
     for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "GEMINI_HOME", "CODEX_HOME"):
         os.environ[key] = os.environ["PROBE_EMPTY_HOME"]
     os.environ.update(NO_PROXY="*", ALL_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
