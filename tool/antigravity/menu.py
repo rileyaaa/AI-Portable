@@ -27,6 +27,8 @@ VALUE_FLAGS = set("""
     -p --print --prompt --print-timeout --project --settings
 """.split())
 HELP_FLAGS = {"-h", "--help", "--version", "-v"}
+PRINT_FLAGS = {"-p", "--print", "--prompt"}
+MANAGED_FLAGS = {"--project", "--log-file", "--settings", "--add-dir", "--json-schema"}
 
 
 class PortableError(Exception):
@@ -174,6 +176,20 @@ def project(base, relative, *, create=False):
     return target
 
 
+def inline_schema(value):
+    # agy accepts an inline JSON schema or a path. All file access stays in work.
+    raw = value.strip()
+    if raw in ("true", "false"):
+        return True
+    if not raw.startswith("{"):
+        return False
+    try:
+        json.loads(raw)
+    except (ValueError, RecursionError):
+        raise PortableError("--json-schema 需填写有效的 JSON 或项目内的文件名。") from None
+    return True
+
+
 def check_file_options(args, work):
     """Keep explicit CLI files and additional workspaces in the selected project."""
     i = 0
@@ -187,23 +203,30 @@ def check_file_options(args, work):
             continue
         if not sep:
             if i == len(args):
-                if name not in ("--log-file", "--settings", "--add-dir", "--project"):
+                if name not in MANAGED_FLAGS:
                     break
                 raise PortableError(f"{name} 缺少参数。")
             value = args[i]
             i += 1
-        if name not in ("--log-file", "--settings", "--add-dir", "--project"):
+        if name not in MANAGED_FLAGS:
+            continue
+        if name == "--project":
+            # A Google project name or ID, not a local directory or a change of cwd.
+            if not value.strip() or not value.isprintable() or any(c in value for c in "/\\:"):
+                raise PortableError("--project 请填写 Google 项目名称或 ID，不是本地路径。")
+            continue
+        if name == "--json-schema" and inline_schema(value):
             continue
         try:
-            if name in ("--add-dir", "--project"):
-                for directory in value.split(",") if name == "--add-dir" else [value]:
+            if name == "--add-dir":
+                for directory in value.split(","):
                     project(work, directory)
             else:
                 path = local_path(work, value)
                 if not path.parent.is_dir() or (path.exists() and not path.is_file()):
                     raise PortableError("文件位置无效。")
-                if name == "--settings" and not path.is_file():
-                    raise PortableError("设置文件不存在。")
+                if name in ("--settings", "--json-schema") and not path.is_file():
+                    raise PortableError("指定的文件不存在。")
         except PortableError:
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
 
@@ -365,8 +388,12 @@ class Session:
                     return self.login()
             raise PortableError("支持 login、login --no-browser、login --status 和 logout。")
         local = cmd in ("help", "changelog", "conversations")
-        if not local and not flags & HELP_FLAGS and args[1:] not in (["--help"], ["-h"]):
-            rc = self.authorized(False)
+        command_help = position == 0 and args[1:] in (["--help"], ["-h"])
+        if not local and not flags & HELP_FLAGS and not command_help:
+            # A prompt whose value is "-h" is not help. Never turn a print task
+            # or a redirected invocation into a blocking sign-in.
+            interactive = position is None and not flags & PRINT_FLAGS and interactive_console()
+            rc = self.authorized(interactive)
             if rc:
                 return rc
         return self.native(session_args(args, self.prefs))

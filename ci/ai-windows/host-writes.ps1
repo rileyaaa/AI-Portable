@@ -84,6 +84,8 @@ try {
         Remove-Event -SourceIdentifier $probeId -ErrorAction SilentlyContinue
     }
     Invoke-Managed '--antigravity login --status' 1
+    Invoke-Managed '--antigravity --project ci-project --continue' 1
+    Invoke-Managed '--antigravity --json-schema ../outside.json --version' 2
     Invoke-Managed '--antigravity --log-file ../outside.log --version' -1
     if (Test-Path (Join-Path $root 'outside.log')) { throw 'Escaped log path' }
     Start-Sleep -Milliseconds 800

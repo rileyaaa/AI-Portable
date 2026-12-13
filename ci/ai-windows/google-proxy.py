@@ -33,7 +33,7 @@ def check(value, label):
         raise RuntimeError(label)
 
 
-def console(root, events, hit):
+def console(root, events, hit, action):
     reader, writer = os.pipe()
     output, screen = os.pipe()
     terminal = handle()
@@ -77,7 +77,7 @@ def console(root, events, hit):
         # Reopen the pseudoconsole devices for both reading and writing like
         # a normal terminal. cmd redirection opens one-way handles instead.
         line = c.create_unicode_buffer(subprocess.list2cmdline(
-            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--attached"]))
+            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--attached", action]))
         kernel.GetStdHandle.restype = handle
         saved = {key: kernel.GetStdHandle(key) for key in (-10, -11, -12)}
         try:
@@ -97,7 +97,7 @@ def console(root, events, hit):
                 kernel.GetExitCodeProcess(handle(process.process), c.byref(rc))
                 raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
             check(time.monotonic() < until, f"no Google link on interactive console: {sorted(milestones)}")
-        print("PASS interactive BAT displayed Google URL", flush=True)
+        print("PASS interactive BAT displayed Google URL", action, flush=True)
         time.sleep(1)
         events.set()
         os.write(writer, b"synthetic-invalid-input\r")
@@ -121,7 +121,7 @@ def console(root, events, hit):
         os.close(output)
 
 
-def probe(root, scheme, marker):
+def probe(root, scheme, marker, action="login"):
     config = root / "antigravity/home/menu.json"
     check(not config.exists(), "requires fresh preferences")
     print("Testing Google login via", scheme, flush=True)
@@ -150,7 +150,7 @@ def probe(root, scheme, marker):
         with config.open("x", encoding="utf-8") as stream:
             json.dump({"proxy": proxy}, stream)
         try:
-            console(root, sent, hit)
+            console(root, sent, hit, action)
             print("PASS Google login reached rejecting proxy", scheme, flush=True)
         finally:
             config.unlink()
@@ -160,7 +160,7 @@ if __name__ == "__main__":
     root = Path(os.environ["AI_ROOT"])
     check(os.environ.get("GITHUB_ACTIONS") == "true" and root.is_relative_to(Path(os.environ["RUNNER_TEMP"]))
           and not (root / ".git").exists() and c.sizeof(handle) == 8, "disposable x64 runner only")
-    if sys.argv[1:] == ["--attached"]:
+    if sys.argv[1:] in (["--attached", "login"], ["--attached", "--continue"]):
         cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
         # Use native descriptors. WindowsConsoleIO rejects a bidirectional
         # file object even though Win32 console devices support both rights.
@@ -169,7 +169,7 @@ if __name__ == "__main__":
             os.write(display, b"CONSOLE_READY\r\n")
             keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
             try:
-                rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", "login"],
+                rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", "--antigravity", sys.argv[2]],
                                      stdin=keyboard, stdout=display, stderr=display, cwd=root)
             finally:
                 os.close(keyboard)
@@ -181,3 +181,5 @@ if __name__ == "__main__":
     os.environ.update(NO_PROXY="*", ALL_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
     for scheme, marker in (("http", b"C"), ("socks5", b"\x05"), ("https", b"\x16")):
         probe(root, scheme, marker)
+    # Signed-out interactive resume must reach the same official manual path.
+    probe(root, "http", b"C", "--continue")

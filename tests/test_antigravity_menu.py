@@ -88,6 +88,68 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.dispatch(["-p", "prompt"]), expected)
             self.session.native.assert_called_with(["login", "--status"], quiet=True, timeout=menu.STATUS_SECONDS)
 
+    def test_google_project_is_a_name_not_the_local_working_directory(self):
+        self.session.native = Mock(side_effect=[0, 11, 0, 12])
+        for expected, argv in enumerate((["--project", "项目 A"], ["--project=team-42"]), 11):
+            self.assertEqual(self.session.dispatch(argv), expected)
+            self.session.native.assert_called_with(["--sandbox", *argv])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertEqual(self.session.work, self.work)
+        for argv in (["--project"], ["--project="], ["--project", "  "], ["--project", "C:/other"]):
+            with self.subTest(argv=argv), self.assertRaises(menu.PortableError):
+                menu.check_file_options(argv, self.work)
+
+    def test_inline_or_local_schema_with_opaque_prompt_values(self):
+        (self.work / "schema file.json").write_text("{}")
+        for value in ('{"type":"object"}', ' {"properties":{"name":{"type":"string"}}} ',
+                      'true', 'false', 'schema file.json'):
+            for argv in (["--json-schema=" + value], ["--json-schema", value]):
+                with self.subTest(argv=argv):
+                    menu.check_file_options(["-p", "--project", *argv], self.work)
+        menu.check_file_options(["--prompt", "--json-schema", "--", "--json-schema=../test.json"], self.work)
+        outside = self.root / "untouched.json"
+        outside.write_bytes(b"unchanged")
+        (self.work / "linked.json").hardlink_to(outside)
+        self.session.native = Mock(return_value=0)
+        for argv in (["--json-schema"], ["--json-schema="], ["--json-schema", "../untouched.json"],
+                     ["--json-schema=linked.json"], ["--json-schema", "C:/external.json"],
+                     ["--json-schema", "missing.json"], ["--json-schema", "{invalid}"],
+                     ["--json-schema", "."], ["--json-schema", "  "]):
+            with self.subTest(argv=argv), self.assertRaises(menu.PortableError):
+                self.session.dispatch(["--print", "hello", *argv])
+        self.session.native.assert_not_called()
+        self.assertEqual(outside.read_bytes(), b"unchanged")
+
+    def test_interactive_continue_uses_manual_reauth_then_rechecks_before_session(self):
+        self.session.native = Mock(side_effect=[1, 0, 0, 12])
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu, "hidden_input", contextlib.nullcontext), patch.object(self.session, "prepare")):
+            self.assertEqual(self.session.dispatch(["--continue"]), 12)
+        self.assertEqual([args.args[0] for args in self.session.native.call_args_list],
+                         [["login", "--status"], ["login", "--no-browser"], ["login", "--status"],
+                          ["--sandbox", "--continue"]])
+
+    def test_noninteractive_and_print_do_not_prompt_or_take_prompt_value_as_help(self):
+        self.session.native = Mock(return_value=1)
+        with patch.object(self.session, "login", side_effect=AssertionError):
+            for argv, tty in ((["--continue"], False), (["-p", "--help"], True), (["--print", "-h"], True),
+                              (["--prompt=hello"], True), (["-p", "hello"], True)):
+                with self.subTest(argv=argv), patch.object(menu, "interactive_console", return_value=tty):
+                    self.assertEqual(self.session.dispatch(argv), 1)
+                    self.session.native.assert_called_once_with(["login", "--status"], quiet=True,
+                                                                timeout=menu.STATUS_SECONDS)
+                    self.session.native.reset_mock()
+
+    def test_interactive_cancel_and_unknown_status_stop_before_opening_session(self):
+        self.session.native = Mock(side_effect=[1, 42])
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(self.session, "login", return_value=130) as login):
+            self.assertEqual(self.session.dispatch(["--conversation", "sample"]), 130)
+            self.assertEqual(self.session.dispatch(["--continue"]), 2)
+            login.assert_called_once_with()
+        self.assertEqual([args.args[0] for args in self.session.native.call_args_list],
+                         [["login", "--status"], ["login", "--status"]])
+
     def test_failed_logout_never_starts_other_login(self):
         self.session.native = Mock(side_effect=[0, 0])
         with patch("builtins.input", side_effect=["6", "y", "q"]), patch.object(self.session, "login") as login:
