@@ -3,7 +3,7 @@ param([switch]$TaskAuthorized)
 $ErrorActionPreference = 'Stop'
 
 # Caller records that this MCP was selected for the current task. This switch
-# does not infer user intent, and maintenance mode cannot supply it implicitly.
+# does not infer user intent.
 if (-not $TaskAuthorized) {
     throw 'APK Lab MCP requires explicit task selection: -TaskAuthorized'
 }

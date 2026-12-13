@@ -81,7 +81,7 @@
 3. 按下文配置认证方式。使用自定义 API 时，需要接口地址、Key 和上游实际支持的模型名；官方账号可在启动菜单选择账号 JSON 或手动网页授权。 有 Key 的自订端点必须走 HTTPS；HTTP 仅限 127.0.0.1 和 ::1 两个本机回环 IP。不要在 URL 中放入账号密码或查询参数。
 4. 双击 `启动AI.bat`，选择 1 后按菜单选择登录、思考等级、网络和代理。默认工作目录为包内 `work`。
 
-日常和维护都通过 BAT 进入。BAT 会在创建运行目录前检查包根祖先，并在启动 PowerShell 前重定向用户目录与缓存；直接执行 `powershell -File ...` 可能在项目脚本接管前使用宿主缓存。
+日常启动、隔离检查和清理缓存都通过对应的 BAT 进入。BAT 会在创建运行目录前检查包根祖先，并在启动 PowerShell 前重定向用户目录与缓存；直接执行 `powershell -File ...` 可能在项目脚本接管前使用宿主缓存。
 
 ### Codex 的几个 EXE 分别做什么
 
@@ -107,7 +107,6 @@
 | 文件 | 用途与注意事项 |
 | --- | --- |
 | `启动AI.bat` | 日常受限启动。无参数默认显示菜单；带参数可执行 `exec`、`resume` 等允许的客户端命令。 |
-| `启动Codex-维护模式.bat` | 有意修改包内脚本、工具、Skills、Plugins 或 MCP 时使用；扩大包内可写范围，扩展仍须明确选择后启用。 |
 | `检查login_json.bat` | 检查 `login_json` 中待导入账号，生成包内 CSV 报告；会访问认证服务，网络失败不代表账号可删除；输入不可读、无法解析或指定索引不存在时保留原文件，不按失效凭证删除。 |
 | `检查隔离.bat` | 报告初始化后的包内固定路径快照，区分正常目录、缺少、不是目录、无法验证。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主残留位置，默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
 | `清理缓存.bat` | 默认只清可重建的 Python 字节码、pip HTTP 和 npm 下载缓存；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
@@ -135,7 +134,7 @@
 | `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；任务退出与默认清缓存均保留，只有明确完整重置才按原规则清理。 |
 | `cache`、`tmp`、`home-runtime`、`appdata` 等 | 包内缓存、临时文件及工具用户状态；部分路径会进一步指向本次会话目录。 |
 | `tool`、`home/skills`、`home/plugins` | 工具、技能和插件。变量或目录存在不代表对应工具已安装。 |
-| `Version_History` | 与根脚本同步的常用/YOLO 四份模式模板，以及独立账号格式转换子项目。 |
+| `Version_History` | 常用/YOLO 两份 env.ps1 配置模板，以及独立账号格式转换子项目。 |
 
 启动器先清理宿主继承的相关变量，再加载 `env.ps1` 和允许的 `env.local.ps1` 设置，处理菜单与命令行参数，最后生成 `home\config.toml`。**不要直接修改生成的 `config.toml` 保存长期设置。** 大部分 `CODEX_*` 是启动器接口，会转换成客户端配置，并非要求官方客户端识别同名变量。
 
@@ -173,19 +172,19 @@ $env:CODEX_TUI_FULLSCREEN_TRANSCRIPT = "true"
 | 模型指令文件 | `CODEX_MODEL_INSTRUCTIONS_FILE` 必须为包内普通单链接文件，相对路径基于 `home`；在 `env.local.ps1` 显式设为空会同时关闭旧指令文件自动发现。 |
 | WebSocket | `CODEX_DISABLE_WEBSOCKET=true`。自定义接口确实支持时才改为 `false`；Ollama 固定 HTTP/SSE。 |
 | Apps / Plugins | `CODEX_DISABLE_APPS=true`、`CODEX_ENABLE_PLUGINS=false`、`CODEX_ENABLE_PLUGIN_SHARING=false`。Plugins 须配置为 true 且本次启动带 `--portable-extensions`；Apps 还需要官方登录与连接器授权。 |
-| 用户 MCP | `CODEX_PORTABLE_ALLOW_USER_MCP=false`，保留配置但不激活。须配置为 true 且本次启动带 `--portable-extensions`；维护模式不会自动启用。 |
+| 用户 MCP | `CODEX_PORTABLE_ALLOW_USER_MCP=false`，保留配置但不激活。须配置为 true 且本次启动带 `--portable-extensions`。 |
 
-自定义 API/本地 provider 使用标准 Responses 协议，生成包内当前模型目录以关闭 0.166.0 内置的内部 Responses Lite；模型名保持配置原值，官方账号使用原生目录。`CODEX_MODEL_CATALOG_JSON` 是输出路径，相对包根解析，不是导入任意模型目录的入口。其他 Provider header、query、状态栏等选项见 `env.ps1` 注释；需要 TOML 的选项使用单行 inline table。`CODEX_ENV_HTTP_HEADERS_TOML` 引用的自定义变量需在当前包 `env.ps1` 或 `env.local.ps1` 显式赋值，不回退到宿主同名变量；原必要系统/便携运行时变量白名单不变。
+自定义 API/本地 provider 使用标准 Responses 协议，生成包内当前模型目录以关闭 当前版本内置的内部 Responses Lite；模型名保持配置原值，官方账号使用原生目录。`CODEX_MODEL_CATALOG_JSON` 是输出路径，相对包根解析，不是导入任意模型目录的入口。其他 Provider header、query、状态栏等选项见 `env.ps1` 注释；需要 TOML 的选项使用单行 inline table。`CODEX_ENV_HTTP_HEADERS_TOML` 引用的自定义变量需在当前包 `env.ps1` 或 `env.local.ps1` 显式赋值，不回退到宿主同名变量；原必要系统/便携运行时变量白名单不变。
 
 ### 权限、联网与 Fast
 
 根配置默认为 `CODEX_APPROVAL_POLICY=on-request`、`CODEX_SANDBOX_MODE=workspace-write`、`CODEX_SANDBOX_NETWORK_ACCESS=false`、`CODEX_FAST_MODE=false`。这些策略只能在 `env.ps1` 修改，不接受 `env.local.ps1` 覆盖。
 
-正常模式主要开放 `work` 和受管理的会话临时目录；维护模式扩大到包内维护范围。`workspace-write` 主要限制写入，并不保证禁止所有包外读取；默认不扫描或处理宿主用户文件，需要包外任务文件时按用户授权的具体范围访问。Windows 系统程序、系统依赖及固定系统策略文件的存在性检查是必要系统访问。维护模式不自动授权包外操作。
+默认仅将 `work` 和 `tmp` 加入工作区可写范围。`workspace-write` 主要限制写入，并不保证禁止所有包外读取；默认不扫描或处理宿主用户文件，需要包外任务文件时按用户授权的具体范围访问。Windows 系统程序、系统依赖及固定系统策略文件的存在性检查是必要系统访问。
 
 联网开关控制 Codex 执行的本地命令，不限制模型 API 连接。Fast 与权限模式独立：关闭生成 `service_tier="default"`，开启生成 `priority`，实际可用性还取决于账号、模型和上游。以启动器的 `Fast`、`Approval`、`Sandbox`、`ShellNetwork` 输出确认本次配置。YOLO 仅用于明确选择的隔离无人值守场景；`danger-full-access` 要求与 `approval_policy=never` 配对，旧值 `untrusted` 已不支持。
 
-`Version_History` 的常用两份文件与根文件相同；YOLO 使用同一启动器，保留 `strict`，将 approval/sandbox/network 分别设为 `never` / `danger-full-access` / `true`。YOLO 不再等待权限批准，但关闭了执行器的文件写入沙箱；包内路径设置仍保留，不能保证任意命令绝不越界。要求严格写入边界时使用常用模式。无人值守还需要可用认证及非交互命令，例如 `exec`，仅改变权限设置不会自动完成登录或跳过菜单。
+`Version_History` 里两种模式共用根目录的启动器，发行包只附配置模板。常用配置与根 env.ps1 相同。YOLO，保留 `strict`，将 approval/sandbox/network 分别设为 `never` / `danger-full-access` / `true`。YOLO 不再等待权限批准，但关闭了执行器的文件写入沙箱；包内路径设置仍保留，不能保证任意命令绝不越界。要求严格写入边界时使用常用模式。无人值守还需要可用认证及非交互命令，例如 `exec`，仅改变权限设置不会自动完成登录或跳过菜单。
 
 ### 代理与账号检查
 
@@ -238,7 +237,7 @@ $env:CODEX_TUI_FULLSCREEN_TRANSCRIPT = "true"
 | 网页调试 | `browser-debug` 共用一套 Playwright：任务脚本、可选 MCP、控制台/网络及 CDP 诊断都使用同一份 Chromium，无需 ChromeDriver，也不另装 Chrome DevTools MCP。已迁入正式 Playwright 1.65.1（内建 MCP）与 Windows x64 Chrome for Testing Stable 158.0.8127.88/r1727472；浏览器约 449 MiB 解压体积。正式 r2 的实际 task、stdio MCP、native Codex 浏览器 smoke 已通过；长路径及 LocalLow 边界仍按开发证据单列。 |
 | Windows 应用调试 | `windows-desktop` 使用系统 UI Automation，仅处理明确指定的进程主窗口。默认读取控件树，点击/赋值需明确选择；不提供全盘 Shell、注册表或整桌面 MCP。实际 Windows 行为待验。 |
 
-维护模式的 `mcp` / `plugin` 管理命令也需对应开关和 `--portable-extensions`，确保命令处理完整的该类配置；缺少时明确拒绝，不会清空保存的配置。成功修改只回写当前类型，另一类保持不变；查看无变更不回写。首次迁移旧 config 中的扩展时，先保存到 `home\portable-extensions.toml`，再重建生成配置；即使后续启动失败，也可重试。已有持久文件优先（空文件表示已清空），启动不会用旧配置覆盖它。
+便携入口禁止通过 `mcp` / `plugin` 管理命令改写配置。关闭 Codex 后可直接编辑 `home\portable-extensions.toml`。首次迁移旧 config 中的扩展时，先保存到 `home\portable-extensions.toml`，再重建生成配置；即使后续启动失败，也可重试。已有持久文件优先（空文件表示已清空），启动不会用旧配置覆盖它。
 
 需要启用已配置的扩展时，在本机配置中将对应开关设为 `true`，再通过 `.\启动AI.bat --portable-extensions` 明确选择本次扩展会话；这个启动器参数不会传给官方 CLI。技能本身可按需读取，不要求启用整套插件。扩展配置保存不等于运行授权，实际工具调用仍须符合当前任务。浏览器 MCP 继续使用已有的前台 stdio 入口和用户 MCP 配置；按本次任务选择，默认不注册。子进程代理及配置示例见 `browser-debug` 技能。
 

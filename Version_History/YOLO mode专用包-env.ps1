@@ -77,7 +77,7 @@ $env:CODEX_DISABLE_APPS = "true"
 
 # 本地 Plugins 默认关闭；只有明确相关任务才添加启动参数 --portable-extensions。
 # true  = 允许本次带 --portable-extensions 的会话启用 home\plugins
-# false = 禁用本地插件功能；维护模式也不会自动启用
+# false = 禁用本地插件功能
 $env:CODEX_ENABLE_PLUGINS = "false"
 
 # 是否允许插件分享/发布
@@ -85,7 +85,7 @@ $env:CODEX_ENABLE_PLUGIN_SHARING = "false"
 
 # User-defined [mcp_servers.*] entries can launch host-side processes outside the workspace sandbox.
 # Configuration stays persistent, but activation requires BOTH this value=true and --portable-extensions.
-# Maintenance mode does not activate MCP. Enable it only for an explicitly requested related task.
+# Enable it only for an explicitly requested related task.
 $env:CODEX_PORTABLE_ALLOW_USER_MCP = "false"
 
 # ------------------------------------------------------------

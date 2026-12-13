@@ -56,17 +56,16 @@ function Test-Case {
 $OptionStart = @($LauncherAst.FindAll({
     param($Node)
     $Node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-    $Node.Left.Extent.Text -ceq '$PortableMaintenanceMode' -and
+    $Node.Left.Extent.Text -ceq '$PortableExtensionsRequested' -and
     $Node.Right.Extent.Text -ceq '$false'
 }, $true))
-if ($OptionStart.Count -ne 1) { throw 'Expected one initial maintenance-mode assignment' }
+if ($OptionStart.Count -ne 1) { throw 'Expected one initial extension-request assignment' }
 $OptionEnd = Get-Assignment 'AllowUserMcp'
 $OptionSource = $LauncherSource.Substring($OptionStart[0].Extent.StartOffset,
     $OptionEnd.Extent.EndOffset - $OptionStart[0].Extent.StartOffset)
 $OptionScript = [scriptblock]::Create($OptionSource + @'
 
 [pscustomobject]@{
-    Maintenance = $PortableMaintenanceMode
     Policy = $PortableExtensionPolicy
     Arguments = @($CodexLaunchArgs.ToArray())
     AuthMode = $ConfiguredAuthMode
@@ -81,7 +80,6 @@ function Invoke-OptionPolicy {
         $env:CODEX_ENABLE_PLUGINS = $Plugins
         $env:CODEX_PORTABLE_ALLOW_USER_MCP = $Mcp
         $ConfiguredAuthMode = 'menu'
-        $PortableMaintenanceEntryAuthorized = $true
         return & $OptionScript @Arguments
     } finally {
         $env:CODEX_ENABLE_PLUGINS = $OldPlugins
@@ -198,13 +196,6 @@ try {
         Assert-True (-not $Result.Policy.PluginsEnabled) 'persisted plugin true is insufficient'
         Assert-True (-not $Result.Policy.UserMcpEnabled) 'persisted MCP true is insufficient'
     }
-    Test-Case 'maintenance mode does not grant extension activation' {
-        $Result = Invoke-OptionPolicy -Arguments @('--portable-maintenance') -Plugins 'true' -Mcp 'true'
-        Assert-True $Result.Maintenance 'actual maintenance flag must be consumed'
-        Assert-True (-not $Result.Policy.PluginsEnabled) 'maintenance must not enable plugins'
-        Assert-True (-not $Result.Policy.UserMcpEnabled) 'maintenance must not enable MCP'
-        Assert-Equal $Result.Arguments.Count 0 'private flag must not reach the official CLI'
-    }
     Test-Case 'session confirmation activates only the configured namespace' {
         $Plugins = Invoke-OptionPolicy -Arguments @('--portable-extensions', '--portable-auth=api', 'exec', 'fixture') -Plugins 'yes' -Mcp 'false'
         Assert-Equal ($Plugins.Policy.AllowedNamespaces -join ',') 'plugins' 'plugin-only activation'
@@ -212,7 +203,7 @@ try {
         Assert-Equal $Plugins.AuthMode 'api' 'existing private auth flag must still work'
         $Mcp = Invoke-OptionPolicy -Arguments @('--portable-extensions') -Plugins 'off' -Mcp '1'
         Assert-Equal ($Mcp.Policy.AllowedNamespaces -join ',') 'mcp_servers' 'MCP-only activation'
-        $Both = Invoke-OptionPolicy -Arguments @('--portable-maintenance', '--portable-extensions') -Plugins 'on' -Mcp 'true'
+        $Both = Invoke-OptionPolicy -Arguments @('--portable-extensions') -Plugins 'on' -Mcp 'true'
         Assert-Equal ($Both.Policy.AllowedNamespaces -join ',') 'plugins,mcp_servers' 'both require explicit session confirmation'
     }
     Test-Case 'argument terminator prevents accidental extension activation' {
@@ -328,7 +319,7 @@ plugins = true
             $CommonInstructions = (Get-RuntimeModelIdentityInstructions -ModelSlug 'fixture-model').Trim()
             Assert-True ($Generated.StartsWith($CommonInstructions)) 'custom entry must use the same policy prefix'
             Assert-True ($Generated.Contains('Synthetic custom instructions marker.')) 'custom user content remains present'
-            Assert-True ($Generated.Contains('entering maintenance mode does not authorize')) 'maintenance must not imply tool authorization'
+            Assert-True ($Generated.Contains('discovering installed files does not authorize')) 'discovery must not imply tool authorization'
         } finally { $env:CODEX_HOME = $OldCodexHome }
     }
     Write-Output "$script:Passed extension-policy checks passed."

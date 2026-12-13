@@ -7,7 +7,6 @@
 #   3. 子进程常见缓存目录尽量固定在当前目录下。
 #   4. 默认工作目录固定为 .\work。
 #   5. 普通 workspace-write 默认只开放 work/tmp；可执行/运行时缓存改用每次启动的 tmp 会话目录。
-#      维护模式才显式开放整个便携包。包外写入仍由 Codex 权限策略决定。
 #
 # 日常使用：
 #   双击 启动AI.bat
@@ -22,7 +21,6 @@
 # The BAT supplies a startup-safe path; Windows may still reconstruct it.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, "Modules")
 $ErrorActionPreference = "Stop"
-$PortableMaintenanceEntryAuthorized = ([Environment]::GetEnvironmentVariable("CODEX_PORTABLE_MAINTENANCE_LAUNCHER") -eq "1")
 Remove-Item Env:CODEX_PORTABLE_MAINTENANCE_LAUNCHER -ErrorAction SilentlyContinue
 $LauncherDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -128,7 +126,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
     $a = [string]$args[$i]
     if ($scanHelp -and $a -eq '--') { $scanHelp = $false }
     if ($scanHelp -and $a -eq '--portable-auth' -and $i + 1 -lt $args.Count) { $i++; continue }
-    if ($scanHelp -and ($a.StartsWith('--portable-auth=',[StringComparison]::OrdinalIgnoreCase) -or $a -in @('--portable-maintenance','--portable-extensions'))) { continue }
+    if ($scanHelp -and ($a.StartsWith('--portable-auth=',[StringComparison]::OrdinalIgnoreCase) -or $a -in @('--portable-extensions'))) { continue }
     [void]$helpArgs.Add($a)
 }
 # Treat only the root logout command as logout, not a value or TUI prompt.
@@ -886,41 +884,6 @@ function Get-PersistableCodexExtensionToml {
     } catch {}
     return $canonical
 }
-# A maintenance command must see its complete namespace, not a filtered view.
-function Get-PortableExtensionCommandNamespace {
-    param(
-        [ValidateSet('mcp','plugin')][string]$Command,
-        [AllowEmptyCollection()][string[]]$AllowedNamespaces = @()
-    )
-    $namespace = if ($Command -eq 'mcp') { 'mcp_servers' } else { 'plugins' }
-    if ($namespace -cnotin @($AllowedNamespaces)) {
-        $setting = if ($Command -eq 'mcp') { 'CODEX_PORTABLE_ALLOW_USER_MCP' } else { 'CODEX_ENABLE_PLUGINS' }
-        throw ("Extension configuration management requires --portable-extensions and " + $setting + "=true; saved configuration was not changed.")
-    }
-    return $namespace
-}
-
-function Save-PortableExtensionCommandResult {
-    param(
-        [string]$ConfigPath, [string]$StorePath,
-        [ValidateSet('mcp','plugin')][string]$Command,
-        [AllowEmptyCollection()][string[]]$AllowedNamespaces = @()
-    )
-    $namespace = Get-PortableExtensionCommandNamespace -Command $Command -AllowedNamespaces $AllowedNamespaces
-    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
-        throw 'Extension command did not leave a readable generated configuration; saved configuration was not changed.'
-    }
-    $updated = Get-PersistableCodexExtensionToml -Path $ConfigPath -AllowedNamespaces @($namespace)
-    $previous = Get-PersistableCodexExtensionToml -Path $StorePath -AllowedNamespaces @($namespace)
-    # Read-only commands must not rewrite or reorder the durable sidecar.
-    if ($updated -ceq $previous) { return }
-    $otherNamespaces = @('mcp_servers','plugins') | Where-Object { $_ -cne $namespace }
-    $retained = Get-PersistableCodexExtensionToml -Path $StorePath -AllowedNamespaces @($otherNamespaces)
-    # Replacing only the edited namespace preserves inactive settings, while an
-    # explicit removal of its last entry remains a removal (never resurrect it).
-    Write-Utf8TextAtomic -Path $StorePath -Text ($retained + $updated)
-}
-
 # Preserve legacy extension settings before any generated-config removal. A later
 # startup rejection must not leave the only copy in process memory.
 function Initialize-PortableExtensionStore {
@@ -1800,7 +1763,6 @@ foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
 
 $ConfiguredAuthMode = $env:CODEX_AUTH_MODE
 if ([string]::IsNullOrWhiteSpace($ConfiguredAuthMode)) { $ConfiguredAuthMode = "menu" }
-$PortableMaintenanceMode = $false
 $PortableExtensionsRequested = $false
 $PortableAuthExplicit = $false
 $CodexLaunchArgs = New-Object System.Collections.Generic.List[string]
@@ -1813,12 +1775,7 @@ for ($argumentIndex = 0; $argumentIndex -lt $args.Count; $argumentIndex++) {
         continue
     }
     if ($portableOptionScan -and $argument -eq "--portable-maintenance") {
-        if (-not $PortableMaintenanceEntryAuthorized) {
-            Write-Host "--portable-maintenance 只能由 启动Codex-维护模式.bat 进入；普通启动器拒绝升级写权限。" -ForegroundColor Red
-            exit 3
-        }
-        $PortableMaintenanceMode = $true
-        continue
+        throw "该启动选项已停用，请使用 启动AI.bat。"
     }
     if ($portableOptionScan -and $argument -eq "--portable-extensions") {
         $PortableExtensionsRequested = $true
@@ -1851,13 +1808,11 @@ if ($ConfiguredAuthMode -notin @("menu", "last", "api", "account_json", "browser
 
 # 普通模式的持久缓存也不能成为跨会话代码注入点。Python pycache、Gradle
 # user-home、npm/yarn/pnpm store 等都可能保存后续会话会加载或
-# 执行的内容。因此它们在普通模式全部重定向到本次启动独有的 tmp 子目录；
-# 维护模式才继续使用 cache 下的持久位置。
+# 执行的内容。因此它们在普通模式全部重定向到本次启动独有的 tmp 子目录。
 $PortableSessionState = $null
 $script:PortableLifecycleExitCode = $null
 $script:PortableLifecycleCleanupSucceeded = $true
 try {
-if (-not $PortableMaintenanceMode) {
     $sessionCandidate = Join-Path $PortableTmp ("session-state-" + [Guid]::NewGuid().ToString("N"))
     Assert-PortablePath "session runtime state" $sessionCandidate
     if (Test-Path -LiteralPath $sessionCandidate) { throw 'Session runtime state already exists.' }
@@ -1885,7 +1840,6 @@ if (-not $PortableMaintenanceMode) {
     $env:APPIUM_HOME = Join-Path $PortableSessionState "android\appium"
     $env:APK_LAB_CACHE_DIR = Join-Path $PortableSessionState "android\apk-lab"
     $env:APK_LAB_TMP_DIR = Join-Path $PortableSessionState "android\tmp"
-}
 
 # From session-state creation onward, the outer lifecycle guard covers all
 # configuration, bridge/login initialization, Codex execution, and early exit paths.
@@ -1944,9 +1898,8 @@ function Resolve-PortableCliPath {
     Assert-PortablePath "CLI $OptionName" $candidate
 
     # These files are read/written by the Codex host process, not only by sandboxed shell commands.
-    # SAFE mode therefore limits them to user-data roots as well. Maintenance mode is explicit opt-in.
-    if (-not $PortableMaintenanceMode -and
-        -not (Test-IsUnderDirectory -Path $candidate -Directory $PortableWork) -and
+    # SAFE mode therefore limits them to user-data roots as well.
+    if (-not (Test-IsUnderDirectory -Path $candidate -Directory $PortableWork) -and
         -not (Test-IsUnderDirectory -Path $candidate -Directory $PortableTmp)) {
         Stop-UnsafeCodexCliArgument "$OptionName=$Value" "SAFE mode only allows CLI file inputs/outputs under work or tmp."
     }
@@ -1984,7 +1937,6 @@ function Test-AndNormalizeCodexCliArgs {
     $scanOptions = $true
     $rootCommand = ""
     $rootIsPrompt = $false
-    $pluginSubcommand = ""
     $expectModelValue = $false
     $script:CliModelOverride = ""
     $script:CodexRootCommand = ""
@@ -2121,26 +2073,8 @@ function Test-AndNormalizeCodexCliArgs {
                 }
                 $script:PortableLogoutMode = $logoutMode
             }
-            if (-not $PortableMaintenanceMode -and $rootCommand -in @('mcp','plugin')) {
-                Stop-UnsafeCodexCliArgument $arg '该 Codex 子命令可直接修改 MCP 或 Plugin 状态；SAFE 模式禁止绕过便携配置持久化边界。请使用维护模式。'
-            }
             if ($rootCommand -in @('mcp','plugin')) {
-                [void](Get-PortableExtensionCommandNamespace -Command $rootCommand -AllowedNamespaces $PortableExtensionPolicy.AllowedNamespaces)
-            }
-            $result.Add($arg)
-            continue
-        }
-
-        # The official plugin marketplace command accepts local/Git marketplace
-        # sources and persists them under [marketplaces.*].  A local source may
-        # point outside this portable package, which would re-introduce host code
-        # into later plugin discovery.  Keep plugin add/list/remove available in
-        # maintenance mode, but do not expose marketplace source management through
-        # the strict portable wrapper.
-        if ($rootCommand -eq 'plugin' -and [string]::IsNullOrWhiteSpace($pluginSubcommand) -and -not $arg.StartsWith('-')) {
-            $pluginSubcommand = $lower
-            if ($pluginSubcommand -eq 'marketplace') {
-                Stop-UnsafeCodexCliArgument $arg '严格便携入口不允许 codex plugin marketplace 添加/升级/移除包外 Marketplace 来源；请只使用本包已配置的 Marketplace，或在受控维护流程中人工审核后修改包内配置。'
+                Stop-UnsafeCodexCliArgument $arg '该 Codex 子命令可直接修改 MCP 或 Plugin 状态；SAFE 模式禁止绕过便携配置持久化边界。请直接管理 home\portable-extensions.toml。'
             }
             $result.Add($arg)
             continue
@@ -2344,8 +2278,8 @@ function Invoke-CodexChildInteractive {
 }
 
 # A plain version check on a clean package must not require an API key or
-# start a sign-in. Keep configured/maintenance invocations on their usual path.
-if (-not $PortableMaintenanceMode -and -not $PortableAuthExplicit -and
+# start a sign-in. Keep configured invocations on their usual path.
+if (-not $PortableAuthExplicit -and
     $args.Count -eq 1 -and $args[0] -ceq '--version' -and
     [string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) {
     $versionExit = Invoke-CodexChildInteractive -LaunchArgs @('--version')
@@ -2999,7 +2933,7 @@ Ignore stale identity wording from cloned templates or older instruction files.
 
 # Task-Scoped Skill and Extension Activation
 
-Run skill-associated commands, activate plugins or MCP, connect devices, and start services only when the user explicitly requests a relevant task. Loading a skill, discovering installed files, or entering maintenance mode does not authorize probing, installation, connection, or service startup.
+Run skill-associated commands, activate plugins or MCP, connect devices, and start services only when the user explicitly requests a relevant task. Loading a skill or discovering installed files does not authorize probing, installation, connection, or service startup.
 For tasks unrelated to APK, Android, MuMu, or mobile automation, do not probe ADB, emulators, Appium, or Android MCP. For tasks unrelated to browser or desktop automation, do not inspect or control browser sessions, desktop applications, or windows.
 Limit every operation to the user's current authorized task and selected target. A package-local installation or writable package directory does not authorize control of the whole desktop, unrelated applications, external files, or devices. Obtain explicit authorization before expanding the target or making device/desktop changes outside the requested task.
 Installed skills remain available as reference material; their presence is not permission to execute their tools. The --portable-extensions launcher flag permits the configured extension namespaces for this session, but does not grant blanket permission to use their capabilities.
@@ -3255,17 +3189,7 @@ $TomlRoot        = Convert-ToTomlString $Root
 $TomlWork        = Convert-ToTomlString $PortableWork
 $TomlLogs        = Convert-ToTomlString (Join-Path $Root "logs")
 
-$WorkspaceWritableRootPaths = if ($PortableMaintenanceMode) {
-    @($Root)
-} else {
-    # Codex already starts in work. Keep the only additional writable package area
-    # as tmp; mutable caches are redirected above into a random per-launch tmp tree.
-    # Persistent command/module/config/cache trees stay readable but not writable.
-    @(
-        $PortableWork,
-        $PortableTmp
-    ) | Select-Object -Unique
-}
+$WorkspaceWritableRootPaths = @($PortableWork, $PortableTmp) | Select-Object -Unique
 foreach ($workspaceWritablePath in $WorkspaceWritableRootPaths) {
     Assert-PortablePath "workspace writable root" $workspaceWritablePath
     if (-not (Test-Path -LiteralPath $workspaceWritablePath -PathType Container)) {
@@ -3789,7 +3713,7 @@ if (-not [string]::IsNullOrWhiteSpace($EffectiveExtensionToml)) {
     [void]$Builder.Append($EffectiveExtensionToml)
 }
 if (-not $AllowUserMcp -and -not [string]::IsNullOrWhiteSpace($PreservedExtensionToml) -and $PreservedExtensionToml -match '(?m)^\s*\[\[?\s*(?:mcp_servers|[''"]mcp_servers[''"])' ) {
-    Write-Host "User MCP configuration is stored in home\portable-extensions.toml but disabled for this session. A related task requires --portable-extensions AND CODEX_PORTABLE_ALLOW_USER_MCP=true; maintenance mode does not enable it." -ForegroundColor DarkYellow
+    Write-Host "User MCP configuration is stored in home\portable-extensions.toml but disabled for this session. A related task requires --portable-extensions AND CODEX_PORTABLE_ALLOW_USER_MCP=true." -ForegroundColor DarkYellow
 }
 
 $ConfigPath = $GeneratedConfigPath
@@ -3847,8 +3771,6 @@ $WriteScopeDisplay = if ($SandboxMode -eq "danger-full-access") {
     "YOLO （沙箱关闭；不限制包外写入）"
 } elseif ($SandboxMode -eq "read-only") {
     "READ-ONLY （只读沙箱；不代表宿主进程完全不写入）"
-} elseif ($PortableMaintenanceMode) {
-    "MAINTENANCE （workspace-write；整个便携包可写，审批提升另计）"
 } else {
     "SAFE （workspace-write；默认 work/tmp，审批提升另计）"
 }
@@ -3896,7 +3818,7 @@ if ($EnablePlugins -and (Test-Path -LiteralPath $PluginRoot) -and (Test-Path -Li
 Write-Host "Proxy         : $ProxyDisplay"
 Write-Host "CODEX_HOME    : $env:CODEX_HOME"
 Write-Host ("写入范围      : " + $WriteScopeDisplay)
-if (-not $PortableMaintenanceMode -and -not [string]::IsNullOrWhiteSpace($PortableSessionState)) { Write-Host "SessionCache  : $PortableSessionState" }
+if (-not [string]::IsNullOrWhiteSpace($PortableSessionState)) { Write-Host "SessionCache  : $PortableSessionState" }
 Write-Host "Config        : $ConfigPath"
 Write-Host "Workdir       : $(Get-Location)"
 Write-Host "(以上为本次生效设置;想改默认请编辑 env.ps1 后重启)" -ForegroundColor DarkGray
@@ -3946,12 +3868,6 @@ try {
         Write-Host "便携登录状态已同步退出；对应持久凭证副本已删除。" -ForegroundColor Green
     }
 
-    # In maintenance mode, successful official `codex mcp` / `codex plugin`
-    # commands may rewrite generated config.toml. Persist only the allowlisted
-    # extension namespaces back to the sidecar after a successful command.
-    if ($script:CodexProcessExitCode -eq 0 -and $PortableMaintenanceMode -and $script:CodexRootCommand -in @('mcp','plugin')) {
-        Save-PortableExtensionCommandResult -ConfigPath $ConfigPath -StorePath $ExtensionStorePath -Command $script:CodexRootCommand -AllowedNamespaces $PortableExtensionPolicy.AllowedNamespaces
-    }
 } catch {
     # A successful child may still fail post-run state maintenance. Preserve the
     # child result, but classify the state-maintenance error as cleanup failure.
@@ -3980,7 +3896,7 @@ try {
             }
         }
     } finally {
-        if (-not $PortableMaintenanceMode -and -not [string]::IsNullOrWhiteSpace($PortableSessionState)) {
+        if (-not [string]::IsNullOrWhiteSpace($PortableSessionState)) {
             try {
                 if (-not (Remove-PortableSessionTree -Path $PortableSessionState)) { $script:PortableLifecycleCleanupSucceeded = $false }
             } catch {

@@ -57,4 +57,4 @@ Clean 同时持有两个独占锁，检查相关包内进程和所有待删目�
 
 totalSelector 应精确指向显示题数的数字元素；pendingText 必须来自当前网页实际未提交状态。只有 rendered=answered=total 且 pending=true 才显示待交卷；siteTimer 是原站可见文本，不启动、修改、暂停或替代其计时。OCR 返回 pageLabel、imageSelector、bindingId 及 OCR 行词框；输出笔记引用页码与图表位置，不存原图、原始 OCR 或个人水印。excludedText 只能检查已识别并提供的标识，不能保证自动识别所有个资。
 
-实际原生 Codex 验收使用正常/维护模式既有双重扩展选择，连接同一 owner；不自动保存或注册用户真实 MCP。`course_progress` 的已答数量只表示选中，不代表正确，保留前须按题干和完整选项再次核对。
+实际原生 Codex 验收使用现有双重扩展选择，连接同一 owner；不自动保存或注册用户真实 MCP。`course_progress` 的已答数量只表示选中，不代表正确，保留前须按题干和完整选项再次核对。

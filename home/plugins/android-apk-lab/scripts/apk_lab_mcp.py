@@ -669,7 +669,7 @@ def write_rpc(response):
 
 def main() -> int:
     # This switch records the caller's task-scope decision; it cannot determine
-    # user intent. No environment variable or maintenance mode enables it.
+    # user intent. No environment variable enables it.
     if sys.argv[1:] != ["--task-authorized"]:
         print("APK Lab MCP requires explicit task selection: --task-authorized", file=sys.stderr)
         return 2

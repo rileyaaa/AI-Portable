@@ -5,13 +5,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $tokens = $null; $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'run-codex.ps1'), [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'Launcher parsing failed.' }
-foreach ($name in @('Test-AndNormalizeCodexCliArgs', 'Get-PortableExtensionCommandNamespace')) {
+foreach ($name in @('Test-AndNormalizeCodexCliArgs')) {
     $definitions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) | Where-Object { $_.Name -eq $name })
     if ($definitions.Count -ne 1) { throw ('Expected one production definition: ' + $name) }
     . ([scriptblock]::Create($definitions[0].Extent.Text))
 }
 function Stop-UnsafeCodexCliArgument($Argument, $Reason) { throw ('MODEL_CLI_REJECT:' + $Argument) }
-$PortableMaintenanceMode = $true
 $PortableExtensionPolicy = [pscustomobject]@{ AllowedNamespaces = @('mcp_servers', 'plugins') }
 $ConfiguredAuthMode = 'api'; $PreviousAuthMode = ''
 $cases = @(
@@ -26,7 +25,7 @@ $cases = @(
     @{ Name = 'exec scope'; Tokens = @('exec', '-m=synthetic', 'prompt'); Value = 'synthetic' },
     @{ Name = 'resume scope'; Tokens = @('resume', '-m=synthetic', '--last'); Value = 'synthetic' },
     @{ Name = 'command-like model'; Tokens = @('-m=update', '--version'); Value = 'update' },
-    @{ Name = 'marketplace is not model'; Tokens = @('plugin', 'add', 'sample@local', '-m=marketplace'); Value = '' },
+    @{ Name = 'plugin management blocked'; Tokens = @('plugin', 'add', 'sample@local', '-m=marketplace'); Reject = $true },
     @{ Name = 'terminator leaves literal alone'; Tokens = @('--', '-m='); Value = '' },
     @{ Name = 'prompt then short separate'; Tokens = @('Inspect this project', '-m', 'after-prompt'); Value = 'after-prompt' },
     @{ Name = 'prompt then short attached'; Tokens = @('Inspect this project', '-mafter-prompt'); Value = 'after-prompt' },
@@ -43,7 +42,7 @@ $cases = @(
     @{ Name = 'uppercase MCP is a prompt'; Tokens = @('MCP', '-m=after-prompt'); Value = 'after-prompt'; Root = '' },
     @{ Name = 'uppercase plugin is a prompt'; Tokens = @('Plugin', '-m=after-prompt'); Value = 'after-prompt'; Root = '' },
     @{ Name = 'uppercase update is a prompt'; Tokens = @('Update', '-m=after-prompt'); Value = 'after-prompt'; Root = '' },
-    @{ Name = 'native plugin stays a command'; Tokens = @('plugin', 'list'); Value = ''; Root = 'plugin' },
+    @{ Name = 'plugin list blocked'; Tokens = @('plugin', 'list'); Reject = $true },
     @{ Name = 'native logout remains guarded'; Tokens = @('logout'); Reject = $true },
     @{ Name = 'empty short equals'; Tokens = @('-m='); Reject = $true },
     @{ Name = 'empty long equals'; Tokens = @('--model='); Reject = $true },

@@ -6,7 +6,7 @@ $Source = [IO.File]::ReadAllText((Join-Path $SourceRoot 'run-codex.ps1'))
 $Tokens=$null; $Errors=$null
 $Ast=[Management.Automation.Language.Parser]::ParseInput($Source,[ref]$Tokens,[ref]$Errors)
 if ($Errors.Count) { throw 'Launcher must parse before migration testing.' }
-foreach ($Name in @('ConvertFrom-PortableExtensionTomlResponse','Get-PersistableCodexExtensionToml','Initialize-PortableExtensionStore','Get-PortableExtensionCommandNamespace')) {
+foreach ($Name in @('ConvertFrom-PortableExtensionTomlResponse','Get-PersistableCodexExtensionToml','Initialize-PortableExtensionStore')) {
     $Defs=@($Ast.FindAll({param($Node) $Node -is [Management.Automation.Language.FunctionDefinitionAst]},$true)|Where-Object{$_.Name -ceq $Name})
     if ($Defs.Count -ne 1) { throw ('Expected one production function: ' + $Name) }
     . ([scriptblock]::Create($Defs[0].Extent.Text))
@@ -81,7 +81,7 @@ try {
         Check (-not (Test-Path -LiteralPath $Config)) 'Stale generated config was not removed.'
         $Saved=[IO.File]::ReadAllText($Store)
         Check ($Saved.Contains('[mcp_servers.saved]') -and $Saved.Contains('saved@local') -and -not $Saved.Contains('[features]')) 'Migration lost extensions or retained forbidden settings.'
-        Rejected { $null=Get-PortableExtensionCommandNamespace -Command mcp -AllowedNamespaces @() }
+        Check (-not (Test-Path -LiteralPath $Config)) 'Generated config unexpectedly returned before retry.'
         . $Startup
         Check ($PreservedExtensionToml -ceq $Saved) 'Retry lost migrated settings.'
         Check ([IO.File]::ReadAllText($Store) -ceq $Saved) 'Retry rewrote the persistent store.'

@@ -173,6 +173,8 @@ class ReleasePackageTests(unittest.TestCase):
         self.write("cores/codex/runtime-manifest.json", manifest_bytes)
         script = '$ExpectedRuntimeManifestSha256 = "' + hashlib.sha256(manifest_bytes).hexdigest() + '"'
         self.write("run-codex.ps1", script.encode())
+        for name in release.AI_SOURCE_LAUNCHERS:
+            self.write(name, script.encode())
         sample = b"MZ-synthetic-google-cli"
         pins = patch.dict(release.AGY_PIN, sha512=hashlib.sha512(sample).hexdigest())
         pins.start()
@@ -220,7 +222,7 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Private runtime state"):
                 release.safe_name(name)
         for invalid in ("debug.LOG", "tool/trace.dmp", "tool/debug.pdb", "tool/x.whl", "tool/temp.tmp",
-                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
+                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "启动Codex-维护模式.bat", "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
                         "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
@@ -508,7 +510,8 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(set(included) | set(excluded), set(names))
         self.assertTrue(set(included).isdisjoint(excluded))
         self.assertNotIn("codex-exec-server.exe", included)
-        self.assertTrue((PROJECT_DOCS | MODE_COPIES | CONVERTER_RUNTIME | release.RUNTIME_FILES
+        self.assertTrue(release.AI_SOURCE_LAUNCHERS <= excluded.keys())
+        self.assertTrue((PROJECT_DOCS | (MODE_COPIES - release.AI_SOURCE_LAUNCHERS) | CONVERTER_RUNTIME | release.RUNTIME_FILES
                          | {"env.ps1", "run-codex.ps1", "tool/setup-tools.ps1", "cores/codex/runtime-manifest.json"})
                         .issubset(included))
         self.assertTrue({name for name in names if name.endswith(".bat") and name != release.CHERRY_LEGACY}.issubset(included))

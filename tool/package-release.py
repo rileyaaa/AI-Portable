@@ -50,8 +50,9 @@ tool/android/cli/.gitkeep tool/android/cli/bin/.gitkeep
 tool/git/.gitkeep tool/git/bin/.gitkeep tool/git/cmd/.gitkeep
 tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
 """.split())
+AI_SOURCE_LAUNCHERS = {f"Version_History/{mode}专用包-run-codex.ps1" for mode in ("常用模式", "YOLO mode")}
 AI_REQUIRED = RUNTIME_FILES | {
-    "启动AI.bat", "启动Codex-维护模式.bat", "run-ai.ps1", "run-codex.ps1",
+    "启动AI.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/install-antigravity.ps1", "tool/codex-manual-login.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
@@ -359,6 +360,8 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
 
 def require_ai_members(names) -> None:
     members = set(names)
+    if members & AI_SOURCE_LAUNCHERS:
+        raise ValueError("Duplicate launcher in AI package")
     if CHERRY_LEGACY in members:
         raise ValueError("Obsolete Cherry helper in AI package")
     for name in members:
@@ -384,7 +387,7 @@ def require_ai_members(names) -> None:
         raise ValueError("Missing AI Portable inputs: " + ", ".join(sorted(missing)))
     for name in members:
         safe_name(name)
-        if name.casefold() in {"启动codex.bat", "启动antigravity.bat", "antigravity.exe"}:
+        if name.casefold() in {"启动codex-维护模式.bat", "启动codex.bat", "启动antigravity.bat", "antigravity.exe"}:
             raise ValueError("Unexpected separate launcher in AI Portable: " + name)
     _, excluded = customer_files(list(members))
     if excluded:
@@ -538,6 +541,10 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
             if package_file(root, name).stat().st_size:
                 raise ValueError("Nonempty source placeholder: " + name)
             excluded[name] = "Empty source directory placeholder"
+        for name in AI_SOURCE_LAUNCHERS.intersection(names):
+            if package_file(root, name).read_bytes() != package_file(root, "run-codex.ps1").read_bytes():
+                raise ValueError("Diverging mode launcher: " + name)
+            excluded[name] = "Identical launcher retained in source only"
         if CHERRY_LEGACY in names:
             excluded[CHERRY_LEGACY] = "Obsolete optional Cherry helper retained in source only"
         names = [name for name in names if name not in excluded]

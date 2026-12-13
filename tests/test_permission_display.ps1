@@ -17,7 +17,6 @@ if (-not $source.Contains('Write-Host "ShellNetwork  : $ShellNetworkDisplay"') -
     -not $source.Contains(' + $WriteScopeDisplay)')) { throw 'Startup must display the evaluated policy summaries.' }
 $count = 0
 foreach ($SandboxMode in @('workspace-write', 'read-only', 'danger-full-access')) {
-    foreach ($PortableMaintenanceMode in @($false, $true)) {
         foreach ($SandboxNetworkAccess in @('false', 'true')) {
             . $expressions['WriteScopeDisplay']
             . $expressions['ShellNetworkDisplay']
@@ -31,13 +30,12 @@ foreach ($SandboxMode in @('workspace-write', 'read-only', 'danger-full-access')
                 if (-not $WriteScopeDisplay.StartsWith('READ-ONLY ') -or
                     -not $ShellNetworkDisplay.StartsWith('policy ')) { throw 'Read-only mode inherited a workspace-write claim.' }
             } else {
-                $expected = if ($PortableMaintenanceMode) { 'MAINTENANCE ' } else { 'SAFE ' }
+                $expected = 'SAFE '
                 if (-not $WriteScopeDisplay.StartsWith($expected) -or
                     -not $ShellNetworkDisplay.StartsWith($SandboxNetworkAccess + ' ')) { throw 'Workspace-write status lost the selected scope or network policy.' }
             }
             $count++
-            Write-Output ('PASS permission display: ' + $SandboxMode + ', maintenance=' + $PortableMaintenanceMode + ', workspace-network=' + $SandboxNetworkAccess)
+            Write-Output ('PASS permission display: ' + $SandboxMode + ', workspace-network=' + $SandboxNetworkAccess)
         }
-    }
 }
 Write-Output ($count.ToString() + ' production permission-display combinations passed (offline).')

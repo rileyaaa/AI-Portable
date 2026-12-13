@@ -18,7 +18,7 @@ $source=$source.Replace("`r`n","`n")
 $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
 if ($errors.Count) {throw 'Launcher failed to parse.'}
 $definitions=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst]},$true))
-foreach ($name in @('Test-AndNormalizeCodexCliArgs','Get-PortableExtensionCommandNamespace')) {
+foreach ($name in @('Test-AndNormalizeCodexCliArgs')) {
     $nodes=@($definitions | Where-Object Name -eq $name)
     if ($nodes.Count -ne 1) {throw ('Expected one production definition: '+$name)}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -50,14 +50,13 @@ function Resolve-PortableCliPath {
 function Get-LaunchState {
     param([string[]]$Arguments,[string]$DefaultMode='menu',[bool]$Interactive=$true,[bool]$HostInteractive=$true)
     $env:CODEX_AUTH_MODE=$DefaultMode
-    $PortableMaintenanceEntryAuthorized=$true
     $PreviousAuthMode='browser'
     $StartupInteractiveEnabled=$Interactive
     $SyntheticUserInteractive=$HostInteractive
     . $scan @Arguments
     $CodexLaunchArgs=Test-AndNormalizeCodexCliArgs -InputArgs $CodexLaunchArgs
     . $menu
-    return [pscustomobject]@{Mode=$ConfiguredAuthMode;Menu=$ShowStartupMenu;Args=@($CodexLaunchArgs);Maintenance=$PortableMaintenanceMode;Extensions=$PortableExtensionsRequested}
+    return [pscustomobject]@{Mode=$ConfiguredAuthMode;Menu=$ShowStartupMenu;Args=@($CodexLaunchArgs);Extensions=$PortableExtensionsRequested}
 }
 $oldAuthMode=$env:CODEX_AUTH_MODE
 try {
@@ -89,8 +88,11 @@ try {
     Assert-Case ((Get-LaunchState -Arguments @('--portable-auth','menu')).Menu) 'Explicit menu no longer opens menu.'
     Assert-Case ((Get-LaunchState -Arguments @('--portable-auth=api','--portable-auth=menu')).Menu) 'Last explicit menu did not win.'
     Assert-Case (-not (Get-LaunchState -Arguments @('--portable-auth=menu','--portable-auth=api')).Menu) 'Last explicit API did not win.'
-    $maintenance=Get-LaunchState -Arguments @('--portable-maintenance')
-    Assert-Case ($maintenance.Menu -and $maintenance.Maintenance) 'Existing maintenance menu changed.'
+    $rejected=$false
+    try { $null=Get-LaunchState -Arguments @('--portable-maintenance') } catch { $rejected=$true }
+    Assert-Case $rejected 'Retired option still accepted.'
+    $literalLegacy=Get-LaunchState -Arguments @('--','--portable-maintenance')
+    Assert-Case (($literalLegacy.Args -join '|') -ceq '--|--portable-maintenance') 'Terminated argument changed.'
     $extension=Get-LaunchState -Arguments @('--portable-extensions')
     Assert-Case ($extension.Menu -and $extension.Extensions) 'Existing extension-only menu changed.'
     $state=Get-LaunchState -Arguments @('--portable-auth=last','--portable-extensions')
@@ -111,7 +113,7 @@ try {
     Assert-Case (($literalCloud.Args -join '|') -ceq 'exec|--|--cloud') 'Literal text after terminator changed.'
     $literal=Get-LaunchState -Arguments @('--','--portable-auth=browser')
     Assert-Case (-not $literal.Menu -and $literal.Mode -ceq 'menu' -and ($literal.Args -join '|') -ceq '--|--portable-auth=browser') 'Existing terminator changed.'
-    Write-Output 'PASS explicit authentication mode precedence and existing menu, maintenance, extensions, native and literal paths'
+    Write-Output 'PASS explicit authentication mode precedence and existing menu, retired option rejection, extensions, native and literal paths'
     Assert-Case ($emptyOutputRejected -and $script:PathValues.Count -eq 0) 'Empty short output value accepted.'
     foreach ($bad in @(@{Items=@('exec','--output-last-message=')},@{Items=@('exec','-o','')},@{Items=@('exec','-o')},@{Items=@('exec','--output-schema=')})) {
         $rejected=$false
