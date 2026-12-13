@@ -152,6 +152,37 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertIn("-Offline", run.call_args.args[0])
         self.assertFalse(self.session.verified)
 
+    def test_managed_file_arguments_cannot_escape_project(self):
+        self.session.native = Mock(return_value=0)
+        for args in (["--log-file", "../other", "--version"], ["--log-file=C:\\outside.log"],
+                     ["--settings", "C:external"], ["--add-dir", ".,.."], ["--project=../bad"],
+                     ["conversations", "list", "--log-file", "out:stream"], ["--log-file=not/a/log"]):
+            with self.subTest(args=args), self.assertRaises(menu.PortableError):
+                self.session.dispatch(args)
+        self.session.native.assert_not_called()
+        (self.work / "settings.json").write_text("{}")
+        menu.check_file_options(["--project", ".", "--settings=settings.json", "--log-file", "trace.log"], self.work)
+        menu.check_file_options(["-p", "--log-file", "--", "--project=.."], self.work)
+
+    def test_rejects_nested_linked_profile_and_log_without_touching_target(self):
+        folder = self.home / ".gemini/antigravity-cli"
+        folder.mkdir(parents=True)
+        target = self.root / "outside"
+        target.write_bytes(b"unchanged")
+        (folder / "fixture").hardlink_to(target)
+        with self.assertRaises(menu.PortableError):
+            menu.check_profile(self.home)
+        (self.work / "trace.log").hardlink_to(target)
+        with self.assertRaises(menu.PortableError):
+            menu.check_file_options(["--log-file=trace.log"], self.work)
+        self.assertEqual(target.read_bytes(), b"unchanged")
+
+    def test_direct_mode_drops_ambient_proxy(self):
+        with patch.dict(os.environ, {"HTTPS_PROXY": "http://ambient:1080", "http_proxy": "http://ambient:8080",
+                                     "NO_PROXY": "*", "ALL_PROXY": "http://ambient:1080",
+                                     "ANTIGRAVITY_PORTABLE_PROXY_ENABLED": "1"}, clear=True):
+            self.assertFalse(any("proxy" in k.lower() for k in self.session.environment()))
+
     def test_project_boundaries(self):
         for unsafe in ("../outside", r"C:\external", r"\\host\share", "p:alt", "a/NUL", "a/b."):
             with self.subTest(path=unsafe), self.assertRaises(menu.PortableError):

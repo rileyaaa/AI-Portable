@@ -43,6 +43,8 @@ def ordinary(path):
             info = item.lstat()
         except FileNotFoundError:
             return
+        if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
+            raise PortableError("便携文件存在硬链接。")
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise PortableError("便携路径含有符号链接或目录联接。")
 
@@ -149,7 +151,7 @@ def hidden_input():
             raise PortableError("无法恢复输入模式，请重新打开启动器。")
 
 
-def project(base, relative, *, create=False):
+def local_path(base, relative):
     path = PureWindowsPath(relative)
     if not relative or path.anchor or any(
         part == ".." or part.endswith((" ", ".")) or re.search(r'[<>:"|?*\x00-\x1f]', part)
@@ -159,12 +161,51 @@ def project(base, relative, *, create=False):
         raise PortableError("请填写 work 下的相对项目目录。")
     target = base.joinpath(*path.parts)
     ordinary(target)
+    return target
+
+
+def project(base, relative, *, create=False):
+    target = local_path(base, relative)
     if create:
         target.mkdir(parents=True, exist_ok=True)
         ordinary(target)
     if not target.is_dir():
         raise PortableError("项目目录不存在。")
     return target
+
+
+def check_file_options(args, work):
+    """Keep explicit CLI files and additional workspaces in the selected project."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            break
+        name, sep, value = arg.partition("=")
+        if name not in VALUE_FLAGS:
+            continue
+        if not sep:
+            if i == len(args):
+                if name not in ("--log-file", "--settings", "--add-dir", "--project"):
+                    break
+                raise PortableError(f"{name} 缺少参数。")
+            value = args[i]
+            i += 1
+        if name not in ("--log-file", "--settings", "--add-dir", "--project"):
+            continue
+        try:
+            if name in ("--add-dir", "--project"):
+                for directory in value.split(",") if name == "--add-dir" else [value]:
+                    project(work, directory)
+            else:
+                path = local_path(work, value)
+                if not path.parent.is_dir() or (path.exists() and not path.is_file()):
+                    raise PortableError("文件位置无效。")
+                if name == "--settings" and not path.is_file():
+                    raise PortableError("设置文件不存在。")
+        except PortableError:
+            raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
 
 
 class Session:
@@ -302,6 +343,7 @@ class Session:
             return self.check()
         if args[0].startswith(("--antigravity-", "--gp-")):
             raise PortableError("未知 Antigravity 启动选项。")
+        check_file_options(args, self.work)
         flags, position = flags_and_command(args)
         cmd = args[position] if position is not None else ""
         if cmd in ("install", "update"):
@@ -339,7 +381,8 @@ class Session:
             TEMP TMP TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
             NPM_CONFIG_CACHE NPM_CONFIG_PREFIX PYTHONUSERBASE PYTHONPYCACHEPREFIX PIP_CACHE_DIR
             NODE_COMPILE_CACHE COREPACK_HOME PLAYWRIGHT_BROWSERS_PATH ANDROID_USER_HOME
-            GRADLE_USER_HOME ANDROID_SDK_HOME ANTIGRAVITY_PORTABLE_HOME""".split()
+            PYINSTALLER_CONFIG_DIR MPLCONFIGDIR DOTNET_CLI_HOME NUGET_PACKAGES
+            NUGET_HTTP_CACHE_PATH NUGET_PLUGINS_CACHE_PATH GRADLE_USER_HOME ANDROID_SDK_HOME ANTIGRAVITY_PORTABLE_HOME""".split()
         for key in paths:
             path = Path(env.get(key, ""))
             if not path.is_relative_to(private) or ".." in path.parts or not path.is_dir():
@@ -354,6 +397,8 @@ class Session:
         required = {
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
             "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1", "NPM_CONFIG_UPDATE_NOTIFIER": "false",
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1", "COREPACK_ENV_FILE": "0",
+            "GIT_TERMINAL_PROMPT": "0", "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "GIT_CONFIG_NOSYSTEM": "1", "PIP_CONFIG_FILE": "nul", "PYTHONUTF8": "1",
             "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1",
             "GIT_CEILING_DIRECTORIES": str(self.root), "ANTIGRAVITY_PORTABLE_ROOT": str(self.root),
@@ -449,6 +494,19 @@ class Session:
         say("已保存设置。")
 
 
+def check_profile(home):
+    pending = [home]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                        or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
+                    raise PortableError("Google 个人目录含链接，请检查 antigravity/home。")
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(entry.path)
+
+
 def main(args):
     root = Path(__file__).resolve().parents[2]
     home = root / "antigravity/home"
@@ -459,6 +517,9 @@ def main(args):
         raise PortableError("请从便携包客户端选择入口启动 Antigravity。")
     ordinary(home)
     ordinary(work)
+    # Inspect metadata only, before reading preferences or running the CLI.
+    # A nested junction or hard link could otherwise redirect writes out of the profile.
+    check_profile(home)
     session = Session(root, home, work)
     return session.dispatch(args) if args else session.menu()
 

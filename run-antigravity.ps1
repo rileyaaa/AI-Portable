@@ -63,6 +63,9 @@ try {
         XDG_CACHE_HOME='cache\xdg'; NPM_CONFIG_CACHE='cache\npm'; NPM_CONFIG_PREFIX='cache\npm-prefix'
         PYTHONUSERBASE='cache\python-userbase'; PYTHONPYCACHEPREFIX='cache\pycache'; PIP_CACHE_DIR='cache\pip'
         NODE_COMPILE_CACHE='cache\node'; COREPACK_HOME='cache\corepack'; PLAYWRIGHT_BROWSERS_PATH='cache\playwright'
+        PYINSTALLER_CONFIG_DIR='cache\pyinstaller'; MPLCONFIGDIR='cache\matplotlib'
+        DOTNET_CLI_HOME='appdata\dotnet'; NUGET_PACKAGES='cache\nuget'
+        NUGET_HTTP_CACHE_PATH='cache\nuget-http'; NUGET_PLUGINS_CACHE_PATH='cache\nuget-plugins'
         GEMINI_HOME='home\.gemini'; ANDROID_USER_HOME='home\.android'; GRADLE_USER_HOME='cache\gradle'
     }
     foreach ($key in $dirs.Keys) {
@@ -74,6 +77,10 @@ try {
     $env:ADB_VENDOR_KEYS = Join-Path $env:ANDROID_USER_HOME 'adbkey'
     $env:ANDROID_ADB_LOG_PATH = Join-Path $session 'adb.log'
     $env:PIP_CONFIG_FILE = 'nul'
+    $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
+    $env:COREPACK_ENV_FILE = '0'
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+    $env:GIT_TERMINAL_PROMPT = '0'
     $env:PYTHONUTF8 = $env:PYTHONNOUSERSITE = $env:PYTHONDONTWRITEBYTECODE = '1'
     $env:NPM_CONFIG_USERCONFIG = Join-Path $profileHome '.npmrc'
     $env:NPM_CONFIG_GLOBALCONFIG = Join-Path $env:NPM_CONFIG_CACHE 'global.npmrc'

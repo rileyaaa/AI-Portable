@@ -67,6 +67,14 @@ try {
     Invoke-Managed '--codex update' -1
     Invoke-Managed '--antigravity update' -1
     Invoke-Managed '--antigravity install' -1
+    $env:PROBE_EMPTY_HOME = $fake
+    try {
+        python -B -X utf8 ci/ai-windows/google-proxy.py
+        if ($LASTEXITCODE) { throw 'Google proxy verification failed' }
+    } finally { Remove-Item Env:PROBE_EMPTY_HOME }
+    Invoke-Managed '--antigravity login --status' 1
+    Invoke-Managed '--antigravity --log-file ../outside.log --version' -1
+    if (Test-Path (Join-Path $root 'outside.log')) { throw 'Escaped log path' }
     Start-Sleep -Milliseconds 800
     if ($watch.failed -contains $true) { throw 'Host observation incomplete' }
     if ($watch[0].events.Count -lt 2 -or @($watch[0].events | Where-Object { $_ -ne $canary }).Count -or
