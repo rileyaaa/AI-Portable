@@ -227,6 +227,8 @@ Write-Output 'ANTIGRAVITY_CREDENTIAL_STORE=NOT_INSPECTED'
 # tool or infer filesystem paths from the browser inventory or user profiles.
 function Get-InvalidSharedRuntimeFiles {
     $embedded = @(
+        'tool/android/platform-tools/adb.exe', 'tool/android/platform-tools/AdbWinApi.dll',
+        'tool/android/platform-tools/AdbWinUsbApi.dll',
         'tool/bin/7z.exe', 'tool/bin/7z.dll', 'tool/licenses/7zip/LICENSE.txt',
         'tool/node/node.exe', 'tool/python/python.exe', 'tool/python/python3.dll',
         'tool/python/python314.dll', 'tool/python/python314._pth', 'tool/python/python314.zip',
@@ -281,7 +283,7 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/index.js',
         'tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js',
         'tool/node/portable-npm.js', 'tool/node/corepack.cmd', 'tool/node/npm.cmd',
-        'tool/node/npx.cmd', 'tool/android/platform-tools/adb.exe', 'tool/automation/portable-automation.ps1',
+        'tool/node/npx.cmd', 'tool/automation/portable-automation.ps1',
         'tool/automation/start-browser.ps1', 'tool/automation/browser-bridge.js',
         'tool/automation/browser-task.js', 'tool/automation/playwright/node_modules/playwright/index.js',
         'tool/automation/versions.json',
@@ -293,7 +295,7 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
-        'b01/chrome.dll'
+        'b01/chrome.dll', 'b01/chrome_elf.dll'
     )
     $cli = $null
     foreach ($member in $required) {

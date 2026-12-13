@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-13 共用 Chromium 与 ADB 启动文件
+
+- Android Platform Tools 37.0.1 的 adb.exe 直接依赖 AdbWinApi.dll；[AOSP 说明](https://android.googlesource.com/platform/development/+/refs/heads/main/host/windows/usb/api/AdbWinApi.cpp#82)其 WinUSB 后端按条件加载同目录的 AdbWinUsbApi.dll。固定包保留三者并校验 SHA-256。ADB 预检只读取文件，保持原来的原生调用拦截，不代表已在真实设备执行。
+
+- 固定版本的 chrome.exe 和 chrome.dll 都依赖 chrome_elf.dll。隔离检查、Google 环境检查和每次默认自动化浏览器实际启动前，按包内清单校验三者的长度和 SHA-256，包括 MCP 关闭后重新打开。空闲服务初始化仍仅核对主程序，显式指定浏览器不套用默认文件摘要。
+- Windows 解压回归移走 chrome_elf.dll 检查两条诊断路径，结束后原样归位。校验这些文件不替代完整分发清单，也不启动登录浏览器。
+
 ## 2026-12-13 必需入口与包管理器
 
 - 补齐四个 BAT 和关联脚本的离线检查。统一包拒绝遗漏入口、必需文件为空；仅允许 Codex 资源占位文件保留为空。

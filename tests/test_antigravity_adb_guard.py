@@ -73,6 +73,30 @@ class AdbPreflightTest(unittest.TestCase):
         self.assertFalse(list((google / ".android").iterdir()))
         self.assertFalse(list((codex / ".android").iterdir()))
 
+    def test_dll_pair_is_checked_without_starting_adb(self):
+        self.profile(True)
+        directory = self.root / "tool/android/platform-tools"
+        for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
+            (directory / name).write_bytes((ROOT / "tool/android/platform-tools" / name).read_bytes())
+        inventory = self.root / "tool/cli-versions.json"
+        inventory.write_bytes((ROOT / "tool/cli-versions.json").read_bytes())
+        with patch.object(subprocess, "run", side_effect=AssertionError):
+            guard.checked_binary(self.root)
+            for name in ("AdbWinApi.dll", "AdbWinUsbApi.dll"):
+                path = directory / name
+                intact = path.read_bytes()
+                path.unlink()
+                with self.subTest(missing=name), self.assertRaises(OSError):
+                    guard.checked_binary(self.root)
+                path.write_bytes(intact[:-1] + bytes([intact[-1] ^ 1]))
+                with self.subTest(changed=name), self.assertRaises(ValueError):
+                    guard.checked_binary(self.root)
+                path.write_bytes(intact)
+            guard.checked_binary(self.root)
+            inventory.write_bytes(b'{"schemaVersion":1,"runtime_sha256":{}}')
+            with self.assertRaises(ValueError):
+                guard.checked_binary(self.root)
+
     def test_shared_binary_identity_and_guard_only(self):
         guard.checked_binary(ROOT)
         _, _, env = self.profile(True)

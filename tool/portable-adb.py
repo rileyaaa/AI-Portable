@@ -6,6 +6,7 @@ No caller may use a successful configuration check as permission to run ADB.
 """
 import ctypes
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -126,6 +127,21 @@ def checked_binary(root):
     if digest.hexdigest() != FIXED_ADB_BLOB:
         raise ValueError("fixed ADB identity mismatch")
 
+    # The EXE imports AdbWinApi; its optional WinUSB backend ships alongside
+    # it. Check the fixed package pair without loading any device library.
+    inventory = root / "tool/cli-versions.json"
+    ordinary(inventory, False)
+    pins = json.loads(inventory.read_bytes())
+    if not isinstance(pins, dict) or pins.get("schemaVersion") != 1 or not isinstance(pins.get("runtime_sha256"), dict):
+        raise ValueError("invalid runtime inventory")
+    for name in ("AdbWinApi.dll", "AdbWinUsbApi.dll"):
+        dll = binary.with_name(name)
+        ordinary(dll, False)
+        expected = pins["runtime_sha256"].get("tool/android/platform-tools/" + name)
+        with dll.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                raise ValueError("fixed ADB library mismatch")
+
 
 def main():
     if os.name != "nt" or sys.argv[1:] != ["--check"]:
@@ -150,7 +166,7 @@ def main():
         # ownership. This version has no reviewed native launch path.
         print("ADB_GUARD=BLOCKED_NATIVE_UNVALIDATED config=PASS temp=PASS native=NOT_RUN")
         return 4
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RecursionError):
         print("ADB_GUARD=REFUSED native=NOT_RUN")
         return 2
 

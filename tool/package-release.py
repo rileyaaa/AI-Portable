@@ -53,6 +53,8 @@ tool/python/Scripts/.gitkeep tool/uv-tools/.gitkeep
 AI_SOURCE_LAUNCHERS = {f"Version_History/{mode}专用包-run-codex.ps1" for mode in ("常用模式", "YOLO mode")}
 AI_MAINTAINER_FILES = {"tool/setup-tools.ps1", "tool/python-lock.py", "tool/refresh-python-cli-shims.py"}
 AI_RUNTIMES = {
+    "tool/android/platform-tools/adb.exe", "tool/android/platform-tools/AdbWinApi.dll",
+    "tool/android/platform-tools/AdbWinUsbApi.dll",
     "tool/node/node.exe", "tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
 } | {
     "tool/python/" + name for name in """
@@ -102,7 +104,7 @@ AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/index.js",
     "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js",
     "tool/node/corepack.cmd", "tool/node/npm.cmd", "tool/node/npx.cmd",
-    "tool/android/platform-tools/adb.exe", "tool/automation/portable-automation.ps1",
+    "tool/automation/portable-automation.ps1",
     "tool/automation/start-browser.ps1", "tool/automation/browser-bridge.js",
     "tool/automation/browser-task.js",
     "tool/automation/versions.json",

@@ -258,6 +258,50 @@ test('close or disposal during a shared pending launch rejects stale acquisition
   }
 });
 
+test('default Chromium checks both startup DLLs on every launch, not just its EXE', () => {
+  const scratch = bridge.checkedPath(root, 'tmp', {directory:true, missing:true});
+  fs.mkdirSync(scratch, {recursive:true});
+  const fixture = fs.mkdtempSync(path.join(scratch, 'launch-pin-test-'));
+  try {
+    for (const name of ['profile','cache','crashes','downloads','runtime'])
+      fs.mkdirSync(path.join(fixture, 'cache', 'browser', name), {recursive:true});
+    const executable = path.join(fixture, 'b01', 'chrome.exe');
+    const manifest = path.join(fixture, 'tool', 'automation', 'browser-manifest.json');
+    fs.mkdirSync(path.dirname(executable));
+    fs.mkdirSync(path.dirname(manifest), {recursive:true});
+    const files = {};
+    for (const name of ['b01/chrome.exe', 'b01/chrome_elf.dll', 'b01/chrome.dll']) {
+      const data = Buffer.from('synthetic ' + name);
+      files[name] = {size:data.length, sha256:createHash('sha256').update(data).digest('hex')};
+      fs.writeFileSync(path.join(fixture, name), data);
+    }
+    const save = () => fs.writeFileSync(manifest, JSON.stringify({schemaVersion:2, payloadDirectory:'b01', files}));
+    const check = () => bridge.checkBrowserTrees(fixture, executable);
+    save();
+    check();
+    for (const [name, pin] of Object.entries(files)) {
+      const file = path.join(fixture, name);
+      const original = fs.readFileSync(file);
+      fs.unlinkSync(file);
+      assert.throws(check, {code:'ENOENT'});
+      fs.mkdirSync(file);
+      assert.throws(check, /file type/);
+      fs.rmdirSync(file);
+      fs.writeFileSync(file, Buffer.alloc(pin.size));
+      assert.throws(check, /Pinned Chromium/);
+      fs.writeFileSync(file, original);
+      delete files[name];
+      save();
+      assert.throws(check, /Pinned Chromium/);
+      files[name] = pin;
+      save();
+      check();
+    }
+  } finally {
+    fs.rmSync(fixture, {recursive:true, force:true});
+  }
+});
+
 test('each actual browser launch checks its current profile and payload, without checks on reuse', async () => {
   const scratch = bridge.checkedPath(root, 'tmp', {directory:true, missing:true});
   fs.mkdirSync(scratch, {recursive:true});

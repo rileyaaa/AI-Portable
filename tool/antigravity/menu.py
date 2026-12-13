@@ -251,6 +251,8 @@ SHARED_COMMAND_FILES = {
 }
 
 SHARED_RUNTIMES = {
+    "tool/android/platform-tools/adb.exe", "tool/android/platform-tools/AdbWinApi.dll",
+    "tool/android/platform-tools/AdbWinUsbApi.dll",
     "tool/node/node.exe", "tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
 } | {
     "tool/python/" + name for name in """
@@ -321,10 +323,15 @@ def check_shared_resources(root, env):
             verify(name, runtime[name])
         versions = read_manifest("tool/automation/versions.json")
         browser = read_manifest("tool/automation/browser-manifest.json")
-        if browser["browserVersion"] != versions["browser"]["version"] or browser["revision"] != versions["browser"]["revision"]:
+        if (browser["schemaVersion"] != 2 or browser["payloadDirectory"] != "b01"
+                or browser["browserVersion"] != versions["browser"]["version"]
+                or browser["revision"] != versions["browser"]["revision"]):
             raise PortableError("浏览器版本与包内清单不符。")
-        for name in ("b01/chrome.exe", "b01/chrome.dll"):
-            verify(name, browser["files"][name]["sha256"])
+        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll"):
+            pin = browser["files"][name]
+            if type(pin["size"]) is not int or pin["size"] != required_file(name).stat().st_size:
+                raise PortableError(f"浏览器文件大小不符：{name}")
+            verify(name, pin["sha256"])
         deps = read_manifest("tool/automation/dependency-manifest.json")
         for package in ("playwright", "playwright-core"):
             if deps["officialPackages"][package]["version"] != versions["playwright"]:

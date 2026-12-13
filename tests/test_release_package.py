@@ -193,7 +193,11 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertIn(f"tool/python/Lib/site-packages/pip-{version}.dist-info/entry_points.txt", commands)
         # Chromium DLL coverage lives in the browser inventory, not the small
         # synthetic browser used by this suite.
-        for name in sorted(checks - {"b01/chrome.dll"}):
+        dlls = {"b01/chrome.dll", "b01/chrome_elf.dll"}
+        self.assertTrue(dlls <= checks)
+        inventory = json.loads((ROOT / "tool/automation/browser-manifest.json").read_bytes())
+        self.assertTrue(dlls <= inventory["files"].keys())
+        for name in sorted(checks - dlls):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
 
@@ -214,7 +218,13 @@ class ReleasePackageTests(unittest.TestCase):
                      "Lib/site-packages/pymupdf/__init__.py", "Lib/site-packages/pymupdf4llm/__init__.py",
                      "Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py"):
             self.assertIn("tool/python/" + name, required)
-        for name in ("tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt"):
+        platform = (ROOT / "tool/android/platform-tools/source.properties").read_text(encoding="utf-8").splitlines()
+        self.assertIn("Pkg.Revision=" + inventory["runtime_versions"]["platform_tools"], platform)
+        self.assertEqual(runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))["SHARED_RUNTIMES"],
+                         release.AI_RUNTIMES)
+        for name in ("tool/bin/7z.exe", "tool/bin/7z.dll", "tool/licenses/7zip/LICENSE.txt",
+                     "tool/android/platform-tools/adb.exe", "tool/android/platform-tools/AdbWinApi.dll",
+                     "tool/android/platform-tools/AdbWinUsbApi.dll"):
             self.assertIn(name, required)
             self.assertEqual(required[name], hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
         files = {name: {"sha256": digest} for name, digest in required.items()}

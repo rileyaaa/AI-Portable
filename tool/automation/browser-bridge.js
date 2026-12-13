@@ -127,17 +127,27 @@ const browserStateDirectories = ['profile', 'cache', 'crashes', 'downloads', 'ru
 
 // The default package browser must be the pinned payload, not simply an
 // existing file. In particular a Git LFS pointer occupies the correct path.
-function assertDefaultBrowserExecutable(root, executable) {
+function assertDefaultBrowserExecutable(root, executable, {launch = false} = {}) {
   const pinnedPath = path.resolve(root, 'b01', 'chrome.exe');
   if (path.relative(pinnedPath, executable) !== '') return; // Explicit custom CfT route, not the default pin.
   const manifestPath = checkedPath(root, path.join(root, 'tool', 'automation', 'browser-manifest.json'));
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  const pin = manifest.files?.['b01/chrome.exe'];
-  const wrong = () => new Error('Pinned Chromium executable is missing, incomplete, or has changed; restore it from a verified package.');
-  if (manifest.schemaVersion !== 2 || manifest.payloadDirectory !== 'b01' ||
-      !Number.isSafeInteger(pin?.size) || pin.size <= 0 || typeof pin.sha256 !== 'string' ||
+  if (manifest.schemaVersion !== 2 || manifest.payloadDirectory !== 'b01')
+    throw new Error('Unexpected Chromium payload inventory');
+  verifyBrowserFile(executable, manifest.files?.['b01/chrome.exe']);
+  // Check the two startup DLLs at each real launch, not when starting
+  // an idle MCP service (chrome.dll alone is nearly 300 MiB).
+  if (launch) {
+    for (const name of ['b01/chrome_elf.dll', 'b01/chrome.dll'])
+      verifyBrowserFile(checkedPath(root, name), manifest.files?.[name]);
+  }
+}
+
+function verifyBrowserFile(file, pin) {
+  const wrong = () => new Error('Pinned Chromium ' + path.basename(file) + ' is incomplete or has changed; restore it from a verified package.');
+  if (!Number.isSafeInteger(pin?.size) || pin.size <= 0 || typeof pin.sha256 !== 'string' ||
       !/^[a-f0-9]{64}$/.test(pin.sha256)) throw wrong();
-  const fd = fs.openSync(executable, 'r');
+  const fd = fs.openSync(file, 'r');
   try {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size !== pin.size) throw wrong();
@@ -161,7 +171,7 @@ function assertDefaultBrowserExecutable(root, executable) {
 // just during service initialization. The PowerShell checks remain unchanged.
 function checkBrowserTrees(root, executable) {
   executable = checkedPath(root, executable);
-  assertDefaultBrowserExecutable(root, executable);
+  assertDefaultBrowserExecutable(root, executable, {launch:true});
   checkTree(root, path.dirname(executable));
   const state = checkedPath(root, path.join(root, 'cache', 'browser'), {directory: true});
   for (const name of browserStateDirectories)

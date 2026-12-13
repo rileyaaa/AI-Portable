@@ -336,7 +336,6 @@ class GoogleMenuTest(unittest.TestCase):
         # No optional PDF tools, personal skills or browser profile are required.
         skills = self.root / "home/skills"
         skills.mkdir(parents=True)
-        adb = put("tool/android/platform-tools/adb.exe", b"MZsample")
         for name in menu.SHARED_COMMAND_FILES:
             put(name, b"synthetic entry")
         cli = []
@@ -348,18 +347,20 @@ class GoogleMenuTest(unittest.TestCase):
         pins = json.loads((MODULE.parents[1] / "cli-versions.json").read_bytes())
         runtime = {}
         for name in pins["runtime_sha256"]:
-            data = ("embedded " + name).encode()
+            data = ("MZ embedded " + name).encode()
             put(name, data)
             runtime[name] = hashlib.sha256(data).hexdigest()
         inventory = put("tool/cli-versions.json", json.dumps(dict(pins, tools=cli, runtime_sha256=runtime)).encode())
         browser = {"version": "1.2.3.4", "revision": "5"}
         manifest("versions.json", browser=browser, playwright="1.0.0")
         heads = {}
-        for name in ("b01/chrome.exe", "b01/chrome.dll"):
+        for name in ("b01/chrome.exe", "b01/chrome_elf.dll", "b01/chrome.dll"):
             data = ("MZ " + name).encode()
             put(name, data)
-            heads[name] = {"sha256": hashlib.sha256(data).hexdigest()}
-        manifest("browser-manifest.json", browserVersion=browser["version"], revision=browser["revision"], files=heads)
+            heads[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+        payload = dict(schemaVersion=2, payloadDirectory="b01", browserVersion=browser["version"],
+                       revision=browser["revision"], files=heads)
+        manifest("browser-manifest.json", **payload)
         files = {}
         for entry in ("playwright/index.js", "playwright/package.json", "playwright-core/index.js",
                       "playwright-core/package.json", "playwright-core/lib/bootstrap.js",
@@ -374,6 +375,12 @@ class GoogleMenuTest(unittest.TestCase):
                 menu.check_shared_resources(self.root, env)
 
         check()
+        for invalid in ({"schemaVersion": 1}, {"payloadDirectory": "other"}, {"revision": "0"},
+                        {"files": dict(heads, **{"b01/chrome_elf.dll": dict(heads["b01/chrome_elf.dll"], size=0)})}):
+            manifest("browser-manifest.json", **{**payload, **invalid})
+            with self.subTest(invalid=invalid), self.assertRaises(menu.PortableError):
+                check()
+        manifest("browser-manifest.json", **payload)
         for name in menu.SHARED_COMMAND_FILES:
             path = self.root / name
             path.unlink()
@@ -387,7 +394,7 @@ class GoogleMenuTest(unittest.TestCase):
             with self.subTest(empty=name), self.assertRaises(menu.PortableError):
                 check()
             path.write_bytes(b"synthetic entry")
-        for name in (*runtime, *heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root),
+        for name in (*runtime, *heads, *files, "tool/automation/dependency-manifest.json",
                      "tool/cli-versions.json", *(entry["windows_path"] for entry in cli)):
             path = self.root / name
             original = path.read_bytes()

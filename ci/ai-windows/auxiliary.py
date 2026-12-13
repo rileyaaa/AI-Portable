@@ -107,7 +107,8 @@ for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "COD
 print("PASS each missing core reported independently without downloads")
 
 for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "tool/bin/pip.cmd",
-               "b01/chrome.exe", "tool/python/python.exe", "tool/python/python314.zip",
+               "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll",
+               "b01/chrome.exe", "b01/chrome_elf.dll", "tool/python/python.exe", "tool/python/python314.zip",
                "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
                "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
                "tool/automation/playwright/node_modules/playwright/index.js"):
@@ -123,13 +124,14 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
         reported = [line for line in data.splitlines() if line.startswith(marker.encode())]
         if not member.isascii() and (len(reported) != 1 or not reported[0].endswith(Path(member).suffix.encode())):
             raise AssertionError("expected one missing entry: " + member)
-        if member in ("tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js"):
+        if member in ("tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js", "b01/chrome_elf.dll",
+                      "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll"):
             google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
                                      "--antigravity", "--antigravity-check"], cwd=root,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, timeout=90)
             if not google.returncode or member.encode() not in google.stdout:
-                raise AssertionError("Google missed unavailable manager component: " + member)
+                raise AssertionError("Google missed unavailable shared component: " + member)
         if path.exists():
             raise AssertionError("inspection replaced " + member)
     finally:
