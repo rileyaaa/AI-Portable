@@ -67,11 +67,22 @@ try {
     Invoke-Managed '--codex update' -1
     Invoke-Managed '--antigravity update' -1
     Invoke-Managed '--antigravity install' -1
+    $probeId = 'google-proxy-' + [guid]::NewGuid().ToString('N')
+    $observer = Register-WmiEvent -Query 'SELECT * FROM Win32_ProcessStartTrace' -SourceIdentifier $probeId
     $env:PROBE_EMPTY_HOME = $fake
     try {
         python -B -X utf8 ci/ai-windows/google-proxy.py
         if ($LASTEXITCODE) { throw 'Google proxy verification failed' }
-    } finally { Remove-Item Env:PROBE_EMPTY_HOME }
+        Start-Sleep -Seconds 3
+        $starts = @(Get-Event -SourceIdentifier $probeId | ForEach-Object { $_.SourceEventArgs.NewEvent.ProcessName })
+        if (@($starts | Where-Object { $_ -eq 'agy.exe' }).Count -lt 3) { throw 'Incomplete Google process trace' }
+        if ($starts -match '^(chrome|chromium|msedge|firefox|brave|opera|iexplore)[.]exe$') { throw 'Browser started during Google proxy test' }
+        Write-Host 'PASS Google login proxy tests observed native starts without common browser starts'
+    } finally {
+        Remove-Item Env:PROBE_EMPTY_HOME
+        Unregister-Event -SourceIdentifier $probeId
+        Remove-Event -SourceIdentifier $probeId -ErrorAction SilentlyContinue
+    }
     Invoke-Managed '--antigravity login --status' 1
     Invoke-Managed '--antigravity --log-file ../outside.log --version' -1
     if (Test-Path (Join-Path $root 'outside.log')) { throw 'Escaped log path' }

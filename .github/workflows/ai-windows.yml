@@ -3,7 +3,22 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/ai-windows.yml', 'ci/ai-windows/**', 'cores/**', '.github/build-inputs/**', 'tool/httpx-build-inputs.json', 'tool/release-httpx-inputs.py', 'tool/package-release.py', 'tests/test_release_package.py']
+    paths:
+      - '.github/workflows/ai-windows.yml'
+      - '.github/build-inputs/**'
+      - 'ci/ai-windows/**'
+      - 'cores/**'
+      - 'run-*.ps1'
+      - '启动AI.bat'
+      - 'tool/antigravity/**'
+      - 'tool/antigravity-*'
+      - 'tool/install-antigravity.ps1'
+      - 'tool/codex-manual-login.py'
+      - 'tool/httpx-build-inputs.json'
+      - 'tool/release-httpx-inputs.py'
+      - 'tool/package-release.py'
+      - 'tests/test_release_package.py'
+      - 'tests/test_antigravity*'
 permissions:
   contents: read
 jobs:
