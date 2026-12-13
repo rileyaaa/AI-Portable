@@ -47,6 +47,68 @@ class ModeCopyTests(unittest.TestCase):
                                              "-File", str(worker)], cwd=root, capture_output=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
+    @unittest.skipUnless(POWERSHELL, "PowerShell required for live child environment")
+    def test_codex_child_and_shell_keep_the_package_tool_search(self):
+        # Run the real builders in a disposable process, not the Codex client.
+        with tempfile.TemporaryDirectory(prefix="AI search ") as tmp:
+            base = Path(tmp)
+            for folder, label in (("old", "stale"), ("current/work", "cwd"), ("current/tool", "owned")):
+                directory = base / folder
+                directory.mkdir(parents=True)
+                (directory / "portable-marker.cmd").write_bytes(f"@echo {label}\r\n".encode())
+            worker = base / "probe.ps1"
+            worker.write_text(r"""
+param($Launcher)
+$ErrorActionPreference = 'Stop'
+$tokens = $errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseFile($Launcher, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw 'parse' }
+$functions = $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]}, $true)
+foreach ($name in 'Get-PortableFixedChildEnvironmentNames','Reset-CodexTrustedSystemEnvironment',
+    'Set-ProcessEnvironmentValue','Set-CodexChildPortableEnvironment','Get-ConfiguredHeaderEnvironmentVariableNames',
+    'Append-TomlSet','Convert-ToTomlString','Set-PortableProcessPath','Assert-PortablePath','Test-IsUnderDirectory') {
+    $definition = @($functions | Where-Object Name -eq $name)
+    if ($definition.Count -ne 1) { throw $name }
+    . ([scriptblock]::Create($definition[0].Extent.Text))
+}
+$root = Join-Path $PSScriptRoot 'current'
+$windowsHost = [Environment]::OSVersion.Platform -eq 'Win32NT'
+$PortableWindowsRoot = if ($windowsHost) { [Environment]::GetFolderPath('Windows') } else { $root }
+$ToolPaths = @(if ($windowsHost) { Join-Path $root 'tool' } else { $root })
+$SystemPaths = @()
+$env:PATH = Join-Path $PSScriptRoot 'old'
+$env:NoDefaultCurrentDirectoryInExePath = 'stale'
+Set-PortableProcessPath
+$child = New-Object Diagnostics.ProcessStartInfo
+Set-CodexChildPortableEnvironment $child
+if ($child.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] -cne '1') { throw 'child search' }
+if ($child.EnvironmentVariables['PATH'] -cne $ToolPaths[0]) { throw 'child PATH' }
+$Builder = New-Object Text.StringBuilder
+$line = $ast.FindAll({param($n) $n -is [Management.Automation.Language.CommandAst] -and
+    $n.Extent.Text.StartsWith('Append-TomlSet $Builder "NoDefaultCurrentDirectoryInExePath"')}, $true)
+if ($line.Count -ne 1) { throw 'missing shell search' }
+. ([scriptblock]::Create($line[0].Extent.Text))
+if ($Builder.ToString().Trim() -cne 'NoDefaultCurrentDirectoryInExePath = "1"') { throw 'shell search' }
+if ($windowsHost) {
+    $child.FileName = $env:ComSpec
+    $child.WorkingDirectory = Join-Path $root 'work'
+    $child.Arguments = '/d /c portable-marker'
+    $child.UseShellExecute = $false
+    $child.RedirectStandardOutput = $true
+    $p = [Diagnostics.Process]::Start($child)
+    try {
+        if (-not $p.WaitForExit(5000)) { $p.Kill(); throw 'marker timeout' }
+        if ($p.ExitCode -ne 0 -or $p.StandardOutput.ReadToEnd().Trim() -cne 'owned') { throw 'selected stale or cwd' }
+    } finally { $p.Dispose() }
+}
+""", encoding="utf-8-sig")
+            env = {k: os.environ[k] for k in ("SystemRoot", "COMSPEC", "PATH", "WINDIR") if k in os.environ}
+            env.update(HOME=tmp, TEMP=tmp, TMP=tmp, USERPROFILE=tmp, PSModuleAnalysisCachePath="NUL",
+                       POWERSHELL_TELEMETRY_OPTOUT="1")
+            result = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", str(worker),
+                                     str(ROOT / "run-codex.ps1")], cwd=base, env=env, capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+
     def test_common_mode_is_identical_to_root(self):
         for name in ("env.ps1", "run-codex.ps1"):
             with self.subTest(file=name):

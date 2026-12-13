@@ -117,6 +117,8 @@ function Reset-CodexTrustedSystemEnvironment {
     $env:SystemDrive = [IO.Path]::GetPathRoot($PortableWindowsRoot).TrimEnd('\')
     $env:ComSpec = Join-Path $PortableWindowsRoot 'System32\cmd.exe'
     $env:PATHEXT = '.COM;.EXE;.BAT;.CMD'
+    # Match Antigravity: cmd must not search the workspace before the package PATH.
+    $env:NoDefaultCurrentDirectoryInExePath = '1'
 }
 Reset-CodexTrustedSystemEnvironment
 
@@ -1268,7 +1270,7 @@ Get-ChildItem Env: | Where-Object { $_.Name -match '^(?i:CODEX_|OPENAI_)' -and $
 function Get-PortableFixedChildEnvironmentNames {
     @(
         "SystemRoot","WINDIR","SystemDrive","ComSpec","PATHEXT","OS","PROCESSOR_ARCHITECTURE","PROCESSOR_IDENTIFIER","NUMBER_OF_PROCESSORS","USERNAME","COMPUTERNAME",
-        "PATH","CODEX_HOME","CODEX_SQLITE_HOME","HOME","USERPROFILE","HOMEDRIVE","HOMEPATH","APPDATA","LOCALAPPDATA","PROGRAMDATA","ALLUSERSPROFILE",
+        "NoDefaultCurrentDirectoryInExePath","PATH","CODEX_HOME","CODEX_SQLITE_HOME","HOME","USERPROFILE","HOMEDRIVE","HOMEPATH","APPDATA","LOCALAPPDATA","PROGRAMDATA","ALLUSERSPROFILE",
         "TEMP","TMP","TMPDIR","XDG_CACHE_HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_STATE_HOME","PIP_CONFIG_FILE","PIP_CACHE_DIR","PYTHONUSERBASE",
         "NPM_CONFIG_CACHE","NPM_CONFIG_PREFIX","NPM_CONFIG_GLOBALCONFIG","NPM_CONFIG_USERCONFIG","COREPACK_HOME","NODE_REPL_HISTORY","YARN_CACHE_FOLDER","PNPM_HOME","PNPM_STORE_DIR","npm_config_store_dir","pnpm_config_store_dir",
         "GRADLE_USER_HOME","MAVEN_OPTS","POWERSHELL_TELEMETRY_OPTOUT","PSModuleAnalysisCachePath","PSModulePath",
@@ -3714,6 +3716,7 @@ Append-TomlSet $Builder "CODEX_SQLITE_HOME" $env:CODEX_SQLITE_HOME
 # PATH 不写入 policy.set：继承已清洗的 Codex 进程 PATH，并保留 Codex 自己 prepend 的 apply_patch helper。
 # Startup input is package-only. WinPS5.1 does not need PSHOME in the
 # environment for its in-box module discovery; PS7 has its own startup rules.
+Append-TomlSet $Builder "NoDefaultCurrentDirectoryInExePath" $env:NoDefaultCurrentDirectoryInExePath
 Append-TomlSet $Builder "PSModulePath" $PortablePsModules
 Append-TomlSet $Builder "GIT_CONFIG_NOSYSTEM" $env:GIT_CONFIG_NOSYSTEM
 Append-TomlSet $Builder "CODEX_ENABLE_PLUGINS" $env:CODEX_ENABLE_PLUGINS

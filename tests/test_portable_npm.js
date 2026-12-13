@@ -235,3 +235,55 @@ test('Corepack refuses a linked cache target before launching upstream', t => {
   fs.symlinkSync(f.base, path.join(target, 'corepack'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => corepackEnvironment(f.root, f.env), /must not contain links/);
 });
+
+test('tool search keeps only this package, never the cwd, a stale install or the other AI prefix', t => {
+  const f = fixture(t);
+  const owned = relative => path.resolve(f.root, relative);
+  const baseline = {Path: [f.base, '.', '', f.cwd, owned('tool/git/cmd')].join(path.delimiter),
+    PATH: [owned('cache/npm-prefix'), owned('antigravity/cache/npm-prefix')].join(path.delimiter),
+    NoDefaultCurrentDirectoryInExePath: 'stale'};
+  const google = {ANTIGRAVITY_PORTABLE_ROOT: f.root, ANTIGRAVITY_PORTABLE_HOME: owned('antigravity/home'),
+    HOME: owned('antigravity/home'), XDG_CACHE_HOME: owned('antigravity/cache/xdg')};
+  for (const create of [portableEnvironment, corepackEnvironment]) {
+    for (const profile of [{}, google]) {
+      const env = create(f.root, {...baseline, ...profile});
+      assert.equal(env.NoDefaultCurrentDirectoryInExePath, '1');
+      assert.equal(env.Path, undefined);
+      assert.deepEqual(env.PATH.split(path.delimiter), ['tool/node', 'tool/bin', 'tool/python', 'tool/git/cmd',
+        (profile === google ? 'antigravity/' : '') + 'cache/npm-prefix'].map(owned));
+    }
+  }
+  fs.mkdirSync(owned('tool'), {recursive: true});
+  fs.symlinkSync(f.base, owned('tool/linked'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => portableEnvironment(f.root, {PATH: owned('tool/linked')}), /must not contain links/);
+});
+
+test('offline npm run resolves a plain node command from the package, not cwd or inherited PATH', t => {
+  const f = fixture(t);
+  const win = process.platform === 'win32';
+  const nodeDir = path.join(f.root, 'tool/node');
+  fs.mkdirSync(nodeDir, {recursive: true});
+  for (const directory of [f.base, f.cwd]) {
+    fs.writeFileSync(path.join(directory, win ? 'node.cmd' : 'node'),
+      win ? '@echo WRONG_INSTALL\r\n' : '#!/bin/sh\necho WRONG_INSTALL\n', {mode: 0o700});
+  }
+  // Only controlled files in a disposable package. Run the actual wrapper and
+  // bundled npm lifecycle lookup without installing anything or using a registry.
+  for (const marker of ['run-ai.ps1', 'env.ps1']) fs.writeFileSync(path.join(f.root, marker), '');
+  fs.copyFileSync(path.join(repository, 'tool/node/portable-npm.js'), path.join(nodeDir, 'portable-npm.js'));
+  fs.cpSync(npmPath, path.join(nodeDir, 'node_modules/npm'), {recursive: true});
+  fs.copyFileSync(process.execPath, path.join(nodeDir, 'node.exe'));
+  if (!win) fs.writeFileSync(path.join(nodeDir, 'node'), '#!/bin/sh\necho CURRENT_PACKAGE\n', {mode: 0o700});
+  fs.writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+    name: 'offline-routing', version: '1.0.0', scripts: {check: 'node --version'},
+  }));
+  const env = {PATH: [f.base, '.', '', nodeDir].join(path.delimiter)};
+  if (win) Object.assign(env, {SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec,
+    PATHEXT: '.COM;.EXE;.BAT;.CMD', WINDIR: process.env.WINDIR});
+  const result = require('node:child_process').spawnSync(process.execPath, [
+    path.join(nodeDir, 'portable-npm.js'), 'npm', '--silent', '--offline',
+    ...win ? [] : ['--script-shell=/bin/sh'], 'run', 'check',
+  ], {cwd: f.cwd, env, encoding: 'utf8', timeout: 30000});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), win ? process.version : 'CURRENT_PACKAGE');
+});

@@ -390,6 +390,56 @@ def adb_preflight(root, env):
     return expected
 
 
+def private_paths(private, session):
+    """Expected launcher layout, independent of the environment being tested."""
+    home, cache, data = private / "home", private / "cache", private / "appdata"
+    directories = {
+        "HOME": home, "USERPROFILE": home, "ANTIGRAVITY_PORTABLE_HOME": home,
+        "ANDROID_SDK_HOME": home, "ANDROID_USER_HOME": home / ".android",
+        "GEMINI_HOME": home / ".gemini", "TEMP": session, "TMP": session, "TMPDIR": session,
+        "APPDATA": data / "roaming", "LOCALAPPDATA": data / "local",
+        "PROGRAMDATA": data / "program", "ALLUSERSPROFILE": data / "program",
+        "XDG_CONFIG_HOME": data / "config", "XDG_DATA_HOME": data / "data",
+        "XDG_STATE_HOME": data / "state", "DOTNET_CLI_HOME": data / "dotnet",
+        "XDG_CACHE_HOME": cache / "xdg", "NPM_CONFIG_CACHE": cache / "npm",
+        "NPM_CONFIG_PREFIX": cache / "npm-prefix", "NPM_CONFIG_STORE_DIR": cache / "pnpm-store",
+        "PNPM_STORE_DIR": cache / "pnpm-store", "PNPM_CONFIG_STORE_DIR": cache / "pnpm-store",
+        "PYTHONUSERBASE": cache / "python-userbase", "PYTHONPYCACHEPREFIX": cache / "pycache",
+        "PIP_CACHE_DIR": cache / "pip", "NODE_COMPILE_CACHE": cache / "node",
+        "COREPACK_HOME": cache / "corepack", "PLAYWRIGHT_BROWSERS_PATH": cache / "playwright",
+        "PYINSTALLER_CONFIG_DIR": cache / "pyinstaller", "MPLCONFIGDIR": cache / "matplotlib",
+        "NUGET_PACKAGES": cache / "nuget", "NUGET_HTTP_CACHE_PATH": cache / "nuget-http",
+        "NUGET_PLUGINS_CACHE_PATH": cache / "nuget-plugins", "GRADLE_USER_HOME": cache / "gradle",
+    }
+    files = {
+        "ADB_VENDOR_KEYS": home / ".android/adbkey", "ANDROID_ADB_LOG_PATH": session / "adb.log",
+        "NPM_CONFIG_USERCONFIG": home / ".npmrc", "NPM_CONFIG_GLOBALCONFIG": cache / "npm/global.npmrc",
+        "NODE_REPL_HISTORY": home / ".node_repl_history", "GIT_CONFIG_GLOBAL": home / ".gitconfig",
+    }
+    return directories, files
+
+
+def check_private_paths(private, env):
+    # A directory being private is not enough: maintenance only recognizes
+    # the appropriate cache layouts and the launcher removes the session tree.
+    session = Path(env.get("TEMP", ""))
+    if session.parent != private / "tmp" or not re.fullmatch("[0-9a-f]{32}", session.name):
+        raise PortableError("TEMP 未指向 Antigravity 独立会话目录。")
+    directories, files = private_paths(private, session)
+    for key, expected in directories.items():
+        if Path(env.get(key, "")) != expected:
+            raise PortableError(f"{key} 未指向预期的 Antigravity 专属目录。")
+        ordinary(expected)
+        if not expected.is_dir():
+            raise PortableError(f"{key} 未指向有效的 Antigravity 专属目录。")
+    for key, expected in files.items():
+        if Path(env.get(key, "")) != expected:
+            raise PortableError(f"{key} 未指向预期的状态文件位置。")
+        ordinary(expected)
+        if not expected.parent.is_dir() or (expected.exists() and not expected.is_file()):
+            raise PortableError(f"{key} 指向无效的状态文件位置。")
+
+
 class Session:
     def __init__(self, root, home, work):
         self.root = root
@@ -576,27 +626,7 @@ class Session:
         ordinary(self.exe)
         if not self.exe.is_file():
             raise PortableError("缺少内置 cores/antigravity/agy.exe，请重新解压完整便携包。")
-        private = self.root / "antigravity"
-        paths = """HOME USERPROFILE GEMINI_HOME APPDATA LOCALAPPDATA PROGRAMDATA ALLUSERSPROFILE
-            TEMP TMP TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
-            NPM_CONFIG_CACHE NPM_CONFIG_PREFIX PYTHONUSERBASE PYTHONPYCACHEPREFIX PIP_CACHE_DIR
-            NPM_CONFIG_STORE_DIR PNPM_CONFIG_STORE_DIR PNPM_STORE_DIR
-            NODE_COMPILE_CACHE COREPACK_HOME PLAYWRIGHT_BROWSERS_PATH ANDROID_USER_HOME
-            PYINSTALLER_CONFIG_DIR MPLCONFIGDIR DOTNET_CLI_HOME NUGET_PACKAGES
-            NUGET_HTTP_CACHE_PATH NUGET_PLUGINS_CACHE_PATH GRADLE_USER_HOME ANDROID_SDK_HOME ANTIGRAVITY_PORTABLE_HOME""".split()
-        for key in paths:
-            path = Path(env.get(key, ""))
-            if not path.is_relative_to(private) or ".." in path.parts or not path.is_dir():
-                raise PortableError(f"{key} 未指向有效的 Antigravity 专属目录。")
-            ordinary(path)
-        for key in ("ADB_VENDOR_KEYS", "ANDROID_ADB_LOG_PATH", "NPM_CONFIG_USERCONFIG",
-                    "NPM_CONFIG_GLOBALCONFIG", "NODE_REPL_HISTORY", "GIT_CONFIG_GLOBAL"):
-            path = Path(env.get(key, ""))
-            if not path.is_relative_to(private) or ".." in path.parts or not path.parent.is_dir():
-                raise PortableError(f"{key} 指向无效的状态文件位置。")
-            ordinary(path)
-            if path.exists() and not path.is_file():
-                raise PortableError(f"{key} 应指向文件而不是目录。")
+        check_private_paths(self.root / "antigravity", env)
         required = {
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
             "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1", "NPM_CONFIG_UPDATE_NOTIFIER": "false",
@@ -631,6 +661,7 @@ class Session:
         self.prepare(offline=True)
         print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")
+        print("ANTIGRAVITY_OFFLINE_CHECK=OK", flush=True)
         return 0
 
     def menu(self):

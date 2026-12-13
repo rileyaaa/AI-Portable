@@ -427,10 +427,13 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             child = clients[name]
             if name == "google":
                 # Exercise the running menu and its real package tool/hash verification.
-                before = child.output.count(MENU)
+                # A missing-core error also names agy.exe. Accept only this
+                # check's complete success line, not earlier terminal output.
+                start = len(child.output)
                 child.send(b"i\r\n")
-                child.until(lambda: child.output.count(MENU) > before, "Google offline tools check")
-                require(b"cores/antigravity/agy.exe" in child.output, "Google did not verify the prepared official core")
+                child.until(lambda: MENU in child.output[start:], "Google offline tools check")
+                require(b"ANTIGRAVITY_OFFLINE_CHECK=OK" in child.output[start:].splitlines(),
+                        "Google offline tools check did not finish successfully")
                 child.send(b"q\r\n")
                 child.finish()
             else:

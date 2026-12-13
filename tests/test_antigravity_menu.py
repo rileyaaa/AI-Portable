@@ -464,6 +464,44 @@ class GoogleMenuTest(unittest.TestCase):
         with self.assertRaises(menu.PortableError):
             check()
 
+    def test_offline_check_rejects_crossed_private_paths_and_session_aliases(self):
+        private = self.root / "antigravity"
+        session = private / "tmp" / ("a" * 32)
+        directories, files = menu.private_paths(private, session)
+        self.assertEqual((len(directories), len(files)), (35, 6))
+        for path in directories.values():
+            path.mkdir(exist_ok=True, parents=True)
+        values = {key: str(path) for key, path in (directories | files).items()}
+        self.session.exe.parent.mkdir(parents=True)
+        self.session.exe.touch()
+
+        def reject(changed, key):
+            with patch.object(self.session, "environment", return_value=changed), self.assertRaisesRegex(menu.PortableError, key):
+                self.session.dispatch(["--antigravity-check"])
+
+        with patch.object(menu.subprocess, "run", side_effect=AssertionError):
+            menu.check_private_paths(private, values)
+            # Still inside antigravity/, but the wrong owner or retention class.
+            for key in directories:
+                other = self.home if directories[key] != self.home else session
+                with self.subTest(key=key):
+                    reject({**values, key: str(other)}, key)
+            for key in files:
+                with self.subTest(key=key):
+                    reject({**values, key: str(session / "wrong.dat")}, key)
+            for name in ("stale", "1" * 31, "g" * 32):
+                other = private / "tmp" / name
+                other.mkdir()
+                altered = dict(values, TEMP=str(other), TMP=str(other), TMPDIR=str(other),
+                               ANDROID_ADB_LOG_PATH=str(other / "adb.log"))
+                with self.subTest(name=name):
+                    reject(altered, "TEMP")
+            # Read metadata only. No credentials, caches or user files are opened.
+            path = self.home / ".npmrc"
+            path.mkdir()
+            reject(values, "NPM_CONFIG_USERCONFIG")
+            self.assertNotIn("ANTIGRAVITY_OFFLINE_CHECK=OK", self.output.getvalue())
+
     def test_offline_check_never_fetches_missing_cli(self):
         env = {"PATH": str(self.root), **dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"),
                                                        str(self.home))}

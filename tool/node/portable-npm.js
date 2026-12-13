@@ -51,9 +51,48 @@ function isGoogleProfile(root, env) {
     matches('HOME', 'antigravity/home') && matches('XDG_CACHE_HOME', 'antigravity/cache/xdg');
 }
 
+// The direct npm/npx/Corepack shims pin the first Node executable, but npm
+// hands its PATH to children too. Do not reintroduce a previous installation,
+// an empty entry (= cwd) or another AI's prefix on that second lookup.
+// npm's own project bins and explicit project commands are not sandboxed here.
+function setPortableToolSearch(root, env, google) {
+  if (root.includes(path.delimiter)) throw new Error('Unsupported package search path');
+  const dirs = new Set(['tool/node', 'tool/bin', 'tool/python'].map(relative =>
+    inside(root, path.join(root, relative), {directory: true})));
+  const cache = google ? 'antigravity/cache/' : 'cache/';
+  const extra = new Set(['npm-prefix', 'npm-prefix/node_modules/.bin', 'pnpm', 'python-userbase/scripts']
+    .map(relative => cache + relative));
+  const system = new Set();
+  const win = process.platform === 'win32';
+  const windows = env[Object.keys(env).find(key => /^SystemRoot$/i.test(key))];
+  if (win && windows && /^[A-Za-z]:\\/.test(windows)) {
+    for (const part of ['.', 'System32', 'System32/Wbem', 'System32/WindowsPowerShell/v1.0'])
+      system.add(path.resolve(windows, part).toLowerCase());
+  }
+  for (const key of Object.keys(env)) {
+    if (/^path$/i.test(key)) {
+      for (const entry of (env[key] || '').split(path.delimiter)) {
+        if (!path.isAbsolute(entry) || (win && !/^[A-Za-z]:[\\/]/.test(entry))) continue;
+        const candidate = path.resolve(entry);
+        if (system.has(candidate.toLowerCase())) { dirs.add(candidate); continue; }
+        let relative = path.relative(root, candidate).split(path.sep).join('/');
+        if (win) relative = relative.toLowerCase();
+        if (relative === 'tool' || relative.startsWith('tool/') || extra.has(relative))
+          dirs.add(inside(root, candidate, {directory: true}));
+      }
+      delete env[key];
+    }
+    if (/^(NoDefaultCurrentDirectoryInExePath|PATHEXT)$/i.test(key)) delete env[key];
+  }
+  env.PATH = [...dirs].join(path.delimiter);
+  env.NoDefaultCurrentDirectoryInExePath = '1';
+  if (win) env.PATHEXT = '.COM;.EXE;.BAT;.CMD';
+}
+
 function portableEnvironment(root, inherited) {
   const env = {...inherited};
   const google = isGoogleProfile(root, inherited);
+  setPortableToolSearch(root, env, google);
   const store = google ? 'antigravity/cache/pnpm-store' : 'cache/pnpm-store';
   const values = {
     HOME: 'home-runtime', USERPROFILE: 'home-runtime', APPDATA: 'appdata',

@@ -232,7 +232,8 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
                                      "--antigravity", "--antigravity-check"], cwd=root,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, timeout=90)
-            if not google.returncode or member.encode() not in google.stdout:
+            if (not google.returncode or member.encode() not in google.stdout or
+                    b"ANTIGRAVITY_OFFLINE_CHECK=OK" in google.stdout.splitlines()):
                 raise AssertionError("Google missed unavailable shared component: " + member)
         if path.exists():
             raise AssertionError("inspection replaced " + member)
