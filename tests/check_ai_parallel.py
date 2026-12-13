@@ -6,6 +6,8 @@ from ctypes import wintypes
 import hashlib
 import http.server
 import json
+import re
+import stat
 import tomllib
 import os
 from pathlib import Path
@@ -23,7 +25,8 @@ MODEL = "gpt-6-sol"
 BROWSER_TASK = """
 const fs = require('node:fs');
 const path = require('node:path');
-module.exports = async ({page, workspace}) => {
+module.exports = async ({page, context, workspace}) => {
+  fs.writeFileSync(path.join(workspace, 'version'), context.browser().version());
   await page.setContent('<title>portable-browser-ok</title>');
   const marker = path.join(workspace, 'ready');
   fs.writeFileSync(marker + '.tmp', await page.title());
@@ -176,6 +179,42 @@ def local_env(path, port):
             stream.write(f'$env:{key} = "{value}"\n')
 
 
+def observe_cache(root, version, clean):
+    # Only the runner's private, freshly extracted test copy. Do not select a
+    # cache backend: Windows may emit blockfiles, Simple records or neither.
+    require(root == Path(os.environ["RUNNER_TEMP"]) / "双开 验收" / "AI-Portable",
+            "Cache probe requires disposable runner copy")
+    expected = json.loads((root / "tool/automation/browser-manifest.json").read_bytes())["browserVersion"]
+    require(version == expected, "The running Chromium build does not match this ZIP")
+    state = root / "cache/browser"
+    local_state = state / "profile/Local State"
+    require(local_state.is_file(), "Missing persistent browser state")
+    blocks, simple = {}, 0
+    for directory, dirs, files in os.walk(state / "cache"):
+        folder = Path(directory)
+        for name in dirs + files:
+            require(not (folder / name).lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                    "Unexpected link in disposable cache")
+        for name in files:
+            path = folder / name
+            if name == "index" or re.fullmatch(r"data_[0-9]+", name):
+                magic = 0xc103cac3 if name == "index" else 0xc104cac3
+                with path.open("rb") as stream:
+                    if int.from_bytes(stream.read(4), "little") == magic:
+                        stream.seek(0)
+                        blocks[path] = hashlib.file_digest(stream, "sha256").digest()
+            elif re.fullmatch(r"[0-9a-f]{16}_[01s]", name):
+                with path.open("rb") as stream:
+                    simple += int.from_bytes(stream.read(8), "little") == 0xfcfb6d1ba7725c30
+    clean()
+    require(local_state.is_file(), "Default cleanup removed shared browser state")
+    for path, digest in blocks.items():
+        with path.open("rb") as stream:
+            require(hashlib.file_digest(stream, "sha256").digest() == digest, "Unexpected change to blockfile")
+    print(f"PASS bundled Chromium={version} blockfiles_preserved={len(blocks)} simple_headers_seen={simple} "
+          "profile_retained=true", flush=True)
+
+
 def check_scenario(root, env, browser_work, start_first, close_first, check_browser):
     windows = Path(env["SystemRoot"]) / "System32"
     cmd = str(windows / "cmd.exe")
@@ -276,10 +315,16 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             # Neither adapter owns this task. Keep it active with both clients
             # gone: cleanup must still refuse it, then the same page must answer.
             preview(2)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                launch(cleanup[:-1] + ["-Yes"]).finish(2)
+                require(owner.proc.poll() is None, "Busy cleanup interrupted Chromium")
             (browser_work / "release").touch()
             require(b"portable-browser-ok" in owner.finish(), "Original browser did not finish")
             require(not exclusive_lock_held(root / ".codex-browser.instance.lock"), "Browser lock leaked")
         preview(0)
+        if check_browser and os.environ.get("GITHUB_ACTIONS") == "true":
+            observe_cache(root, (browser_work / "version").read_text(encoding="ascii"),
+                          lambda: launch(cleanup[:-1] + ["-Yes"]).finish())
         survival = "passed" if check_browser else "not-run"
         print(f"PASS start={start_first} first_close={close_first} browser_contention={check_browser} "
               f"survives_both_exits={survival}", flush=True)

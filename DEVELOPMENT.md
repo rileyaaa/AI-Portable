@@ -1,5 +1,10 @@
 # 开发与维护记录
 
+## 2026-12-13 浏览器磁盘缓存的默认清理边界
+
+- 旧版只按目录和文件名选择 Chromium Simple Cache，碰巧同名的普通文件也会被删除。现在沿用原路径范围，额外检查[固定格式](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/disk_cache/simple/simple_entry_format.h)的头部、版本、长度及尾标记或稀疏范围。未知格式、Blockfile、无法读取的候选项不纳入计划。既有链接检查、锁、删除前摘要复核和显式重置规则不变。
+- Windows 回归将结构样本与真实浏览器分开：在独立解压副本测试同名非缓存、损坏记录和目录联接；另由双开用例读取包内 Chromium 的实际版本，检查占用时拒绝清理、退出后保留浏览器状态及已观察到的 Blockfile 文件。不强制切换后端，不将合成样本当作真实缓存命中。
+
 ## 2026-12-13 共用浏览器驱动的导入与打包校验
 
 - Node 在载入 Playwright 时会读取 `playwright-core/browsers.json`，即使任务使用自带的 Chromium 路径。缺件或首字节损坏时，原来的打包输入、隔离检查和 Google 离线检查都可能通过，实际导入却直接失败。

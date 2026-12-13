@@ -582,6 +582,37 @@ function Get-PortableCleanupTargets {
     }
 }
 
+function Test-ChromiumSimpleRecord($Item) {
+    # Limit the existing name/path allowlist to known Simple Cache layouts.
+    # Inspect fixed-size metadata only. Never read the key or cached payload.
+    if ($Item.Length -lt 49) { return $false }
+    $reader = $null
+    try {
+        $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Item.FullName))
+        $stream = $reader.BaseStream
+        if ($reader.ReadUInt64() -ne [Convert]::ToUInt64('fcfb6d1ba7725c30',16)) { return $false }
+        $version = $reader.ReadUInt32()
+        $keyLength = $reader.ReadUInt32()
+        if ($keyLength -eq 0) { return $false }
+        $payload = 24L + $keyLength
+        if ($Item.Name.EndsWith('_s')) {
+            if ($version -ne 9 -or $stream.Length -lt ($payload + 32L)) { return $false }
+            $stream.Position = $payload
+            if ($reader.ReadUInt64() -ne [Convert]::ToUInt64('eb97bf016553676b',16)) { return $false }
+            $stream.Position = $payload + 16L
+            $length = $reader.ReadUInt64()
+            return ($length -gt 0 -and $length -le ($stream.Length - $payload - 32L))
+        }
+        # _0 stores two streams; _1 stores one. Each has a 24-byte footer.
+        $footers = if ($Item.Name.EndsWith('_0')) { 48L } else { 24L }
+        if ($version -ne 5 -or $stream.Length -lt ($payload + $footers)) { return $false }
+        $stream.Position = $stream.Length - 24L
+        return ($reader.ReadUInt64() -eq [Convert]::ToUInt64('f4fa6f45970d41d8',16))
+    } catch [IO.IOException] { return $false }
+      catch [UnauthorizedAccessException] { return $false }
+    finally { if ($null -ne $reader) { $reader.Dispose() } }
+}
+
 function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
     if ($Item.PSIsContainer -or ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
         ($Item.PSObject.Properties['LinkType'] -and $Item.LinkType) -or
@@ -596,7 +627,8 @@ function Test-RebuildableCacheLeaf($Item,[string]$Directory,[string]$Kind) {
         'node-compile' { return $relative -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+-x64-[0-9a-f]{8}(-[0-9]+)?/[0-9a-f]{8}$' }
         'chromium-http' {
             # Simple Cache records only, never profile, downloads, cookies or site storage.
-            return $relative -cmatch '^(?:Default/)?(?:Cache/)?Cache_Data/[0-9a-f]{16}_[01s]$'
+            if ($relative -cnotmatch '^(?:Default/)?(?:Cache/)?Cache_Data/[0-9a-f]{16}_[01s]$') { return $false }
+            return (Test-ChromiumSimpleRecord $Item)
         }
         'pip-http' {
             if ($relative -cnotmatch '^([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9])/([a-f0-9]{56})(?:\.body)?$') { return $false }
@@ -745,7 +777,7 @@ foreach ($target in $targets) {
     exit 1
 }
 if ($plan.Count -eq 0) {
-    Write-Host "已经很干净，没有可清理的运行期残留。" -ForegroundColor Green
+    Write-Host "没有选中可安全清理的项目。" -ForegroundColor Green
 }
 
 Write-Host ""

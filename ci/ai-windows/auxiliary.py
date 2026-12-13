@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import os
 import re
+import stat
+import struct
 import subprocess
 import tempfile
 import uuid
@@ -166,16 +168,38 @@ print("PASS bundled pip and pip3 used distinct synthetic package caches")
 # Use exclusively created synthetic files in the disposable Windows checkout.
 key = uuid.uuid4().hex
 session = f"tmp/session-state-{key}"
+# Structural fixtures, not actual page data. The Windows browser's real cache
+# backend is observed separately in check_ai_parallel without forcing a format.
+http = "cache/browser/cache/Cache/Cache_Data/"
+
+
+def simple_header(version, length):
+    return struct.pack("<QIIII", 0xfcfb6d1ba7725c30, version, length, 0, 0) + key.encode()
+
+
+footer = struct.pack("<QIIII", 0xf4fa6f45970d41d8, 0, 0, 0, 0)
+normal = simple_header(5, len(key))
+sparse = simple_header(9, len(key)) + struct.pack("<QQQII", 0xeb97bf016553676b, 0, 1, 0, 0) + b"x"
+known = {http + key[:16] + "_0": normal + footer * 2,
+         http + key[:16] + "_1": normal + footer,
+         http + key[:16] + "_s": sparse}
+unrelated = {http + key[16:] + "_0": b"personal notes" * 12,
+             http + key[16:] + "_1": normal + bytes(24),
+             http + key[16:] + "_s": sparse[:-1],
+             http + key[1:17] + "_0": simple_header(99, len(key)) + footer * 2,
+             http + key[1:17] + "_1": simple_header(5, 0xffffffff) + footer,
+             http + key[1:17] + "_s": b"notes"}
+contents = {**known, **unrelated}
 discard = [
     f"{session}/pycache/{key}.cpython-314.pyc",
     f"{session}/npm/_cacache/index-v5/ab/cd/" + "c"*60,
     "antigravity/cache/pip/http-v2/a/b/c/d/e/abcde" + "c"*51 + ".body",
     f"antigravity/cache/node/v24.0.0-x64-{key[:8]}/{key[8:16]}",
-    f"cache/browser/cache/Cache/Cache_Data/{key[:16]}_0",
+    *known,
     "cache/browser/runtime/npm-cache/_cacache/index-v5/ab/cd/" + key + "a"*28,
     "cache/browser/runtime/npm-cache/_cacache/content-v2/sha512/ab/cd/" + key + "a"*92,
 ]
-keep = [f"{session}/pycache/notes.txt", f"{session}/work.txt",
+keep = [*unrelated, f"{session}/pycache/notes.txt", f"{session}/work.txt",
         f"tmp/session-state-local/pycache/{key}.cpython-314.pyc",
         f"cache/browser/profile/{key[:16]}_0", f"cache/browser/downloads/{key}.txt",
         f"cache/browser/cache/Cache/Cache_Data/{key[:16]}_0.bak",
@@ -191,7 +215,7 @@ try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as f:
             owned.append(path)
-            f.write(key.encode())
+            f.write(contents.get(item, key.encode()))
     # Also exercise the actual bundled Node format in a fresh temp package tree.
     node_dir = root / "antigravity/cache/node"
     before = set(node_dir.rglob("*"))
@@ -223,17 +247,41 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
     records = [p for p in node_dir.rglob("*") if p.is_file() and p not in before]
     if not records:
         raise AssertionError("packaged Node emitted no compile cache")
-    run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
-    if not all(p.read_bytes() == key.encode() for p in owned if p != source) or not all(p.exists() for p in records):
+    preview = run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
+
+    def planned(output):
+        return {name for name in contents if Path(name).name.encode() in output}
+
+    if planned(preview) != set(known):
+        raise AssertionError("Chromium cache preview selected the wrong files")
+    # Adding a junction anywhere in this cache must exclude the entire tree,
+    # including otherwise eligible records. Detach only the test-owned link.
+    junction = root / "cache/browser/cache" / ("test-" + key)
+    subprocess.run([str(cmd.parent / "WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile",
+                    "-NonInteractive", "-Command",
+                    "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path $env:AI_TEST_LINK "
+                    "-Target $env:AI_TEST_TARGET | Out-Null"],
+                   env=dict(os.environ, AI_TEST_LINK=str(junction), AI_TEST_TARGET=str(root / "work")),
+                   cwd=root, check=True, timeout=30)
+    try:
+        if (junction.lstat().st_reparse_tag != stat.IO_REPARSE_TAG_MOUNT_POINT or
+                planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW"))):
+            raise AssertionError("Linked cache was not skipped")
+    finally:
+        if junction.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+            junction.rmdir()
+    if not all((root / name).read_bytes() == contents.get(name, key.encode()) for name in discard + keep) or not all(
+            p.exists() for p in records):
         raise AssertionError("preview changed data")
     run("清理缓存.bat", "-Yes")
     for item in discard:
         if (root / item).exists():
             raise AssertionError("missed synthetic cache " + item)
-    if not all((root / item).read_bytes() == key.encode() for item in keep):
+    if not all((root / item).read_bytes() == contents.get(item, key.encode()) for item in keep):
         raise AssertionError("preservation failure")
     if any(p.exists() for p in records):
         raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
+    print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, junction skipped")
     print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
 finally:
     for p in owned:
