@@ -166,6 +166,13 @@ class ReleasePackageTests(unittest.TestCase):
         for name in ("tool/python/python314.zip", "tool/python/Lib/site-packages/yaml/__init__.py",
                      "tool/bin/portable-python-cli.py", "tool/portable-extension-toml.py",
                      "tool/portable-adb.py", "tool/socks-http-bridge.py",
+                     "tool/automation/versions.json",
+                     "tool/automation/browser-manifest.json",
+                     "tool/automation/dependency-manifest.json",
+                     "tool/automation/playwright/node_modules/playwright/package.json",
+                     "tool/automation/playwright/node_modules/playwright-core/package.json",
+                     "tool/automation/playwright/node_modules/playwright-core/index.js",
+                     "tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js",
                      "tool/node/node_modules/npm/bin/npm-cli.js", "tool/node/node_modules/corepack/dist/corepack.js"):
             with self.subTest(name=name):
                 self.assertIn(name, checks)

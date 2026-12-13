@@ -1,6 +1,7 @@
 """Portable menu for the pinned Google Antigravity CLI. Credentials belong to agy."""
 import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -231,6 +232,58 @@ def check_file_options(args, work):
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
 
 
+def check_shared_resources(root, env):
+    """Read package pins only. No browser, ADB, Node module or download is started."""
+    modules = "tool/automation/playwright/node_modules/"
+    for key, rel in (("CHROME", "b01/chrome.exe"), ("SKILLS", "home/skills"),
+                     ("PLAYWRIGHT", modules + "playwright"), ("ANDROID_TOOLS", "tool/android/platform-tools")):
+        path = root / rel
+        if Path(env.get("ANTIGRAVITY_PORTABLE_" + key, "")) != path:
+            raise PortableError(f"共享资源路径异常 {key}")
+        ordinary(path)
+        if not (path.is_file() if key == "CHROME" else path.is_dir()):
+            raise PortableError(f"共享资源不存在或类型错误 {key}")
+
+    def read_manifest(name):
+        path = root / "tool/automation" / name
+        ordinary(path)
+        return json.loads(path.read_bytes())
+
+    def verify(name, expected):
+        path = root / name
+        ordinary(path)
+        if not path.is_file() or path.stat().st_size == 0:
+            raise PortableError(f"共享文件缺失或为空：{name}")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                raise PortableError(f"共享文件校验失败：{name}")
+
+    try:
+        versions = read_manifest("versions.json")
+        browser = read_manifest("browser-manifest.json")
+        if browser["browserVersion"] != versions["browser"]["version"] or browser["revision"] != versions["browser"]["revision"]:
+            raise PortableError("浏览器版本与包内清单不符。")
+        for name in ("b01/chrome.exe", "b01/chrome.dll"):
+            verify(name, browser["files"][name]["sha256"])
+        deps = read_manifest("dependency-manifest.json")
+        for package in ("playwright", "playwright-core"):
+            if deps["officialPackages"][package]["version"] != versions["playwright"]:
+                raise PortableError("Playwright 版本与包内清单不符。")
+            for entry in ("package.json", "index.js"):
+                name = modules + package + "/" + entry
+                verify(name, deps["files"][name])
+        for entry in ("bootstrap.js", "coreBundle.js", "utilsBundle.js"):
+            name = modules + "playwright-core/lib/" + entry
+            verify(name, deps["files"][name])
+        adb = root / "tool/android/platform-tools/adb.exe"
+        ordinary(adb)
+        with adb.open("rb") as stream:
+            if stream.read(2) != b"MZ":
+                raise PortableError("ADB 可执行文件不可用。")
+    except (OSError, KeyError, TypeError, ValueError, RecursionError) as exc:
+        raise PortableError("共享资源或校验清单缺失、损坏，请重新解压完整便携包。") from exc
+
+
 class Session:
     def __init__(self, root, home, work):
         self.root = root
@@ -436,6 +489,8 @@ class Session:
             if not path.is_relative_to(private) or ".." in path.parts or not path.parent.is_dir():
                 raise PortableError(f"{key} 指向无效的状态文件位置。")
             ordinary(path)
+            if path.exists() and not path.is_file():
+                raise PortableError(f"{key} 应指向文件而不是目录。")
         required = {
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
             "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1", "NPM_CONFIG_UPDATE_NOTIFIER": "false",
@@ -449,13 +504,7 @@ class Session:
         for key, expected in required.items():
             if env.get(key) != expected:
                 raise PortableError(f"{key} 设置异常。")
-        for key, rel in (("CHROME", "b01/chrome.exe"), ("SKILLS", "home/skills"),
-                         ("PLAYWRIGHT", "tool/automation/playwright/node_modules/playwright"),
-                         ("ANDROID_TOOLS", "tool/android/platform-tools")):
-            path = Path(env.get("ANTIGRAVITY_PORTABLE_" + key, ""))
-            ordinary(path)
-            if path != self.root / rel or not path.exists():
-                raise PortableError(f"共享资源路径异常 {key}")
+        check_shared_resources(self.root, env)
         for program, expected in (("python.exe", self.root / "tool/python/python.exe"),
                                   ("node.exe", self.root / "tool/node/node.exe")):
             ordinary(expected)

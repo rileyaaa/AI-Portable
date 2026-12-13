@@ -1,5 +1,7 @@
 # Disposable Windows runner only. No event payloads or native output enter the log.
 $ErrorActionPreference = 'Stop'
+& (Join-Path $PSScriptRoot 'test-login-trace.ps1')
+. (Join-Path $PSScriptRoot 'login-trace.ps1')
 Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -74,7 +76,9 @@ try {
         python -B -X utf8 ci/ai-windows/google-proxy.py
         if ($LASTEXITCODE) { throw 'Google proxy verification failed' }
         Start-Sleep -Seconds 3
-        $starts = @(Get-Event -SourceIdentifier $probeId | ForEach-Object { $_.SourceEventArgs.NewEvent.ProcessName })
+        $trace = @(Get-Event -SourceIdentifier $probeId | ForEach-Object { $_.SourceEventArgs.NewEvent })
+        Get-LoginProcessTrace -Starts $trace -ObserverId $PID -PackageRoot $root | ForEach-Object { Write-Host $_ }
+        $starts = @($trace | ForEach-Object { $_.ProcessName })
         if (@($starts | Where-Object { $_ -eq 'agy.exe' }).Count -lt 3) { throw 'Incomplete Google process trace' }
         if ($starts -match '^(chrome|chromium|msedge|firefox|brave|opera|iexplore)[.]exe$') { throw 'Browser started during Google proxy test' }
         Write-Host 'PASS Google login proxy tests observed native starts without common browser starts'

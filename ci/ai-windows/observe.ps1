@@ -1,5 +1,6 @@
 # Log process names only. A short-lived control proves the WMI delivery path.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'login-trace.ps1')
 $id = 'ai-login-' + [guid]::NewGuid().ToString('N')
 $watch = Register-WmiEvent -Query 'SELECT * FROM Win32_ProcessStartTrace' -SourceIdentifier $id
 try {
@@ -7,7 +8,9 @@ try {
     python -X utf8 ci/ai-windows/login-probe.py
     $rc = $LASTEXITCODE
     Start-Sleep -Seconds 4
-    $names = @(Get-Event -SourceIdentifier $id | ForEach-Object { $_.SourceEventArgs.NewEvent.ProcessName })
+    $trace = @(Get-Event -SourceIdentifier $id | ForEach-Object { $_.SourceEventArgs.NewEvent })
+    Get-LoginProcessTrace -Starts $trace -ObserverId $PID -PackageRoot $env:AI_ROOT | ForEach-Object { Write-Host $_ }
+    $names = @($trace | ForEach-Object { $_.ProcessName })
     foreach ($name in @('whoami.exe','codex.exe','agy.exe')) {
         if ($name -notin $names) { throw "Incomplete process trace: $name" }
     }

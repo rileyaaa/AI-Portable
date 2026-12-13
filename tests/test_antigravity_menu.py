@@ -1,5 +1,7 @@
 """Offline adapter regressions, including synthetic upstream status and URL handling."""
 import contextlib
+import hashlib
+import json
 import importlib.util
 import io
 import os
@@ -315,6 +317,68 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertNotIn("GEMINI_API_KEY", child)
             self.assertNotIn("GOOGLE_GEMINI_BASE_URL", child)
             self.assertNotEqual(child["NO_PROXY"], "*")
+
+    def test_offline_shared_resources_check_payloads_not_only_folders(self):
+        def put(name, data):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return path
+
+        def manifest(name, **fields):
+            return put("tool/automation/" + name, json.dumps(fields).encode())
+
+        modules = "tool/automation/playwright/node_modules/"
+        env = {"ANTIGRAVITY_PORTABLE_" + key: str(self.root / name) for key, name in {
+            "SKILLS": "home/skills", "CHROME": "b01/chrome.exe",
+            "PLAYWRIGHT": modules + "playwright", "ANDROID_TOOLS": "tool/android/platform-tools",
+        }.items()}
+        # No optional PDF tools, personal skills or browser profile are required.
+        skills = self.root / "home/skills"
+        skills.mkdir(parents=True)
+        adb = put("tool/android/platform-tools/adb.exe", b"MZsample")
+        browser = {"version": "1.2.3.4", "revision": "5"}
+        manifest("versions.json", browser=browser, playwright="1.0.0")
+        heads = {}
+        for name in ("b01/chrome.exe", "b01/chrome.dll"):
+            data = ("MZ " + name).encode()
+            put(name, data)
+            heads[name] = {"sha256": hashlib.sha256(data).hexdigest()}
+        manifest("browser-manifest.json", browserVersion=browser["version"], revision=browser["revision"], files=heads)
+        files = {}
+        for entry in ("playwright/index.js", "playwright/package.json", "playwright-core/index.js",
+                      "playwright-core/package.json", "playwright-core/lib/bootstrap.js",
+                      "playwright-core/lib/coreBundle.js", "playwright-core/lib/utilsBundle.js"):
+            put(modules + entry, entry.encode())
+            files[modules + entry] = hashlib.sha256(entry.encode()).hexdigest()
+        manifest("dependency-manifest.json", files=files,
+                 officialPackages={p: {"version": "1.0.0"} for p in ("playwright", "playwright-core")})
+
+        def check():
+            with patch.object(menu.subprocess, "run", side_effect=AssertionError):
+                menu.check_shared_resources(self.root, env)
+
+        check()
+        for name in (*heads, *files, "tool/automation/dependency-manifest.json", adb.relative_to(self.root)):
+            path = self.root / name
+            original = path.read_bytes()
+            for bad in (None, b"", b"X" + original[1:]):
+                with self.subTest(name=name, bad=bad), self.assertRaises(menu.PortableError):
+                    if bad is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(bad)
+                    check()
+            path.write_bytes(original)
+        manifest("versions.json", browser=browser, playwright="1.0.1")
+        with self.assertRaises(menu.PortableError):
+            check()
+        manifest("versions.json", browser=browser, playwright="1.0.0")
+        check()
+        skills.rmdir()
+        skills.write_bytes(b"not a directory")
+        with self.assertRaises(menu.PortableError):
+            check()
 
     def test_offline_check_never_fetches_missing_cli(self):
         env = {"PATH": str(self.root), **dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"),

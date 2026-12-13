@@ -253,6 +253,13 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/node/npx.cmd', 'tool/android/platform-tools/adb.exe', 'tool/automation/portable-automation.ps1',
         'tool/automation/start-browser.ps1', 'tool/automation/browser-bridge.js',
         'tool/automation/browser-task.js', 'tool/automation/playwright/node_modules/playwright/index.js',
+        'tool/automation/versions.json',
+        'tool/automation/browser-manifest.json',
+        'tool/automation/dependency-manifest.json',
+        'tool/automation/playwright/node_modules/playwright/package.json',
+        'tool/automation/playwright/node_modules/playwright-core/package.json',
+        'tool/automation/playwright/node_modules/playwright-core/index.js',
+        'tool/automation/playwright/node_modules/playwright-core/lib/bootstrap.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js',
         'tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js', 'b01/chrome.exe',
         'b01/chrome.dll'
