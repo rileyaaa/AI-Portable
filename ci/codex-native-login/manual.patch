@@ -1,0 +1,45 @@
+diff --git a/codex-rs/cli/src/login.rs b/codex-rs/cli/src/login.rs
+index 282238b..2c37c3d 100644
+--- a/codex-rs/cli/src/login.rs
++++ b/codex-rs/cli/src/login.rs
+@@ -124,0 +125,6 @@ fn print_login_server_start(actual_port: u16, auth_url: &str) {
++    if codex_login::manual_chatgpt_login() {
++        eprintln!(
++            "Starting local login server on http://localhost:{actual_port}.\nOpen this URL in your browser to authenticate:\n\n{auth_url}\n\nFor device code login, use `codex login --device-auth`."
++        );
++        return;
++    }
+@@ -163 +169 @@ pub async fn login_with_chatgpt(
+-    let opts = ServerOptions::new(
++    let mut opts = ServerOptions::new(
+@@ -170,0 +177,3 @@ pub async fn login_with_chatgpt(
++    if codex_login::manual_chatgpt_login() {
++        opts.open_browser = false;
++    }
+diff --git a/codex-rs/login/src/lib.rs b/codex-rs/login/src/lib.rs
+index 4c8b272..ed39f61 100644
+--- a/codex-rs/login/src/lib.rs
++++ b/codex-rs/login/src/lib.rs
+@@ -104,0 +105,6 @@ pub use oauth_session::subscribe_oauth_session_status;
++
++/// Opt-in for terminal clients that present the authorization URL themselves.
++/// Keep upstream behavior unless the launcher explicitly requests a manual login.
++pub fn manual_chatgpt_login() -> bool {
++    std::env::var_os("CODEX_PORTABLE_MANUAL_LOGIN").is_some_and(|value| value == "1")
++}
+diff --git a/codex-rs/tui/src/onboarding/auth.rs b/codex-rs/tui/src/onboarding/auth.rs
+index ecd87a7..f3a3fc8 100644
+--- a/codex-rs/tui/src/onboarding/auth.rs
++++ b/codex-rs/tui/src/onboarding/auth.rs
+@@ -738,0 +739,5 @@ impl AuthModeWidget {
++            let instructions = if codex_login::manual_chatgpt_login() {
++                "  Open the link yourself. Press "
++            } else {
++                "  If the link doesn't open automatically, press "
++            };
+@@ -740 +745 @@ impl AuthModeWidget {
+-                "  If the link doesn't open automatically, press ".into(),
++                instructions.into(),
+@@ -1322 +1327 @@ fn show_chatgpt_login_in_browser(
+-    if target.uses_remote_workspace() {
++    if target.uses_remote_workspace() || codex_login::manual_chatgpt_login() {
