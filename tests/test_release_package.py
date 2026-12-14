@@ -209,6 +209,46 @@ class ReleasePackageTests(unittest.TestCase):
         private = "tool/python/Lib/site-packages/numpy.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll"
         release.require_ai_members(release.AI_REQUIRED | {private})
 
+    def test_development_workflow_roles_are_checked_independently(self):
+        check = runpy.run_path(str(ROOT / ".github/maintenance/02-compatibility.py"))["check_workflows"]
+        directory = self.root / ".github/workflows"
+        probe = directory / "codex-native-login.yml"
+        for workflow in (ROOT / ".github/workflows").iterdir():
+            (directory / workflow.name).write_bytes(workflow.read_bytes())
+        # Our synthetic checkout includes an unrelated release workflow.
+        with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
+            check(self.root)
+        (directory / "release.yml").unlink()
+        check(self.root)
+        source = probe.read_text(encoding="utf-8")
+        for before, after in (("contents: read", "contents: write"),
+                              ("branches: [main]", "branches: [test]"),
+                              ("persist-credentials: false", "persist-credentials: true"),
+                              ("workflow_dispatch:", "workflow_run:")):
+            with self.subTest(change=after):
+                probe.write_text(source.replace(before, after), encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "Unexpected Codex candidate"):
+                    check(self.root)
+        probe.unlink()
+        with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
+            check(self.root)
+
+    def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
+        # cyaml and its native accelerator are optional for safe_load.
+        required = {"tool/python/Lib/site-packages/yaml/" + name + ".py" for name in (
+            "__init__", "composer", "constructor", "dumper", "emitter", "error", "events",
+            "loader", "nodes", "parser", "reader", "representer", "resolver", "scanner",
+            "serializer", "tokens")}
+        inventory = json.loads((ROOT / "tool/cli-versions.json").read_bytes())
+        shell = (ROOT / "检查隔离.ps1").read_text(encoding="utf-8-sig")
+        embedded = shell.split("$embedded = @(", 1)[1].split("$required =", 1)[0]
+        for name in sorted(required):
+            with self.subTest(module=name):
+                with self.assertRaisesRegex(ValueError, "Missing AI Portable inputs"):
+                    release.require_ai_members(release.AI_REQUIRED - {name})
+                self.assertIn("'" + name + "'", embedded)
+                self.assertEqual(inventory["runtime_sha256"][name], hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
+
     def test_shared_runtime_pins_cover_non_optional_imports_and_detect_drift(self):
         inventory = json.loads((ROOT / "tool/cli-versions.json").read_bytes())
         required = inventory["runtime_sha256"]

@@ -298,7 +298,23 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/python/Lib/site-packages/pymupdf4llm/helpers/progress.py',
         'tool/python/Lib/site-packages/pymupdf4llm/helpers/pymupdf_rag.py',
         'tool/python/Lib/site-packages/pymupdf4llm/helpers/utils.py',
-        'tool/python/Lib/site-packages/pymupdf4llm/versions_file.py'
+        'tool/python/Lib/site-packages/pymupdf4llm/versions_file.py',
+        'tool/python/Lib/site-packages/yaml/__init__.py',
+        'tool/python/Lib/site-packages/yaml/composer.py',
+        'tool/python/Lib/site-packages/yaml/constructor.py',
+        'tool/python/Lib/site-packages/yaml/dumper.py',
+        'tool/python/Lib/site-packages/yaml/emitter.py',
+        'tool/python/Lib/site-packages/yaml/error.py',
+        'tool/python/Lib/site-packages/yaml/events.py',
+        'tool/python/Lib/site-packages/yaml/loader.py',
+        'tool/python/Lib/site-packages/yaml/nodes.py',
+        'tool/python/Lib/site-packages/yaml/parser.py',
+        'tool/python/Lib/site-packages/yaml/reader.py',
+        'tool/python/Lib/site-packages/yaml/representer.py',
+        'tool/python/Lib/site-packages/yaml/resolver.py',
+        'tool/python/Lib/site-packages/yaml/scanner.py',
+        'tool/python/Lib/site-packages/yaml/serializer.py',
+        'tool/python/Lib/site-packages/yaml/tokens.py'
     )
     $required = $embedded + @(
         '启动AI.bat', '检查login_json.bat', '清理缓存.bat', '清理缓存.ps1', '检查隔离.bat', '检查隔离.ps1',
@@ -309,7 +325,6 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/portable-adb.py',
         'tool/socks-http-bridge.py',
         'tool/python/_portable_skill.py',
-        'tool/python/Lib/site-packages/yaml/__init__.py',
         'tool/cli-versions.json', 'tool/bin/fd.exe', 'tool/bin/rg.exe', 'tool/bin/jq.exe',
         'tool/bin/portable-python-cli.py',
         'tool/bin/pip.cmd',

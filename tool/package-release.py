@@ -71,6 +71,10 @@ AI_RUNTIMES = {
     pymupdf/utils.py pymupdf4llm/__init__.py pymupdf4llm/helpers/get_text_lines.py
     pymupdf4llm/helpers/multi_column.py pymupdf4llm/helpers/progress.py pymupdf4llm/helpers/pymupdf_rag.py
     pymupdf4llm/helpers/utils.py pymupdf4llm/versions_file.py
+    yaml/__init__.py yaml/composer.py yaml/constructor.py yaml/dumper.py yaml/emitter.py
+    yaml/error.py yaml/events.py yaml/loader.py yaml/nodes.py yaml/parser.py
+    yaml/reader.py yaml/representer.py yaml/resolver.py yaml/scanner.py yaml/serializer.py
+    yaml/tokens.py
     """.split()
 }
 AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
@@ -86,7 +90,6 @@ AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "tool/portable-adb.py",
     "tool/socks-http-bridge.py",
     "tool/python/_portable_skill.py",
-    "tool/python/Lib/site-packages/yaml/__init__.py",
     "tool/cli-versions.json", "tool/bin/fd.exe", "tool/bin/rg.exe", "tool/bin/jq.exe",
     "tool/bin/portable-python-cli.py",
     "tool/bin/pip.cmd",

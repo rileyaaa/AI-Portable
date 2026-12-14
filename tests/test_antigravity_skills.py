@@ -57,6 +57,42 @@ class Discovery(unittest.TestCase):
         self.sync()
         self.assertEqual(stamp, stub.stat().st_mtime_ns)
 
+    def test_escaped_unicode_descriptions_roundtrip_without_changing_source(self):
+        for desc in ("Open 📁 with 中文", "a\x7f\x81\x85\u2028\u2029b", r"Use \ud800 literally"):
+            with self.subTest(description=ascii(desc)):
+                src = self.source("custom", json.dumps(desc))
+                original = src.read_bytes()
+                self.sync()
+                guide = self.output("custom")
+                header = guide.read_bytes().split(b"---\n", 2)[1]
+                self.assertEqual(skills.yaml.safe_load(header)["description"], desc)
+                self.assertEqual(src.read_bytes(), original)
+                self.assertNotIn(b"Unique source body", guide.read_bytes())
+                stamp = guide.stat().st_mtime_ns
+                self.sync()
+                self.assertEqual(guide.stat().st_mtime_ns, stamp)
+
+    def test_one_broken_guide_keeps_its_adapter_and_does_not_block_others(self):
+        self.source("editing", "Known good")
+        self.sync()
+        adapter = self.output("editing")
+        original = adapter.read_bytes()
+        for i, bad in enumerate((r'"\ud800"', r'"\udc00"', r'"\UFFFFFFFF"', "!!bool incomplete",
+                                 "!!timestamp incomplete", "!!int", "!!float",
+                                 "[" * 1024 + "]" * 1024)):
+            with self.subTest(index=i):
+                src = self.source("editing", bad)
+                saved = src.read_bytes()
+                other = f"Unrelated guide {i}"
+                self.source("other", other)
+                self.sync()
+                self.assertEqual(src.read_bytes(), saved)
+                self.assertEqual(adapter.read_bytes(), original)
+                self.assertEqual(self.output("other").read_bytes(), skills.guide("other", other))
+        self.source("editing", "Repaired")
+        self.sync()
+        self.assertEqual(adapter.read_bytes(), skills.guide("editing", "Repaired"))
+
     def test_long_real_world_names_keep_the_skill_id_valid(self):
         for length in range(1, 65):
             for index in range(1, length - 1):

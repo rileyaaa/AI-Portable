@@ -163,7 +163,7 @@ def browser_launch_guard(expected, *, driver=False):
 # Damage same-size imports on the disposable copy after embedded Python exits.
 shared.extend(root / "tool/python" / name for name in ("_ctypes.pyd", "_socket.pyd", "_ssl.pyd", "sqlite3.dll"))
 shared.extend(root / "tool/python/Lib/site-packages" / name
-              for name in ("pymupdf/extra.py", "pymupdf4llm/__init__.py", "pymupdf4llm/helpers/pymupdf_rag.py"))
+              for name in ("yaml/scanner.py", "pymupdf/extra.py", "pymupdf4llm/__init__.py", "pymupdf4llm/helpers/pymupdf_rag.py"))
 driver_registry = "tool/automation/playwright/node_modules/playwright-core/browsers.json"
 shared.extend((root / driver_registry, root / "tool/automation/playwright/node_modules/playwright/index.js"))
 shared.extend(root / "b01" / name for name in ("icudtl.dat", "resources.pak", "v8_context_snapshot.bin"))
@@ -179,7 +179,7 @@ try:
 finally:
     for path, payload in original.items():
         path.write_bytes(payload)
-print("PASS shared tools, Playwright pre-import guard, Chromium data and seven embedded import digest checks")
+print("PASS shared tools, Playwright pre-import guard, Chromium data and eight embedded import digest checks")
 
 # A stale browser revision can coexist with intact payload hashes.
 browser_inventory = root / "tool/automation/browser-manifest.json"
@@ -224,7 +224,8 @@ print("PASS each missing core reported independently without downloads")
 for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "tool/bin/pip.cmd",
                "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll",
                "b01/chrome.exe", "b01/chrome_elf.dll", "b01/icudtl.dat", "tool/python/python.exe", "tool/python/python314.zip",
-               "tool/python/Lib/site-packages/yaml/__init__.py", "tool/portable-extension-toml.py",
+               "tool/python/Lib/site-packages/yaml/__init__.py", "tool/python/Lib/site-packages/yaml/reader.py",
+               "tool/portable-extension-toml.py",
                "tool/node/node_modules/npm/bin/npm-cli.js", "tool/cli-versions.json", "tool/bin/rg.exe",
                "tool/automation/playwright/node_modules/playwright/index.js", driver_registry):
     path = root / member

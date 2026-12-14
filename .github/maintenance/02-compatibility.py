@@ -81,6 +81,33 @@ def pin(source: str, variable: str) -> str:
     return hits[0].lower()
 
 
+def check_workflows(root: Path) -> None:
+    # Keep the two read-only test jobs distinct from the owner-dispatched LFS importer.
+    workflow_dir = root / ".github/workflows"
+    check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
+          {item.name for item in workflow_dir.iterdir()} == {
+              "ai-windows.yml", "codex-native-login.yml", "import-antigravity.yml"},
+          "Unexpected workflow set")
+    importer = txt(root, ".github/workflows/import-antigravity.yml")
+    check(importer.split("on:\n", 1)[1].startswith("  workflow_dispatch:\n") and
+          not re.search(r"^  (?:push|schedule|pull_request(?:_target)?|workflow_run):", importer, re.M) and
+          all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
+                                      "github.actor == github.repository_owner", "github.ref == 'refs/heads/main'",
+                                      "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
+          "Unexpected manual CLI import workflow")
+    workflow = txt(root, ".github/workflows/ai-windows.yml")
+    check("contents: read" in workflow and "contents: write" not in workflow and
+          "--ai-development" in workflow, "Expected read-only development workflow")
+    probe = txt(root, ".github/workflows/codex-native-login.yml")
+    triggers, _, policy = probe.partition("\npermissions:\n")
+    check(re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["workflow_dispatch", "push"] and
+          "  push:\n    branches: [main]\n    paths:\n" in triggers and
+          policy.startswith("  contents: read\n\njobs:\n  probe:\n    if: github.ref == 'refs/heads/main'\n") and
+          not re.search(r"^[ \t]+permissions:", probe, re.M) and
+          "persist-credentials: false" in probe and "persist-credentials: true" not in probe,
+          "Unexpected Codex candidate workflow")
+
+
 def source_check(root: Path) -> dict:
     manifest = json.loads(txt(root, "cores/codex/runtime-manifest.json"))
     version = manifest.get("version")
@@ -200,21 +227,7 @@ def source_check(root: Path) -> dict:
     for name in REQUIRED - {"cores/codex/codex-package.json"}:
         check(name + " filter=lfs diff=lfs merge=lfs -text" in attributes,
               "Native binary not Git LFS-tracked: " + name)
-    # The read-only integration job and owner-dispatched LFS import have separate permissions.
-    workflow_dir = root / ".github/workflows"
-    check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
-          {item.name for item in workflow_dir.iterdir()} == {"ai-windows.yml", "import-antigravity.yml"},
-          "Unexpected workflow set")
-    importer = txt(root, ".github/workflows/import-antigravity.yml")
-    check(importer.split("on:\n", 1)[1].startswith("  workflow_dispatch:\n") and
-          not re.search(r"^  (?:push|schedule|pull_request(?:_target)?|workflow_run):", importer, re.M) and
-          all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
-                                      "github.actor == github.repository_owner", "github.ref == 'refs/heads/main'",
-                                      "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
-          "Unexpected manual CLI import workflow")
-    workflow = txt(root, ".github/workflows/ai-windows.yml")
-    check("contents: read" in workflow and "contents: write" not in workflow and
-          "--ai-development" in workflow, "Expected read-only development workflow")
+    check_workflows(root)
     check(f'AI_CODEX_VERSION = "{version}"' in txt(root, "tool/package-release.py"),
           "Development package pin differs from Codex runtime")
     check("check_for_update_on_startup = false" in launcher and

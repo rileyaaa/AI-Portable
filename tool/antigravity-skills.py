@@ -157,7 +157,11 @@ def adapter_name(name, *, legacy=False):
 
 def guide(name, description):
     adapter = adapter_name(name)
-    text = (f"---\nname: {adapter}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n\n"
+    # JSON permits literal C1 controls and line separators that YAML rejects
+    # or folds. Keep ordinary Unicode (including emoji) as actual UTF-8.
+    quoted = re.sub(r"[\x7f-\x9f\u2028\u2029\ufffe\uffff]", lambda m: f"\\u{ord(m[0]):04x}",
+                    json.dumps(description, ensure_ascii=False))
+    text = (f"---\nname: {adapter}\ndescription: {quoted}\n---\n\n"
             "For this explicitly requested task, open the maintained guide using PowerShell:\n\n"
             "```powershell\n$root = $env:ANTIGRAVITY_PORTABLE_ROOT\n"
             f"$SkillDir = Join-Path $root 'home\\skills\\{name}'\n"
@@ -206,10 +210,18 @@ def discover(source):
                     header.extend(line)
                 else:
                     raise ValueError("oversized front matter")
-            meta = yaml.safe_load(bytes(header).decode("utf-8"))
+            try:
+                meta = yaml.safe_load(bytes(header).decode("utf-8"))
+            except (LookupError, AttributeError, OverflowError, RecursionError) as exc:
+                # PyYAML's explicit scalar constructors, Unicode escapes
+                # and nested collections can fail outside the YAMLError family.
+                raise ValueError("invalid front matter") from exc
             description = meta.get("description") if isinstance(meta, dict) else None
             if not isinstance(description, str) or not description.strip():
                 raise ValueError("missing description")
+            # PyYAML returns JSON-style escaped surrogate pairs as two code
+            # units. Join valid pairs; an unfinished pair skips this guide only.
+            description = description.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
         except (yaml.YAMLError, ValueError):
             # Leave an existing adapter alone while a custom guide is being edited.
             print(f"Antigravity skill skipped (invalid front matter): {name}", file=sys.stderr)
