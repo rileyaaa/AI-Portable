@@ -1,6 +1,12 @@
 name: Codex native manual-login candidate
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Verify the complete CLI or the isolated TUI callback controls
+        default: cli
+        type: choice
+        options: [cli, tui]
   push:
     branches: [main]
     paths:
@@ -16,6 +22,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     env:
+      PROBE_TARGET: ${{ inputs.target || 'cli' }}
       RUSTUP_TOOLCHAIN: '1.99.1'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
@@ -26,12 +33,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          lfs: false
+          lfs: true
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.gitattributes
             /ci/codex-native-login/
+            /ci/ai-windows/google-proxy.py
+            /ci/ai-windows/login-probe.py
+            /ci/ai-windows/login-trace.ps1
+            /启动AI.bat
+            /run-ai.ps1
             /run-codex.ps1
-            /cores/codex/runtime-manifest.json
+            /env.ps1
+            /cores/codex/
+            !/cores/codex/codex.exe
+            /tool/portable-process.ps1
+            /tool/codex-manual-login.py
+            /tool/portable-extension-toml.py
+            /tool/python/*
+            !/tool/python/Lib/
+            !/tool/python/Scripts/
       - name: Verify upstream and apply the pinned test-only candidate
         shell: pwsh
         run: |
@@ -47,7 +68,7 @@ jobs:
           git -C $src fetch --no-recurse-submodules --depth=1 --no-tags https://github.com/openai/codex.git 58a34cdec07973026e933ce8ee6d436df11d22b9
           git -C $src -c core.autocrlf=false -c core.longpaths=true checkout -q --detach FETCH_HEAD
           curl.exe -fLsS --retry 2 -o "$work\v8.tar.gz" https://codeload.github.com/openai-oss-forks/rusty_v8/tar.gz/90a65f887a0c0f048f3784afbcb320b373c8a2e0
-          python -I -B ci/codex-native-login/prepare.py $work
+          python -I -B ci/codex-native-login/prepare.py $work $env:PROBE_TARGET
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
           rustc -Vv
           $setup = Join-Path $src '.github/actions/setup-msvc-env/setup-msvc-env.ps1'
@@ -55,7 +76,22 @@ jobs:
             throw 'Unexpected MSVC setup script'
           }
           & $setup -Target x86_64-pc-windows-msvc
+      - name: Build the complete CLI with the upstream entry point
+        if: env.PROBE_TARGET == 'cli'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Location "$env:PROBE_WORK\src\codex-rs"
+          cargo --config "$env:PROBE_WORK\exact.toml" build --locked -j 2 -p codex-cli --bin codex
+      - name: Isolated CLI, BAT, manual authorization and cancellation
+        if: env.PROBE_TARGET == 'cli'
+        timeout-minutes: 8
+        shell: powershell
+        run: |
+          & .\ci\codex-native-login\check-cli.ps1
       - name: Compile the actual TUI with the synthetic entry (no upstream test suite)
+        if: env.PROBE_TARGET == 'tui'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -63,6 +99,7 @@ jobs:
           Set-Location "$env:PROBE_WORK\src\codex-rs"
           cargo --config "$env:PROBE_WORK\exact.toml" rustc --locked -j 2 -p codex-tui --lib --crate-type bin
       - name: Native x64 opt-in, control and independent process checks
+        if: env.PROBE_TARGET == 'tui'
         shell: powershell
         run: |
           & .\ci\codex-native-login\test.ps1 -Probe "$env:CARGO_TARGET_DIR\debug\codex_tui.exe"

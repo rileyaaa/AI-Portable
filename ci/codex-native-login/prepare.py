@@ -65,7 +65,8 @@ def stage_vendor(work, src):
     )
 
 
-def stage(work):
+def stage(work, target):
+    check(target in {"cli", "tui"}, "unknown probe target")
     src = work / "src"
     check(not src.is_symlink() and (src / ".git").is_dir(), "missing temporary checkout")
     check(not HERE.is_relative_to(src), "refusing in-place changes")
@@ -86,8 +87,7 @@ def stage(work):
     git("apply", "--unidiff-zero", "--check", "-", data=patch)
     git("apply", "--unidiff-zero", "-", data=patch)
     git("diff", "--check")
-    # Check the resulting bytes too. This includes the direct CLI change;
-    # the focused executable below tests TUI and login, not the CLI command.
+    # Verify both login entry points and the shared opt-in code before building.
     rust = src / "codex-rs"
     for path, digest in {
         "tui/src/onboarding/auth.rs": "39b1ab5501af27900874af3563602167707be11997e6540ae563ec80bdee89e1",
@@ -103,6 +103,17 @@ def stage(work):
     updated = original.replace(b'version = "0.0.0"', b'version = "0.177.3"')
     lock.write_bytes(verified(updated, RELEASE_LOCK))
     stage_vendor(work, src)
+    print(f"Verified {target}: Codex {COMMIT}, manual patch {PATCH}, workspace lock {RELEASE_LOCK}")
+    if target == "cli":
+        # This path must use upstream's main() and no instrumentation.
+        changed = git("diff", "--name-only").decode().splitlines()
+        check(sorted(changed) == [
+            "codex-rs/Cargo.lock",
+            "codex-rs/cli/src/login.rs",
+            "codex-rs/login/src/lib.rs",
+            "codex-rs/tui/src/onboarding/auth.rs",
+        ], "unexpected candidate edits")
+        return
 
     # Add only a probe entry to a disposable working copy. Normal (non-test)
     # production configuration; all existing modules and features stay enabled.
@@ -114,8 +125,7 @@ def stage(work):
     for path, addition in additions.items():
         with (rust / "tui/src" / path).open("ab") as stream:
             stream.write(b"\n" + addition + b"\n")
-    print(f"Verified Codex {COMMIT}, manual patch {PATCH}, workspace lock {RELEASE_LOCK}")
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]).resolve(strict=True))
+    stage(Path(sys.argv[1]).resolve(strict=True), sys.argv[2] if len(sys.argv) > 2 else "tui")
