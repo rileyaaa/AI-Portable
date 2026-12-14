@@ -473,8 +473,8 @@ class Session:
                        NO_PROXY="localhost,127.0.0.1,::1")
         return env
 
-    def prepare(self, *, offline=False):
-        if self.verified and not offline:
+    def prepare(self):
+        if self.verified:
             return
         script = self.root / "tool" / "antigravity-core.ps1"
         ordinary(script)
@@ -531,16 +531,22 @@ class Session:
              "无法确认 Google 登录状态，请检查网络或代理后重试。")[rc])
         return rc
 
-    def login(self):
+    def login(self, *, switch=False):
         if not interactive_console():
             say("Google 手动登录需要交互终端。打开 Antigravity 菜单，选择 Google 登录。[AGY-TTY]")
             return 2
         self.prepare()
         while True:
-            say("复制下方完整网址，在你选择的浏览器中打开。将授权码粘贴回此窗口后按 Enter。"
-                "10 分钟后超时，按 Ctrl+C 取消。")
             try:
                 with hidden_input():
+                    # Do not sign out if this terminal cannot accept private input.
+                    # Retrying authorization must never sign out a second time.
+                    if switch:
+                        if self.logout() != 0:
+                            return 2
+                        switch = False
+                    say("复制下方完整网址，在你选择的浏览器中打开。将授权码粘贴回此窗口后按 Enter。"
+                        "10 分钟后超时，按 Ctrl+C 取消。")
                     rc = self.native(["login", "--no-browser"], timeout=LOGIN_SECONDS)
             except subprocess.TimeoutExpired:
                 say("本次授权已超时。")
@@ -619,6 +625,7 @@ class Session:
 
     def check(self):
         """Offline diagnostics never starts agy or accesses an account."""
+        self.verified = False
         self.require_workspace()
         env = self.environment()
         if any(key.upper().startswith("CODEX_") for key in env):
@@ -658,7 +665,7 @@ class Session:
         print("PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED")
         print("PDF 转换依赖 MSVCP140.dll，本包没有固定该文件。未验证本机能否加载。")
         print(adb_preflight(self.root, env))
-        self.prepare(offline=True)
+        self.prepare()
         print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")
         print("ANTIGRAVITY_OFFLINE_CHECK=OK", flush=True)
@@ -677,6 +684,8 @@ class Session:
             if self.unavailable:
                 say("原工作目录已移动或不可用，请按 W 重新选择。")
             action = input("选择 [1] > ").strip().lower()
+            # Reuse one core check within an action, not across time spent at the menu.
+            self.verified = False
             try:
                 if action in ("", "1", "2"):
                     if self.authorized(True) == 0:
@@ -690,10 +699,12 @@ class Session:
                     self.login()
                 elif action == "5":
                     self.show_status()
-                elif action in ("6", "7"):
+                elif action == "6":
+                    if input("先退出原账号再手动登录，取消登录不会恢复原账号。确认切换？ [y/N] > ").strip().lower() == "y":
+                        self.login(switch=True)
+                elif action == "7":
                     if input("退出当前 Google 账号？ [y/N] > ").strip().lower() == "y":
-                        if self.logout() == 0 and action == "6":
-                            self.login()
+                        self.logout()
                 elif action == "8":
                     model = input("模型名称（回车使用官方默认）> ").strip()
                     effort = input("思考等级 none / low / medium / high / xhigh / max（回车默认）> ").strip()

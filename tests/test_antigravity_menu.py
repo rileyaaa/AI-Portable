@@ -152,11 +152,39 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual([args.args[0] for args in self.session.native.call_args_list],
                          [["login", "--status"], ["login", "--status"]])
 
+    def test_account_switch_requires_usable_private_console_before_logout(self):
+        for tty, echo_error in [(False, AssertionError), (True, menu.PortableError("echo unavailable"))]:
+            with (self.subTest(tty=tty), patch("builtins.input", side_effect=["6", "y", "q"]),
+                  patch.object(menu, "interactive_console", return_value=tty),
+                  patch.object(menu, "hidden_input", side_effect=echo_error),
+                  patch.object(self.session, "prepare"), patch.object(self.session, "native", side_effect=[0, 1]) as native):
+                self.assertEqual(self.session.menu(), 0)
+                native.assert_not_called()
+
+    def test_explicit_logout_remains_independent_of_manual_login_console(self):
+        with (patch("builtins.input", side_effect=["7", "y", "q"]),
+              patch.object(menu, "interactive_console", return_value=False),
+              patch.object(self.session, "native", side_effect=[0, 1]) as native):
+            self.assertEqual(self.session.menu(), 0)
+            self.assertEqual([c.args[0] for c in native.call_args_list], [["logout"], ["login", "--status"]])
+
     def test_failed_logout_never_starts_other_login(self):
         self.session.native = Mock(side_effect=[0, 0])
-        with patch("builtins.input", side_effect=["6", "y", "q"]), patch.object(self.session, "login") as login:
+        with (patch("builtins.input", side_effect=["6", "y", "q"]),
+              patch.object(self.session, "prepare"), patch.object(menu, "hidden_input", contextlib.nullcontext),
+              patch.object(menu, "interactive_console", return_value=True)):
             self.assertEqual(self.session.menu(), 0)
-            login.assert_not_called()
+            self.assertEqual([c.args[0] for c in self.session.native.call_args_list], [["logout"], ["login", "--status"]])
+
+    def test_switch_retry_does_not_log_out_again(self):
+        self.session.native = Mock(side_effect=[0, 1, 1, 0, 0])
+        with (patch("builtins.input", side_effect=["6", "y", "r", "q"]),
+              patch.object(self.session, "prepare"), patch.object(menu, "hidden_input", contextlib.nullcontext),
+              patch.object(menu, "interactive_console", return_value=True)):
+            self.assertEqual(self.session.menu(), 0)
+            self.assertEqual([c.args[0] for c in self.session.native.call_args_list],
+                             [["logout"], ["login", "--status"], ["login", "--no-browser"],
+                              ["login", "--no-browser"], ["login", "--status"]])
 
     def test_account_switch_checks_logout_and_login_in_order(self):
         self.session.native = Mock(side_effect=[0, 1, 0, 0])
@@ -236,6 +264,35 @@ class GoogleMenuTest(unittest.TestCase):
         stale = menu.Session(self.root, self.home, self.work)
         with self.assertRaisesRegex(menu.PortableError, "按 W"):
             stale.check()
+
+    def test_failed_check_drops_previous_core_result_until_repaired(self):
+        self.session.exe.parent.mkdir(parents=True)
+        self.session.exe.write_bytes(b"synthetic fixture, never executed")
+        with (patch.dict(os.environ, SystemRoot=str(self.root), clear=True),
+              patch.object(menu.subprocess, "run", side_effect=[Mock(returncode=i) for i in [0, 1, 0, 0]]) as run):
+            self.session.prepare()
+            self.session.exe.unlink()
+            with self.assertRaisesRegex(menu.PortableError, "cores/antigravity/agy.exe"):
+                self.session.check()
+            self.session.exe.write_bytes(b"synthetic fixture under repair")
+            with self.assertRaisesRegex(menu.PortableError, "AGY-VERIFY"):
+                self.session.native(["--version"])
+            self.assertEqual(self.session.native(["--version"]), 0)
+            self.assertEqual([c.args[0][-1] for c in run.call_args_list], ["-Offline"] * 3 + ["--version"])
+
+    def test_reentering_menu_rechecks_core_before_next_action(self):
+        self.session.exe.parent.mkdir(parents=True)
+        self.session.exe.write_bytes(b"synthetic fixture, never executed")
+        for failure in (Mock(returncode=1), subprocess.TimeoutExpired("check", 120), OSError("unavailable")):
+            with (self.subTest(failure=type(failure).__name__), patch.dict(os.environ, SystemRoot=str(self.root), clear=True),
+                  patch("builtins.input", side_effect=["5", "5", "5", "q"]),
+                  patch.object(menu.subprocess, "run", side_effect=[
+                      Mock(returncode=0), Mock(returncode=1), failure, Mock(returncode=0), Mock(returncode=1)
+                  ]) as run):
+                self.session.verified = False
+                self.assertEqual(self.session.menu(), 0)
+                self.assertEqual([c.args[0][-1] for c in run.call_args_list],
+                                 ["-Offline", "--status", "-Offline", "-Offline", "--status"])
 
     def test_offline_verifier_has_a_deadline_and_never_launches_on_timeout(self):
         with (patch.dict(os.environ, SystemRoot=str(self.root)),

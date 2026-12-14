@@ -205,6 +205,16 @@ for member, broken, intact in (("cores/antigravity/agy.exe", "ANTIGRAVITY", "COD
     try:
         run("检查隔离.bat", "-PackageOnly", f"{broken}_CORE=UNVERIFIABLE",
             f"{intact}_CORE=VERIFIED", "PACKAGE_CHECK=WARN")
+        if broken == "ANTIGRAVITY":
+            # With the CLI parked, an attempted logout would fail verification.
+            # Redirected input must instead refuse the switch before touching it.
+            switch = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity"],
+                                    cwd=root, input=b"6\r\ny\r\nq\r\n", stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=90)
+            if (switch.returncode or switch.stdout.count(b"[AGY-TTY]") != 1
+                    or b"[AGY-VERIFY]" in switch.stdout or switch.stdout.count(b"Google Antigravity CLI") < 2):
+                raise AssertionError("Redirected account switch did not return safely to the Google menu")
+            print("PASS redirected Google account switch refused before logout, back to menu")
         if core.exists():
             raise AssertionError("inspection replaced " + member)
     finally:
