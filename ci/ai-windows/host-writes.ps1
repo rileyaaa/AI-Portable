@@ -119,6 +119,10 @@ try {
         Remove-Event -SourceIdentifier $probeId -ErrorAction SilentlyContinue
     }
     Invoke-Managed '--antigravity login --status' 1
+
+    # Verify an inert display-only override survives CMD and both PowerShell stages.
+    Invoke-Managed '--antigravity --settings "{\"showTips\":true}" --version' 0 ([regex]::Escape($lock.version)+'(?![.0-9-])')
+    Invoke-Managed '--antigravity --settings "{\"historySize\":0}" --version' 2 '--settings'
     Invoke-Managed '--antigravity --project ci-project --continue' 1
     Invoke-Managed '--antigravity --json-schema ../outside.json --version' 2
     Invoke-Managed '--antigravity --log-file ../outside.log --version' -1

@@ -95,7 +95,8 @@ try {
         $path = Join-Path $Root ('tool\' + $rel)
         if ([IO.Directory]::Exists($path)) { Assert-AutomationPath $Root $path -Directory }
     }
-    $env:Path = (@($paths) + @($system,$env:SystemRoot,(Join-Path $system 'Wbem'),$PSHOME)) -join ';'
+    # Global npm commands belong to this profile, after bundled and Windows tools.
+    $env:Path = (@($paths) + @($system,$env:SystemRoot,(Join-Path $system 'Wbem'),$PSHOME,$env:NPM_CONFIG_PREFIX)) -join ';'
     foreach ($rel in @('antigravity-cli\settings.json','config\mcp_config.json')) {
         [void](Assert-AutomationPath $Root (Join-Path $env:GEMINI_HOME $rel) -MayNotExist)
     }

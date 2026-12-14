@@ -197,6 +197,43 @@ def inline_schema(value):
     return True
 
 
+def inline_settings(value):
+    """Keep the CLI's one-session display overrides out of the file-path parser."""
+    if not value.startswith("{"):
+        return False
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate setting")
+        return fields
+
+    try:
+        settings = json.loads(value, object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        raise PortableError("--settings 需填写有效的显示设置对象或项目内的文件名。") from None
+
+    # Inline settings are not an auth, tool, retention or permission override.
+    choices = {
+        "colorScheme": ("light", "dark", "solarized light", "solarized dark",
+                        "colorblind-friendly light", "colorblind-friendly dark", "tokyo night",
+                        "terminal", "adaptive"),
+        "altScreenMode": ("default", "always", "never"),
+        "runningLightSpeed": ("fast", "medium", "slow", "off"),
+        "verbosity": ("high", "medium", "low"),
+    }
+    for key, setting in settings.items():
+        if key in ("showTips", "showFeedbackSurvey") and isinstance(setting, bool):
+            continue
+        if key == "usageIndicators" and isinstance(setting, list) and all(
+                item in ("context", "quota", "reset") for item in setting):
+            continue
+        if key in choices and setting in choices[key]:
+            continue
+        raise PortableError("--settings 内联对象仅支持当前版本的界面显示选项。")
+    return True
+
+
 def check_file_options(args, work):
     """Keep explicit CLI files and additional workspaces in the selected project."""
     i = 0
@@ -221,6 +258,8 @@ def check_file_options(args, work):
             # A Google project name or ID, not a local directory or a change of cwd.
             if not value.strip() or not value.isprintable() or any(c in value for c in "/\\:"):
                 raise PortableError("--project 请填写 Google 项目名称或 ID，不是本地路径。")
+            continue
+        if name == "--settings" and inline_settings(value):
             continue
         if name == "--json-schema" and inline_schema(value):
             continue
@@ -437,6 +476,10 @@ def check_private_paths(private, env):
         ordinary(expected)
         if not expected.is_dir():
             raise PortableError(f"{key} 未指向有效的 Antigravity 专属目录。")
+    search = [Path(part) for part in env.get("PATH", "").split(os.pathsep)]
+    prefix = directories["NPM_CONFIG_PREFIX"]
+    if search[-1] != prefix or search.count(prefix) != 1 or private.parent / "cache/npm-prefix" in search:
+        raise PortableError("PATH 应在末尾使用 Antigravity 专属 NPM_CONFIG_PREFIX，不得混用 Codex 目录。")
     for key, expected in files.items():
         if Path(env.get(key, "")) != expected:
             raise PortableError(f"{key} 未指向预期的状态文件位置。")

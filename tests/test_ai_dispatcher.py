@@ -38,6 +38,51 @@ class Dispatcher(unittest.TestCase):
         record = json.loads(result.read_text(encoding="utf-8-sig")) if result.exists() else None
         return proc.returncode, record
 
+    def test_google_global_npm_commands_follow_bundled_and_windows_tools(self):
+        # Exercise the launcher's actual PATH construction without starting either AI.
+        fixture = self.dir / "path.ps1"
+        fixture.write_text("""
+$ErrorActionPreference = 'Stop'
+$repo = $args[0]
+. (Join-Path $repo 'tool/automation/portable-automation.ps1')
+$Root = $PSScriptRoot
+$env:SystemRoot = Join-Path $Root 'test-system'
+$system = Join-Path $env:SystemRoot 'System32'
+$env:NPM_CONFIG_PREFIX = Join-Path $Root 'antigravity/cache/npm-prefix'
+$env:Path = Join-Path $Root 'cache/npm-prefix'
+$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'run-antigravity.ps1'),[ref]$null,[ref]$null)
+$parts = $ast.FindAll({param($node) $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+    $node.Left.Extent.Text -in @('$paths','$env:Path')},$true)
+if ($parts.Count -ne 2) { throw 'Unexpected PATH construction' }
+. ([scriptblock]::Create((($parts | ForEach-Object { $_.Extent.Text }) -join [Environment]::NewLine)))
+[IO.File]::WriteAllText((Join-Path $Root 'path.txt'),$env:Path)
+""", encoding="utf-8-sig")
+        for directory, value, names in (
+            ("tool/bin", "bundled", ("fixture-shared",)),
+            ("test-system/System32", "system", ("fixture-system",)),
+            ("cache/npm-prefix", "codex", ("fixture-google",)),
+            ("antigravity/cache/npm-prefix", "google", ("fixture-google", "fixture-shared", "fixture-system")),
+        ):
+            folder = self.dir / directory
+            folder.mkdir(parents=True)
+            for name in names:
+                if os.name == "nt":
+                    (folder / (name + ".cmd")).write_text("@echo " + value + "\n", encoding="ascii")
+                else:
+                    (folder / name).write_text("#!/bin/sh\necho " + value + "\n", encoding="ascii")
+                    (folder / name).chmod(0o700)
+        subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-File", str(fixture), str(ROOT)], check=True, cwd=self.dir, timeout=15)
+        entries = (self.dir / "path.txt").read_text(encoding="utf-8-sig").split(";")
+        self.assertNotIn(self.dir / "cache/npm-prefix", list(map(Path, entries)))
+        env = {"PATH": os.pathsep.join(entries), "NoDefaultCurrentDirectoryInExePath": "1"}
+        if os.name == "nt":
+            env.update(SystemRoot=os.environ["SystemRoot"], PATHEXT=".COM;.EXE;.BAT;.CMD")
+        for name, expected in (("fixture-google", "google"), ("fixture-shared", "bundled"), ("fixture-system", "system")):
+            cmd = [os.environ["ComSpec"], "/d", "/c", name] if os.name == "nt" else [name]
+            out = subprocess.check_output(cmd, env=env, cwd=self.dir, timeout=10)
+            self.assertEqual(out.strip(), expected.encode())
+
     def test_selector_and_back(self):
         self.assertEqual(self.invoke(feed="0\n"), (0, None))
         for name, key in (("codex", "1"), ("antigravity", "2")):
@@ -48,6 +93,13 @@ class Dispatcher(unittest.TestCase):
         for flags, provider in (([], "codex"), (["--codex"], "codex"), (["--antigravity"], "antigravity")):
             args = ["exec", "一 二", "--antigravity", "--codex", "a&b", "x=y"]
             self.assertEqual(self.invoke(*flags, *args), (17, dict(provider=provider, argv=args)))
+
+    def test_session_display_settings_survive_selector_quoting(self):
+        # Use a separate value: PowerShell -File can split a named argument
+        # at the first colon before the dispatcher gets any control.
+        args = ["--settings", '{"colorScheme":"tokyo night","usageIndicators":["context"]}']
+        self.assertEqual(self.invoke("--antigravity", *args),
+                         (17, dict(provider="antigravity", argv=args)))
 
     def test_moved_legacy_settings_survive_instruction_install(self):
         old = self.dir / "Codex Portable 舊"

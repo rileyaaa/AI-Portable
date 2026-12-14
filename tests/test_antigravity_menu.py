@@ -101,6 +101,30 @@ class GoogleMenuTest(unittest.TestCase):
             with self.subTest(argv=argv), self.assertRaises(menu.PortableError):
                 menu.check_file_options(argv, self.work)
 
+    def test_settings_accept_session_appearance_without_reading_or_writing_files(self):
+        # CLI 1.5.29 accepts both an inline settings object and a file name.
+        for value in ('{"colorScheme":"tokyo night"}', '{"showTips":true,"usageIndicators":["context"]}',
+                      '{"runningLightSpeed":"off"}', '{"verbosity":"low","showFeedbackSurvey":false}'):
+            for argv in (["--settings", value], ["--settings=" + value]):
+                with self.subTest(argv=argv):
+                    self.session.native = Mock(side_effect=[0, 17])
+                    self.assertEqual(self.session.dispatch([*argv, "-p", "test"]), 17)
+                    self.session.native.assert_called_with(["--sandbox", *argv, "-p", "test"])
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.assertFalse(self.session.config.exists())
+        menu.check_file_options(["--print", "--settings", "--", "--settings={bad}"], self.work)
+        self.session.native = Mock()
+        for value in ('{bad}', '{"colorScheme":[]}', '{"showTips":1}', '{"usageIndicators":[{}]}',
+                      '{"showTips":false,"showTips":true}', '{"verbosity":"../name"}',
+                      '{"modelProvider":"gemini"}', '{"enableTerminalSandbox":false}',
+                      '{"editor":"other"}', '{"showTips":3}', '{"account":"synthetic"}',
+                      '{"proxy":"other"}', '{"apiKey":"synthetic"}', '{"toolPermission":"unknown"}',
+                      '{"logFile":"other"}', '{"allowNonWorkspaceAccess":true}', '{"notifications":true}',
+                      '{"showTips":true,"other":null}', '{"showTips":NaN}', '{"showTips":true} extra'):
+            with self.subTest(value=value), self.assertRaises(menu.PortableError):
+                self.session.dispatch(["--settings", value, "--version"])
+        self.session.native.assert_not_called()
+
     def test_inline_or_local_schema_with_opaque_prompt_values(self):
         (self.work / "schema file.json").write_text("{}")
         for value in ('{"type":"object"}', ' {"properties":{"name":{"type":"string"}}} ',
@@ -529,6 +553,8 @@ class GoogleMenuTest(unittest.TestCase):
         for path in directories.values():
             path.mkdir(exist_ok=True, parents=True)
         values = {key: str(path) for key, path in (directories | files).items()}
+        shared, prefix = str(self.root / "tool/bin"), values["NPM_CONFIG_PREFIX"]
+        values["PATH"] = os.pathsep.join((shared, prefix))
         self.session.exe.parent.mkdir(parents=True)
         self.session.exe.touch()
 
@@ -538,6 +564,10 @@ class GoogleMenuTest(unittest.TestCase):
 
         with patch.object(menu.subprocess, "run", side_effect=AssertionError):
             menu.check_private_paths(private, values)
+            for search in ((shared,), (prefix, shared), (prefix, shared, prefix),
+                           (shared, str(self.root / "cache/npm-prefix"), prefix)):
+                with self.subTest(search=search):
+                    reject(dict(values, PATH=os.pathsep.join(search)), "PATH")
             # Still inside antigravity/, but the wrong owner or retention class.
             for key in directories:
                 other = self.home if directories[key] != self.home else session
