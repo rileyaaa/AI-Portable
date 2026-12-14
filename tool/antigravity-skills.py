@@ -260,9 +260,22 @@ def save_state(path, installed, pending):
     atomic_write(path, (json.dumps(data, sort_keys=True) + "\n").encode())
 
 
-def sync(root, profile):
+def sync(root, profile, *, check_only=False):
     if not root.is_absolute() or profile != root / "antigravity/home" or ".." in root.parts:
         raise ValueError("Expected this package's antigravity/home profile")
+    if check_only:
+        # The launcher already owns the instance lock. Do not create a skills
+        # lock, repair an interrupted update, or write any adapters here.
+        check(profile, directory=True)
+        check(profile / ".portable-skills.lock", missing=True)
+        source = discover(root / "home/skills")
+        installed, pending = load_state(profile / ".portable-skills.json")
+        target = profile / ".gemini/config/skills"
+        check(target, directory=True, missing=True)
+        for name in source.keys() | installed.keys() | pending.keys():
+            for folder in {adapter_name(name), adapter_name(name, legacy=True)}:
+                check(target / folder / "SKILL.md", missing=True)
+        return
     mkdir(profile)
     with exclusive(profile / ".portable-skills.lock"):
         # Older resets deleted the directory itself. Google may start before Codex
@@ -345,9 +358,9 @@ def sync(root, profile):
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) != 2:
-            raise ValueError("Pass the current package's Antigravity home")
-        sync(Path(__file__).absolute().parents[1], Path(sys.argv[1]))
+        if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--check"]):
+            raise ValueError("Pass the current package's Antigravity home and optional --check")
+        sync(Path(__file__).absolute().parents[1], Path(sys.argv[1]), check_only=len(sys.argv) == 3)
     except (ValueError, OSError) as error:
         print(f"Antigravity skill discovery failed: {error}", file=sys.stderr)
         sys.exit(1)

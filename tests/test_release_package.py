@@ -187,6 +187,7 @@ class ReleasePackageTests(unittest.TestCase):
                     if name.startswith(("tool/bin/", "tool/node/", "tool/python/Lib/site-packages/pip/",
                                          "tool/python/Lib/site-packages/pip-"))
                     and not name.endswith((".exe", ".dll"))}
+        commands.add("tool/antigravity-skills.py")
         self.assertEqual(google["SHARED_COMMAND_FILES"], commands)
         self.assertTrue(commands <= checks)
         lock = (ROOT / "tool/python-packages.lock.txt").read_text(encoding="utf-8-sig")

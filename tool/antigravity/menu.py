@@ -241,6 +241,7 @@ def check_file_options(args, work):
 # Public package-manager commands and their mandatory local adapters.
 # Editable scripts are checked for presence and type, not vendor hashes.
 SHARED_COMMAND_FILES = {
+    "tool/antigravity-skills.py",
     "tool/bin/pip.cmd", "tool/bin/pip3.cmd", "tool/bin/portable-python-cli.py",
     "tool/python/Lib/site-packages/pip/__init__.py",
     "tool/python/Lib/site-packages/pip-26.1.2.dist-info/entry_points.txt",
@@ -666,6 +667,15 @@ class Session:
                 raise PortableError(f"{program} 版本检查超时。") from None
             if result.returncode:
                 raise PortableError(f"{program} 版本检查失败。")
+        # Check the helper only after its pinned imports are known good.
+        try:
+            probe = subprocess.run([str(self.root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8",
+                                    str(self.root / "tool/antigravity-skills.py"), str(self.home), "--check"],
+                                   cwd=self.base, env=env, stdin=subprocess.DEVNULL, timeout=VERIFY_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise PortableError("共享技能检查超时。") from None
+        if probe.returncode:
+            raise PortableError("共享技能检查失败，请检查技能源和 Google 指引状态。")
         print("PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED")
         print("PDF 转换依赖 MSVCP140.dll，本包没有固定该文件。未验证本机能否加载。")
         print(adb_preflight(self.root, env))

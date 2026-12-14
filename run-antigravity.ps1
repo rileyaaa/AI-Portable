@@ -99,7 +99,11 @@ try {
     foreach ($rel in @('antigravity-cli\settings.json','config\mcp_config.json')) {
         [void](Assert-AutomationPath $Root (Join-Path $env:GEMINI_HOME $rel) -MayNotExist)
     }
-    Sync-AntigravitySkills -Root $Root -Home $profileHome
+    # A standalone check validates the original skill tree before loading
+    # PyYAML. It must not run recovery or republish discovery guides.
+    if ($nativeArgs.Count -ne 1 -or $nativeArgs[0] -cne '--antigravity-check') {
+        Sync-AntigravitySkills -Root $Root -Home $profileHome
+    }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $Root 'tool\python\python.exe'
     $psi.WorkingDirectory = $work

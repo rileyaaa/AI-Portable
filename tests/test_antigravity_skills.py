@@ -281,6 +281,34 @@ class Discovery(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), expected)
                 self.assertFalse(previous.exists())
 
+    def test_inspection_rejects_missing_sources_without_repair_or_adapter_changes(self):
+        self.profile.mkdir(parents=True)
+        self.source("custom", "Version one")
+
+        def inspect():
+            before = {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob("*")}
+            try:
+                skills.sync(self.root, self.profile, check_only=True)
+            finally:
+                self.assertEqual(before, {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob("*")})
+
+        inspect()
+        self.sync()
+        self.source("custom", "Updated")
+        inspect()
+        self.assertIn(b"Version one", self.output("custom").read_bytes())
+        parked = self.src.with_name("parked")
+        self.src.rename(parked)
+        with self.assertRaises(FileNotFoundError):
+            inspect()
+        parked.rename(self.src)
+        self.sync()
+        self.assertIn(b"Updated", self.output("custom").read_bytes())
+        state = self.profile / ".portable-skills.json"
+        state.write_bytes(b"not valid")
+        with self.assertRaises(ValueError):
+            inspect()
+
     def test_google_first_after_a_legacy_reset_preserves_personal_guides(self):
         original = self.source("xlsx")
         self.sync()

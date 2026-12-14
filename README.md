@@ -33,7 +33,7 @@
 | 原有自动化 | 将旧脚本中的启动文件名换为 `启动AI.bat`。不带核心选择器的非空参数仍走 Codex。 |
 | Codex 官方登录 | `启动AI.bat --codex login` |
 | 显式使用设备码 | `启动AI.bat --codex login --device-auth` |
-| Google 环境检查 | `启动AI.bat --antigravity --antigravity-check` |
+| Google 环境检查（不更新技能指引） | `启动AI.bat --antigravity --antigravity-check` |
 | 校验并显示 Google CLI 版本 | `启动AI.bat --antigravity --version` |
 | Google 登录、状态、退出 | 在 `启动AI.bat --antigravity` 后分别加 `login`、`login --status`、`logout` |
 | Google 继续会话 | `启动AI.bat --antigravity --continue` |

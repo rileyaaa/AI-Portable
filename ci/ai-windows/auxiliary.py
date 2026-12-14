@@ -241,6 +241,7 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
         if not member.isascii() and (len(reported) != 1 or not reported[0].endswith(Path(member).suffix.encode())):
             raise AssertionError("expected one missing entry: " + member)
         if member in (driver_registry, "tool/bin/pip.cmd", "tool/node/node_modules/npm/bin/npm-cli.js", "b01/chrome_elf.dll",
+                      "tool/python/Lib/site-packages/yaml/reader.py",
                       "b01/icudtl.dat", "tool/android/platform-tools/AdbWinApi.dll", "tool/android/platform-tools/AdbWinUsbApi.dll"):
             google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
                                      "--antigravity", "--antigravity-check"], cwd=root,
@@ -254,6 +255,24 @@ for member in ("检查login_json.bat", "清理缓存.bat", "清理缓存.ps1", "
     finally:
         moved.rename(path)
 print("PASS missing shared entry points detected without starting or repairing them")
+
+# A standalone diagnostic is not a Google launch. Missing shared skills
+# must not be recreated or interpreted as deletion of every managed guide.
+skills = root / "home/skills"
+parked = skills.with_name(uuid.uuid4().hex)
+state = root / "antigravity/home/.portable-skills.json"
+before_check = state.read_bytes() if state.is_file() else None
+skills.rename(parked)
+try:
+    google = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
+                             "--antigravity", "--antigravity-check"], cwd=root,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+    if (not google.returncode or b"SKILLS" not in google.stdout or skills.exists()
+            or (state.read_bytes() if state.is_file() else None) != before_check):
+        raise AssertionError("Google inspection missed or repaired absent shared skills")
+finally:
+    parked.rename(skills)
+print("PASS missing shared skill directory reported without synchronization")
 
 # Exercise the extracted CMD shims and actual pip parser with two synthetic
 # launcher cache locations. No installation, network or real user profile.
