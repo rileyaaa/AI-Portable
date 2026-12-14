@@ -25,7 +25,10 @@ try {
     # 2 BAT version probes, direct version and help, 3 signed-out states,
     # 2 direct login/cancel cycles and the interactive BAT's app-server.
     $count = @($starts | Where-Object { $_ -eq 'codex.exe' }).Count
-    if ($count -lt 10) { throw "Incomplete process trace ($count)" }
+    # Lifecycle: two native device approvals + two status checks, the
+    # manual BAT app-server and a post-cancellation lock release check.
+    $expected = if ($env:PROBE_TARGET -eq 'lifecycle') { 6 } else { 10 }
+    if ($count -lt $expected) { throw "Incomplete process trace ($count)" }
     Write-Host "PASS $count native Codex starts; no common browser starts observed"
 } finally {
     Unregister-Event -SourceIdentifier $probeId

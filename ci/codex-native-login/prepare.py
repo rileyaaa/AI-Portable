@@ -66,7 +66,7 @@ def stage_vendor(work, src):
 
 
 def stage(work, target):
-    check(target in {"cli", "tui"}, "unknown probe target")
+    check(target in {"cli", "tui", "lifecycle"}, "unknown probe target")
     src = work / "src"
     check(not src.is_symlink() and (src / ".git").is_dir(), "missing temporary checkout")
     check(not HERE.is_relative_to(src), "refusing in-place changes")
@@ -104,7 +104,7 @@ def stage(work, target):
     lock.write_bytes(verified(updated, RELEASE_LOCK))
     stage_vendor(work, src)
     print(f"Verified {target}: Codex {COMMIT}, manual patch {PATCH}, workspace lock {RELEASE_LOCK}")
-    if target == "cli":
+    if target in {"cli", "lifecycle"}:
         # This path must use upstream's main() and no instrumentation.
         changed = git("diff", "--name-only").decode().splitlines()
         check(sorted(changed) == [

@@ -154,6 +154,92 @@ def manual_attempt(exe, home, env, validate, seen):
             reader.join(timeout=5)
 
 
+def run_case(work, env, target, name):
+    # Test binaries and terminal output never leave the runner. Capture even
+    # failures in memory: Rust assertions may otherwise echo fixture values.
+    candidates = list((work / "ct/debug/deps").glob(f"{target}-*.exe"))
+    check(len(candidates) == 1, f"ambiguous {target} test target")
+    proc = subprocess.run([candidates[0], "--exact", name, "--test-threads=1", "--nocapture"],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          cwd=work / "empty", env=env, timeout=100)
+    output = proc.stdout
+    line = re.search(rb"([a-z_]+\.rs):(\d+):\d+", output)
+    where = " at " + b":".join(line.groups()).decode("ascii") if line else ""
+    check(proc.returncode == 0 and b"1 passed; 0 failed; 0 ignored" in output
+          and b"skipping test" not in output.lower(), f"failed or skipped: {name}{where}")
+    print(f"PASS {name}", flush=True)
+
+
+def lifecycle(work, root, bat, isolated, original):
+    # Device authorization is the only native CLI path with an upstream
+    # loopback issuer option. Test the browser callback at the library seam,
+    # never rewrite or intercept the production issuer.
+    isolated.update(RUNNER_TEMP=str(work.parent), GITHUB_ACTIONS="true", NO_PROXY="127.0.0.1,localhost")
+    for test in (
+        "login_server_e2e::end_to_end_login_flow_persists_auth_json",
+        "login_server_e2e::oauth_access_denied_unknown_reason_uses_generic_error_page",
+        "auth_refresh::refreshes_token_when_access_token_is_expired",
+        "auth_refresh::auth_reloads_disk_auth_without_calling_expired_refresh_token",
+        "auth_refresh::refresh_token_preserves_credentials_on_refresh_failure",
+    ):
+        run_case(work, isolated, "all", "suite::" + test)
+    run_case(work, isolated, "portable_lifecycle", "local_expiry_cycle")
+    print("PASS CLI: synthetic device approval, forced expiry, replacement and consumer reload", flush=True)
+
+    # Simulate an upgrade: an unclassified old account and a distinct,
+    # previously committed browser snapshot. No credential is sent to Google.
+    home = root / "home"
+    home.mkdir()
+    active = home / "auth.json"
+    browser = home / "auth-browser.json"
+    legacy = home / "auth-account-json.json"
+    marker = home / "auth-transition.block"
+    provider = work / "provider-home"
+    shutil.copyfile(provider / "first.json", active)
+    shutil.copyfile(provider / "auth.json", browser)
+    old, new = digest(active), digest(browser)
+    check(old != new, "same login twice")
+    google = root / "antigravity/home"
+    sentinels = [google / "menu.json", google / ".gemini/antigravity-cli/settings.json"]
+    for path in sentinels:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as handle:
+            handle.write(b'{"synthetic":"unchanged"}\n')
+    baseline = [digest(path) for path in sentinels]
+
+    def committed():
+        check(digest(legacy) == old and digest(browser) == new and not (home / "mode").exists(),
+              "account migration or browser snapshot changed")
+        check([digest(path) for path in sentinels] == baseline, "independent Google marker changed")
+
+    driver = runpy.run_path(str(REPO / "ci/ai-windows/google-proxy.py"))
+    with driver["console"](root, "codex-login") as client:
+        try:
+            check(marker.is_file() and not active.exists(), "expected pending interactive transition")
+            committed()
+            invoke([*bat, "--codex", "login", "status"], 2, **original)
+            check(marker.is_file() and not active.exists(), "second invocation touched pending login")
+            committed()
+        finally:
+            driver["cancel_codex"](client)
+
+    check(not marker.exists() and digest(active) == old and not list(home.glob("auth.json.invalid-transition-*")),
+          "cancellation rollback did not restore the previous record")
+    committed()
+    invoke([*bat, "--codex", "--version"], 0, VERSION, **original)
+    check(digest(active) == old, "re-entry changed active account")
+    committed()
+    for area in (provider, work / "empty", home, root / "logs"):
+        for path in area.rglob("*.log*"):
+            if path.is_file():
+                content = path.read_bytes()
+                check(not any(tag in content for tag in (b"/oauth/authorize?", b"/auth/callback?",
+                          b"/codex/device", b"fixture-approval", b"fixture-verifier", b"TEST-ONLY")),
+                      "unexpected authorization detail in a disposable log")
+    print("PASS BAT: legacy migration, competing invocation blocked, cancellation 130, "
+          "lock release and independent profile markers preserved", flush=True)
+
+
 def main():
     temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     work = Path(os.environ["PROBE_WORK"]).resolve(strict=True)
@@ -172,6 +258,17 @@ def main():
     cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
     bat = [cmd, "/d", "/c", "启动AI.bat"]
     original = dict(cwd=root, env=os.environ.copy())
+    isolated = {k: v for k, v in os.environ.items() if k.upper() in {
+        "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "USERPROFILE", "HOME", "LOCALAPPDATA",
+        "APPDATA", "TEMP", "TMP", "TMPDIR", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+    }}
+    isolated.update(CODEX_HOME=str(home), PATH=str(cmd.parent), CODEX_PORTABLE_MANUAL_LOGIN="1")
+    if os.environ.get("PROBE_TARGET") == "lifecycle":
+        pin_fixture(root, candidate)
+        lifecycle(work, root, bat, isolated, original)
+        check(digest(root / EXE) == candidate and digest(REPO / MANIFEST) == MANIFEST_HASH, "inputs changed")
+        return
+
     invoke([*bat, "--codex", "--version"], 3, STOCK.upper().encode(), candidate.upper().encode(), **original)
     print("PASS stock launcher rejected the test-only CLI", flush=True)
     pin_fixture(root, candidate)
@@ -180,11 +277,6 @@ def main():
     print("PASS candidate pins, original BAT, explicit + legacy arguments", flush=True)
 
     exe = root / EXE
-    isolated = {k: v for k, v in os.environ.items() if k.upper() in {
-        "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "USERPROFILE", "HOME", "LOCALAPPDATA",
-        "APPDATA", "TEMP", "TMP", "TMPDIR", "PATHEXT", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
-    }}
-    isolated.update(CODEX_HOME=str(home), PATH=str(cmd.parent), CODEX_PORTABLE_MANUAL_LOGIN="1")
     direct = dict(cwd=home, env=isolated)
     invoke([exe, "--version"], 0, VERSION, **direct)
     invoke([exe, "login", "--help"], 0, b"--device-auth", b"--with-api-key", **direct)

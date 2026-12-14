@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Verify the complete CLI or the isolated TUI callback controls
+        description: Verify a complete CLI, isolated TUI controls or the synthetic account lifecycle
         default: cli
         type: choice
-        options: [cli, tui]
+        options: [cli, tui, lifecycle]
   push:
     branches: [main]
     paths:
@@ -22,9 +22,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     env:
-      PROBE_TARGET: ${{ inputs.target || 'cli' }}
+      PROBE_TARGET: ${{ inputs.target || 'lifecycle' }}
       RUSTUP_TOOLCHAIN: '1.99.1'
       CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
       LIBSQLITE3_FLAGS: SQLITE_DISABLE_INTRINSIC
@@ -77,15 +78,30 @@ jobs:
           }
           & $setup -Target x86_64-pc-windows-msvc
       - name: Build the complete CLI with the upstream entry point
-        if: env.PROBE_TARGET == 'cli'
+        if: env.PROBE_TARGET == 'cli' || env.PROBE_TARGET == 'lifecycle'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           Set-Location "$env:PROBE_WORK\src\codex-rs"
           cargo --config "$env:PROBE_WORK\exact.toml" build --locked -j 2 -p codex-cli --bin codex
+      - name: Compile only the login integration tests for the isolated lifecycle
+        if: env.PROBE_TARGET == 'lifecycle'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = "$env:CARGO_TARGET_DIR\debug\codex.exe"
+          $before = (Get-FileHash -Algorithm SHA256 -LiteralPath $bin).Hash
+          $test = "$env:PROBE_WORK\src\codex-rs\login\tests\portable_lifecycle.rs"
+          [IO.File]::Copy("$env:GITHUB_WORKSPACE\ci\codex-native-login\lifecycle.rs", $test, $false)
+          Set-Location "$env:PROBE_WORK\src\codex-rs"
+          cargo --config "$env:PROBE_WORK\exact.toml" test --locked -j 2 -p codex-login --test portable_lifecycle --test all --no-run
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $bin).Hash -ne $before) {
+            throw 'Test compilation modified the CLI'
+          }
       - name: Isolated CLI, BAT, manual authorization and cancellation
-        if: env.PROBE_TARGET == 'cli'
+        if: env.PROBE_TARGET == 'cli' || env.PROBE_TARGET == 'lifecycle'
         timeout-minutes: 8
         shell: powershell
         run: |
