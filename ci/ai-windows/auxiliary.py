@@ -361,13 +361,24 @@ normal = simple_header(5, len(key))
 sparse = simple_header(9, len(key)) + struct.pack("<QQQII", 0xeb97bf016553676b, 0, 1, 0, 0) + b"x"
 known = {http + key[:16] + "_0": normal + footer * 2,
          http + key[:16] + "_1": normal + footer,
-         http + key[:16] + "_s": sparse}
+         http + key[:16] + "_s": sparse,
+         http + key[2:18] + "_0": normal + b"body" + footer + b"head" + hashlib.sha256(key.encode()).digest()
+         + struct.pack("<QIIII", 0xf4fa6f45970d41d8, 2, 0, 4, 0),
+         http + key[2:18] + "_s": sparse + struct.pack("<QQQII", 0xeb97bf016553676b, 8, 2, 0, 0) + b"ab"}
 unrelated = {http + key[16:] + "_0": b"personal notes" * 12,
              http + key[16:] + "_1": normal + bytes(24),
              http + key[16:] + "_s": sparse[:-1],
              http + key[1:17] + "_0": simple_header(99, len(key)) + footer * 2,
              http + key[1:17] + "_1": simple_header(5, 0xffffffff) + footer,
-             http + key[1:17] + "_s": b"notes"}
+             http + key[1:17] + "_s": b"notes",
+             # Valid first and last markers, but an incomplete internal record.
+             http + key[3:19] + "_0": normal + bytes(24) + footer,
+             http + key[4:20] + "_0": normal + footer + struct.pack("<QIIII", 0xf4fa6f45970d41d8, 2, 0, 0, 0),
+             http + key[5:21] + "_0": normal + footer + struct.pack("<QIIII", 0xf4fa6f45970d41d8, 0, 0, 1, 0),
+             http + key[3:19] + "_1": normal + struct.pack("<QIIII", 0xf4fa6f45970d41d8, 0, 0, 3, 0),
+             http + key[3:19] + "_s": sparse + b"not another complete range",
+             http + key[4:20] + "_s": known[http + key[2:18] + "_s"][:-1],
+             http + key[5:21] + "_s": sparse + struct.pack("<QQQII", 0xeb97bf016553676b, 2**64-1, 1, 0, 0) + b"x"}
 # Exercise recognition independently of the filename. Use actual bundled
 # Python bytecode, plus offline cacache and pip CacheControl format fixtures.
 with zipfile.ZipFile(root / "tool/python/python314.zip") as runtime:

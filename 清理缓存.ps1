@@ -761,17 +761,45 @@ function Test-ChromiumSimpleRecord($Item) {
         $payload = 24L + $keyLength
         if ($Item.Name.EndsWith('_s')) {
             if ($version -ne 9 -or $stream.Length -lt ($payload + 32L)) { return $false }
-            $stream.Position = $payload
-            if ($reader.ReadUInt64() -ne [Convert]::ToUInt64('eb97bf016553676b',16)) { return $false }
-            $stream.Position = $payload + 16L
-            $length = $reader.ReadUInt64()
-            return ($length -gt 0 -and $length -le ($stream.Length - $payload - 32L))
+            # A sparse file is a sequence of complete ranges, not just one valid prefix.
+            # Keep unusually fragmented layouts rather than scanning unbounded metadata.
+            $ranges = 0
+            $rangeMagic = [Convert]::ToUInt64('eb97bf016553676b',16)
+            while ($payload -lt $stream.Length) {
+                $ranges++
+                if ($ranges -gt 4096 -or $stream.Length - $payload -lt 32L) { return $false }
+                $stream.Position = $payload
+                if ($reader.ReadUInt64() -ne $rangeMagic) { return $false }
+                $offset = $reader.ReadUInt64()
+                $length = $reader.ReadUInt64()
+                $payload += 32L
+                if ($length -eq 0 -or $length -gt ($stream.Length - $payload) -or
+                    [decimal]$offset + [decimal]$length -gt [decimal][uint64]::MaxValue) { return $false }
+                $payload += [long]$length
+            }
+            return ($payload -eq $stream.Length)
         }
-        # _0 stores two streams; _1 stores one. Each has a 24-byte footer.
-        $footers = if ($Item.Name.EndsWith('_0')) { 48L } else { 24L }
-        if ($version -ne 5 -or $stream.Length -lt ($payload + $footers)) { return $false }
-        $stream.Position = $stream.Length - 24L
-        return ($reader.ReadUInt64() -eq [Convert]::ToUInt64('f4fa6f45970d41d8',16))
+        # Chromium SimpleFileEOF: _1 stores only stream 2. In _0 the final
+        # stream 0 footer locates the earlier stream 1 footer, skipping an
+        # optional 32-byte key digest. Never load keys or stream contents.
+        $twin = $Item.Name.EndsWith('_0')
+        $magic = [Convert]::ToUInt64('f4fa6f45970d41d8',16)
+        $last = $stream.Length - 24L
+        if ($version -ne 5 -or $last -lt $payload) { return $false }
+        $stream.Position = $last
+        if ($reader.ReadUInt64() -ne $magic) { return $false }
+        $flags = $reader.ReadUInt32()
+        $stream.Position = $last + 16L
+        $size = $reader.ReadUInt32()
+        if (-not $twin) { return ($flags -le 1 -and $size -eq 0) }
+        if ($flags -gt 3 -or $size -ge [int]::MaxValue) { return $false }
+        $inner = $last - 24L - [long]$size
+        if ($flags -band 2) { $inner -= 32L }
+        if ($inner -lt $payload) { return $false }
+        $stream.Position = $inner
+        if ($reader.ReadUInt64() -ne $magic -or $reader.ReadUInt32() -gt 1) { return $false }
+        $stream.Position = $inner + 16L
+        return ($reader.ReadUInt32() -eq 0)
     } catch [IO.IOException] { return $false }
       catch [UnauthorizedAccessException] { return $false }
     finally { if ($null -ne $reader) { $reader.Dispose() } }

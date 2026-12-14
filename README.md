@@ -143,7 +143,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 | `work` | 默认项目工作区。 |
 | `home`、`sqlite` | Codex 配置、认证、会话和数据库状态；不要公开或整目录迁移给他人。 |
 | `login_json` | 待导入的账号文件与检查报告，按凭据管理。 |
-| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；默认清理仅选 cache 子目录中经索引和文件结构双重确认的 Simple 记录，保留 profile、网站登录和下载，只有明确完整重置才按原规则清理。 |
+| `cache/browser` | 配套浏览器 profile、缓存和进程用户目录；默认清理仅选 cache 子目录中经索引和文件结构双重确认的 Simple 记录；尾标或分段不完整、稀疏分段数超过 4,096 的文件原样保留。默认也保留 profile、网站登录和下载，只有明确完整重置才按原规则清理。 |
 | `cache`、`tmp`、`home-runtime`、`appdata` 等 | 包内缓存、临时文件及工具用户状态；部分路径会进一步指向本次会话目录。 |
 | `tool`、`home/skills`、`home/plugins` | 工具、技能和插件。变量或目录存在不代表对应工具已安装。 |
 | `Version_History` | 常用/YOLO 两份 env.ps1 配置模板，以及独立账号格式转换子项目。 |

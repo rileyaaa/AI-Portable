@@ -1,5 +1,10 @@
 # 开发与维护记录
 
+## 2026-12-14 Chromium Simple 缓存残缺记录保留
+
+- 对照 Chromium [记录结构](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/disk_cache/simple/simple_entry_format.h)和[写入与读取流程](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/disk_cache/simple/simple_synchronous_entry.cc)。旧版对 `_0` 只核验末尾标记，对 `_s` 只核验第一段。现在按流长度与可选的摘要位置核对两处尾标，限制独立流标志及长度，逐段核对稀疏文件边界与整数溢出。超过 4,096 段时保留。格式判断不验证 CRC 或正文，不放宽现有目录、索引、锁与删除前复核。
+- Linux PowerShell 7，在独立临时目录用 4851f23 开发 ZIP 的脚本与本次脚本分别运行 `-WhatIf` 和 `-Yes`：两者原先各多选 168 份结构异常样本，现在只选 48 份结构完整样本，其他 5 份无关文件和索引都保留。Windows 回归另设解压副本用例，检查 5 份完整与 13 份其他样本。以上均为合成结构，不代表浏览器使用 Simple 后端；Blockfile 整库保留规则不变。
+
 ## 2026-12-14 Google 全局 npm 命令
 
 - Google 的全局安装位于 `antigravity/cache/npm-prefix`，旧版在入口和 npm 脚本中都不能按名称调用它们。现在把专属目录放在 PATH 末尾，保留公共及系统工具优先级。离线检查拒绝缺失、重复、顺序错误和混入 Codex 前缀。
