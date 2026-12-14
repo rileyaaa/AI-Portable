@@ -1,4 +1,4 @@
-"""Bind the readback to the current upload, then verify the local development ZIP."""
+"""Bind the readback to the current upload, then verify the local owner ZIP."""
 import hashlib
 import json
 import os
@@ -92,12 +92,13 @@ def main():
     print(f"PASS verification upload ID={artifact_id} sha256={digest} first={first} retry={retry}")
     packager = runpy.run_path("tool/package-release.py")
     m = json.loads((folder / "release-manifest.json").read_text(encoding="utf-8"))
-    archive = folder / "AI-Portable-r1-windows-x64.zip"
-    if (m["source_commit"] != os.environ["GITHUB_SHA"] or m["package_kind"] != "development"
-            or m["archive"] != archive.name or m["release_version"] != packager["AI_REVISION"]
+    archive = folder / f"AI-Portable-{packager['OWNER_TAG']}-windows-x64.zip"
+    if (m["source_commit"] != os.environ["GITHUB_SHA"] or m["package_kind"] != "owner-local"
+            or m["archive"] != archive.name or m["release_version"] != packager["OWNER_TAG"]
             or m["codex_version"] != packager["AI_CODEX_VERSION"]
             or m["antigravity"] != {**packager["AGY_PIN"], "delivery": "bundled"}
-            or m["google_input"] != "git-lfs"):
+            or m["inventory_sha256"] != packager["verify_owner"](Path.cwd(), m["files"])
+            or m["google_input"] != "git-lfs" or "excluded_files" in m or "httpx_build_inputs" in m):
         raise ValueError("Artifact identity mismatch")
     shutil.copyfile(Path(os.environ["BUILT"]) / archive.name, archive)
     with archive.open("rb") as stream:

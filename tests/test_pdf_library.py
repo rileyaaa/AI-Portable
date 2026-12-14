@@ -19,7 +19,6 @@ import zipfile
 
 ROOT = Path(__file__).absolute().parents[1]
 SCRIPT = Path("home/skills/pdf-library/scripts/pdf_library.py")
-SAFETY = Path("home/skills/pdf/scripts/portable_safety.py")
 PDF_AVAILABLE = (
     importlib.util.find_spec("pymupdf") is not None
     and importlib.util.find_spec("pymupdf4llm") is not None
@@ -49,10 +48,9 @@ class PdfLibraryTests(unittest.TestCase):
         self.package.mkdir()
         for marker in ("env.ps1", "run-ai.ps1"):
             (self.package / marker).write_bytes(b"synthetic marker; never executable")
-        for relative in (SCRIPT, SAFETY):
-            destination = self.package / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / relative, destination)
+        # No other Office skill is required in a clean end-user package.
+        (self.package / SCRIPT).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / SCRIPT, self.package / SCRIPT)
         self.input = self.package / "work" / "PDF 输入"
         self.input.mkdir(parents=True)
         self.library = self.package / "work" / "library"

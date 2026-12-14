@@ -5,7 +5,7 @@ description: Use for an explicitly requested browser task, including opening and
 
 # 网页调试
 
-只处理当前明确授权的站点和页面。不要连接用户日常浏览器、复用宿主 profile、发现其他调试端口或读取浏览器凭据。相关工具不自动注册、安装或启动。
+只处理当前明确授权的站点和页面。不要连接用户日常浏览器、复用宿主 profile、发现其他调试端口或读取浏览器凭据。相关工具不自动注册、安装或启动。Codex 与 Antigravity 的账号登录都由用户手动复制终端中的官方网址，在自己选择的浏览器中完成。不要用本技能打开授权网址、代办登录或读取授权码。
 
 ## 选择方式
 
@@ -14,11 +14,11 @@ description: Use for an explicitly requested browser task, including opening and
 - 交互探索可使用下面的受限 MCP 入口，维持同一浏览器上下文。它屏蔽上游任意 Node 执行、文件上传、安装和配置工具；页面 JavaScript 仍可改变页面或发送网络请求，应只用于本次任务。
 - 性能与进一步诊断复用同一套 Playwright：读取页面 Performance API、控制台和网络信息；确需底层诊断时在授权的任务脚本中使用 `context.newCDPSession(page)` 连接本次启动的同一 Chromium。不要为此增加第二套浏览器或 Chrome DevTools MCP，也不自动发现日常 Chrome 的调试端口。
 
-上述方案都免去 ChromeDriver 版本配对，但 Playwright 与浏览器仍有兼容关系。默认使用 versions.json 固定且实际验证的正式浏览器组合，共同更新并测试；任意更新一个 Chrome 仍不能保证兼容。
+上述方案都免去 ChromeDriver 版本配对，但 Playwright 与浏览器仍有兼容关系。默认使用 `tool/automation/versions.json` 配套的 Playwright 1.65.1 和 Chromium 158.0.8127.88，共同更新并测试；任意更新一个 Chrome 仍不能保证兼容。
 
 ## 便携入口
 
-普通 Codex 会话的当前目录通常是 `work`，不是包根。在已由 BAT 初始化的终端，通过本次会话的 `CODEX_INSTALL_DIR` 找到当前包，核对其中存在 `env.ps1` 和 `run-ai.ps1`；不要使用旧包或固定盘符。以下命令直接从任意当前包内工作目录调用：
+当前目录可能是 `work` 或其中某个项目，不是包根。以下是 Codex 示例。Antigravity 使用本次 `$env:ANTIGRAVITY_PORTABLE_ROOT` 替代 `$env:CODEX_INSTALL_DIR`，不要导入 Codex 环境或配置。在已由 BAT 初始化的终端，通过本次会话的 `CODEX_INSTALL_DIR` 找到当前包，核对其中存在 `env.ps1` 和 `run-ai.ps1`；不要使用旧包或固定盘符。以下命令直接从任意当前包内工作目录调用：
 
 ```powershell
 & (Join-Path $env:CODEX_INSTALL_DIR 'tool\automation\start-browser.ps1') -Check
@@ -64,6 +64,6 @@ module.exports = async ({page, context, workspace}) => {
 
 配套浏览器实际位于包根 `b01/chrome.exe` 及其完整同级资源树（仍为同一固定 Chromium），`-Check` 的 `BrowserPresent` 只说明文件存在；`BrowserExecutableIdentity=pinned-executable-verified` 才说明默认入口文件与固定清单的长度和 SHA-256 相符，不等于完整资源或实际运行已验。出现 `pinned-mismatch`（例如 Git LFS 指针或残缺文件）时请恢复同版本已验证程序，保留包内浏览器资料；`custom-unverified` 必须另验兼容。完整负载检查使用 `install-browser.ps1 -Check`。只缩短程序文件布局，原 `tool/automation` 入口、持久资料和工作目录不变。缺失时只在安装授权覆盖范围内运行 `tool/automation/install-browser.ps1 -Install`。也可用 `-ExecutablePath` 指定**当前包内**已有的 Chrome for Testing；必须另验兼容，不回退系统 Chrome。
 
-包内 `work/<任务>` 保存明确导出的截图和报告；浏览器资料稳定保存在 `cache/browser/{profile,cache,crashes,downloads,runtime}`。任务结束关闭本次进程，保留 profile 和网站登录供后续明确授权的任务复用；禁止复用宿主 profile，禁止下载和 service worker。读取某个网站或账号仍需本次任务授权，存在 Cookie 不等于授权访问全部网站。根目录的 `清理缓存.bat` 默认保留本地对话、浏览器 profile、Cookies 和网站登录。仅显式完整重置 `-CleanAll` 才将这些资料列入清理范围；它还可能清理工作区，先用 `清理缓存.bat -CleanAll -WhatIf` 查看范围摘要。预览或清理前先结束浏览器任务和 stdio 会话；浏览器和清理入口使用同一独立互斥锁。旧 `-KeepSessionData` 仅兼容既有命令，默认已经保留。Windows/浏览器系统组件仍可能产生系统审计记录，不能承诺操作系统零外部写入。
+包内 `work/<任务>` 保存明确导出的截图和报告；浏览器资料稳定保存在 `cache/browser/{profile,cache,crashes,downloads,runtime}`。任务结束关闭本次进程，保留 profile 和网站登录供后续明确授权的任务复用；禁止复用宿主 profile，禁止下载和 service worker。读取某个网站或账号仍需本次任务授权，存在 Cookie 不等于授权访问全部网站。根目录的 `清理缓存.bat` 默认保留本地对话、浏览器 profile、Cookies 和网站登录。仅显式完整重置 `-CleanAll` 才将这些资料列入清理范围；它还可能清理工作区，先用 `清理缓存.bat -CleanAll -WhatIf` 查看范围摘要。预览或清理前先结束浏览器任务和 stdio 会话；浏览器和清理入口使用同一独立互斥锁。若另一客户端正在使用共享浏览器，等待其正常结束；不要关闭另一会话、删除锁或另开系统浏览器。旧 `-KeepSessionData` 仅兼容既有命令，默认已经保留。Windows/浏览器系统组件仍可能产生系统审计记录，不能承诺操作系统零外部写入。
 
 本地路径检查和 MCP 工具白名单是范围约束，不是完整安全沙箱。不得扩大为宿主文件访问、任意 Node 代码执行或其他设备控制。真正的 Windows 浏览器启动、资料目录、页面行为与退出清理必须在 Windows 验证，不能用 Linux 检查冒充。

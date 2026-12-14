@@ -6,7 +6,7 @@
 
 另一窗口以 Account b 运行。Task/Account 为小写 ASCII 字母、数字、连字符/下划线，最长 48 字符，禁止 Windows 保留名。账号别名不是网站身份。本人在 Chromium 窗口正常打开站点并登录。默认只打开空白窗口，不导航。只有用户另行明确要求打开已确认不会开启计时的入口页时，才加 -OpenNonTimedLandingPage；它仅在 owner 启动时打开指定 origin/path，不能用于计时页、开始页或答题回跳。显示 COURSE_SESSION_READY 后记录 session ID。登录页、其他 origin/path 或多个匹配页不绑定；只有本人确认当前标签才 course_bind。绑定后主文档导航（包括同 URL 刷新）或 URL 变化（含 query/hash）拒绝继续；重新连接同 session 不会重新绑定、刷新、导航。下一页必须由本人操作并重新明确授权，可用 course_unbind(confirmed=true) 后，在同一授权路径内重新绑定；不同路径不属于该 owner 授权。
 
-按既有用户 MCP 配置机制手动选择服务，显式 CODEX_PORTABLE_ALLOW_USER_MCP=true 和 --portable-extensions，保留交互审批。不要默认注册或绕过审批。下例仅供已授权的 a；b 用不同服务名和 Session。搬迁后按实际包根重新配置。
+以下是 Codex 专属示例，不把 TOML、环境变量或会话信息复制到 Antigravity。按既有用户 MCP 配置机制手动选择服务，显式 CODEX_PORTABLE_ALLOW_USER_MCP=true 和 --portable-extensions，保留交互审批。不要默认注册或绕过审批。下例仅供已授权的 a；b 用不同服务名和 Session。搬迁后按实际包根重新配置。
 
     [mcp_servers.course_a]
     command = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -42,7 +42,7 @@ course_questions 仅报告已渲染的题目，分段滚动后重读，按 finge
 
 OCR：course_ocr_check {language:"zh-Hans-CN"}；再 course_ocr {selector:"article img.slide",pageSelector:".page-number",language:"zh-Hans-CN"}。报告目标语言、Windows 可用性（windowsSupported / zhHansSupported）、实际引擎与 actualLanguage。仅 zh-Hans-CN 的 Windows 引擎缺失时考虑经过分发审核的固定包内备援；本候选包的备援载荷已完成固定来源及 notice 校验；不作全局 OCR 引擎，不扩展其他语言或格式。PNG 先验证签名、CRC、完整解码、20 MiB/4096 边长/16 Mi 像素上限；损坏、超限、非 PNG 和动画 PNG 拒绝。空输出 status=empty，不猜测内容；异常 stderr 不回显原文，固定已知 TIFF 字型诊断仅在原生返回成功且 TSV 合法时以 TIFF_FONT_UNAVAILABLE 代码报告。Windows 引擎可用但失败时不换引擎；缺语言不联网、不安装。只允许单个可见 img/canvas；OCR 即时返回、不落盘，临时 PNG 仅在账号 tmp。官方 API：https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-26100
 
-运行目录：work/course-<task>/<account>/{profile,cache,crashes,downloads,runtime,tmp,notes}。禁止浏览器下载。包内路径检查包含祖先、junction/reparse、单链接文件与解析结果；不防恶意同 OS 用户的并发替换。正常/YOLO/维护权限策略不变。Windows/Chromium 系统组件不保证零系统记录。不要修改宿主 PATH、注册表或系统语言。通用 browser-debug 和根缓存清理仍使用原状态；课件资料归 work。明确要求清理且对应 owner/client 均退出后，可用下列 Clean 命令；不清另一账号、notes 或宿主路径。
+运行目录：work/course-<task>/<account>/{profile,cache,crashes,downloads,runtime,tmp,notes}。禁止浏览器下载。包内路径检查包含祖先、junction/reparse、单链接文件与解析结果；不防恶意同 OS 用户的并发替换。遵守本次启动器的权限和审批策略。Windows/Chromium 系统组件不保证零系统记录。不要修改宿主 PATH、注册表或系统语言。通用 browser-debug 和根缓存清理仍使用原状态；课件资料归 work。明确要求清理且对应 owner/client 均退出后，可用下列 Clean 命令；不清另一账号、notes 或宿主路径。
 
 经本人/助手复核并去除个资、原始 OCR 和签名 URL 后，可调用 course_save_notes {slug:"lesson-a",markdown:"# 课程...",excludedText:["需剔除的标识"],confirmed:true}。只在当前账号 notes 下独占新建 course-lesson-a.md，不覆盖既有成果。工具仅拒绝常见签名 URL/凭据格式，不宣称自动识别全部个人资料；保存前仍须审核内容。
 

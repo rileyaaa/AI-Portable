@@ -1,5 +1,10 @@
 name: AI Portable Windows integration
 on:
+  workflow_call:
+    outputs:
+      digest:
+        description: SHA-256 of the checksum receipt for the tested ZIP and manifest
+        value: ${{ jobs.windows.outputs.digest }}
   workflow_dispatch:
   push:
     branches: [main]
@@ -7,6 +12,17 @@ on:
       - '.github/workflows/ai-windows.yml'
       - '.github/build-inputs/**'
       - 'ci/ai-windows/**'
+      - 'ci/ai-release/**'
+      - '.github/workflows/owner-history.yml'
+      - '.github/maintenance/owner-history.py'
+      - 'tests/test_owner_history.py'
+      - '.github/workflows/owner-preview.yml'
+      - '.github/maintenance/owner-preview.py'
+      - '.github/maintenance/02-compatibility.py'
+      - '.github/release-notes/v0.177.3-portable.1-rc.1.md'
+      - 'home/skills/**'
+      - 'tests/test_owner_package.py'
+      - 'tests/test_release_skills.py'
       - 'cores/**'
       - 'run-*.ps1'
       - 'env.ps1'
@@ -94,6 +110,8 @@ permissions:
   contents: read
 jobs:
   windows:
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     runs-on: windows-2022
     timeout-minutes: 45
     defaults:
@@ -105,7 +123,7 @@ jobs:
         with:
           persist-credentials: false
           lfs: true
-      - name: Check input identities and build one development ZIP
+      - name: Check input identities and build one local owner ZIP
         id: build
         run: |
           git lfs fsck --pointers HEAD
@@ -116,16 +134,18 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing tracked core' }
           powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/antigravity-core.ps1 -Offline
           if ($LASTEXITCODE) { throw 'Pinned Google CLI preparation failed' }
-          $raw = python -X utf8 tool/package-release.py --ai-development --version r1
+          $raw = python -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
           if ($LASTEXITCODE) { throw 'Package build failed' }
           $p = $raw | ConvertFrom-Json
           if ($p.source_commit -ne $env:GITHUB_SHA) { throw 'Unexpected commit' }
           Write-Host $raw
-          "output=$($p.output_dir)" >> $env:GITHUB_OUTPUT
+          "output=$($p.output_dir)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $digest = (Get-FileHash -LiteralPath $p.checksums -Algorithm SHA256).Hash.ToLowerInvariant()
+          "digest=$digest" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_owner_history','test_owner_package','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }

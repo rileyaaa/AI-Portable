@@ -812,13 +812,75 @@ def prepare_fixed_wheel_stage(root, source_names, commit, names, httpx, stage, w
     return names, payload, overlay, removed, build_inputs
 
 
+# Local-use assembly of an owner's hydrated checkout, NOT authorization to
+# redistribute vendor products. Never take a personal home or a plugin cache
+# as a release source. Four short, project-authored guides replace older copies.
+OWNER_TAG = "v0.177.3-portable.1-rc.1"
+OWNER_PROJECT = {
+    f"home/skills/{name}/SKILL.md" for name in
+    ("browser-debug", "course-assistant", "mumu-adb", "pdf-library", "portable-ssh", "windows-desktop")
+} | {
+    "home/skills/course-assistant/agents/openai.yaml",
+    "home/skills/course-assistant/references/usage.md",
+    "home/skills/pdf-library/scripts/pdf_library.py",
+}
+OWNER_MAP = {
+    f"home/skills/{name}/SKILL.md": f"ci/ai-release/skills/{name}/SKILL.md"
+    for name in ("docx", "pdf", "pptx", "xlsx")
+} | {"README.md": "ci/ai-release/README.md", "SKILLS.md": "ci/ai-release/sources.md"}
+OWNER_TMP = "tool/python/Lib/site-packages/.lock"
+VENDOR_LOCK = "tool/python/Lib/site-packages/setuptools/_vendor/.lock"
+
+
+def owner_inputs(root, source_names, names):
+    source = set(source_names)
+    selected = {n for n in names if n.split("/")[0].casefold() != "home"
+                and n not in {OWNER_TMP, "README.md"}}
+    if (not OWNER_PROJECT.issubset(names) or not set(OWNER_MAP.values()) <= source
+            or set(OWNER_MAP) & selected):
+        raise ValueError("Missing or conflicting owner package sources.")
+    if OWNER_TMP in source and package_file(root, OWNER_TMP).stat().st_size:
+        raise ValueError("Unexpected nonempty tool lock.")
+    result = sorted(selected | OWNER_PROJECT | OWNER_MAP.keys())
+    unique_windows_names(result)
+    require_ai_members(result)
+    return result
+
+
+def owner_inventory(files):
+    # Bound the full input surface, including vendored dependencies and derived
+    # wheel files. New files must receive an explicit review before inclusion.
+    if {n for n in files if n.split("/")[0].casefold() == "home"} != (
+            OWNER_PROJECT | {n for n in OWNER_MAP if n.startswith("home/")}):
+        raise ValueError("Unexpected home file in owner package.")
+    if ({n for n in files if n.casefold().endswith(".lock")} != {VENDOR_LOCK}
+            or files[VENDOR_LOCK]["size"] != 0):
+        raise ValueError("Unexpected lock in owner package.")
+    return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def verify_owner(root, files):
+    approved = package_file(root, "ci/ai-release/inventory.sha256").read_text(encoding="ascii").strip()
+    if owner_inventory(files) != approved:
+        raise ValueError("Local package inventory is not the exact reviewed revision.")
+    return approved
+
+
 def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
-                  ai_development: bool = False) -> dict:
+                  ai_development: bool = False, owner_only: bool = False) -> dict:
     # Validate every tracked input, including excluded development files, before
     # filtering. Exclusion must not hide linked paths, private state or LFS stubs.
     commit, timestamp, source_names = clean_checkout(root)
     names, excluded, ocr_identity, manifest, browser, version = release_inputs(
         root, source_names, version, ai_development)
+    remap = {}
+    if owner_only:
+        if not ai_development or "ci/ai-release/inventory.sha256" not in source_names:
+            raise ValueError("Owner package requires reviewed unified inputs.")
+        names = owner_inputs(root, source_names, names)
+        remap = OWNER_MAP
+        used = {remap.get(n, n) for n in names} | {AGY_MEMBER}
+        excluded = {n: "Not an owner runtime input" for n in source_names if n not in used}
     if ai_development:
         google = root / AGY_MEMBER
     source_customer_names = set(names)
@@ -841,7 +903,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     try:
         product = "AI-Portable" if ai_development else "Codex-Portable"
         prefix = AI_PREFIX if ai_development else "Codex/"
-        stem = f"{product}-{version}-windows-x64"
+        stem = f"{product}-{OWNER_TAG if owner_only else version}-windows-x64"
         archive = output / (stem + ".zip")
         files = {}
         overlay = {}
@@ -859,7 +921,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
             for name in names:
                 path = google if ai_development and name == AGY_MEMBER else package_file(
-                    payload if name in overlay else root, name)
+                    payload if name in overlay else root, remap.get(name, name))
                 before = ordinary(path)
                 digest = hashlib.sha256()
                 info = zipfile.ZipInfo(prefix + name, date_time=stamp)
@@ -908,14 +970,23 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
             metadata["antigravity"] = {**AGY_PIN, "delivery": "bundled"}
         if build_inputs is not None:
             metadata["httpx_build_inputs"] = build_inputs
+        if owner_only:
+            metadata["package_kind"] = "owner-local"
+            metadata["release_version"] = OWNER_TAG
+            metadata["inventory_sha256"] = verify_owner(root, files)
+            # No historical paths or build diagnostics in the verification receipt.
+            metadata.pop("excluded_files")
+            metadata.pop("httpx_build_inputs", None)
         metadata_path = output / "release-manifest.json"
-        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+                                 newline="\n" if owner_only else None)
         hashes = {}
         for path in (archive, metadata_path):
             with path.open("rb") as stream:
                 hashes[path.name] = digest_stream(stream)
         checksum = output / "SHA256SUMS"
-        checksum.write_text("".join(f"{digest}  {name}\n" for name, digest in hashes.items()), encoding="ascii")
+        checksum.write_text("".join(f"{digest}  {name}\n" for name, digest in hashes.items()), encoding="ascii",
+                            newline="\n" if owner_only else None)
         return {"output_dir": str(output), "archive": str(archive), "manifest": str(metadata_path),
                 "checksums": str(checksum), "source_commit": commit, "file_count": len(files),
                 "source_file_count": len(source_names), "excluded_file_count": len(excluded),
@@ -940,7 +1011,10 @@ def main() -> None:
     parser.add_argument("--version", required=True, help="AI development revision r1 or explicit legacy Codex tag")
     parser.add_argument("--ai-development", action="store_true", help="build the unified AI Portable development ZIP")
     parser.add_argument("--wheel-dir", type=Path, help="offline exact wheel input directory below package tmp (build only)")
+    parser.add_argument("--owner-only", action="store_true", help="local personal build from reviewed unified inputs")
     args = parser.parse_args()
+    if args.owner_only and (not args.ai_development or args.check or args.wheel_dir):
+        parser.error("--owner-only requires an offline --ai-development build with the tracked wheel set")
     root = Path(os.path.abspath(__file__)).parent.parent
     if args.check:
         commit, _, source_names = clean_checkout(root)
@@ -960,7 +1034,8 @@ def main() -> None:
         # ASCII JSON remains parseable through Windows legacy-codepage pipes;
         # JSON readers recover the original Unicode path from escaped strings.
         print(json.dumps(build_release(root, args.version, args.wheel_dir,
-                                       ai_development=args.ai_development), ensure_ascii=True))
+                                       ai_development=args.ai_development, owner_only=args.owner_only),
+                         ensure_ascii=True))
 
 
 if __name__ == "__main__":

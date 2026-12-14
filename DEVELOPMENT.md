@@ -1,5 +1,13 @@
 # 开发与维护记录
 
+## 2026-12-15 私人 Windows 双 AI 预览与历史维护
+
+- 仅为仓库所有者提供 `v0.177.3-portable.1-rc.1`。个人包由 `tool/package-release.py --ai-development --version r1 --owner-only` 从干净 main、固定 LFS 和项目内离线输入构建。与开发 ZIP 分离，保留双核心、Chrome for Testing、共用工具和迁移所需的模板；不带个人授权、第三方插件缓存或旧版 Office 脚本。6 项项目技能、4 项自编文档指南，Google 按适用范围生成 9 份；来源见 `ci/ai-release/sources.md`。PDF 手册库已移除对未交付脚本的依赖。
+- `ci/ai-release/inventory.sha256` 校验每个解压成员的名称、字节数和 SHA-256，不等于 ZIP 本身的哈希。第一轮离线样本独立复核 8,721 项、1,610,300,252 字节；修改交付内容须重新审核清单、技能、授权和真实解压行为，不要直接重算后跳过审核。
+- 两个维护入口都仅限本人手动在私有仓库 main 启动，默认不授权。先在 `Owner • clear earlier Actions runs` 预览；勾选才会重新核对并永久清除本次之前全部已结束的运行记录、日志和关联附件，包括成功及旧发布记录。较早运行尚未结束则中止，不自动取消，当前及后续运行保留。不删除工作流、源码、标签或 Release。确认已完成后可在 Actions 页面另删清理任务本身。
+- 确认自己有权将各组件存为私有整包且仓库仅本人可读后，手动运行 `AI Portable｜本人手動發布測試版` 并勾选确认。先在同一次运行重新执行只读 Windows 验收，只传清单与校验文件作为验证附件；另一个作业重建比对，仅读回无误后把本次新草稿改成预发布。拒绝同名标签、历史版本、其他读者或 main 变化；不设为 Latest。中断留下草稿时先检查，不自动覆盖。发布说明模板见 `.github/release-notes`。
+- Windows CI 不能证明真实账号/原生界面重新登录、标准用户跨机、ADB 设备或干净系统的 MSVCP140 能力。本人下载测试后再决定正式版本。
+
 ## 2026-12-14 Chromium Simple 缓存残缺记录保留
 
 - 对照 Chromium [记录结构](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/disk_cache/simple/simple_entry_format.h)和[写入与读取流程](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/disk_cache/simple/simple_synchronous_entry.cc)。旧版对 `_0` 只核验末尾标记，对 `_s` 只核验第一段。现在按流长度与可选的摘要位置核对两处尾标，限制独立流标志及长度，逐段核对稀疏文件边界与整数溢出。超过 4,096 段时保留。格式判断不验证 CRC 或正文，不放宽现有目录、索引、锁与删除前复核。

@@ -82,12 +82,24 @@ def pin(source: str, variable: str) -> str:
 
 
 def check_workflows(root: Path) -> None:
-    # Keep the two read-only test jobs distinct from the owner-dispatched LFS importer.
+    # Keep read-only tests distinct from all owner-dispatched maintenance workflows.
     workflow_dir = root / ".github/workflows"
     check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
           {item.name for item in workflow_dir.iterdir()} == {
-              "ai-windows.yml", "codex-native-login.yml", "import-antigravity.yml"},
+              "ai-windows.yml", "codex-native-login.yml", "import-antigravity.yml",
+              "owner-history.yml", "owner-preview.yml"},
           "Unexpected workflow set")
+    # Manual maintenance must match the reviewed sources, including the
+    # separate controllers: no implicit trigger, broader target or permission.
+    for relative, digest in {
+        "workflows/owner-preview.yml": "352f713ab2afc2094583ba8f8a5dd0a12f1a89f2bd1c2b3394af1a4f7e09fd54",
+        "maintenance/owner-preview.py": "dc15f32773f764b74189214f7b33b41f919fce73040db5ec71b03bbf36b585ac",
+        "workflows/owner-history.yml": "0bbfa58255f6cbe78bac6f2c719cd1694ee10f3085994c13ca4063e65161e696",
+        "maintenance/owner-history.py": "3bd7ec348c4cdfa49bf152c26ac34884c763819d5f6571a19fc17e85404fac59",
+    }.items():
+        path = root / ".github" / relative
+        regular(path)
+        check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
     importer = txt(root, ".github/workflows/import-antigravity.yml")
     check(importer.split("on:\n", 1)[1].startswith("  workflow_dispatch:\n") and
           not re.search(r"^  (?:push|schedule|pull_request(?:_target)?|workflow_run):", importer, re.M) and

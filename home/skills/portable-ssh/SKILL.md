@@ -7,7 +7,7 @@ description: Use only when the user explicitly authorizes SSH to a specified ser
 
 使用包内 Python 调用 tool/portable-ssh.py，**不使用宿主 OpenSSH、~/.ssh、SSH Agent 或全局 Python**。仅操作用户本次明确指定并授权的主机、用户名、命令、远端路径或文件。SSH 命令可能修改远端服务器；用户只授权读取时不得执行写操作。
 
-首次使用先验证包内 tool/python/python.exe 能导入已验收的 Paramiko 5.1.0 及依赖。当前功能源代码可能先于 Windows 依赖载荷提交；导入失败则报告尚未安装，不得回退宿主 Python，也不得自动在线安装。
+首次使用先验证包内 tool/python/python.exe 能导入已验收的 Paramiko 5.1.0 及依赖。版本以 `tool/python-packages.lock.txt` 对应的打包依赖为准；导入失败则报告尚未安装，不得回退宿主 Python，也不得自动在线安装。
 
 所有本地 SSH 文件都在 work/ssh：
 - keys/：私钥及 .pub，keygen 默认提示设置私钥口令
@@ -17,7 +17,7 @@ description: Use only when the user explicitly authorizes SSH to a specified ser
 
 work/ 已被 Git 忽略、客户发行包排除。不要把密钥、口令、私有 known_hosts、日志和下载文件复制到 home/skills、tool、Git 提交或交接报告。禁止复制宿主 ~/.ssh 或导出 SSH Agent 的密钥。Windows 目录权限/ACL 仍需由用户维护；不要声称目录重定向能抵御拥有同一 Windows 用户权限的恶意进程。
 
-首次连接（example.test、用户名与指纹均仅为占位符）。Codex 默认工作目录是 `work`，先确认本次 `CODEX_INSTALL_DIR` 与本 Skill 所属包一致且包含 `env.ps1`、`run-ai.ps1`；以下命令沿用首次定义的绝对路径变量。`--local` 的相对路径仍由 SSH 工具按 uploads/downloads 的原规则解释：
+首次连接（example.test、用户名与指纹均仅为占位符）。以下是 Codex 示例。Antigravity 使用 `$env:ANTIGRAVITY_PORTABLE_ROOT` 代替 `$env:CODEX_INSTALL_DIR`。先确认当前包根与本 Skill 所属包一致且包含 `env.ps1`、`run-ai.ps1`；以下命令沿用首次定义的绝对路径变量。`--local` 的相对路径仍由 SSH 工具按 uploads/downloads 的原规则解释：
 
 1. 当前用户授权后才生成密钥，按提示输入私钥口令：
 
@@ -25,7 +25,7 @@ work/ 已被 Git 忽略、客户发行包排除。不要把密钥、口令、私
 $root = $env:CODEX_INSTALL_DIR
 $python = Join-Path $root 'tool\python\python.exe'
 $sshTool = Join-Path $root 'tool\portable-ssh.py'
-& $python -B $sshTool keygen --name id_ed25519
+& $python -I -B $sshTool keygen --name id_ed25519
 ~~~
 
 2. 将 work/ssh/keys/id_ed25519.pub 的公钥内容按用户授权方式部署到指定远端账号。绝不自动替远端修改 authorized_keys。
@@ -33,13 +33,13 @@ $sshTool = Join-Path $root 'tool\portable-ssh.py'
 3. 观察远端主机指纹：
 
 ~~~powershell
-& $python -B $sshTool probe --task-authorized --host example.test --port 22
+& $python -I -B $sshTool probe --task-authorized --host example.test --port 22
 ~~~
 
 4. 用户通过可信渠道**独立核对**服务端指纹后，明确确认并固定：
 
 ~~~powershell
-& $python -B $sshTool trust --task-authorized --host example.test --fingerprint SHA256:经核对的真实指纹
+& $python -I -B $sshTool trust --task-authorized --host example.test --fingerprint SHA256:经核对的真实指纹
 ~~~
 
 仅通过刚才的 probe 输出获取指纹，不构成可信核验。主机密钥变化时应停止，由用户确认轮换；不允许 AutoAddPolicy 或忽略密钥错误。
@@ -49,19 +49,19 @@ $sshTool = Join-Path $root 'tool\portable-ssh.py'
 - 远端只读命令：
 
 ~~~powershell
-& $python -B $sshTool exec --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --command "uname -a"
+& $python -I -B $sshTool exec --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --command "uname -a"
 ~~~
 
 - 将远端日志存到 work/ssh/downloads/：
 
 ~~~powershell
-& $python -B $sshTool get --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --remote /var/log/example.log --local logs/example.log
+& $python -I -B $sshTool get --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --remote /var/log/example.log --local logs/example.log
 ~~~
 
 - 将 work/ssh/uploads/script.sql 传到用户授权的远端路径：
 
 ~~~powershell
-& $python -B $sshTool put --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --local script.sql --remote /tmp/script.sql
+& $python -I -B $sshTool put --task-authorized --host example.test --user dbuser --key id_ed25519 --ask-passphrase --local script.sql --remote /tmp/script.sql
 ~~~
 
 `--timeout`（默认 30 秒）限制连接/认证阶段的既有超时，以及认证后本次命令或 SFTP 网络操作的总时限（包含通道、子系统确认和传输）。超时会关闭本任务的连接；本地下载不得提交不完整文件。上传超时后远端状态可能不确定，应检查后再决定是否重试，不能声称远端已回滚。

@@ -10,7 +10,6 @@ from collections import Counter
 import contextlib
 import csv
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -73,21 +72,47 @@ def _checked_root() -> Path:
 
 
 ROOT = _checked_root()
-_safety_path = ROOT / "home/skills/pdf/scripts/portable_safety.py"
-for _entry in (ROOT / "home", ROOT / "home/skills", ROOT / "home/skills/pdf",
-               ROOT / "home/skills/pdf/scripts", _safety_path):
-    _info = _entry.lstat()
-    if stat.S_ISLNK(_info.st_mode) or getattr(_info, "st_file_attributes", 0) & 0x400:
-        raise RuntimeError("PDF safety helper path contains a link/reparse point")
-if not stat.S_ISREG(_info.st_mode) or _info.st_nlink != 1:
-    raise RuntimeError("PDF safety helper must be an ordinary single-link file")
-_spec = importlib.util.spec_from_file_location("_pdf_library_safety", _safety_path)
-_safety = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_safety)
+
+
+class PortablePathError(RuntimeError):
+    """The PDF library accepts only ordinary paths under its own package."""
 
 
 def checked(path: str | Path, *, exists=False, kind=None) -> Path:
-    return _safety.resolve_inside(path, must_exist=exists, kind=kind)
+    # Independent of other installed skills and inherited client environment.
+    candidate = Path(path).absolute()
+    if ".." in candidate.parts or not candidate.is_relative_to(ROOT):
+        raise PortablePathError("Select a path inside this package without parent traversal")
+    _checked_root()
+    # Missing suffixes are permitted only for new outputs. Reject links and
+    # non-directories in the existing prefix before accessing the next entry.
+    current = ROOT
+    for component in candidate.relative_to(ROOT).parts:
+        current /= component
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if exists:
+                raise
+            break
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise PortablePathError("A PDF path crosses a link or reparse point")
+        if stat.S_ISDIR(info.st_mode):
+            if current == candidate and kind == "file":
+                raise PortablePathError("Expected an ordinary PDF library file")
+        elif (current != candidate or not stat.S_ISREG(info.st_mode)
+              or info.st_nlink != 1 or kind == "dir"):
+            raise PortablePathError("Expected a directory or an ordinary single-link file")
+    if candidate == ROOT and kind == "file":
+        raise PortablePathError("Expected a file, not the package root")
+    if not candidate.resolve(strict=exists).is_relative_to(ROOT):
+        raise PortablePathError("The PDF path resolves outside the current package")
+    return candidate
+
+
+def _output_directory(path: Path) -> Path:
+    checked(path, kind="dir").mkdir(parents=True, exist_ok=True)
+    return checked(path, exists=True, kind="dir")
 
 
 def sha256(path: Path) -> str:
@@ -189,7 +214,7 @@ def _write(path: Path, text: str, *, expected_sha: str | None = None,
            require_absent: bool = False) -> None:
     path = checked(path)
     # Keep transient writes out of persistent work/library directories.
-    scratch = _safety.prepare_output_dir(ROOT / "tmp")
+    scratch = _output_directory(ROOT / "tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     checked(path.parent, exists=True, kind="dir")
     handle, temporary = tempfile.mkstemp(prefix=".pdf-library-", dir=scratch)
@@ -264,7 +289,7 @@ def _scratch_directory(parent: Path, prefix: str):
     Inherit the existing ACL on Windows; keep mode 0700 on POSIX. This is not
     a grant of access to any other directory or a privacy guarantee.
     """
-    parent = _safety.prepare_output_dir(parent)
+    parent = _output_directory(parent)
     staging = checked(parent / (prefix + uuid.uuid4().hex))
     staging.mkdir(mode=0o777 if os.name == "nt" else 0o700)
     identity = staging.lstat()

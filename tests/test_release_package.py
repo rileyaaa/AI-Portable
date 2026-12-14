@@ -220,7 +220,19 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
         (directory / "release.yml").unlink()
+        maintenance = directory.parent / "maintenance"
+        maintenance.mkdir(exist_ok=True)
+        for script in ("owner-preview.py", "owner-history.py"):
+            (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
         check(self.root)
+        for name in ("owner-preview", "owner-history"):
+            for script in (directory / (name + ".yml"), maintenance / (name + ".py")):
+                before = script.read_bytes()
+                self.assertIn(b"workflow_dispatch", before)
+                script.write_bytes(before.replace(b"workflow_dispatch", b"push"))
+                with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
+                    check(self.root)
+                script.write_bytes(before)
         source = probe.read_text(encoding="utf-8")
         for before, after in (("contents: read", "contents: write"),
                               ("branches: [main]", "branches: [test]"),
