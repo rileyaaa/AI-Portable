@@ -77,9 +77,20 @@ function Assert-Ready($Child, [string]$Mode) {
 }
 
 function Complete-Fixture($Child) {
-    $Child.StandardInput.WriteLine('finish')
-    $Child.StandardInput.Flush()
-    if (-not $Child.WaitForExit(10000) -or $Child.ExitCode -ne 0) { throw 'Child did not finish normally' }
+    # Use a fixed wire format rather than the runner console's text encoding.
+    $pipe = $Child.StandardInput.BaseStream
+    $end = [Text.Encoding]::ASCII.GetBytes("finish" + [char]10)
+    $pipe.Write($end, 0, $end.Length)
+    $pipe.Flush()
+    if (-not $Child.WaitForExit(10000)) { throw "Probe timeout: PID $($Child.Id)" }
+    if ($Child.ExitCode -ne 0) {
+        throw "Native probe failed: PID $($Child.Id), exit $($Child.ExitCode); child output withheld"
+    }
+    $done = $Child.StandardOutput.ReadLine()
+    if ($done -cnotin @("DONE pid=$($Child.Id) wire=ascii", "DONE pid=$($Child.Id) wire=bom")) {
+        throw 'Missing end-of-probe receipt; child output withheld'
+    }
+    Write-Host $done
     if ($Child.StandardOutput.ReadToEnd().Length -ne 0 -or $Child.StandardError.ReadToEnd().Length -ne 0) {
         throw 'Unexpected native probe output; child output withheld'
     }

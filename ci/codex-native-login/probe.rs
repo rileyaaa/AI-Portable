@@ -34,7 +34,14 @@ pub(crate) fn portable_probe() {
     std::io::Write::flush(&mut std::io::stdout()).unwrap();
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).unwrap();
-    assert_eq!(line.trim(), "finish");
+    // Windows PowerShell may initialize redirected input with a UTF-8 BOM.
+    // Allow just that prefix; reject EOF, wrong messages and extra whitespace.
+    let wire = match line.as_str() {
+        "finish\n" => "ascii",
+        "\u{feff}finish\n" => "bom",
+        _ => std::process::exit(64),
+    };
+    println!("DONE pid={} wire={wire}", std::process::id());
 }
 
 async fn portable_probe_flow(home: std::path::PathBuf) -> usize {
