@@ -1,0 +1,487 @@
+"""AI Portable: local, inventory-based reset. Only the shipped BAT can authorize it."""
+import base64
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+
+SCRIPT = "清理缓存.ps1"
+LOCKS = (".codex-portable.instance.lock", ".antigravity.instance.lock",
+         ".codex-browser.instance.lock")
+GROUPS = {"work": ("work",), "plugins": ("home/plugins", "home/.agents/plugins"),
+          "skills": ("home/skills",)}
+AUTH = {"home/auth.json", "home/auth-browser.json", "home/auth-account-json.json",
+        "home/mode", "home/logout-browser.block", "home/logout-account_json.block",
+        "home/auth-transition.block"}
+# AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1. Official CLI file slots and the shared
+# Code Assist slot are extensionless. No keyring, cookie or JSON inspection.
+GEMINI = "antigravity/home/.gemini/"
+AUTH.update(GEMINI + stem + suffix
+            for stem in ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
+            for suffix in ("", "-unified", "-unified-session"))
+MARK = b"# AI_FACTORY_BASE64:"
+REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+class Stop(Exception):
+    pass
+
+
+def check_name(name):
+    if (not name or re.search(r'[<>:"\\|?*\x00-\x1f\x7f]', name)
+            or any(not part or part.endswith((" ", ".")) or
+                   re.fullmatch(r"(?:con|conin\$|conout\$|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\..*)?", part, re.I)
+                   for part in name.split("/"))):
+        raise Stop("不安全的路径或设备名。")
+
+
+def status(path):
+    info = path.lstat()
+    directory = stat.S_ISDIR(info.st_mode)
+    if (getattr(info, "st_file_attributes", 0) & REPARSE or
+            not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
+        raise Stop("检测到链接、联接点、硬链接或特殊文件。")
+    return (directory, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_manifest(root, expected):
+    path = root / SCRIPT
+    status(path)
+    data = path.read_bytes()
+    if data.count(MARK) != 1:
+        raise Stop("发布包还原清单缺失。")
+    raw = base64.b64decode(data.split(MARK)[1].strip(), validate=True)
+    if digest(raw) != expected:
+        raise Stop("发布包还原清单校验失败。")
+    files = json.loads(raw)
+    if not {"tool/portable-reset.py", "tool/python/python.exe", "env.ps1", "run-ai.ps1",
+            "run-codex.ps1", "run-antigravity.ps1", "清理缓存.bat",
+            "Version_History/AI_API_Get_Models_Cherry_Rules.bat"} <= files.keys():
+        raise Stop("不是完整的 AI Portable 还原清单。")
+    if len({n.casefold() for n in files}) != len(files):
+        raise Stop("重复的清单路径。")
+    for name, record in files.items():
+        check_name(name)
+        if (len(record) not in (2, 3) or type(record[0]) is not int or record[0] < 0 or
+                not re.fullmatch("[0-9a-f]{64}", record[1]) or name.casefold() in AUTH):
+            raise Stop("还原清单格式有误。")
+        if len(record) == 3:
+            original = base64.b64decode(record[2], validate=True)
+            if len(original) != record[0] or digest(original) != record[1]:
+                raise Stop("还原内容校验失败。")
+            record[2] = original
+    return files
+
+
+if os.name == "nt":
+    import ctypes as C
+    from ctypes import wintypes as W
+
+    kernel = C.WinDLL("kernel32", use_last_error=True)
+    open_handle = kernel.CreateFileW
+    open_handle.argtypes = (W.LPCWSTR, W.DWORD, W.DWORD, W.LPVOID, W.DWORD, W.DWORD, W.HANDLE)
+    open_handle.restype = W.HANDLE
+    kernel.CloseHandle.argtypes = (W.HANDLE,)
+    kernel.GetFileInformationByHandle.argtypes = (W.HANDLE, W.LPVOID)
+    kernel.SetFileInformationByHandle.argtypes = (W.HANDLE, C.c_int, W.LPVOID, W.DWORD)
+
+    def dispose(handle):
+        # FileDispositionInfo: remove exactly the object we checked, not a new path.
+        flag = W.BOOL(1)
+        if not kernel.SetFileInformationByHandle(handle, 4, C.byref(flag), C.sizeof(flag)):
+            raise C.WinError(C.get_last_error())
+
+    @contextlib.contextmanager
+    def win_handle(path, kind, old=None, create=False):
+        directory = kind == "dir"
+        inspect = kind == "verify"
+        lock = kind == "lock"
+        # Deny rename/delete sharing. Open the link itself; never follow a junction.
+        handle = open_handle(str(path), 0x80 | (0 if directory or inspect else 0x10000),
+                             0 if lock else (3 if directory else 1), None,
+                             1 if create else 3, 0x00200000 | 0x02000000, None)
+        if handle == W.HANDLE(-1).value:
+            raise C.WinError(C.get_last_error())
+        try:
+            # BY_HANDLE_FILE_INFORMATION is 13 DWORDs, including the 64-bit NTFS ID.
+            fields = (W.DWORD * 13)()
+            if (not kernel.GetFileInformationByHandle(handle, C.byref(fields))
+                    or fields[0] & REPARSE or bool(fields[0] & 16) != directory
+                    or not directory and (fields[10] != 1 or (not inspect and fields[0] & 1))
+                    or old and ((fields[11] << 32) | fields[12]) != old[2]
+                    or lock and (fields[8] or fields[9])):
+                raise Stop("文件已变化、只读、被链接或锁异常。")
+            if create:
+                dispose(handle)
+            yield handle
+        finally:
+            kernel.CloseHandle(handle)
+
+
+@contextlib.contextmanager
+def package_locks(root):
+    """Hold the same three exclusive locks used by both launchers and the browser."""
+    with contextlib.ExitStack() as stack:
+        stale = {}
+        for name in LOCKS:
+            path = root / name
+            try:
+                old = status(path)
+            except FileNotFoundError:
+                old = None
+            if old and (old[0] or old[3]):
+                raise Stop("状态锁异常，未删除。")
+            if os.name == "nt":
+                handle = stack.enter_context(win_handle(path, "lock", old, old is None))
+            else:
+                import fcntl
+                handle = stack.enter_context(path.open("r+b" if old else "x+b"))
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if not old:
+                    stack.callback(path.unlink)
+            if old:
+                stale[path] = handle
+        yield stale
+
+
+@contextlib.contextmanager
+def pinned(path, old):
+    if status(path)[:3] != old[:3]:
+        raise Stop("目录身份已改变。")
+    if os.name == "nt":
+        with win_handle(path, "dir", old):
+            yield
+    else:
+        yield
+
+
+def in_group(key, preserve):
+    return any(key == prefix or key.startswith(prefix + "/")
+               for group in preserve for prefix in GROUPS[group])
+
+
+def protected(key, preserve):
+    if key in AUTH or key.endswith(".ps1") or in_group(key, preserve):
+        return True
+    if key.startswith("home/auth.json.invalid-transition-"):
+        raise Stop("有待恢复的登录切换，请先通过启动器恢复。")
+    parent, _, leaf = key.rpartition("/")
+    if ((parent in ("home", GEMINI[:-1], GEMINI + "antigravity-cli")
+         and re.search(r"(^|[-_.])(auth|oauth|credentials?|token|creds)([-_.]|$)", leaf))
+            or (key.startswith("antigravity/") and "-oauth-token" in leaf)):
+        raise Stop("发现未识别的登录文件，未清理；请先核对登录版本。")
+    return False
+
+
+# Same candidate and format rules as login-json.ps1:Get-LoginCredentialFiles
+# and Get-CredentialEntriesFromJson. Keep the original multi-account input,
+# not its generated reports. Only field names survive schema recognition.
+TOKEN_KEYS = {"access_token", "accesstoken", "id_token", "idtoken", "id_token_synthetic",
+              "session_token", "sessiontoken", "refresh_token", "refreshtoken"}
+JSON_STR = re.compile(rb'"(?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"(\s*:)?')
+
+
+def import_source(root, name, snapshot):
+    key = name.casefold()
+    if (not re.fullmatch(r"login_json/[^/]+\.json", key) or
+            key in ("login_json/login_json_report.json", "login_json/login_json_report.cache.json")):
+        return False
+    if not snapshot[name][3]:
+        return False
+    if snapshot[name][3] > 16 * 1024 * 1024:
+        raise Stop("账号导入文件过大，无法识别，清理已取消。")
+    with parents(root, name, snapshot):
+        path = root / name
+        unchanged(path, snapshot[name])
+        check = win_handle(path, "verify", snapshot[name]) if os.name == "nt" else contextlib.nullcontext()
+        with check:
+            masked = JSON_STR.sub(lambda m: m[0] if m[1] else b'""' if m[0] == b'""' else b'"*"',
+                                  path.read_bytes())
+
+    def keys(items):
+        result = {k.casefold(): v for k, v in items}
+        if len(result) != len(items):
+            raise Stop("账号导入文件有重复字段，清理已取消。")
+        return result
+    try:
+        data = json.loads(masked.decode("utf-8-sig"), object_pairs_hook=keys)
+    except (ValueError, RecursionError):
+        raise Stop("账号导入文件格式不明，清理已取消。") from None
+
+    def matches(obj):
+        return isinstance(obj, dict) and any(obj.get(k) == "*" for k in TOKEN_KEYS)
+
+    items = data if isinstance(data, list) else [data]
+    if isinstance(data, dict):
+        accounts = data.get("accounts")
+        if isinstance(accounts, (dict, list)):
+            items.extend(accounts.values() if isinstance(accounts, dict) else accounts)
+    for item in items:
+        if matches(item):
+            return True
+        if isinstance(item, dict):
+            inner = item.get("credentials")
+            if any(matches(x) for x in (inner if isinstance(inner, list) else [inner])):
+                return True
+
+    def ambiguous(obj):
+        if isinstance(obj, dict):
+            return any(re.search(r"token|credential|secret|accounts?|auth|api_?key", k)
+                       or ambiguous(v) for k, v in obj.items())
+        return isinstance(obj, list) and any(ambiguous(v) for v in obj)
+    if not isinstance(data, (dict, list)) or ambiguous(data):
+        raise Stop("无法确认导入文件是否含凭证，清理已取消。")
+    return False
+
+
+def walk(root, startup, verify):
+    snapshot = {}
+    folded = set()
+
+    def visit(parent, prefix):
+        with os.scandir(parent) as it:
+            for entry in it:
+                name = prefix + entry.name
+                if not prefix and (name in LOCKS or name == startup):
+                    continue
+                check_name(name)
+                key = name.casefold()
+                if key in folded or key in LOCKS:
+                    raise Stop("大小写冲突或状态锁名称异常。")
+                folded.add(key)
+                path = parent / entry.name
+                item = snapshot[name] = status(path)
+                if item[0]:
+                    with pinned(path, item):
+                        visit(path, name + "/")
+                elif key in verify:
+                    check = win_handle(path, "verify", item) if os.name == "nt" else contextlib.nullcontext()
+                    with check:
+                        verify[key] = sha_file(path)
+    visit(root, "")
+    return snapshot
+
+
+def sha_file(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def plan(root, files, preserve, startup):
+    verify = {n.casefold(): None for n in files
+              if not n.casefold().endswith(".ps1") and not in_group(n.casefold(), preserve)}
+    snapshot = walk(root, startup, verify)
+    required_dirs = set()
+    restore = []
+    remove = []
+    names = {n.casefold(): n for n in snapshot}
+    if "home/auth-transition.block" in names:
+        raise Stop("有待恢复的登录切换，请先通过启动器恢复。")
+
+    def keep_parents(name):
+        while "/" in name:
+            name = name.rsplit("/", 1)[0]
+            required_dirs.add(name.casefold())
+
+    for name, record in files.items():
+        key = name.casefold()
+        if in_group(key, preserve):
+            continue
+        keep_parents(name)
+        actual = names.get(key)
+        item = snapshot.get(actual)
+        if item and item[0]:
+            raise Stop("发布文件被同名目录占用：" + name)
+        if key.endswith(".ps1"):
+            if not actual:
+                raise Stop("缺失发布脚本，请重新解压：" + name)
+            continue
+        if item and item[3] == record[0] and verify[key] == record[1]:
+            continue
+        if len(record) != 3:
+            raise Stop("缺失或改动了无法离线重建的发布文件，请重新解压：" + name)
+        restore.append((actual or name, name))
+
+    shipped = {n.casefold() for n in files} | {SCRIPT.casefold()}
+    for name, item in snapshot.items():
+        key = name.casefold()
+        if item[0]:
+            if key in AUTH:
+                raise Stop("登录文件被目录占用。")
+            if in_group(key, preserve):
+                required_dirs.add(key)
+                keep_parents(name)
+        elif key in shipped or protected(key, preserve) or import_source(root, name, snapshot):
+            keep_parents(name)
+        elif key in required_dirs:
+            raise Stop("发布目录被同名文件占用。")
+        else:
+            remove.append(name)
+    dirs = [name for name, item in snapshot.items() if item[0] and name.casefold() not in required_dirs]
+    return (snapshot, sorted(restore), sorted(remove), sorted(dirs, key=lambda p: (-p.count("/"), p)))
+
+
+@contextlib.contextmanager
+def parents(root, name, snapshot, create=False):
+    with contextlib.ExitStack() as stack:
+        parts = name.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            parent = "/".join(parts[:i])
+            path = root / parent
+            if parent not in snapshot:
+                if not create:
+                    raise Stop("父目录发生变化。")
+                path.mkdir()
+                snapshot[parent] = status(path)
+            stack.enter_context(pinned(path, snapshot[parent]))
+        yield
+
+
+def unchanged(path, old):
+    try:
+        current = status(path)
+    except FileNotFoundError:
+        current = None
+    if old != current:
+        raise Stop("文件在确认后改变，已停止。")
+
+
+def apply_plan(root, files, approved):
+    snapshot, restore, remove, dirs = approved
+    if os.name == "nt":
+        # Preflight all affected files (read-only/busy/access denied) before the
+        # first mutation. No recursive deletion and no forced unlocks.
+        for name in remove + [n for n, _ in restore if n in snapshot]:
+            with parents(root, name, snapshot), win_handle(root / name, "file", snapshot[name]):
+                pass
+    for name, source in restore:
+        path = root / name
+        with parents(root, name, snapshot, create=True):
+            unchanged(path, snapshot.get(name))
+            tmp = path.with_name(".portable-restore-" + os.urandom(16).hex())
+            with tmp.open("xb") as stream:
+                try:
+                    stream.write(files[source][2])
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                except BaseException:
+                    stream.close()
+                    tmp.unlink()
+                    raise
+            try:
+                if sha_file(tmp) != files[source][1]:
+                    raise Stop("还原副本校验失败。")
+                unchanged(path, snapshot.get(name))
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+    for name in remove:
+        with parents(root, name, snapshot):
+            path = root / name
+            unchanged(path, snapshot[name])
+            if os.name == "nt":
+                with win_handle(path, "file", snapshot[name]) as handle:
+                    dispose(handle)
+            else:
+                path.unlink()
+    for name in dirs:
+        with parents(root, name, snapshot):
+            path = root / name
+            if status(path)[:3] != snapshot[name][:3]:
+                raise Stop("目录在确认后改变，已停止。")
+            path.rmdir()
+
+
+def choose(text):
+    while True:
+        answer = input(text + "：还原为发布状态？[y/N] ").strip().casefold()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no", ""):
+            return False
+
+
+def run(root, expected, options, startup=""):
+    preview = "--preview" in options
+    if not preview and ("--decline" in options or not sys.stdin.isatty() or not sys.stdout.isatty()):
+        print("CLEANUP_CANCELLED 需要在本机终端确认，未清理。")
+        return 0
+    with pinned(root, status(root)), package_locks(root) as stale:
+        files = load_manifest(root, expected)
+        selected = {group for group in GROUPS if "--" + group in options}
+        if "--menu" in options and not preview:
+            print("默认保留以下三项。选择 Y 会清除该项自定义内容，并还原内置文件。")
+            selected = {g for g, label in (("work", "工作区 work"), ("plugins", "插件 plugins"),
+                                           ("skills", "技能 skills")) if choose(label)}
+        preserve = GROUPS.keys() - selected
+        print("CLEANUP_PREVIEW 保留所有 .ps1、现存 AI 登录凭证与有效格式的账号导入原件。")
+        for group in GROUPS:
+            print(group, "还原" if group in selected else "保留")
+        approved = plan(root, files, preserve, startup)
+        _, restore, remove, dirs = approved
+        for action, names in (("还原", [n for n, _ in restore]), ("删除", remove),
+                              ("删除空目录", dirs), ("清除空闲锁", [p.name for p in stale])):
+            for name in names:
+                print(action, repr(name))
+        total = len(restore) + len(remove) + len(dirs) + len(stale)
+        print("共", total, "项变更。不会清理包外文件。")
+        if preview:
+            return 0
+        if total:
+            print("警告：包括上列会话、网页登录、设置、临时文件及其他新增内容。删除后不能撤销。")
+            if input("输入 RESET 确认还原；直接回车取消：").strip() != "RESET":
+                print("CLEANUP_CANCELLED 未清理。")
+                return 0
+            if plan(root, files, preserve, startup) != approved:
+                raise Stop("预览后文件已变化，请重新确认。")
+            apply_plan(root, files, approved)
+            if any(plan(root, files, preserve, startup)[1:]):
+                raise Stop("还原后仍有差异，未完成。")
+            for path, handle in stale.items():
+                if os.name == "nt":
+                    dispose(handle)
+                else:
+                    path.unlink()
+    print("CLEANUP_RESET_OK 已依选择还原。")
+    return 0
+
+
+def main():
+    if len(sys.argv) < 2 or not re.fullmatch("[0-9a-f]{64}", sys.argv[1]):
+        raise Stop("请使用发布包的清理缓存.bat。")
+    opts = set(sys.argv[2:])
+    if opts - {"--work", "--plugins", "--skills", "--menu", "--preview", "--decline"}:
+        raise Stop("无法识别的选项。")
+    root = Path(__file__).absolute().parent.parent
+    for part in [*reversed(root.parents), root, root / "tool", Path(__file__).absolute()]:
+        status(part)
+    startup = Path(os.environ.get("_CODEX_CLEANUP_STARTUP", ""))
+    if (startup.parent != root or not re.fullmatch(r"\.codex-cleanup-startup-\d+-\d+-\d+", startup.name)
+            or not status(startup)[0]):
+        raise Stop("请通过发布包内的清理缓存.bat 执行。")
+    return run(root, sys.argv[1], opts, startup.name)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (KeyboardInterrupt, EOFError):
+        print("CLEANUP_STOPPED 操作中断，请重新预览。")
+    except Stop as exc:
+        print("CLEANUP_STOPPED", exc)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
+        print("CLEANUP_STOPPED 请关闭正在运行的程序，检查发布包及文件权限后重新预览。",
+              type(exc).__name__, getattr(exc, "winerror", ""))
+    sys.exit(2)

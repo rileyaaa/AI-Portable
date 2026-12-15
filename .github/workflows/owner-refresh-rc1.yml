@@ -1,0 +1,87 @@
+name: AI Portable｜只更新現有 RC 1
+on:
+  workflow_dispatch:
+    inputs:
+      authorized:
+        description: 我同意定向測試通過後，替換私人 RC 1 整包及校驗檔，保留原標籤
+        type: boolean
+        required: true
+        default: false
+permissions: {}
+concurrency:
+  group: owner-preview-v0.177.3-portable.1-rc.1
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: powershell
+jobs:
+  targeted:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.authorized &&
+      github.event.repository.private && github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '122988789' && github.actor == 'rileyaaa' && github.triggering_actor == 'rileyaaa'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: true
+      - name: Build exact owner ZIP and exercise only reset, isolation and Cherry
+        id: check
+        run: |
+          $raw = python -I -B -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $result = $raw | ConvertFrom-Json
+          if ($result.source_commit -cne $env:GITHUB_SHA) { throw 'Wrong commit' }
+          python -I -B -X utf8 tests/test_rc1_bundle.py $result.archive
+          if ($LASTEXITCODE) { throw 'Targeted ZIP checks failed' }
+          python -I -B -X utf8 tests/test_portable_reset.py
+          if ($LASTEXITCODE) { throw 'Reset fixture checks failed' }
+          $digest = (Get-FileHash -LiteralPath $result.checksums -Algorithm SHA256).Hash.ToLowerInvariant()
+          "digest=$digest" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+  replace:
+    needs: targeted
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.authorized &&
+      github.event.repository.private && github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '122988789' && github.actor == 'rileyaaa' && github.triggering_actor == 'rileyaaa'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: true
+      - name: Rebuild from the same source and match exact ZIP and manifest, no package execution
+        id: build
+        env:
+          RECEIPT_DIGEST: ${{ needs.targeted.outputs.digest }}
+        run: |
+          $raw = python -I -B -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $result = $raw | ConvertFrom-Json
+          if ($result.source_commit -cne $env:GITHUB_SHA) { throw 'Wrong commit' }
+          $digest = (Get-FileHash -LiteralPath $result.checksums -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -cne $env:RECEIPT_DIGEST) { throw 'Untested ZIP or receipt' }
+          "folder=$($result.output_dir)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Stage, read back, swap three assets on the same private RC, verify and retire originals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_CONFIRM: ${{ inputs.authorized }}
+          BUILD_FOLDER: ${{ steps.build.outputs.folder }}
+          RECEIPT_DIGEST: ${{ needs.targeted.outputs.digest }}
+          VERIFIED_RUN: ${{ github.run_id }}
+        run: python -I -B -X utf8 .github/maintenance/refresh-rc1.py

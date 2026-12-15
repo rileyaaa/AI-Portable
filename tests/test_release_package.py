@@ -368,7 +368,9 @@ class ReleasePackageTests(unittest.TestCase):
         for name in release.AI_SCAFFOLD:
             self.write(name, b"")
         self.write(release.AGY_LOCK, json.dumps(release.AGY_PIN).encode())
-        self.write(release.CHERRY_LEGACY, b"legacy")
+        self.write(release.CHERRY_LEGACY, (ROOT / release.CHERRY_LEGACY).read_bytes())
+        self.write(release.CLEANER, (ROOT / release.CLEANER).read_bytes())
+        self.write(release.RESET_TOOL, b"# synthetic helper; must never execute during assembly\nraise RuntimeError()\n")
         self.write(".gitattributes", b"cores/antigravity/agy.exe filter=lfs diff=lfs merge=lfs -text\n")
         self.git("lfs", "install", "--local")
         self.commit()
@@ -402,7 +404,8 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(list(info["excluded_files"]), sorted(info["excluded_files"]))
         self.assertEqual(info["antigravity"], {**release.AGY_PIN, "delivery": "bundled"})
         self.assertEqual(info["google_input"], "git-lfs")
-        self.assertNotIn(release.CHERRY_LEGACY, info["files"])
+        self.assertIn(release.CHERRY_LEGACY, info["files"])
+        self.assertNotIn(release.CHERRY_LEGACY, info["excluded_files"])
         self.assertTrue(release.AI_SCAFFOLD.isdisjoint(info["files"]))
         self.assertTrue(all((self.root / name).is_file() for name in release.AI_SCAFFOLD))
         self.assertIn("cores/codex/codex-resources/.gitkeep", info["files"])
@@ -413,6 +416,10 @@ class ReleasePackageTests(unittest.TestCase):
         with zipfile.ZipFile(built["archive"]) as z:
             self.assertEqual(z.namelist(), ["AI-Portable/" + name for name in info["files"]])
             self.assertEqual(z.read("AI-Portable/cores/antigravity/agy.exe"), sample)
+            self.assertEqual(z.read(release.AI_PREFIX + release.CHERRY_LEGACY),
+                             (ROOT / release.CHERRY_LEGACY).read_bytes())
+            self.assertNotEqual(z.read(release.AI_PREFIX + release.CLEANER),
+                                (ROOT / release.CLEANER).read_bytes())
         # A fresh ZIP manifest alone cannot prove the bytes still match the driver lock.
         driver = release.PLAYWRIGHT_TREE + "node_modules/playwright-core/browsers.json"
         bad_bytes = b"!" + (self.root / driver).read_bytes()[1:]
@@ -423,7 +430,7 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Playwright"):
             release.verify_zip(self.root / "drift.zip", records, ai_development=True)
         # An empty source file still has a valid SHA in its generated manifest.
-        for name in ("检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd",
+        for name in (release.CHERRY_LEGACY, release.RESET_TOOL, "检查login_json.bat", "清理缓存.ps1", "tool/node/npm.cmd", "tool/bin/pip.cmd",
                      "b01/icudtl.dat", "b01/resources.pak", "b01/v8_context_snapshot.bin"):
             records = {**info["files"], name: {"size": 0, "sha256": hashlib.sha256(b"").hexdigest()}}
             damaged = self.root / "synthetic.zip"
@@ -439,11 +446,11 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Private runtime state"):
                 release.safe_name(name)
         for invalid in ("debug.LOG", "tool/trace.dmp", "tool/debug.pdb", "tool/x.whl", "tool/temp.tmp",
-                        "tool/__pycache__/data", "tool/x.bak", release.CHERRY_LEGACY, "tool/setup-tools.ps1", "启动Codex-维护模式.bat", "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
+                        "tool/__pycache__/data", "tool/x.bak", "tool/setup-tools.ps1", "启动Codex-维护模式.bat", "启动Codex.bat", "启动Antigravity.bat", "ci/private-receipt.json",
                         "codex.exe", "bin/agy.exe", "cores/antigravity/menu.json", "cores/codex/other.exe"):
             with self.subTest(name=invalid), self.assertRaises(ValueError):
                 release.require_ai_members(release.AI_REQUIRED | {invalid})
-        for missing in ("run-antigravity.ps1", "tool/node/portable-npm.js",
+        for missing in (release.CHERRY_LEGACY, release.RESET_TOOL, "run-antigravity.ps1", "tool/node/portable-npm.js",
                         "tool/automation/playwright/node_modules/playwright/index.js", "tool/python/python314.dll"):
             with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {missing})

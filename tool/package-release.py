@@ -77,7 +77,11 @@ AI_RUNTIMES = {
     yaml/tokens.py
     """.split()
 }
+CHERRY_LEGACY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+CLEANER = "清理缓存.ps1"
+RESET_TOOL = "tool/portable-reset.py"
 AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
+    CHERRY_LEGACY, RESET_TOOL,
     "启动AI.bat", "检查login_json.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/codex-manual-login.py",
@@ -153,7 +157,6 @@ DEVELOPMENT_FILES = {
 
 # The audited .175 review cohort intentionally omits exactly this optional
 # historical helper. Keep other releases and unversioned inventory unchanged.
-CHERRY_LEGACY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 CHERRY_EXCLUDED_CODEX_VERSION = "0.175.0"
 CHERRY_EXCLUDED_REASON = "Legacy optional Cherry helper omitted from the reviewed 0.175 customer cohort."
 REQUIRED_175_CUSTOMER_ENTRIES = RUNTIME_FILES | {
@@ -429,8 +432,6 @@ def require_ai_members(names) -> None:
         raise ValueError("Source maintenance script in AI package")
     if members & AI_SOURCE_LAUNCHERS:
         raise ValueError("Duplicate launcher in AI package")
-    if CHERRY_LEGACY in members:
-        raise ValueError("Obsolete Cherry helper in AI package")
     for name in members:
         parts = name.casefold().split("/")
         # Do not pick up an ad-hoc host runtime. A future app-local deployment
@@ -677,8 +678,6 @@ def release_inputs(root: Path, source_names: list[str], version: str, ai_develop
             if package_file(root, name).read_bytes() != package_file(root, "run-codex.ps1").read_bytes():
                 raise ValueError("Diverging mode launcher: " + name)
             excluded[name] = "Identical launcher retained in source only"
-        if CHERRY_LEGACY in names:
-            excluded[CHERRY_LEGACY] = "Obsolete optional Cherry helper retained in source only"
         # Keep the receipt byte-stable across Python hash seeds, not only the ZIP.
         excluded = dict(sorted(excluded.items()))
         names = [name for name in names if name not in excluded]
@@ -866,6 +865,46 @@ def verify_owner(root, files):
     return approved
 
 
+def render_cleaner(files, read):
+    """Pin the actual ZIP members in the cleaner, not a mutable runtime manifest."""
+    import base64
+
+    template = read("清理缓存.ps1").decode("utf-8-sig")
+    payload = {}
+    bootstrap = []
+    seen = set()
+    for name, entry in sorted(files.items()):
+        key = name.casefold()
+        if (not name or key in seen or key == "清理缓存.ps1"
+                or re.search(r'[<>:"\\|?*\x00-\x1f\x7f]', name)
+                or any(not part or part.endswith((" ", ".")) or
+                       re.fullmatch(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?", part, re.I)
+                       for part in name.split("/"))
+                or type(entry["size"]) is not int or entry["size"] < 0
+                or not re.fullmatch("[0-9a-f]{64}", entry["sha256"])):
+            raise ValueError("Invalid cleanup inventory member")
+        seen.add(key)
+        record = [entry["size"], entry["sha256"]]
+        if (name.startswith("home/skills/") or name in
+                ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "README.md", "SKILLS.md")):
+            data = read(name)
+            if len(data) != record[0] or hashlib.sha256(data).hexdigest() != record[1]:
+                raise ValueError("Factory restore content mismatch: " + name)
+            record.append(base64.b64encode(data).decode("ascii"))
+        if (key in (RESET_TOOL, "tool/python/lib/site-packages/distutils-precedence.pth")
+                or key.startswith("tool/python/") and key.count("/") == 2):
+            bootstrap.append("    '" + name.replace("'", "''") + "' = '" + record[1] + "'")
+        payload[name] = record
+    raw = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    for marker, value in (("@@FACTORY_SHA@@", hashlib.sha256(raw).hexdigest()),
+                          ("# @@BOOTSTRAP@@", "\n".join(bootstrap)),
+                          ("@@FACTORY_DATA@@", base64.b64encode(raw).decode("ascii"))):
+        if template.count(marker) != 1:
+            raise ValueError("Missing or duplicate cleaner template marker")
+        template = template.replace(marker, value)
+    return template.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8-sig")
+
+
 def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
                   ai_development: bool = False, owner_only: bool = False) -> dict:
     # Validate every tracked input, including excluded development files, before
@@ -920,6 +959,8 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         stamp = time.gmtime(max(315532800, min(timestamp, 4354819199)))[:6]
         with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
             for name in names:
+                if ai_development and name == CLEANER:
+                    continue  # Render from the exact archive inventory after all other writes.
                 path = google if ai_development and name == AGY_MEMBER else package_file(
                     payload if name in overlay else root, remap.get(name, name))
                 before = ordinary(path)
@@ -943,6 +984,23 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
                         after.st_ino, after.st_size, after.st_mtime_ns):
                     raise ValueError("Source file changed while packaging: " + name)
                 files[name] = {"size": before.st_size, "sha256": digest.hexdigest()}
+            if ai_development:
+                # Never use a personal checkout, live package or an unverified
+                # path as a reset source. The cleaner itself is not self-hashed.
+                def read_clean_file(name):
+                    if name == CLEANER:
+                        return package_file(root, name).read_bytes()
+                    if name not in files:
+                        raise ValueError("Not a shipped reset source: " + name)
+                    return zipped.read(prefix + name)
+
+                data = render_cleaner(files, read_clean_file)
+                info = zipfile.ZipInfo(prefix + CLEANER, date_time=stamp)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                zipped.writestr(info, data, compresslevel=6)
+                files[CLEANER] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         if clean_checkout(root)[0] != commit:
             raise ValueError("Source checkout changed while packaging.")
         verify_zip(archive, files, codex_version=manifest["version"], ai_development=ai_development)

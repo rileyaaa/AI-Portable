@@ -487,8 +487,8 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
     records = [p for p in node_dir.rglob("*") if p.is_file() and p not in before]
     if not records:
         raise AssertionError("packaged Node emitted no compile cache")
-    # A filename-shaped user note and broken records belong in neither
-    # the preview nor the actual deletion. Only mutate disposable copies.
+    # A whole-package reset must preview even malformed records. Only
+    # mutate disposable copies; -Yes alone may not authorize deletion.
     sample = records[0].read_bytes()
     node_controls = {}
     for offset in (0, 8, 22, 40):
@@ -499,38 +499,19 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
             owned.append(path)
             f.write(changed)
         node_controls[path] = bytes(changed)
+    # Factory reset plans every extra runtime file regardless of cache
+    # format, including incomplete records. Only review the plan here.
     preview = run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")
-    if any(Path(name).name.encode() in preview for name in cache_controls if "/pip/http-v2/" in name):
-        raise AssertionError("invalid or incomplete pip pair appeared in cleanup preview")
-    if any(p.name.encode() in preview for p in node_controls):
-        raise AssertionError("unrecognized Node record appeared in cleanup preview")
-
-    def planned(output):
-        return {name for name in (*known, *unrelated) if Path(name).name.encode() in output}
-
-    if planned(preview):
-        raise AssertionError("Orphaned Simple records selected without an index")
-    marker = root / http / "index"
-    identity = struct.pack("<QIIII", 0xfcfb6d1ba7725c30, 9, 0, 0, 0)
-    with marker.open("xb") as f:
-        owned.append(marker)
-        f.write(identity[:-1])
-    if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")):
-        raise AssertionError("Incomplete Simple index was accepted")
-    with marker.open("ab") as f:
-        f.write(identity[-1:])
-    segment = root / http / ("f_" + key[:6])
-    with segment.open("xb"):
-        pass
-    try:
-        if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")):
-            raise AssertionError("Mixed cache folder was not skipped")
-    finally:
-        segment.unlink()
-    if planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW")) != set(known):
-        raise AssertionError("Chromium cache preview selected the wrong files")
-    # Adding a junction anywhere in this cache must exclude the entire tree,
-    # including otherwise eligible records. Detach only the test-owned link.
+    for name in (*discard, *cache_controls, *unrelated):
+        if name.encode() not in preview:
+            raise AssertionError("runtime file missing from reset preview: " + name)
+    for path in (*node_controls, *records):
+        if path.relative_to(root).as_posix().encode() not in preview:
+            raise AssertionError("node data missing from reset preview")
+    for protected in (f"work/{key}.txt", f"home/skills/{key}/SKILL.md", source.relative_to(root).as_posix()):
+        if protected.encode() in preview:
+            raise AssertionError("preserved data in reset preview")
+    # A linked runtime tree now blocks the entire reset before deletion.
     junction = root / "cache/browser/cache" / ("test-" + key)
     subprocess.run([str(cmd.parent / "WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile",
                     "-NonInteractive", "-Command",
@@ -539,31 +520,19 @@ for (const field of ["COREPACK_HOME", "NPM_CONFIG_STORE_DIR", "PNPM_CONFIG_STORE
                    env=dict(os.environ, AI_TEST_LINK=str(junction), AI_TEST_TARGET=str(root / "work")),
                    cwd=root, check=True, timeout=30)
     try:
-        if (junction.lstat().st_reparse_tag != stat.IO_REPARSE_TAG_MOUNT_POINT or
-                planned(run("清理缓存.bat", "-WhatIf", "CLEANUP_PREVIEW"))):
-            raise AssertionError("Linked cache was not skipped")
+        if junction.lstat().st_reparse_tag != stat.IO_REPARSE_TAG_MOUNT_POINT:
+            raise AssertionError("Expected a test junction")
+        run("清理缓存.bat", "-WhatIf", "CLEANUP_STOPPED", success=False)
     finally:
         if junction.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
             junction.rmdir()
-    if not all((root / name).read_bytes() == contents.get(name, key.encode()) for name in discard + keep) or not all(
+    run("清理缓存.bat", "-Yes", "CLEANUP_CANCELLED")
+    if not all((root / name).read_bytes() == contents.get(name, key.encode()) for name in discard + keep):
+        raise AssertionError("Preview or legacy noninteractive -Yes altered a file")
+    if any(p.read_bytes() != original for p, original in node_controls.items()) or not all(
             p.exists() for p in records):
-        raise AssertionError("preview changed data")
-    run("清理缓存.bat", "-Yes")
-    for item in discard:
-        if (root / item).exists():
-            raise AssertionError("missed synthetic cache " + item)
-    if not all((root / item).read_bytes() == contents.get(item, key.encode()) for item in keep):
-        raise AssertionError("preservation failure")
-    if marker.read_bytes() != identity:
-        raise AssertionError("Simple cache marker was modified")
-    if any(p.read_bytes() != expected for p, expected in node_controls.items()):
-        raise AssertionError("unrecognized Node record not preserved")
-    if any(p.exists() for p in records):
-        raise AssertionError("unrecognized Node cache format " + str(records[0].relative_to(node_dir)))
-    print(f"PASS Chromium cache: selected={len(known)}, lookalikes preserved={len(unrelated)}, orphan, truncated, mixed and junction skipped")
-    print(f"PASS Node cache: packaged records removed={len(records)}, altered headers retained={len(node_controls)}")
-    print(f"PASS Python/pip/npm cache: selected={len(cache_records)}, lookalikes retained={len(cache_controls)}")
-    print(f"PASS BAT preview, bundled Node compile cache, {len(discard)} cache records, {len(keep)} protected fixtures")
+        raise AssertionError("Preview or legacy noninteractive -Yes altered Node records")
+    print(f"PASS reset preview: {len(discard)} fixtures and {len(cache_controls)+len(unrelated)} lookalikes; no silent deletion")
 finally:
     for p in owned:
         p.unlink(missing_ok=True)

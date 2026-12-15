@@ -14,6 +14,8 @@
 
 ## 檢查與維護
 
-- `检查隔离.bat` 可檢查環境；`启动AI.bat --antigravity --antigravity-check` 檢查 Google 環境，不執行技能同步。先用 `清理缓存.bat` 查看提示，確認無工作在跑再決定是否清理。預設不清工作檔、技能或外掛，輸入 N 取消。
+- `检查隔离.bat` 可檢查環境；`启动AI.bat --antigravity --antigravity-check` 檢查 Google 環境，不執行技能同步。檢查只核對固定的登入檔路徑類型，不讀取登入內容；暫存與日誌僅統計頂層項目，不代表包外寫入。
+- 確認兩個 AI 已退出，再執行 `清理缓存.bat`。工作區、外掛與技能可各自選擇，預設保留。選清理時恢復發佈內容。其餘新增資料（含工作階段、暫存和日誌）會被移除，保留登入所需檔與所有 PS1。仔細核對預覽後才輸入 `RESET`；若不能還原，請改用全新解壓的同版包。
+- 查詢模型的 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 必須留在原路徑；清理後仍可使用。
 - 不更動系統層級執行原則；Windows 自身、網頁授權、原生程式與第三方工具的寫入不等於包內管理目錄。真實帳號、乾淨標準權限 Windows 電腦、跨機搬移與原生 ADB 仍待實機驗收。部分 PDF 功能依賴系統 Microsoft Visual C++ 執行階段（MSVCP140），未另外複製系統 DLL。
 - 本包只供擁有使用權者依各元件條款個人測試；非公開再散布版。官方程式、第三方依賴及其授權聲明保留原狀。CLI 及工具版本見 `cores`、`tool/cli-versions.json`；Python 授權及來源見各套件及 `tool/optional-python-manifest.json`。

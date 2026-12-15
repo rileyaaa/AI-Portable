@@ -99,7 +99,7 @@ if ($PromptHostScan -and -not $ScanHostResidue) {
 function Get-FixedPackageDirectoryState {
     param([string]$DirectoryRoot,[string]$Relative)
     # Only fixed names under the root already checked by this script's bootstrap.
-    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Lib|7zip|@npmcli|_internal|pip-26[.]1[.]2[.]dist-info|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
+    $segmentPattern = '(?:[a-z][a-z0-9_-]*|Version_History|Lib|7zip|@npmcli|_internal|pip-26[.]1[.]2[.]dist-info|[.](?:agents|gemini|android|sandbox|sandbox-bin|sandbox-secrets))'
     if ($Relative -cnotmatch ('\A' + $segmentPattern + '(?:\\' + $segmentPattern + ')*\z')) {
         return 'UNVERIFIABLE'
     }
@@ -165,7 +165,8 @@ foreach ($relative in $KnownInside) {
 # fixed paths, including each ancestor. Never enumerate credentials or history.
 Write-Host '按需生成的专属目录和共享浏览器目录：' -ForegroundColor Green
 foreach ($relative in @(
-    'work','logs','sqlite','login_json','home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
+    'work','logs','log','sqlite','login_json','antigravity\logs','antigravity\log',
+    'home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
     'home\archived_sessions','home-runtime\.android','localappdata\state',
     'cache\powershell\modules','cache\xdg\node\corepack','cache\yarn','cache\pnpm',
     'cache\pnpm-store','cache\gradle','cache\maven',
@@ -210,7 +211,15 @@ function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
 # Missing first-run settings are normal. A directory or link occupying the
 # same name is not. Inspect metadata only; never open these state files.
 foreach ($relative in @(
+    'home\auth.json','home\auth-account-json.json','home\auth-browser.json','home\mode',
+    'home\auth-transition.block','home\logout-account_json.block','home\logout-browser.block',
     'env.local.ps1','home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
+    'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token',
+    'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token-unified',
+    'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token-unified-session',
+    'antigravity\home\.gemini\jetski-standalone-oauth-token',
+    'antigravity\home\.gemini\jetski-standalone-oauth-token-unified',
+    'antigravity\home\.gemini\jetski-standalone-oauth-token-unified-session',
     'antigravity\home\menu.json','antigravity\home\.gitconfig','antigravity\home\.npmrc',
     'antigravity\home\.node_repl_history','antigravity\cache\npm\global.npmrc',
     'antigravity\home\.gemini\antigravity-cli\settings.json','antigravity\home\.gemini\config\mcp_config.json',
@@ -321,7 +330,8 @@ function Get-InvalidSharedRuntimeFiles {
         'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
         'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
         'tool/antigravity-skills.py', 'tool/antigravity-skills.ps1', 'tool/codex-manual-login.py',
-        'tool/portable-extension-toml.py',
+        'tool/portable-extension-toml.py','tool/portable-reset.py',
+        'Version_History/AI_API_Get_Models_Cherry_Rules.bat',
         'tool/portable-adb.py',
         'tool/socks-http-bridge.py',
         'tool/python/_portable_skill.py',
@@ -486,6 +496,23 @@ if (-not $TmpExamined) { $PackageWarnings=$true; Write-Host "  未检查 tmp 内
 elseif ($TmpTempJunk.Count) { $PackageWarnings=$true; Write-Host "  发现 tmp 内账号检测临时残留：$($TmpTempJunk.Count) 个" -ForegroundColor Yellow } else { Write-Host "  未发现 tmp 内账号检测临时残留" }
 
 Write-Host ""
+# Count immediate entries only, without listing personal filenames,
+# following linked directories or treating runtime logs as host leakage.
+Write-Host '运行目录快照（只统计顶层条目，非包外写入判定）：' -ForegroundColor Green
+foreach ($relative in @('tmp','log','logs','antigravity\tmp','antigravity\log','antigravity\logs')) {
+    $state = Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative $relative
+    $label = $relative.Replace('\','/')
+    if ($state -eq 'MISSING') { Write-Output "PACKAGE_RUNTIME_ENTRIES=$label|MISSING"; continue }
+    try {
+        if ($state -ne 'DIRECTORY') { throw 'Invalid runtime directory' }
+        $count = 0
+        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries((Join-Path $Root $relative))) { $count++ }
+        Write-Output "PACKAGE_RUNTIME_ENTRIES=$label|$count"
+    } catch {
+        $PackageWarnings = $true
+        Write-Output "PACKAGE_RUNTIME_ENTRIES=$label|UNVERIFIABLE"
+    }
+}
 Write-Host "插件隔离检查（包内）：" -ForegroundColor Green
 $CodexHome=Join-Path $Root 'home'; $PluginRoot=Join-Path $CodexHome 'plugins'; $PluginMarketplace=Join-Path $CodexHome '.agents\plugins\marketplace.json'
 $PluginRootState=Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'home\plugins'

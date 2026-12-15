@@ -1,0 +1,246 @@
+"""Focused disposable reset tests. Does not need a real profile or a login."""
+import contextlib
+import hashlib
+import importlib.util
+import io
+import itertools
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tool" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+clean = load("portable-reset")
+render = load("package-release").render_cleaner
+CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+AGY = "antigravity/home/.gemini/antigravity-cli/antigravity-oauth-token"
+SKILL = "home/skills/builtin/SKILL.md"
+CUSTOM = ("work/a.txt", "home/plugins/custom/one", "home/skills/custom/one")
+ALL = {"--work", "--plugins", "--skills"}
+POWER = ("env.ps1", "env.local.ps1", "not-a-script.Ps1", "tmp/nested/lic.ps1",
+         "work/saved.ps1", "home/.agents/plugins/kept.ps1", "home/skills/custom/saved.PS1")
+GENERATED = ("tmp/a", "logs/a", "home/log/b", "log/a", "antigravity/tmp/test",
+             "antigravity/log/artifact", "cache/chrome/Cookies", "home/config.toml",
+             "home/sessions/one.jsonl", "home/state.sqlite", "custom/folder/user.txt",
+             "antigravity/home/.gemini/antigravity-cli/settings.json", "home/installation_id")
+
+
+class TestReset(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.outside = Path(temp.name)
+        self.root = self.outside / "AI 安全测试"
+        self.root.mkdir()
+        self.factory = {n: b"original" for n in ("env.ps1", "run-codex.ps1", "run-ai.ps1",
+                        "run-antigravity.ps1", "清理缓存.bat", CHERRY, SKILL, "tool/python/python.exe",
+                        "core.bin", "README.md", "SKILLS.md", "tool/portable-reset.py")}
+        self.factory["tool/portable-reset.py"] = Path(clean.__file__).read_bytes()
+        self.files = {n: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                      for n, data in self.factory.items()}
+        self.factory[clean.SCRIPT] = (ROOT / clean.SCRIPT).read_bytes()
+        script = render(self.files, self.factory.__getitem__)
+        self.assertEqual(script, render(dict(reversed(list(self.files.items()))), self.factory.__getitem__))
+        self.factory[clean.SCRIPT] = script
+        self.sha = re.search(rb"FactoryDigest = '([a-f0-9]{64})'", script)[1].decode()
+        self.reset_tree()
+
+    def reset_tree(self):
+        for n, data in self.factory.items():
+            self.put(n, data)
+        for n in POWER + GENERATED + CUSTOM + (SKILL, CHERRY, "home/.agents/plugins/one",):
+            self.put(n)
+        (self.root / "empty/path").mkdir(parents=True, exist_ok=True)
+        (self.root / "README.md").unlink()
+
+    def put(self, name, data=b"fixture"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def invoke(self, answers=(), options=ALL, tty=True):
+        result = io.StringIO()
+        result.isatty = lambda: tty
+        with contextlib.redirect_stdout(result), mock.patch("sys.stdin.isatty", return_value=tty), \
+                mock.patch("builtins.input", side_effect=answers):
+            self.assertEqual(clean.run(self.root, self.sha, options), 0)
+        return result.getvalue()
+
+    def snapshot(self):
+        return {str(p.relative_to(self.root)): p.read_bytes() if p.is_file() else None
+                for p in self.root.rglob("*")}
+
+    def test_real_menu_all_eight(self):
+        for bits in itertools.product((False, True), repeat=3):
+            with self.subTest(bits=bits):
+                self.reset_tree()
+                out = self.invoke([*("y" if bit else "" for bit in bits), "RESET"], {"--menu"})
+                self.assertIn("CLEANUP_RESET_OK", out)
+                for n in GENERATED + ("empty", "logs", "antigravity/log", "cache", "custom"):
+                    self.assertFalse((self.root / n).exists(), n)
+                for n in POWER:
+                    self.assertEqual((self.root / n).read_bytes(), b"fixture", n)
+                for n, bit in zip(CUSTOM, bits):
+                    self.assertEqual((self.root / n).exists(), not bit, n)
+                self.assertEqual((self.root / "home/.agents/plugins/one").exists(), not bits[1])
+                self.assertEqual((self.root / SKILL).read_bytes(), b"original" if bits[2] else b"fixture")
+                self.assertEqual((self.root / CHERRY).read_bytes(), b"original")
+                self.assertEqual((self.root / "README.md").read_bytes(), b"original")
+                self.assertFalse(any((self.root / n).exists() for n in clean.LOCKS))
+
+    def test_only_preexisting_auth_and_no_reads(self):
+        for login in ([], ["home/mode", "home/auth.json", "home/auth-browser.json"],
+                      ["home/mode", "home/auth.json", "home/auth-account-json.json"],
+                      ["home/mode", "home/logout-browser.block", "home/logout-account_json.block"],
+                      [AGY], [AGY + "-unified", AGY + "-unified-session"],
+                      ["antigravity/home/.gemini/jetski-standalone-oauth-token"]):
+            with self.subTest(login=login):
+                for n in clean.AUTH:
+                    (self.root / n).unlink(missing_ok=True)
+                for n in login:
+                    self.put(n, b"synthetic-login")
+                original_open = Path.open
+                def no_reads(path, *a, **kw):
+                    if path.relative_to(self.root).as_posix() in login:
+                        self.fail("must not open credentials")
+                    return original_open(path, *a, **kw)
+                with mock.patch.object(Path, "open", no_reads):
+                    out = self.invoke(["RESET"])
+                self.assertNotIn("synthetic-login", out)
+                self.assertEqual({n for n in clean.AUTH if (self.root / n).exists()}, set(login))
+                for n in login:
+                    self.assertEqual((self.root / n).read_bytes(), b"synthetic-login")
+
+    def test_individual_original_imports_not_reports(self):
+        keep = {"one.json": b'{"access_token":"dummy"}',
+                "two.json": b'[{"credentials":{"idToken":"dummy"}}]',
+                "three.json": b'{"accounts":{"first":{"credentials":[{"refresh_token":"dummy"}]}}}',
+                "four.json": b'{"accounts":[{"sessionToken":"dummy"}]}'}
+        for n, content in keep.items():
+            self.put("login_json/" + n, content)
+        for n in ("login_json_report.json", "login_json_report.cache.json", "notes.json",
+                  "login_json_report.csv", "unused.log"):
+            self.put("login_json/" + n, b'{"date":"fixture"}')
+        out = self.invoke(["RESET"])
+        self.assertNotIn("dummy", out)
+        self.assertNotIn("login_json/one.json", out)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "login_json").iterdir()}, keep)
+        for damaged in (b'{"access_token":', b'{"credentials":{"unrecognized":"dummy"}}'):
+            self.put("login_json/unknown.json", damaged)
+            before = self.snapshot()
+            with self.assertRaises(clean.Stop):
+                self.invoke(["RESET"])
+            self.assertEqual(before, self.snapshot())
+
+    def test_cancel_preview_and_noninteractive(self):
+        self.put(clean.LOCKS[1], b"")
+        before = self.snapshot()
+        for answers, flags, tty, status in (([""], ALL, True, "CLEANUP_CANCELLED"),
+                        (["yes"], ALL, True, "CLEANUP_CANCELLED"),
+                        (["RESET"], ALL, False, "CLEANUP_CANCELLED"),
+                        (["RESET"], {"--decline"}, True, "CLEANUP_CANCELLED"),
+                        ([], {"--preview"}, False, "CLEANUP_PREVIEW")):
+            self.assertIn(status, self.invoke(answers, flags, tty))
+            self.assertEqual(before, self.snapshot())
+        self.invoke(["RESET"])
+        self.assertFalse((self.root / clean.LOCKS[1]).exists())
+
+    def test_unavailable_original_fails_before_delete(self):
+        self.put("core.bin", b"modified")
+        before = self.snapshot()
+        with self.assertRaises(clean.Stop):
+            self.invoke(["RESET"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_missing_skill_and_cherry(self):
+        shutil.rmtree(self.root / "home/skills/builtin")
+        (self.root / CHERRY).unlink()
+        self.invoke(["RESET"])
+        for n in (SKILL, CHERRY):
+            self.assertEqual((self.root / n).read_bytes(), b"original")
+
+    def test_post_preview_race(self):
+        def race(_):
+            self.put("log/unreviewed")
+            return "RESET"
+        with self.assertRaises(clean.Stop):
+            self.invoke(race)
+        self.assertTrue((self.root / "tmp/a").exists())
+        self.assertTrue((self.root / "log/unreviewed").exists())
+
+    def test_ambiguity_fails_closed(self):
+        for n in ("home/auth-transition.block", AGY + ".future", "home/auth-unknown.json"):
+            self.put(n)
+            before = self.snapshot()
+            with self.assertRaises(clean.Stop):
+                self.invoke(["RESET"])
+            self.assertEqual(before, self.snapshot())
+            (self.root / n).unlink()
+
+    def test_manifest_traversal_and_corruption(self):
+        for bad in ("../x", "dir//x", "dir/../x", "dir/x:", "C:/root", "/root", "dir/x.", "dir/con"):
+            with self.assertRaises(ValueError):
+                render({bad: self.files[SKILL]}, self.factory.__getitem__)
+        self.sha = "0" * 64
+        before = self.snapshot()
+        with self.assertRaises(clean.Stop):
+            self.invoke(["RESET"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_hardlink_rejected(self):
+        source = self.outside / "external"
+        source.write_bytes(b"outside")
+        os.link(source, self.root / "tmp/alias")
+        with self.assertRaises(clean.Stop):
+            self.invoke(["RESET"])
+        self.assertEqual(source.read_bytes(), b"outside")
+        self.assertTrue((self.root / "logs/a").is_file())
+
+    def test_linked_directory_rejected(self):
+        target = self.outside / "external-dir"
+        target.mkdir()
+        (target / "external").write_bytes(b"outside")
+        link = self.root / "tmp/link"
+        if os.name == "nt":
+            import subprocess
+            subprocess.run([os.environ["ComSpec"], "/d", "/c", "mklink", "/j", str(link), str(target)],
+                           check=True, stdout=subprocess.DEVNULL)
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        with self.assertRaises(clean.Stop):
+            self.invoke(["RESET"])
+        self.assertEqual((target / "external").read_bytes(), b"outside")
+
+    def test_all_three_exclusive_locks(self):
+        for lock in clean.LOCKS:
+            path = self.root / lock
+            path.touch()
+            if os.name == "nt":
+                held = clean.win_handle(path, "lock", clean.status(path))
+            else:
+                import fcntl
+                held = path.open("r+b")
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with held, self.assertRaises((OSError, clean.Stop)):
+                self.invoke(["RESET"])
+            self.assertTrue((self.root / "tmp/a").is_file())
+            path.unlink()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

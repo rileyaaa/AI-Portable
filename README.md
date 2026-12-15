@@ -40,7 +40,7 @@
 
 ### Google Antigravity 1.5.29
 
-源码和成品分开管理。打包时排除开发测试、构建材料、三份依赖维护脚本、两份重复的模式启动脚本、旧 Cherry 辅助脚本和 13 个空占位文件，保留 Codex 所需的 codex-resources 目录。首次启动 Codex 会生成 login_json 等目录。
+源码和成品分开管理。打包时排除开发测试、构建材料、三份依赖维护脚本、两份重复的模式启动脚本和 13 个空占位文件，保留 Codex 所需的 codex-resources 目录和原路径下的 Version_History/AI_API_Get_Models_Cherry_Rules.bat。首次启动 Codex 会生成 login_json 等目录。
 
 完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。从源码构建需完整检出 Git LFS，详见 [开发说明](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md)。
 
@@ -109,7 +109,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 | `启动AI.bat` | 日常受限启动。无参数默认显示菜单；带参数可执行 `exec`、`resume` 等允许的客户端命令。 |
 | `检查login_json.bat` | 检查 `login_json` 中待导入账号，生成包内 CSV 报告；会访问认证服务，网络失败不代表账号可删除；输入不可读、无法解析或指定索引不存在时保留原文件，不按失效凭证删除。 |
 | `检查隔离.bat` | 离线核对 Codex 清单和各运行文件、Google CLI 摘要，检查双核心状态、共享工具入口（Python、Node、Playwright、ADB 等），并按清单核对 Playwright 导入所需文件（含 browsers.json）、Chromium 主程序、主 DLL、独立 fd、rg、jq、7-Zip 主程序、配套 DLL 和授权文本的 SHA-256。静态检查不代表这些工具已执行。首次启动前允许缺少按需生成的目录和设置文件；若 menu.json、env.local.ps1 等固定文件被目录或链接占用，或存在 Codex 启动时拒绝的 home/.env、tool/node/install_tools.bat，会报告 PACKAGE_STATE_INVALID。这里只检查路径，不读取内容或删除文件。初始化可能已补建部分目录，不能反推启动前状态。双击仍只询问是否只读查看预设宿主位置（包括 .gemini、.antigravity、.agy、Antigravity、OpenAI 和 ms-playwright 等，同名路径可能来自其他安装），默认拒绝。不会删除宿主资料，也不追踪进程写入（`HOST_WRITE_MONITOR=NOT_RUN`）；零命中不等于没有包外写入。 |
-| `清理缓存.bat` | 默认按目录、名称和记录格式识别两端的 Python 字节码、成对的 pip HTTP 缓存及通过摘要核对的 npm 下载缓存，以及 Codex 遗留会话中的这三类缓存、Google 侧可识别的 Node / V8 JavaScript 编译缓存（未知格式保留）、共享 Chromium 缓存中同时符合已知 Simple 索引和记录格式的文件，以及浏览器运行目录下的 npm 下载缓存；保留缺少配对文件、长度不符或无法识别的记录；Chromium 索引缺失、无法识别或混有 Blockfile 数据的目录不清理；保留本地对话、认证、配置、工作文件及浏览器 Cookies / 网站登录。支持 `-WhatIf` 查看包内相对路径；确定后只处理清单中未变化的项目。运行中的包或浏览器拒绝清理。 |
+| `清理缓存.bat` | 关闭所有运行中的 AI 和浏览器后，可分别选择保留工作区、插件和技能（默认保留）。确认 RESET 后还原其余运行数据并移除额外文件，包括 tmp、日志、对话和浏览器状态。已有的登录凭证和所有 PS1 不动。不确定时用 -WhatIf 预览。 |
 
 命令行示例，在包根打开终端：
 
@@ -292,7 +292,7 @@ Go、uv 系列和可再生 Python 字节码仍不包含在默认包中。已恢�
 .\tool\automation\start-browser.ps1 -Check
 ```
 
-Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；默认清缓存会保留浏览器个人资料和整库式 HTTP 缓存（Blockfile）。`-CleanAll` 是显式重置，不是日常清缓存：会删除 Codex 会话、历史、共享浏览器登录与下载，重建 Codex 配置，默认也删除工作文件、插件、内置和自定义技能。可分别用 `-PreserveWork`、`-PreservePlugins`、`-PreserveSkills` 保留这三类资料。不会重置 Google 个人目录。需要完整重置可先用 `清理缓存.bat -CleanAll -WhatIf` 看范围摘要（并非逐路径清单），再明确执行；`-CleanWork`、`-CleanSkills`、`-CleanPlugins` 只额外选中各自类别。活动期间拒绝并行操作。
+Chromium 使用包内固定 `b01\chrome.exe`，检查不启动浏览器；缺少工件时按固定清单修复，只有明确选择安装任务才使用 `install-browser.ps1 -Install`。实际任务通过 browser-debug 技能选择已授权的包内脚本或 stdio MCP。浏览器资料留在 `cache/browser`；确认还原时浏览器配置、下载和登录可能一并移除，请先核对预览。
 
 Android Platform Tools 37.0.1 随包放在 `tool/android/platform-tools/`，不是完整 SDK；这个独立目录不加入默认 PATH。使用非 ADB 工具时，从包根在 PowerShell 中指定包内程序路径，不调用宿主同名工具，例如：
 
