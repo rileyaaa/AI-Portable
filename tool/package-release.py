@@ -860,9 +860,38 @@ def owner_inventory(files):
 
 def verify_owner(root, files):
     approved = package_file(root, "ci/ai-release/inventory.sha256").read_text(encoding="ascii").strip()
-    if owner_inventory(files) != approved:
+    # Only Cherry is maintained separately. Bind it to the exact checked-out
+    # commit, not a working copy, moving ref, download or manually supplied hash.
+    if not {CHERRY_LEGACY, CLEANER} <= files.keys():
+        raise ValueError("Missing reset or Cherry member.")
+    sha = git(root, "rev-parse", "HEAD").decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or os.environ.get("GITHUB_SHA", sha) != sha:
+        raise ValueError("Unexpected release source revision.")
+
+    def identify(data):
+        return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+    template = git(root, "cat-file", "blob", sha + ":" + CLEANER)
+    reviewed = {**files, CLEANER: identify(template), CHERRY_LEGACY: {"git_blob": "HEAD:" + CHERRY_LEGACY}}
+    if owner_inventory(reviewed) != approved:
         raise ValueError("Local package inventory is not the exact reviewed revision.")
-    return approved
+    cherry = git(root, "cat-file", "blob", sha + ":" + CHERRY_LEGACY)
+    if files[CHERRY_LEGACY] != identify(cherry):
+        raise ValueError("Cherry differs from the release commit.")
+
+    # Reconstruct the generated PS1 independently of ZIP bytes, including
+    # the complete inventory and all embedded factory restore files.
+    def read(name):
+        if name == CLEANER:
+            return template
+        if name == CHERRY_LEGACY:
+            return cherry
+        return package_file(root, OWNER_MAP.get(name, name)).read_bytes()
+
+    expected = render_cleaner({n: v for n, v in files.items() if n != CLEANER}, read)
+    if files[CLEANER] != identify(expected):
+        raise ValueError("Generated reset script differs from the release commit.")
+    return owner_inventory(files)  # Receipt covers real bytes, not the policy pin.
 
 
 def render_cleaner(files, read):

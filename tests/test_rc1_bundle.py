@@ -29,7 +29,11 @@ def check(archive):
         root = Path(folder) / "AI-Portable"
         cherry = (root / CHERRY).read_bytes()
         assert cherry == (ROOT / CHERRY).read_bytes()
-        assert hashlib.sha256(cherry).hexdigest() == "3483db3f089a29a87d79144376dcefe8b1b09a3160756aad9daf7678e386dcd8"
+        source = os.environ["GITHUB_SHA"]
+        original = subprocess.check_output(["git", "-C", str(ROOT), "cat-file", "blob", source + ":" + CHERRY])
+        if cherry != original:
+            raise ValueError("Packaged Cherry differs from the workflow source")
+        print("Cherry SHA-256:", hashlib.sha256(cherry).hexdigest())
         assert (root / CHERRY).parent.parent == root and (root / "run-ai.ps1").is_file()
         assert (root / "env.ps1").is_file()
         print("Cherry: byte-identical original helper, parent launchers present")
