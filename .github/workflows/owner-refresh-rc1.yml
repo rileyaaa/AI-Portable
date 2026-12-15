@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       authorized:
-        description: 我同意定向測試通過後，替換私人 RC 1 整包及校驗檔，保留原標籤
+        description: 勾選＝測試通過後替換私人 RC 1 整包及校驗檔、保留原標籤；不勾＝僅小型唯讀診斷
         type: boolean
-        required: true
+        required: false
         default: false
 permissions: {}
 concurrency:
@@ -17,7 +17,7 @@ defaults:
 jobs:
   targeted:
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.authorized &&
+      github.event_name == 'workflow_dispatch' &&
       github.event.repository.private && github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' && github.ref == 'refs/heads/main' &&
       github.actor_id == '122988789' && github.actor == 'rileyaaa' && github.triggering_actor == 'rileyaaa'
@@ -34,7 +34,14 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: true
+      - name: Check the production BAT and reset fixtures in a disposable mini package
+        run: |
+          python -I -B -X utf8 tests/test_rc1_bundle.py --preflight
+          $bat = $LASTEXITCODE
+          python -I -B -X utf8 tests/test_portable_reset.py
+          if ($bat -or $LASTEXITCODE) { throw 'Reset preflight failed' }
       - name: Build exact owner ZIP and exercise only reset, isolation and Cherry
+        if: success() && inputs.authorized
         id: check
         run: |
           $raw = python -I -B -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
@@ -43,14 +50,13 @@ jobs:
           if ($result.source_commit -cne $env:GITHUB_SHA) { throw 'Wrong commit' }
           python -I -B -X utf8 tests/test_rc1_bundle.py $result.archive
           if ($LASTEXITCODE) { throw 'Targeted ZIP checks failed' }
-          python -I -B -X utf8 tests/test_portable_reset.py
-          if ($LASTEXITCODE) { throw 'Reset fixture checks failed' }
           $digest = (Get-FileHash -LiteralPath $result.checksums -Algorithm SHA256).Hash.ToLowerInvariant()
           "digest=$digest" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
   replace:
     needs: targeted
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.authorized &&
+      needs.targeted.result == 'success' && needs.targeted.outputs.digest != '' &&
       github.event.repository.private && github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' && github.ref == 'refs/heads/main' &&
       github.actor_id == '122988789' && github.actor == 'rileyaaa' && github.triggering_actor == 'rileyaaa'

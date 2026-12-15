@@ -170,10 +170,21 @@ class Refresh(unittest.TestCase):
         self.assertEqual(wf["permissions"], {})
         for name, job in wf["jobs"].items():
             self.assertEqual(job["permissions"], {"contents": {"targeted": "read", "replace": "write"}[name]})
-            for marker in (rc.REPO, "inputs.authorized", "github.event.repository.private",
+            for marker in (rc.REPO, "workflow_dispatch", "github.event.repository.private",
                            "refs/heads/main", "1426337408", "122988789", "github.triggering_actor"):
                 self.assertIn(marker, job["if"])
         self.assertEqual(wf["jobs"]["replace"]["needs"], "targeted")
+        self.assertIn("&& inputs.authorized &&", wf["jobs"]["replace"]["if"])
+        targeted = wf["jobs"]["targeted"]
+        self.assertNotIn("inputs.authorized", targeted["if"])
+        smoke, build = targeted["steps"][-2:]
+        self.assertNotIn("if", smoke)
+        self.assertIn("tests/test_rc1_bundle.py --preflight", smoke["run"])
+        self.assertIn("$bat -or $LASTEXITCODE", smoke["run"])
+        self.assertEqual(build["if"], "success() && inputs.authorized")
+        self.assertIn("needs.targeted.result == 'success'", wf["jobs"]["replace"]["if"])
+        self.assertIn("needs.targeted.outputs.digest != ''", wf["jobs"]["replace"]["if"])
+        self.assertIn("tool/package-release.py", build["run"])
         self.assertNotIn("upload-artifact", raw)
         self.assertNotIn("secrets.", raw)
         self.assertEqual(raw.count("GH_TOKEN:"), 1)

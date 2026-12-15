@@ -1,6 +1,8 @@
 """Short Windows-only smoke tests on a disposable extraction, no real login or external request."""
 import hashlib
 import os
+import re
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -15,11 +17,40 @@ def run_bat(root, command, *expected):
     result = subprocess.run([os.environ["COMSPEC"], "/d", "/c", *command],
                             cwd=root, input=b"", stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, timeout=180)
-    for marker in expected:
-        if marker.encode() not in result.stdout:
-            raise ValueError(f"{command[0]} missing {marker}, exit={result.returncode}")
-    if result.returncode:
-        raise ValueError(f"Unexpected exit from {command[0]}: {result.returncode}")
+    missing = next((m for m in expected if m.encode() not in result.stdout), None)
+    if missing or result.returncode:
+        # Do not print untrusted BAT output, filenames, credential data or profile paths.
+        code = re.search(rb"(?m)^CLEANUP_STOPPED stage=[A-Z_]{1,24} code=[A-Za-z0-9_]{1,32}\r?$",
+                         result.stdout)
+        detail = code.group().strip().decode("ascii") if code else "no stage"
+        raise ValueError(f"{command[0]} exit={result.returncode}, missing={missing}, {detail}")
+
+
+def preflight():
+    """Exercise the same production BAT/PS1/helper and Windows interpreter, without a full ZIP."""
+    package = runpy.run_path(str(ROOT / "tool/package-release.py"))
+    inputs = ["env.ps1", "run-ai.ps1", "run-codex.ps1", "run-antigravity.ps1", CHERRY,
+              "清理缓存.bat", "tool/portable-reset.py", "tool/python/Lib/site-packages/distutils-precedence.pth"]
+    inputs.extend(p.relative_to(ROOT).as_posix() for p in (ROOT / "tool/python").iterdir() if p.is_file())
+    with tempfile.TemporaryDirectory(prefix="rc1-") as folder:
+        base = Path(folder) / "AI-Portable"
+        members = {}
+        for name in inputs:
+            data = package["package_file"](ROOT, name).read_bytes()
+            target = base / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            members[name] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        clean = package["render_cleaner"](members, lambda n: package["package_file"](ROOT, n).read_bytes())
+        (base / package["CLEANER"]).write_bytes(clean)
+        (base / "tmp").mkdir()
+        probe = base / "tmp/preflight.log"
+        probe.write_bytes(b"synthetic")
+        run_bat(base, ["清理缓存.bat", "-WhatIf"], "CLEANUP_PREVIEW")
+        run_bat(base, ["清理缓存.bat", "-Yes"], "CLEANUP_CANCELLED")
+        if probe.read_bytes() != b"synthetic" or list(base.glob(".codex-cleanup-startup-*")):
+            raise ValueError("Unauthorized reset or startup residue")
+        print("Reset BAT preflight: preview, noninteractive cancellation and startup cleanup OK")
 
 
 def check(archive):
@@ -62,4 +93,7 @@ def check(archive):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    if sys.argv[1:] == ["--preflight"]:
+        preflight()
+    else:
+        check(Path(sys.argv[1]))

@@ -5,7 +5,7 @@ import importlib.util
 import io
 import itertools
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import sys
@@ -225,6 +225,37 @@ class TestReset(unittest.TestCase):
         with self.assertRaises(clean.Stop):
             self.invoke(["RESET"])
         self.assertEqual((target / "external").read_bytes(), b"outside")
+
+    def test_short_and_long_root_names(self):
+        long = PureWindowsPath(r"C:\Users\runneradmin\AppData\Local\Temp\rc1-123456\AI-Portable")
+        short = PureWindowsPath(r"C:\Users\RUNNER~1\AppData\Local\Temp\RC1-12~1\AI-POR~1")
+        mixed = PureWindowsPath(r"C:\Users\RUNNER~1\AppData\Local\Temp\rc1-123456\AI-Portable")
+        self.assertNotEqual(mixed, long)
+        self.assertTrue(clean.alias_of(mixed, long, short))
+        for other in (str(mixed).replace("RUNNER~1", "RUNNER~2"), "D" + str(mixed)[1:],
+                      str(mixed) + r"\..", str(mixed) + ".copy", r"\\host\test\AI-Portable"):
+            self.assertFalse(clean.alias_of(PureWindowsPath(other), long, short))
+
+    def test_redirected_cli_preview_only(self):
+        leaf = ".codex-cleanup-startup-10-11-12"
+        (self.root / leaf).mkdir()
+        before = self.snapshot()
+        script = str(self.root / "tool/portable-reset.py")
+        for flags, marker in ((["--preview"], "CLEANUP_PREVIEW"), (["--menu"], "CLEANUP_CANCELLED")):
+            result = io.StringIO()
+            with mock.patch.object(clean, "__file__", script), mock.patch.object(sys, "argv", [script, self.sha, *flags]), \
+                    mock.patch.dict(os.environ, {"_CODEX_CLEANUP_STARTUP": str(self.root / leaf)}), \
+                    mock.patch("sys.stdin.isatty", return_value=False), contextlib.redirect_stdout(result):
+                self.assertEqual(clean.main(), 0)
+            self.assertIn(marker, result.getvalue())
+            self.assertEqual(before, self.snapshot())
+        with self.assertRaises(clean.Stop):
+            clean.startup_leaf(self.root, str(self.outside / leaf))
+        result = io.StringIO()
+        with contextlib.redirect_stdout(result):
+            clean.phase("STARTUP")
+            clean.stopped(PermissionError(13, "private test path"))
+        self.assertEqual(result.getvalue(), "CLEANUP_STOPPED stage=STARTUP code=13\n")
 
     def test_all_three_exclusive_locks(self):
         for lock in clean.LOCKS:

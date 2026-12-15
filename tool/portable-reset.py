@@ -32,6 +32,42 @@ class Stop(Exception):
     pass
 
 
+# Never print a traceback or personal path to diagnose a rejected BAT run.
+_phase = "ARGS"
+
+
+def phase(name):
+    global _phase
+    _phase = name
+
+
+def stopped(exc):
+    error = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
+    code = str(error) if isinstance(error, int) and error >= 0 else type(exc).__name__
+    print(f"CLEANUP_STOPPED stage={_phase} code={code}", flush=True)
+
+
+def alias_of(path, long_name, short_name):
+    """Every component must be the real long or 8.3 spelling of the same entry."""
+    return (len(path.parts) == len(long_name.parts) == len(short_name.parts)
+            and all(a.casefold() in (b.casefold(), c.casefold())
+                    for a, b, c in zip(path.parts, long_name.parts, short_name.parts)))
+
+
+def startup_leaf(root, raw):
+    candidate = Path(raw)
+    if not re.fullmatch(r"\.codex-cleanup-startup-\d+-\d+-\d+", candidate.name):
+        raise Stop("请通过发布包内的清理缓存.bat 执行。")
+    if candidate.parent != root:
+        # cmd %~dp0 may retain RUNNER~1 while PowerShell expands $PSScriptRoot.
+        # Ask Windows about the verified root only, never dereference the input.
+        if os.name != "nt" or not alias_of(candidate.parent, *root_spellings(root)):
+            raise Stop("启动目录不属于当前便携包。")
+    if not status(root / candidate.name)[0]:
+        raise Stop("启动目录异常。")
+    return candidate.name
+
+
 def check_name(name):
     if (not name or re.search(r'[<>:"\\|?*\x00-\x1f\x7f]', name)
             or any(not part or part.endswith((" ", ".")) or
@@ -92,11 +128,35 @@ if os.name == "nt":
     open_handle.restype = W.HANDLE
     kernel.CloseHandle.argtypes = (W.HANDLE,)
     kernel.GetFileInformationByHandle.argtypes = (W.HANDLE, W.LPVOID)
+    kernel.GetFileInformationByHandleEx.argtypes = (W.HANDLE, C.c_int, W.LPVOID, W.DWORD)
     kernel.SetFileInformationByHandle.argtypes = (W.HANDLE, C.c_int, W.LPVOID, W.DWORD)
+
+    def root_spellings(root):
+        paths = []
+        for api in (kernel.GetLongPathNameW, kernel.GetShortPathNameW):
+            api.argtypes = (W.LPCWSTR, W.LPWSTR, W.DWORD)
+            api.restype = W.DWORD
+            buf = C.create_unicode_buffer(32768)
+            if not 0 < api(str(root), buf, len(buf)) < len(buf):
+                raise C.WinError(C.get_last_error())
+            paths.append(Path(buf.value))
+        return paths
+
+    def file_index(handle, fields):
+        # CPython 3.12+ reports the full FILE_ID_128 (including ReFS). Only
+        # use the older index when the filesystem has no extended FileIdInfo.
+        info = (C.c_uint64 * 3)()
+        if kernel.GetFileInformationByHandleEx(handle, 18, C.byref(info), C.sizeof(info)):
+            index = (info[2] << 64) | info[1]
+            if index:
+                return index
+        elif C.get_last_error() not in (1, 50, 87):
+            raise C.WinError(C.get_last_error())
+        return (fields[11] << 32) | fields[12]
 
     def dispose(handle):
         # FileDispositionInfo: remove exactly the object we checked, not a new path.
-        flag = W.BOOL(1)
+        flag = W.BOOLEAN(1)  # FILE_DISPOSITION_INFO uses a single byte, not BOOL.
         if not kernel.SetFileInformationByHandle(handle, 4, C.byref(flag), C.sizeof(flag)):
             raise C.WinError(C.get_last_error())
 
@@ -106,9 +166,14 @@ if os.name == "nt":
         inspect = kind == "verify"
         lock = kind == "lock"
         # Deny rename/delete sharing. Open the link itself; never follow a junction.
+        # A brand new exclusive lock is temporary from CreateFileW onward.
+        # Never flag a pre-existing lock, even on preview, failure or cancellation.
+        if create and not lock:
+            raise Stop("临时锁类型异常。")
+        flags = 0x00200000 | 0x02000000 | (0x04000000 if create else 0)
         handle = open_handle(str(path), 0x80 | (0 if directory or inspect else 0x10000),
                              0 if lock else (3 if directory else 1), None,
-                             1 if create else 3, 0x00200000 | 0x02000000, None)
+                             1 if create else 3, flags, None)
         if handle == W.HANDLE(-1).value:
             raise C.WinError(C.get_last_error())
         try:
@@ -117,11 +182,9 @@ if os.name == "nt":
             if (not kernel.GetFileInformationByHandle(handle, C.byref(fields))
                     or fields[0] & REPARSE or bool(fields[0] & 16) != directory
                     or not directory and (fields[10] != 1 or (not inspect and fields[0] & 1))
-                    or old and ((fields[11] << 32) | fields[12]) != old[2]
+                    or old and (not old[2] or file_index(handle, fields) != old[2])
                     or lock and (fields[8] or fields[9])):
                 raise Stop("文件已变化、只读、被链接或锁异常。")
-            if create:
-                dispose(handle)
             yield handle
         finally:
             kernel.CloseHandle(handle)
@@ -132,7 +195,8 @@ def package_locks(root):
     """Hold the same three exclusive locks used by both launchers and the browser."""
     with contextlib.ExitStack() as stack:
         stale = {}
-        for name in LOCKS:
+        for name, label in zip(LOCKS, ("LOCK_CODEX", "LOCK_GOOGLE", "LOCK_BROWSER")):
+            phase(label)
             path = root / name
             try:
                 old = status(path)
@@ -418,18 +482,24 @@ def run(root, expected, options, startup=""):
     if not preview and ("--decline" in options or not sys.stdin.isatty() or not sys.stdout.isatty()):
         print("CLEANUP_CANCELLED 需要在本机终端确认，未清理。")
         return 0
+    phase("ROOT_PIN")
     with pinned(root, status(root)), package_locks(root) as stale:
+        phase("MANIFEST")
         files = load_manifest(root, expected)
+        phase("MENU")
         selected = {group for group in GROUPS if "--" + group in options}
         if "--menu" in options and not preview:
             print("默认保留以下三项。选择 Y 会清除该项自定义内容，并还原内置文件。")
             selected = {g for g, label in (("work", "工作区 work"), ("plugins", "插件 plugins"),
                                            ("skills", "技能 skills")) if choose(label)}
         preserve = GROUPS.keys() - selected
-        print("CLEANUP_PREVIEW 保留所有 .ps1、现存 AI 登录凭证与有效格式的账号导入原件。")
+        phase("INVENTORY")
+        approved = plan(root, files, preserve, startup)
+        phase("PREVIEW")
+        print("CLEANUP_PREVIEW", flush=True)
+        print("保留所有 .ps1、现存 AI 登录凭证与有效格式的账号导入原件。")
         for group in GROUPS:
             print(group, "还原" if group in selected else "保留")
-        approved = plan(root, files, preserve, startup)
         _, restore, remove, dirs = approved
         for action, names in (("还原", [n for n, _ in restore]), ("删除", remove),
                               ("删除空目录", dirs), ("清除空闲锁", [p.name for p in stale])):
@@ -444,9 +514,12 @@ def run(root, expected, options, startup=""):
             if input("输入 RESET 确认还原；直接回车取消：").strip() != "RESET":
                 print("CLEANUP_CANCELLED 未清理。")
                 return 0
+            phase("RECHECK")
             if plan(root, files, preserve, startup) != approved:
                 raise Stop("预览后文件已变化，请重新确认。")
+            phase("RESET")
             apply_plan(root, files, approved)
+            phase("VERIFY")
             if any(plan(root, files, preserve, startup)[1:]):
                 raise Stop("还原后仍有差异，未完成。")
             for path, handle in stale.items():
@@ -464,24 +537,25 @@ def main():
     opts = set(sys.argv[2:])
     if opts - {"--work", "--plugins", "--skills", "--menu", "--preview", "--decline"}:
         raise Stop("无法识别的选项。")
+    phase("ROOT")
     root = Path(__file__).absolute().parent.parent
     for part in [*reversed(root.parents), root, root / "tool", Path(__file__).absolute()]:
         status(part)
-    startup = Path(os.environ.get("_CODEX_CLEANUP_STARTUP", ""))
-    if (startup.parent != root or not re.fullmatch(r"\.codex-cleanup-startup-\d+-\d+-\d+", startup.name)
-            or not status(startup)[0]):
-        raise Stop("请通过发布包内的清理缓存.bat 执行。")
-    return run(root, sys.argv[1], opts, startup.name)
+    phase("STARTUP")
+    startup = startup_leaf(root, os.environ.get("_CODEX_CLEANUP_STARTUP", ""))
+    return run(root, sys.argv[1], opts, startup)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (KeyboardInterrupt, EOFError):
+    except (KeyboardInterrupt, EOFError) as exc:
+        stopped(exc)
         print("CLEANUP_STOPPED 操作中断，请重新预览。")
     except Stop as exc:
-        print("CLEANUP_STOPPED", exc)
+        stopped(exc)
+        print(exc)
     except (OSError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
-        print("CLEANUP_STOPPED 请关闭正在运行的程序，检查发布包及文件权限后重新预览。",
-              type(exc).__name__, getattr(exc, "winerror", ""))
+        stopped(exc)
+        print("请关闭正在运行的程序，检查发布包及文件权限后重新预览。")
     sys.exit(2)
