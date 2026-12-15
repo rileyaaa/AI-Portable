@@ -84,40 +84,47 @@ def pin(source: str, variable: str) -> str:
 def check_workflows(root: Path) -> None:
     # Keep read-only tests distinct from all owner-dispatched maintenance workflows.
     workflow_dir = root / ".github/workflows"
-    check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
-          {item.name for item in workflow_dir.iterdir()} == {
-              "ai-windows.yml", "codex-native-login.yml", "import-antigravity.yml",
-              "owner-history.yml", "owner-preview.yml"},
-          "Unexpected workflow set")
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
-    for relative, digest in {
-        "workflows/owner-preview.yml": "352f713ab2afc2094583ba8f8a5dd0a12f1a89f2bd1c2b3394af1a4f7e09fd54",
+    reviewed = {
+        "workflows/owner-preview.yml": "f51187b0e54e3c8a286ed92c857302dff3ab870194787688faf4f7848bac0e1e",
         "maintenance/owner-preview.py": "dc15f32773f764b74189214f7b33b41f919fce73040db5ec71b03bbf36b585ac",
-        "workflows/owner-history.yml": "0bbfa58255f6cbe78bac6f2c719cd1694ee10f3085994c13ca4063e65161e696",
+        "workflows/owner-history.yml": "ce0ad030185993d59a25e3b279fbaf8b2d28f88e7058a0b75e24399b70c04899",
         "maintenance/owner-history.py": "3bd7ec348c4cdfa49bf152c26ac34884c763819d5f6571a19fc17e85404fac59",
-    }.items():
+        "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
+        "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
+    }
+    expected = {"ai-windows.yml", "import-antigravity.yml"}
+    expected.update(Path(name).name for name in reviewed if name.startswith("workflows/"))
+    check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
+          {item.name for item in workflow_dir.iterdir()} == expected, "Unexpected workflow set")
+    for relative, digest in reviewed.items():
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    importer = txt(root, ".github/workflows/import-antigravity.yml")
-    check(importer.split("on:\n", 1)[1].startswith("  workflow_dispatch:\n") and
-          not re.search(r"^  (?:push|schedule|pull_request(?:_target)?|workflow_run):", importer, re.M) and
-          all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
+    # Frozen: no autonomous events. The manual owner release is the sole
+    # in-repository caller of the Windows preflight. Keep this check stdlib-only.
+    sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
+    for name, raw in sources.items():
+        header, sep, _ = raw.partition("\npermissions:")
+        events = ["workflow_dispatch"]
+        if name == "ai-windows.yml":
+            events.insert(0, "workflow_call")
+        check(sep and header.count("\non:\n") == 1
+              and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
+              "Unexpected workflow trigger: " + name)
+        callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
+        check(callers == (["./.github/workflows/ai-windows.yml"] if name == "owner-preview.yml" else []),
+              "Unexpected reusable workflow reference: " + name)
+    importer = sources["import-antigravity.yml"]
+    check(all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
                                       "github.actor == github.repository_owner", "github.ref == 'refs/heads/main'",
                                       "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
           "Unexpected manual CLI import workflow")
-    workflow = txt(root, ".github/workflows/ai-windows.yml")
-    check("contents: read" in workflow and "contents: write" not in workflow and
-          "--ai-development" in workflow, "Expected read-only development workflow")
-    probe = txt(root, ".github/workflows/codex-native-login.yml")
-    triggers, _, policy = probe.partition("\npermissions:\n")
-    check(re.findall(r"^  ([a-z_]+):", triggers, re.M) == ["workflow_dispatch", "push"] and
-          "  push:\n    branches: [main]\n    paths:\n" in triggers and
-          policy.startswith("  contents: read\n\njobs:\n  probe:\n    if: github.ref == 'refs/heads/main'\n") and
-          not re.search(r"^[ \t]+permissions:", probe, re.M) and
-          "persist-credentials: false" in probe and "persist-credentials: true" not in probe,
-          "Unexpected Codex candidate workflow")
+    workflow = sources["ai-windows.yml"]
+    check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
+          and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
+          "Expected reusable read-only development workflow")
 
 
 def source_check(root: Path) -> dict:

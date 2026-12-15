@@ -213,7 +213,6 @@ class ReleasePackageTests(unittest.TestCase):
     def test_development_workflow_roles_are_checked_independently(self):
         check = runpy.run_path(str(ROOT / ".github/maintenance/02-compatibility.py"))["check_workflows"]
         directory = self.root / ".github/workflows"
-        probe = directory / "codex-native-login.yml"
         for workflow in (ROOT / ".github/workflows").iterdir():
             (directory / workflow.name).write_bytes(workflow.read_bytes())
         # Our synthetic checkout includes an unrelated release workflow.
@@ -222,29 +221,57 @@ class ReleasePackageTests(unittest.TestCase):
         (directory / "release.yml").unlink()
         maintenance = directory.parent / "maintenance"
         maintenance.mkdir(exist_ok=True)
-        for script in ("owner-preview.py", "owner-history.py"):
+        controllers = {"owner-preview": "owner-preview.py", "owner-history": "owner-history.py",
+                       "update-cherry-models": "update-cherry-models.mjs"}
+        for script in controllers.values():
             (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
         check(self.root)
-        for name in ("owner-preview", "owner-history"):
-            for script in (directory / (name + ".yml"), maintenance / (name + ".py")):
+        for name, controller in controllers.items():
+            for script in (directory / (name + ".yml"), maintenance / controller):
                 before = script.read_bytes()
-                self.assertIn(b"workflow_dispatch", before)
-                script.write_bytes(before.replace(b"workflow_dispatch", b"push"))
+                script.write_bytes(before + b"\n# unreviewed change\n")
                 with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
                     check(self.root)
                 script.write_bytes(before)
-        source = probe.read_text(encoding="utf-8")
-        for before, after in (("contents: read", "contents: write"),
-                              ("branches: [main]", "branches: [test]"),
-                              ("persist-credentials: false", "persist-credentials: true"),
-                              ("workflow_dispatch:", "workflow_run:")):
+        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml"):
+            old = directory / retired
+            old.write_bytes(b"name: retired\n")
+            with self.subTest(retired=retired), self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
+                check(self.root)
+            old.unlink()
+        windows = directory / "ai-windows.yml"
+        source = windows.read_bytes()
+        for before, after, error in (
+            (b"contents: read", b"contents: write", "Expected reusable read-only"),
+            (b"workflow_call:", b"workflow_run:", "Unexpected workflow trigger"),
+            (b"workflow_dispatch:", b"workflow_dispatch:\n  push:", "Unexpected workflow trigger"),
+            (b"workflow_dispatch:", b"schedule:", "Unexpected workflow trigger"),
+            (b"  windows:\n", b"  windows:\n    uses: ./.github/workflows/other.yml\n",
+             "Unexpected reusable workflow reference"),
+        ):
             with self.subTest(change=after):
-                probe.write_text(source.replace(before, after), encoding="utf-8")
-                with self.assertRaisesRegex(RuntimeError, "Unexpected Codex candidate"):
+                windows.write_bytes(source.replace(before, after))
+                with self.assertRaisesRegex(RuntimeError, error):
                     check(self.root)
-        probe.unlink()
+        windows.write_bytes(source)
+        (directory / "update-cherry-models.yml").unlink()
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
+
+    def test_frozen_manual_triggers_and_only_local_release_caller(self):
+        import yaml
+        manual = {"owner-preview.yml", "owner-history.yml", "import-antigravity.yml", "update-cherry-models.yml"}
+        paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
+        self.assertEqual(set(paths), manual | {"ai-windows.yml"})
+        callers = []
+        for name, path in paths.items():
+            wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
+            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call"}
+            self.assertEqual(set(wf["on"]), events, name)
+            for job, spec in wf["jobs"].items():
+                if "uses" in spec:
+                    callers.append((name, job, spec["uses"]))
+        self.assertEqual(callers, [("owner-preview.yml", "preflight", "./.github/workflows/ai-windows.yml")])
 
     def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
         # cyaml and its native accelerator are optional for safe_load.

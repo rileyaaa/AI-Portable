@@ -162,32 +162,16 @@ class Refresh(unittest.TestCase):
         for name, record in rc.PREVIOUS.items():
             self.assertEqual(self.assets[record[0]], self.item(name, record))
 
-    def test_manual_only(self):
-        raw = (ROOT / ".github/workflows/owner-refresh-rc1.yml").read_text(encoding="utf8")
-        wf = yaml.load(raw, Loader=yaml.BaseLoader)
-        self.assertEqual(list(wf["on"]), ["workflow_dispatch"])
-        self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["authorized"]["default"], "false")
-        self.assertEqual(wf["permissions"], {})
-        for name, job in wf["jobs"].items():
-            self.assertEqual(job["permissions"], {"contents": {"targeted": "read", "replace": "write"}[name]})
-            for marker in (rc.REPO, "workflow_dispatch", "github.event.repository.private",
-                           "refs/heads/main", "1426337408", "122988789", "github.triggering_actor"):
-                self.assertIn(marker, job["if"])
-        self.assertEqual(wf["jobs"]["replace"]["needs"], "targeted")
-        self.assertIn("&& inputs.authorized &&", wf["jobs"]["replace"]["if"])
-        targeted = wf["jobs"]["targeted"]
-        self.assertNotIn("inputs.authorized", targeted["if"])
-        smoke, build = targeted["steps"][-2:]
-        self.assertNotIn("if", smoke)
-        self.assertIn("tests/test_rc1_bundle.py --preflight", smoke["run"])
-        self.assertIn("$bat -or $LASTEXITCODE", smoke["run"])
-        self.assertEqual(build["if"], "success() && inputs.authorized")
-        self.assertIn("needs.targeted.result == 'success'", wf["jobs"]["replace"]["if"])
-        self.assertIn("needs.targeted.outputs.digest != ''", wf["jobs"]["replace"]["if"])
-        self.assertIn("tool/package-release.py", build["run"])
-        self.assertNotIn("upload-artifact", raw)
-        self.assertNotIn("secrets.", raw)
-        self.assertEqual(raw.count("GH_TOKEN:"), 1)
+    def test_refresh_workflow_retired(self):
+        directory = ROOT / ".github/workflows"
+        self.assertNotIn("owner-refresh-rc1.yml", {path.name for path in directory.iterdir()})
+        for path in directory.iterdir():
+            if path.suffix not in (".yml", ".yaml"):
+                continue
+            with self.subTest(workflow=path.name):
+                workflow = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
+                self.assertNotIn("refresh-rc1.py", str(workflow).casefold())
+                self.assertNotIn("owner-refresh-rc1.yml", str(workflow).casefold())
 
 
 if __name__ == "__main__":

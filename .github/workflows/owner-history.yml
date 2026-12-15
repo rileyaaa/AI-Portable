@@ -1,4 +1,4 @@
-name: Owner • clear earlier Actions runs
+name: "5. 預覽與清理舊 Actions 執行紀錄"
 run-name: "${{ inputs.delete && 'Delete earlier Actions runs (owner confirmed)' || 'Preview earlier Actions runs (no deletion)' }}"
 
 on:

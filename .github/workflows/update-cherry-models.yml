@@ -1,4 +1,4 @@
-name: AI API - Update Cherry model catalog
+name: "4. 更新 Cherry 模型資料庫到查詢 BAT"
 on:
   workflow_dispatch:
 

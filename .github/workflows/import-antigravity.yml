@@ -1,4 +1,4 @@
-name: 手动入库 Antigravity CLI
+name: "3. 匯入指定版本的 Google Antigravity"
 on:
   workflow_dispatch:
     inputs:

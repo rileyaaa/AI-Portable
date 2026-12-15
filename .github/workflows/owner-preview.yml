@@ -1,4 +1,4 @@
-name: AI Portable｜本人手動發布測試版
+name: "1. 打包並發佈 AI Portable 私有測試版"
 on:
   workflow_dispatch:
     inputs:
