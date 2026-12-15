@@ -1,0 +1,74 @@
+name: AI API - Update Cherry model catalog
+on:
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: cherry-model-catalog-main
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    permissions:
+      contents: write
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Checkout updater and BAT
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 1
+          lfs: false
+          sparse-checkout: |
+            .github/maintenance/update-cherry-models.mjs
+            Version_History/AI_API_Get_Models_Cherry_Rules.bat
+          sparse-checkout-cone-mode: false
+
+      - name: Refresh embedded model catalog and aliases
+        shell: pwsh
+        run: node .github/maintenance/update-cherry-models.mjs
+
+      - name: Validate embedded Windows PowerShell syntax
+        shell: powershell
+        run: |
+          $target = 'Version_History/AI_API_Get_Models_Cherry_Rules.bat'
+          $text = [IO.File]::ReadAllText((Resolve-Path $target))
+          $matches = [regex]::Matches($text, '(?m)^>+ "%AI_MODELS_B64%" echo ([A-Za-z0-9+/=]+)\r?$')
+          if ($matches.Count -eq 0) { throw 'Missing embedded PowerShell' }
+          $base64 = ($matches | ForEach-Object { $_.Groups[1].Value }) -join ''
+          $source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($base64))
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | ForEach-Object { Write-Host $_.Message }; throw 'PowerShell syntax validation failed' }
+          Write-Host 'Windows PowerShell syntax validated.'
+
+      - name: Commit only the updated BAT
+        shell: pwsh
+        run: |
+          $target = 'Version_History/AI_API_Get_Models_Cherry_Rules.bat'
+          $changes = @(git diff --name-only)
+          if ($LASTEXITCODE -ne 0) { throw 'git diff failed' }
+          if ($changes.Count -eq 0) {
+            Write-Host 'Cherry model catalog already up to date.'
+            exit 0
+          }
+          if ($changes.Count -ne 1 -or $changes[0] -ne $target) { throw 'Unexpected changed files' }
+          git -c core.whitespace=cr-at-eol diff --check -- $target
+          if ($LASTEXITCODE -ne 0) { throw 'git diff check failed' }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- $target
+          if ($LASTEXITCODE -ne 0) { throw 'git add failed' }
+          git commit -m 'chore: refresh embedded Cherry Studio model catalog'
+          if ($LASTEXITCODE -ne 0) { throw 'git commit failed' }
+          git push origin HEAD:refs/heads/main
+          if ($LASTEXITCODE -ne 0) { throw 'git push failed; check main and re-run' }
