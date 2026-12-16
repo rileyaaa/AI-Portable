@@ -48,6 +48,7 @@ internal static class Fixture {
             }
             if (args.Length == 1 && args[0] == "models") {
                 Check(File.Exists(state), "models before auth");
+                if (File.Exists(Path.Combine(home, "synthetic-catalog-unavailable.fixture"))) return 61;
                 Console.WriteLine("fixture-low    Fixture Model (Low)");
                 Console.WriteLine("fixture-high   Fixture Model (High)");
                 return 0;

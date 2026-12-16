@@ -135,6 +135,24 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(menu.session_args(["--model=z"], menu.Preferences("demo", "high")),
                          ["--sandbox", "--model=z"])
 
+    def test_catalog_failure_only_clears_saved_model_on_explicit_choice(self):
+        prefs = menu.Preferences("demo-high", "high", "plan", "http://127.0.0.1:1080", screen="default")
+        self.session.save(prefs)
+        before = self.session.config.read_bytes()
+        self.session.native = Mock(return_value=0)
+        for default in ("", "0"):
+            self.session.save(prefs)
+            with (self.subTest(read=default),
+                  patch.object(self.session, "available_models", return_value={}),
+                  patch("builtins.input", side_effect=["2", default, "0"])):
+                self.assertEqual(self.session.guided(settings=True), menu.BACK)
+                self.assertEqual(self.session.config.read_bytes(), before)
+        with (patch.object(self.session, "available_models", return_value={}),
+              patch("builtins.input", side_effect=["2", "1", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(menu.Preferences.read(self.session.config), menu.replace(prefs, model="", effort=""))
+        self.assertTrue(all(c.args[0] == ["login", "--status"] for c in self.session.native.call_args_list))
+
     def test_proxy_custom_port_url_cancel_and_disable(self):
         for inputs, expected in ((["2", "65536", "7890"], "http://127.0.0.1:7890"),
                                  (["2", "socks5://127.0.0.1:1080"], "socks5://127.0.0.1:1080"),

@@ -596,6 +596,44 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     check(prefs.is_file(), "Explicit defaults weren't saved")
 
 
+def model_catalog_unavailable(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "synthetic-login.fixture").write_bytes(b"inert auth status")
+    (profile / "synthetic-catalog-unavailable.fixture").write_bytes(b"return an offline list error")
+    prefs = profile / "menu.json"
+    saved = {"model":"fixture-high", "effort":"high", "mode":"plan", "proxy":"http://127.0.0.1:1080",
+             "workspace":".", "screen":"default"}
+    original = json.dumps(saved, ensure_ascii=True).encode()
+    prefs.write_bytes(original)
+    with Console(root, env, columns=110, codepage=936) as console:
+        console.need("AI Portable")
+        console.send("G")
+        console.need("模型与思考强度")
+        console.send("2")
+        console.need("未更改已保存的模型")
+        console.need("回车=0")
+        console.send("")
+        console.need("模型与思考强度：fixture-high")
+        check(prefs.read_bytes() == original, "Enter while the catalog was unavailable reset the previous model")
+        console.send("2")
+        console.need("回车=0")
+        console.send("1")
+        console.need("已保存设置")
+        check(json.loads(prefs.read_bytes()) == dict(saved, model="", effort=""),
+              "Explicit default choice changed unrelated settings or failed to clear the model")
+        console.send("0")
+        console.need("AI Portable")
+        console.send("0")
+        console.finish()
+        check(b"FIXTURE_SESSION" not in console.text and b"FIXTURE_MANUAL_AUTH_READY" not in console.text,
+              "Catalog recovery must not start a model session or login")
+    check(not list(host.iterdir()), "catalog recovery wrote to the synthetic host")
+    print("PASS Windows BAT keeps the chosen model on catalog failure and Enter; explicit default resets only "
+          "the model and thinking level; offline provider fixture", flush=True)
+
+
 def official_diagnostics_recovery(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1298,15 +1336,18 @@ if __name__ == "__main__":
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
-                          ["--official-diagnostics-recovery"]):
-        official = bool(sys.argv[1:]) and sys.argv[1] not in ("--renderer-selector", "--direct-resume-renderer")
+                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"]):
+        official = bool(sys.argv[1:]) and sys.argv[1] not in (
+            "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--official-diagnostics-recovery"]:
+            if sys.argv[1:] == ["--catalog-unavailable"]:
+                model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--official-diagnostics-recovery"]:
                 official_diagnostics_recovery(root, host)
             elif sys.argv[1:] == ["--direct-resume-renderer"]:
                 direct_resume_display(root, host)

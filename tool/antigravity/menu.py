@@ -990,8 +990,8 @@ class Session:
         print("\n正在查询 Google 官方模型列表…", flush=True)
         groups = self.available_models()
         if not groups:
-            say("未取得可识别的模型列表，不套用旧模型或思考强度。")
-            numbered("模型与思考强度", ["沿用官方设置（进入后用 /model 或 /effort 选择）"])
+            say("暂时无法读取官方模型列表，未更改已保存的模型和思考强度。")
+            numbered("模型与思考强度", ["主动切回官方设置（可在会话内用 /model 或 /effort 选择）"], default=0)
             return ""
         names = [label for _, label in groups]
         selected = numbered("模型（来源：Google 官方 agy models）",
