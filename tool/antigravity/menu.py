@@ -158,21 +158,42 @@ class Preferences:
             Path(name).unlink(missing_ok=True)
 
 
-def flags_and_command(args):
-    flags = set()
+def option_tokens_and_command(args):
+    options = []
     index = 0
     while index < len(args):
         arg = args[index]
         if arg == "--":
             break
         if not arg.startswith("-"):
-            return flags, index
+            return options, index
         name, separator, _ = arg.partition("=")
-        flags.add(name)
+        options.append(arg)
         if not separator and name in VALUE_FLAGS:
             index += 1
         index += 1
-    return flags, None
+    return options, None
+
+
+def flags_and_command(args):
+    options, command = option_tokens_and_command(args)
+    return {value.partition("=")[0] for value in options}, command
+
+
+def requests_quick_resume(args):
+    options, command = option_tokens_and_command(args)
+    if command is not None:
+        return False
+    enabled = False
+    for token in options:
+        name, separator, value = token.partition("=")
+        if name in HELP_FLAGS or name in ("--conversation", "--resume", "-r"):
+            return False  # Help or an explicit target owns the launch.
+        if name in ("--continue", "-c"):
+            if separator and value.casefold() not in ("true", "false"):
+                return False  # Leave unfamiliar values to the official parser.
+            enabled = not separator or value.casefold() == "true"
+    return enabled
 
 
 def read_only_model_help(args):
@@ -1198,7 +1219,7 @@ class Session:
                 and result.stdout.strip() == b"No saved conversations found.")
 
     def stop_empty_resume(self, args):
-        if args not in (["--continue"], ["-c"]):
+        if not requests_quick_resume(args):
             return False
         self.require_workspace()
         if not self.known_empty_history():

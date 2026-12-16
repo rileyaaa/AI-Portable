@@ -1360,6 +1360,26 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertIsNone(self.session.start(["--continue"]))
         self.skill_sync.assert_not_called()
 
+    def test_quick_resume_detects_real_flags_even_with_other_launch_options(self):
+        self.history_empty.return_value = True
+        for args in (["--continue", "--mode", "plan"], ["--model", "fixture", "-c"],
+                     ["--continue=true", "--settings", '{"colorScheme":"terminal"}'],
+                     ["--mode", "plan", "-c=false", "-c"], ["--continue", "--print", "finish the draft"]):
+            with (self.subTest(args=args),
+                  patch.object(self.session, "authorized", side_effect=AssertionError("do not sign in"))):
+                self.assertEqual(self.session.dispatch(args), 2)
+        self.assertEqual(self.history_empty.call_count, 5)
+
+    def test_quick_resume_does_not_read_history_for_prompt_values_or_other_targets(self):
+        for args in (["--print", "--continue"], ["--prompt-interactive", "-c"], ["--", "--continue"],
+                     ["--continue=false"], ["--continue", "-c=false"],
+                     ["--continue=invalid"], ["--continue", "--conversation", "chosen-id"],
+                     ["--continue", "--resume", "chosen-id"], ["--continue", "--version"],
+                     ["conversations", "list", "--continue"]):
+            with self.subTest(args=args):
+                self.assertFalse(self.session.stop_empty_resume(args))
+        self.history_empty.assert_not_called()
+
     def test_missing_workspace_does_not_lock_out_account_or_redirect_tasks(self):
         menu.Preferences(workspace="removed").save(self.session.config)
         stale = menu.Session(self.root, self.home, self.work)

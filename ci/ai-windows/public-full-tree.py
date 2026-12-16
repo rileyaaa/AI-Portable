@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "1ea2134bb67504fd304a22cf1e8a6f5d84961a4ca3336ecb3003e8bd87703472"
-CLEANER_SHA256 = "2c6a3e86b8efd150b38d38e01f10eac26b31b76ccce342d9d2468caa9428035c"
+TREE_SHA256 = "11fe84e933280ec42f96dd2fb3fb0cd130224657109eb302fe24c57db12980c2"
+CLEANER_SHA256 = "e9f0d51eec0ba1b8ac4c4d7ad6db5b8c7efb776941b9fc8be48ec4c93cfd2550"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
@@ -39,7 +39,7 @@ OVERLAY = {
     "run-codex.ps1": ("run-codex.ps1", "7064efd6ddaaf4cf752124a5b1bc259720b24059"),
     "tool/codex-manual-login.py": ("tool/codex-manual-login.py", "5dcdccd87d1cf1cc3f5c565f278d16075aef76f6"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
-    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "c168ef5d985cde3eacadc2098a0a80b397aa1a7a"),
+    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "c572962b7540ed8972b5bd0ce7b9fba15e716c49"),
     "tool/antigravity-core.ps1": ("tool/antigravity-core.ps1", "9f03202d031a4f9e21d295711da5ef4915e3c547"),
     "tool/portable-reset.py": ("tool/portable-reset.py", "bda8b2e48f6e1c0ce7f4280f9d533804d0b7ed46"),
     "tool/automation/start-browser.ps1": ("tool/automation/start-browser.ps1", "a84097b3a64e35867bb0b30a92ed8aa7336b4fdc"),
