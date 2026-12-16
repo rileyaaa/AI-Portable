@@ -97,6 +97,7 @@ def main_child(root, cp):
     enter = (0x0D, 0x1C, 13, 0)
     quit_key = (0x30, 0x0B, ord("0"), 0)
     mode = wt.DWORD()
+    control_marker = "OWNED-CONHOST-CLIPBOARD-CONTROL-ONLY"
     marker = retry["MARKER"]
     profile = root / "antigravity/home"
     prefs = profile / "menu.json"
@@ -124,13 +125,13 @@ def main_child(root, cp):
         control_path = root / "owned-clipboard-control.bat"
         control_path.write_bytes(('@echo off\r\nsetlocal\r\nset "X="\r\n'
             'set /p "X=OWNED_PASTE_READY: "\r\n'
-            f'if "%X%"=="{marker}" (echo OWNED_PASTE_OK) else echo OWNED_PASTE_EMPTY\r\n').encode("ascii"))
+            f'if "%X%"=="{control_marker}" (echo OWNED_PASTE_OK) else echo OWNED_PASTE_EMPTY\r\n').encode("ascii"))
         current = run_batch(control_path.name)
         check(wait(lambda v: "OWNED_PASTE_READY" in v), "classic control did not display its input prompt")
         if not got_focus(window):
             print(f"AGY_CLIPBOARD cp={cp} status=NO_FOREGROUND_AT_CONTROL nothing_sent=1", flush=True)
             return
-        owned_clipboard(window, marker)
+        owned_clipboard(window, control_marker)
         touched = True
         paste(window)
         time.sleep(.6)
@@ -156,6 +157,9 @@ def main_child(root, cp):
             check(K.GetConsoleMode(keyboard, c.byref(mode)), "cannot read actual prompt modes")
             hidden = not mode.value & 4
             check(got_focus(window), "owned input window lost foreground")
+            check(marker not in win["visible_console"]().decode("utf-8", "replace"),
+                  "auth-only marker present in old scrollback before paste")
+            owned_clipboard(window, marker)
             sent.set()
             paste(window)
             time.sleep(.6)
@@ -163,9 +167,12 @@ def main_child(root, cp):
             keys(enter)
             result = wait(lambda v: "AGY-AUTH-EXIT" in v or "AGY-AUTH-CANCEL" in v, seconds=45)
             observed = "AGY-AUTH-EXIT" in result and hit.is_set()
-            unprinted = marker not in result and marker not in visible_before
+            pre_submit_echo = marker in visible_before
+            refusal_echo = marker in result
+            unprinted = not (pre_submit_echo or refusal_echo)
             print(f"AGY_CLIPBOARD cp={cp} status=NATIVE_RESULT baseline_control=1 native_proxy={observed} "
-                  f"hidden_input={hidden} marker_not_echoed={unprinted}", flush=True)
+                  f"hidden_input={hidden} pre_submit_echo={pre_submit_echo} refusal_echo={refusal_echo} "
+                  f"auth_marker_not_echoed={unprinted}", flush=True)
             if "AGY-AUTH-EXIT" in result:
                 keys(enter)
             check(wait(lambda v: "Google 设置" in v and "S=重新开始会话" in v, seconds=15),

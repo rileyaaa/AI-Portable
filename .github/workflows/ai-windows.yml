@@ -483,7 +483,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-official-clipboard-1250-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-official-clipboard-independent-sentinels-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-official-clipboard-input.py
             if ($LASTEXITCODE) { throw 'Owned native Google clipboard probe failed' }
             exit 0
