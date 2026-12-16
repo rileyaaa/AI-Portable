@@ -14,6 +14,31 @@ internal static class Fixture {
     static extern IntPtr CreateFileW(string path, uint access, uint share, IntPtr security, uint open, uint flags, IntPtr template);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorInfo {
+        public uint Size;
+        [MarshalAs(UnmanagedType.Bool)] public bool Visible;
+    }
+    [DllImport("kernel32.dll")] static extern bool GetConsoleCursorInfo(IntPtr handle, out CursorInfo info);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCursorInfo(IntPtr handle, ref CursorInfo info);
+
+    static CursorInfo Cursor(bool write, CursorInfo requested) {
+        // Quiet status has stdout redirected, so query its real shared console.
+        IntPtr output = CreateFileW("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        Check(output != new IntPtr(-1), "open cursor console");
+        try {
+            if (write) Check(SetConsoleCursorInfo(output, ref requested), "change test-owned cursor");
+            CursorInfo current;
+            Check(GetConsoleCursorInfo(output, out current), "read console cursor");
+            return current;
+        } finally {
+            CloseHandle(output);
+        }
+    }
+    static string CursorText(CursorInfo info) {
+        return info.Size.ToString() + ":" + (info.Visible ? "visible" : "hidden");
+    }
+
     static uint InputMode(bool set, uint requested) {
         IntPtr input = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
         Check(input != new IntPtr(-1), "open console input");
@@ -53,11 +78,18 @@ internal static class Fixture {
             Check(Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == "1" && Env("AGY_CLI_DISABLE_AUTO_UPDATE") == "true", "token/update");
             string state = Path.Combine(home, "synthetic-login.fixture");
             string mutated = Path.Combine(home, "synthetic-console-mode-before.fixture");
+            string oldCursor = Path.Combine(home, "synthetic-console-cursor-before.fixture");
             bool extraEffort = File.Exists(Path.Combine(home, "synthetic-extra-effort.fixture"));
             string proxy = Env("HTTPS_PROXY");
             Check(proxy == Env("HTTP_PROXY") && proxy == Env("ALL_PROXY"), "proxy agreement");
             Check(proxy == "" || proxy == "http://127.0.0.1:1080" || proxy == "http://127.0.0.1:18765", "proxy source");
             if (args.Length == 2 && args[0] == "login" && args[1] == "--status") {
+                if (File.Exists(oldCursor)) {
+                    string observed = CursorText(Cursor(false, new CursorInfo()));
+                    File.WriteAllText(Path.Combine(home, "synthetic-console-cursor-after.fixture"),
+                                      observed == File.ReadAllText(oldCursor, Encoding.ASCII) ? "restored" : "still-mutated",
+                                      Encoding.ASCII);
+                }
                 if (File.Exists(mutated)) {
                     uint before = UInt32.Parse(File.ReadAllText(mutated, Encoding.ASCII));
                     bool recovered = InputMode(false, 0) == before &&
@@ -112,6 +144,15 @@ internal static class Fixture {
                   (extraEffort && model == "fixture-xhigh"), "unsupported model/effort");
             if (resume) Console.WriteLine("FIXTURE_RESUME");
             Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));
+            if (File.Exists(Path.Combine(home, "synthetic-console-cursor-error.fixture"))) {
+                CursorInfo before = Cursor(false, new CursorInfo());
+                CursorInfo changed = new CursorInfo();
+                changed.Visible = !before.Visible;
+                changed.Size = before.Size == 31 ? 47u : 31u;
+                Check(CursorText(Cursor(true, changed)) == CursorText(changed), "fixture cursor mutation");
+                File.WriteAllText(oldCursor, CursorText(before), Encoding.ASCII);
+                return 39;  // Simulate a renderer without the chance to restore the cursor.
+            }
             if (File.Exists(Path.Combine(home, "synthetic-console-error.fixture"))) {
                 uint initial = InputMode(false, 0);
                 Check((initial & 4) != 0, "input echo starts enabled");
