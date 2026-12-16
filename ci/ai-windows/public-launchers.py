@@ -658,6 +658,46 @@ def official_moved_work_file_options(root, host):
           "original Google version remains readable without an account", flush=True)
 
 
+def execution_mode_selection(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "synthetic-login.fixture").write_bytes(b"inert auth status")
+    prefs = profile / "menu.json"
+    saved = {"model": "", "effort": "", "mode": "plan", "proxy": "http://127.0.0.1:1080",
+             "workspace": ".", "screen": "default"}
+    original = json.dumps(saved).encode()
+    prefs.write_bytes(original)
+
+    # Same real launcher, same profile: Enter keeps plan; explicit 1 resets it.
+    for answer, chosen in (("", "plan"), ("1", "default")):
+        with Console(root, env, columns=110, codepage=936) as console:
+            console.need("AI Portable")
+            console.send("G")
+            console.need("执行模式：plan")
+            console.send("3")
+            console.need("仅规划 (plan)")
+            console.need("回车=2")
+            console.send(answer)
+            if chosen == "plan":
+                console.need("已保留当前执行模式")
+                check(prefs.read_bytes() == original, "preserving mode rewrote the saved profile")
+            else:
+                console.need("已保存设置")
+                check(json.loads(prefs.read_bytes()) == dict(saved, mode=""), "mode reset changed other settings")
+            console.send("0")
+            console.need("AI Portable")
+            console.send("2")
+            console.need("FIXTURE_MODE " + chosen)
+            console.need("FIXTURE_SESSION model=default proxy=http://127.0.0.1:1080")
+            console.send("finish")
+            console.finish()
+            check(b"FIXTURE_MANUAL_AUTH_READY" not in console.text, "mode selection triggered login")
+    check(not list(host.iterdir()), "mode selection wrote to the synthetic host")
+    print("PASS Windows BAT: Enter retained plan with no profile write and passed --mode plan; "
+          "explicit official default removed the mode flag only; no live account or session", flush=True)
+
+
 def model_catalog_selection(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1453,9 +1493,10 @@ if __name__ == "__main__":
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
-                          ["--official-moved-work-file-options"]):
+                          ["--official-moved-work-file-options"], ["--execution-mode-selection"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
-            "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection")
+            "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
+            "--execution-mode-selection")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -1464,6 +1505,8 @@ if __name__ == "__main__":
             fixture(root, host, official=official)
             if sys.argv[1:] == ["--official-moved-work-file-options"]:
                 official_moved_work_file_options(root, host)
+            elif sys.argv[1:] == ["--execution-mode-selection"]:
+                execution_mode_selection(root, host)
             elif sys.argv[1:] == ["--catalog-selection"]:
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:

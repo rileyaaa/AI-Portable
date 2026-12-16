@@ -57,12 +57,24 @@ internal static class Fixture {
             Check(GetConsoleCP() == 65001 && GetConsoleOutputCP() == 65001, "UTF-8 not applied before launch");
             bool resume = args.Length > 0 && args[args.Length - 1] == "--continue";
             int count = args.Length - (resume ? 1 : 0);
-            string model = count == 7 && args[5] == "--model" ? args[6] : "default";
-            Check((count == 5 || count == 7) && args[0] == "--log-file"
+            Check(count >= 5 && args[0] == "--log-file"
                 && Norm(args[1]) == Path.Combine(Norm(Env("TEMP")), "agy.log")
                 && args[2] == "--sandbox" && args[3] == "--settings"
                 && (args[4] == "{\"altScreenMode\":\"always\"}" ||
                     args[4] == "{\"altScreenMode\":\"default\"}"), "arguments");
+            int option = 5;
+            string model = "default", mode = "default";
+            if (option + 1 < count && args[option] == "--model") {
+                model = args[option + 1];
+                option += 2;
+            }
+            if (option + 1 < count && args[option] == "--mode") {
+                mode = args[option + 1];
+                Check(mode == "plan" || mode == "accept-edits" || mode == "auto", "unknown explicit mode");
+                option += 2;
+            }
+            Check(option == count, "unexpected option");
+            Console.WriteLine("FIXTURE_MODE " + mode);
             Console.WriteLine("FIXTURE_RENDERER " + (args[4].Contains("\"always\"") ? "always" : "default"));
             File.WriteAllText(args[1], "synthetic log", Encoding.ASCII);
             Check(model == "default" || model == "fixture-high", "unsupported model/effort");

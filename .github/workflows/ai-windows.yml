@@ -257,6 +257,14 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-execution-mode-selection-v1')) {
+            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_execution_mode_enter_preserves_selected_mode_until_explicit_reset GoogleMenuTest.test_execution_mode_enter_explicitly_saves_first_run_defaults
+            if ($LASTEXITCODE) { throw 'Google execution-mode picker changed saved state' }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --execution-mode-selection
+            if ($LASTEXITCODE) { throw 'Windows execution-mode picker or launch argument regression' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-moved-work-file-options-v1')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_moved_project_is_rejected_before_a_relative_setting_is_opened
             if ($LASTEXITCODE) { throw 'Moved work directory read-boundary regression' }

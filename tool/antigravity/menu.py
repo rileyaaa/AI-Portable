@@ -1028,7 +1028,7 @@ class Session:
             "仅规划 (plan)",
             "自动接受工作区编辑 (accept-edits)",
             "自动模式 (auto，需账号和系统支持，可能自动批准操作)",
-        ])]
+        ], default=MODES.index(self.prefs.mode) + 1)]
 
     def confirm_start_settings(self):
         # The short credential status and models queries are separate from the
@@ -1121,7 +1121,11 @@ class Session:
                     if self.authorized(True) == 0:
                         self.save(replace(self.prefs, model=self.model_choice(), effort=""))
                 elif action == "3":
-                    self.save(replace(self.prefs, mode=self.execution_mode()))
+                    mode = self.execution_mode()
+                    if self.saved and mode == self.prefs.mode:
+                        say("已保留当前执行模式。")
+                    else:
+                        self.save(replace(self.prefs, mode=mode))
                 elif action == "4":
                     return self.menu()
                 elif action == "w" and self.unavailable:

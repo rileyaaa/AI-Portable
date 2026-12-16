@@ -72,6 +72,33 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.guided(), menu.BACK)
         call_cli.assert_called_once_with(["login", "--status"], quiet=True, timeout=menu.STATUS_SECONDS)
 
+    def test_execution_mode_enter_preserves_selected_mode_until_explicit_reset(self):
+        self.session.native = Mock(return_value=0)
+        for mode in ("plan", "accept-edits", "auto", ""):
+            with self.subTest(mode=mode):
+                prefs = menu.Preferences(mode=mode, proxy="http://127.0.0.1:1080", screen="default")
+                # Distinct original formatting detects unnecessary writes.
+                original = json.dumps(menu.asdict(prefs)).encode()
+                self.session.config.write_bytes(original)
+                self.session.prefs, self.session.saved = prefs, True
+                for answer in ("", "0"):
+                    with patch("builtins.input", side_effect=["3", answer, "0"]):
+                        self.assertEqual(self.session.guided(settings=True), menu.BACK)
+                    self.assertEqual(self.session.config.read_bytes(), original)
+                    self.assertEqual(self.session.prefs, prefs)
+                self.session.native.assert_not_called()
+        self.session.save(menu.replace(prefs, mode="plan"))
+        with patch("builtins.input", side_effect=["3", "1", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(menu.Preferences.read(self.session.config), prefs)
+        self.session.native.assert_not_called()
+
+    def test_execution_mode_enter_explicitly_saves_first_run_defaults(self):
+        self.assertFalse(self.session.config.exists())
+        with patch("builtins.input", side_effect=["3", "", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(menu.Preferences.inspect(self.session.config), (menu.Preferences(), True))
+
     def test_google_list_is_live_private_and_follows_selected_proxy(self):
         sample = b"demo-high    Demo (High)\r\ndemo-low    Demo (Low)\r\n"
         with (patch.object(self.session, "prepare"),
