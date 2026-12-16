@@ -596,7 +596,7 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     check(prefs.is_file(), "Explicit defaults weren't saved")
 
 
-def native_short_directory_probe(root, host):
+def real_short_directory(root):
     # Ask Windows for its real alias of this owned directory; do not create a
     # link or change NTFS policy when no short name was generated.
     short = k.GetShortPathNameW
@@ -608,9 +608,16 @@ def native_short_directory_probe(root, host):
     check(0 < written < len(text), "read native short spelling of fixture")
     alias = Path(text.value)
     if alias == path:
+        return None
+    check(alias.resolve() == path and not alias.is_symlink(), "expected the same regular Windows directory")
+    return alias
+
+
+def native_short_directory_probe(root, host):
+    alias = real_short_directory(root)
+    if alias is None:
         print("LIMIT no short filename generated for this disposable root; not a compatibility pass", flush=True)
         return
-    check(alias.resolve() == path and not alias.is_symlink(), "expected the same regular Windows directory")
     env = fixture_environment(host)
     version = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
     command = subprocess.list2cmdline([str(CMD), "/d", "/v:off", "/s", "/c"])
@@ -1366,6 +1373,21 @@ if __name__ == "__main__":
             host.mkdir()
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
+    elif sys.argv[1:] == ["--official-short-path-system-temp"]:
+        check(os.environ.get("GITHUB_ACTIONS") == "true", "disposable hosted Windows only")
+        system_temp = Path(os.environ["LOCALAPPDATA"]) / "Temp"
+        check(system_temp.is_dir() and system_temp.drive == WIN.drive,
+              "runner-local temporary directory on the system drive")
+        with tempfile.TemporaryDirectory(prefix="portable-short-", dir=system_temp) as sandbox:
+            folder = Path(sandbox)
+            root, host = folder / "AI 中文驗收", folder / "empty-host-profile"
+            root.mkdir()
+            host.mkdir()
+            if real_short_directory(root) is None:
+                print("LIMIT system-drive disposable folder has no Windows short alias; no launch attempted", flush=True)
+            else:
+                fixture(root, host, official=True)
+                native_short_directory_probe(root, host)
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],

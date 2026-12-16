@@ -254,8 +254,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-short-path-probe-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-short-path-probe
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-short-path-system-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-short-path-system-temp
             if ($LASTEXITCODE) { throw 'Native Windows short-name startup probe failed' }
             exit 0
           }
