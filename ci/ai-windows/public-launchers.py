@@ -412,6 +412,13 @@ def attached(codepage):
             rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
             os.write(display, f"FIXTURE_DIRECT_CODEX_TUI_RC={rc}\r\n".encode("ascii"))
             return
+        direct_codex_login = os.environ.pop("AI_PUBLIC_CODEX_IME_LOGIN", "")
+        if direct_codex_login:
+            check(direct_codex_login == "manual", "explicit fixture manual Codex login")
+            argv.extend(("--codex", "login"))
+            rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
+            os.write(display, f"FIXTURE_CODEX_LOGIN_RC={rc}\r\n".encode("ascii"))
+            return
         direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
         if direct_login:
             import signal
