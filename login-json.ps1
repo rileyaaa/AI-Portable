@@ -3168,6 +3168,12 @@ function Select-LoginJson {
     $accountIndex = 0
     while ($true) {
         $accountChoice = Read-Host "Select account (1-$($valid.Count), Enter=1)"
+        if ($null -eq $accountChoice) { throw '未收到账号选择，未导入账号。[LOGIN-SELECT-EOF]' }
+        # Match the Codex launcher numbered prompts. Credentials, model names,
+        # and any other free-form text are not normalized by this picker.
+        for ($digit = 0; $digit -lt 10; $digit++) {
+            $accountChoice = $accountChoice.Replace([char](0xFF10 + $digit), [char](0x30 + $digit))
+        }
         if ([string]::IsNullOrWhiteSpace($accountChoice)) { $accountChoice = "1" }
         if ([int]::TryParse($accountChoice, [ref]$accountIndex) -and $accountIndex -ge 1 -and $accountIndex -le $valid.Count) {
             break
