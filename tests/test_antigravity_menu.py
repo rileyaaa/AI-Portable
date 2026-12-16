@@ -753,6 +753,20 @@ class GoogleMenuTest(unittest.TestCase):
                 stale.native(["--continue"])
             self.assertEqual(run.call_count, 3)
 
+    def test_moved_project_is_rejected_before_a_relative_setting_is_opened(self):
+        menu.Preferences(workspace="moved").save(self.session.config)
+        unrelated = self.work / "display.json"
+        unrelated.write_bytes(b'{"colorScheme":"dark"}')
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(menu, "display_settings_file", side_effect=AssertionError("read the fallback project")) as read,
+              patch.object(stale, "native", side_effect=AssertionError("started the upstream process"))):
+            for args in (["--continue", "--settings", unrelated.name],
+                         ["--conversation", "disposable", "--settings=" + unrelated.name]):
+                with self.subTest(args=args), self.assertRaisesRegex(menu.PortableError, "按 W"):
+                    stale.dispatch(args)
+            read.assert_not_called()
+        self.assertEqual(unrelated.read_bytes(), b'{"colorScheme":"dark"}')
+
     def test_inaccessible_workspace_allows_reselection_without_redirecting_tasks(self):
         (self.work / "projects").write_text("no longer a directory", encoding="utf-8")
         for err in (None, PermissionError("unavailable")):

@@ -420,7 +420,7 @@ def display_settings_file(path):
     return json.dumps(json.loads(value), ensure_ascii=True, separators=(",", ":"))
 
 
-def check_file_options(args, work):
+def check_file_options(args, work, *, check_workspace=None):
     """Return approved argv with a fixed snapshot of any display override file."""
     normalized = list(args)
     i = 0
@@ -454,6 +454,10 @@ def check_file_options(args, work):
             continue
         if name == "--json-schema" and inline_schema(value):
             continue
+        # Account tools can use the base directory when a project moves, but
+        # a user's relative file options must never resolve in that fallback.
+        if check_workspace is not None:
+            check_workspace()
         try:
             if name == "--add-dir":
                 for directory in value.split(","):
@@ -856,7 +860,7 @@ class Session:
             return self.check()
         if args[0].startswith(("--antigravity-", "--gp-")):
             raise PortableError("未知 Antigravity 启动选项。")
-        args = check_file_options(args, self.work)
+        args = check_file_options(args, self.work, check_workspace=self.require_workspace)
         flags, position = flags_and_command(args)
         cmd = args[position] if position is not None else ""
         if cmd in ("install", "update"):

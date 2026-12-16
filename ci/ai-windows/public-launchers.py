@@ -629,6 +629,35 @@ def verify_native_short_directory(root, host, alias):
     print("PASS original Google version through real Windows BAT with an OS-issued short alias", flush=True)
 
 
+def official_moved_work_file_options(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    prefs = profile / "menu.json"
+    saved = b'{"model":"","effort":"","mode":"","proxy":"","workspace":"old-moved-project"}'
+    prefs.write_bytes(saved)
+    other = root / "work/display.json"
+    other.parent.mkdir(parents=True, exist_ok=True)
+    raw = b"unrelated document in the parent project"
+    other.write_bytes(raw)
+
+    def invoke(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+
+    task = invoke("--continue", "--settings", other.name)
+    check(task.returncode == 2 and "按 W 重新选择".encode() in task.stderr,
+          "moved work was not reported before processing its relative file option")
+    check(b"--settings" not in task.stderr and other.read_bytes() == raw, "resume inspected another work directory")
+    original = invoke("--version")
+    pin = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+    check(original.returncode == 0 and pin in original.stdout + original.stderr,
+          "official version probe should still work for a moved project")
+    check(prefs.read_bytes() == saved and not list(host.iterdir()), "diagnostic altered the profile or host")
+    print("PASS Windows BAT rejects a moved work directory before relative file validation; "
+          "original Google version remains readable without an account", flush=True)
+
+
 def model_catalog_selection(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1423,7 +1452,8 @@ if __name__ == "__main__":
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
-                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"]):
+                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
+                          ["--official-moved-work-file-options"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
@@ -1432,7 +1462,9 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--catalog-selection"]:
+            if sys.argv[1:] == ["--official-moved-work-file-options"]:
+                official_moved_work_file_options(root, host)
+            elif sys.argv[1:] == ["--catalog-selection"]:
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
