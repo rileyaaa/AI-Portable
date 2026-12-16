@@ -251,6 +251,7 @@ jobs:
             /ci/ai-windows/google-history-local.py
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/public-full-tree.py
+            /ci/ai-windows/portable-offline-npm.py
             /ci/ai-windows/portable-pdf-native.py
             /ci/ai-release/README.md
             /ci/ai-windows/fixture-agy.cs
@@ -267,6 +268,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-offline-npm-v1')) {
+            python -I -B -X utf8 ci/ai-windows/portable-offline-npm.py
+            if ($LASTEXITCODE) { throw 'Windows offline npm provider isolation failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-pdf-native-v1')) {
             python -I -B -X utf8 ci/ai-windows/portable-pdf-native.py
