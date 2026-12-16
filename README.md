@@ -243,6 +243,8 @@ Codex 登录菜单按回车选择 API，输入 0 返回；输入无效选项不�
 
 正常退出 Codex、Host 和相关工具后移动完整目录，再从新位置的 BAT 启动。受管理环境路径和生成配置会自动重建。自定义 `env.local.ps1`、模型指令、MCP 或插件中的绝对路径仍需核对，确认不会继续调用旧包或包外程序；启动器不会推测并改写这些用户配置。
 
+新便携包或只剩已封存会话时，`启动AI.bat --codex exec resume --last`（包括显式 `--all`）会返回 `[CODEX-RESUME-EMPTY]`，不会把提示发送到新会话。需要续聊可先恢复对应会话；开始新会话则明确运行 `启动AI.bat --codex exec`。
+
 如果搬移后，`启动AI.bat --codex exec resume --last` 提示 `[CODEX-RESUME-CWD]`，表示当前工作目录没有匹配的旧会话，本次没有另开对话。保留原会话文件和 SQLite 索引，启动器不会重写或清除它们。若本来就是要开始新会话，请明确运行 `启动AI.bat --codex exec`。
 
 同一台 Windows 电脑搬移整个便携目录后，如已知旧会话 ID，先完全退出 Codex，再明确选择修复该笔索引：

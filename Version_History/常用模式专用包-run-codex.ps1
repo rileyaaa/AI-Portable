@@ -2031,32 +2031,34 @@ function Resolve-PortableCliPath {
 }
 
 # The official non-interactive resume can silently create a new conversation
-# when --last finds no session in the current cwd (especially after relocation).
-# Fail the ordinary scoped form before native startup; never broaden it to --all
-# or rewrite the upstream state database to guess which history the user meant.
-function Test-PortableScopedExecResume {
+# when --last finds no session. Keep the user's explicit scope, but don't treat
+# positively empty active history as permission to start a new task.
+function Get-PortableExecLastResumeScope {
     param([string[]]$Arguments)
-    if ($Arguments.Count -lt 3 -or $Arguments[0] -cnotin @('exec','e')) { return $false }
+    if ($Arguments.Count -lt 3 -or $Arguments[0] -cnotin @('exec','e')) { return '' }
     $resume = $false
     $last = $false
+    $all = $false
     for ($i = 1; $i -lt $Arguments.Count; $i++) {
         $arg = $Arguments[$i]
         if ($arg -ceq '--') { break }
-        if ($arg -cin @('-h','--help','-V','--version')) { return $false }
+        if ($arg -cin @('-h','--help','-V','--version')) { return '' }
         if ($arg -cin @('-m','--model','-o','--output-last-message','--output-schema',
                        '-i','--image','--color','--thread-source','--cloud-env','--cyber-access-program')) {
             $i++
             continue
         }
         if (-not $resume -and -not $arg.StartsWith('-')) {
-            if ($arg -cne 'resume') { return $false }
+            if ($arg -cne 'resume') { return '' }
             $resume = $true
         } elseif ($resume) {
-            if ($arg -ceq '--all') { return $false } # explicit native scope, not the default
+            if ($arg -ceq '--all') { $all = $true }
             if ($arg -ceq '--last') { $last = $true }
         }
     }
-    return ($resume -and $last)
+    if (!($resume -and $last)) { return '' }
+    if ($all) { return 'all' }
+    return 'workspace'
 }
 
 function Get-PortableResumeWorkspaceWitness {
@@ -2328,9 +2330,14 @@ function Test-AndNormalizeCodexCliArgs {
 Remove-Item Env:CODEX_PORTABLE_MAINTENANCE_LAUNCHER -ErrorAction SilentlyContinue
 $CodexLaunchArgs = Test-AndNormalizeCodexCliArgs -InputArgs $CodexLaunchArgs
 
-if (Test-PortableScopedExecResume -Arguments @($CodexLaunchArgs)) {
+$lastResumeScope = Get-PortableExecLastResumeScope -Arguments @($CodexLaunchArgs)
+if ($lastResumeScope) {
     $witness = Get-PortableResumeWorkspaceWitness -SessionHome $env:CODEX_HOME -Workspace $PortableWork
-    if ($witness -eq 'other') {
+    if ($witness -eq 'empty') {
+        Write-Host '未续聊：目前没有可续用的未封存会话。本次没有发送提示或新建对话。可先恢复已封存会话，或用 codex exec 明确开始新对话。[CODEX-RESUME-EMPTY]' -ForegroundColor Yellow
+        exit 2
+    }
+    if ($lastResumeScope -eq 'workspace' -and $witness -eq 'other') {
         Write-Host '未续聊：现有会话都在其他工作目录下；便携目录搬移后也会出现这种情况。本次没有新建对话，也未修改历史或数据库。要开始新对话，请明确运行 codex exec。[CODEX-RESUME-CWD]' -ForegroundColor Yellow
         exit 2
     }
