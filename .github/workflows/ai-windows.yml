@@ -288,7 +288,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-after-move-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-after-move-index-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-resume-after-move.py
             if ($LASTEXITCODE) { throw 'Native Codex resume after Windows relocation failed' }
             exit 0

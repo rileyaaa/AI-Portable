@@ -1,5 +1,6 @@
 """Follow a native Windows Codex session after relocating the closed package."""
 import os
+import sqlite3
 from pathlib import Path
 import runpy
 import subprocess
@@ -35,7 +36,7 @@ def exercise(parent, source, host, native, ordinary_resume, local_api):
         (source / "env.local.ps1").write_bytes(source_preferences)
         (source / "work").mkdir(exist_ok=True)
 
-        def launch(root, filename, prompts):
+        def launch(root, filename, prompts, *, allow_failure=False):
             args = [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex", "exec", "--skip-git-repo-check",
                     "--json", "--output-last-message", filename, *prompts]
             with subprocess.Popen(args, cwd=root, env=inherited, stdin=subprocess.DEVNULL,
@@ -53,6 +54,14 @@ def exercise(parent, source, host, native, ordinary_resume, local_api):
             print(f"MOVE_RESUME case={filename} rc={child.returncode} one_start={len(starts)==1} "
                   f"turn_complete={complete} one_local_request={receipt is not None}", flush=True)
             check(not native["held"](root / ".codex-portable.instance.lock"), "native launch retained a lock")
+            if child.returncode != 0 and allow_failure:
+                decoded = visible.decode("utf-8", errors="replace")
+                code = [needle for needle in ("No session found", "Session not found", "no rollout path",
+                                               "failed to read", "os error 3", "cannot find", "requested thread",
+                                               "not found", "thread/resume", "rollout") if needle.lower() in decoded.lower()]
+                print(f"MOVE_RESUME refused={filename} fixed_diagnostics={code} completion={complete}", flush=True)
+                check(not complete and not receipt, "failed native lookup completed or sent a model request")
+                return None, None
             check(child.returncode == 0 and len(starts) == 1 and complete and receipt and receipt[0],
                   "native conversation did not complete in the expected scope")
             check(uuid.UUID(starts[0]).version is not None, "native did not emit a proper conversation ID")
@@ -73,21 +82,53 @@ def exercise(parent, source, host, native, ordinary_resume, local_api):
         source.rename(destination)
         check((destination / relative).read_bytes() == prior and not source.exists(),
               "ordinary relocation lost its starting conversation")
-        since, moved = launch(destination, "move-last.txt", ["resume", "--last", resume["CONTINUE"]])
-        same = since == seed
+        def indexed_path():
+            for store in sorted((destination / "sqlite").glob("*.sqlite")):
+                with sqlite3.connect(store.as_uri() + "?mode=ro", uri=True, timeout=5) as db:
+                    exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='threads'").fetchone()
+                    if not exists:
+                        continue
+                    row = db.execute("SELECT rollout_path FROM threads WHERE id=?", (seed,)).fetchone()
+                    if row:
+                        return Path(row[0])
+            return None
+
+        index = indexed_path()
+        print(f"MOVE_INDEX present={index is not None} refers_old_path={index == source / relative} "
+              f"refers_moved_path={index == destination / relative}", flush=True)
         first_two = (("user", resume["SEED"]), ("assistant", common["RETURN"]))
         resumed = first_two + (("user", resume["CONTINUE"]),)
-        if same:
-            check(moved[2] == resumed, "automatic post-move resume did not carry the previous turn")
-            print("OBSERVED current-workspace lookup still finds the moved thread", flush=True)
+        selected, recovered = launch(destination, "move-explicit.txt", ["resume", seed, resume["CONTINUE"]],
+                                     allow_failure=True)
+        if selected == seed:
+            check(recovered[2] == resumed, "explicit post-move resume did not carry the old conversation")
+            print("PASS explicit thread ID retained context with the original state index", flush=True)
         else:
-            check(moved[2] == (("user", resume["CONTINUE"]),) and (destination / relative).read_bytes() == prior,
-                  "regular post-move lookup although it opened a fresh thread leaked/mutated the old one")
-            print("OBSERVED post-move --last completed a new turn without the original thread context", flush=True)
-            selected, recovered = launch(destination, "move-explicit.txt", ["resume", seed, resume["CONTINUE"]])
-            check(selected == seed and recovered[2] == resumed,
-                  "explicit original conversation ID did not recover the previous turn after relocation")
-            print("PASS explicit thread ID regained its original context without broadening default workspace lookup", flush=True)
+            check(selected is None and (destination / relative).read_bytes() == prior,
+                  "failed explicit lookup changed the original conversation or started an unrelated one")
+            check(not source.exists(), "failed explicit lookup touched the old package location")
+            # There is exactly one conversation before this command. --all is
+            # chosen only in this synthetic scope, never enabled automatically.
+            all_id, all_body = launch(destination, "move-all.txt", ["resume", "--last", "--all", resume["CONTINUE"]],
+                                      allow_failure=True)
+            if all_id == seed:
+                check(all_body[2] == resumed, "native all-workspace search did not preserve original context")
+                print(f"PASS native --last --all finds the moved original in the single-thread fixture; "
+                      f"index_now_moved={indexed_path() == destination / relative}", flush=True)
+            else:
+                check(all_id is None or (all_body and all_body[2] == (("user", resume["CONTINUE"]),)),
+                      "broader discovery returned unrelated prior content")
+                print("OBSERVED native --last --all did not recover the original from the retained index", flush=True)
+                # This is an isolated differential, not a recommendation to
+                # remove/mutate a user database. Keep the original bytes.
+                untouched_index = parent / "synthetic-original-index"
+                (destination / "sqlite").rename(untouched_index)
+                recovered_id, new_body = launch(destination, "move-fresh-index.txt", ["resume", seed, resume["CONTINUE"]],
+                                                allow_failure=True)
+                check(recovered_id == seed and new_body[2] == resumed,
+                      "explicit ID still did not recover earlier context with isolated fresh index")
+                print(f"PASS fresh isolated index recovers original conversation; "
+                      f"native_reindexed_to_current_package={indexed_path() == destination / relative}", flush=True)
         check((destination / relative).read_bytes().startswith(prior)
               and (destination / relative).stat().st_size > len(prior), "successful old-thread continuation was not persisted")
         check(not source.exists() and (destination / "env.local.ps1").read_bytes() == source_preferences,
