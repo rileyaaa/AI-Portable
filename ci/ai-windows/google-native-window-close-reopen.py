@@ -89,7 +89,6 @@ def child(root, cp):
     ofd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     keyboard, output = (H(msvcrt.get_osfhandle(fd)) for fd in (kfd, ofd))
     check(K.SetConsoleCP(cp) and K.SetConsoleOutputCP(cp), "fixture Chinese codepage")
-    tools["standalone_console_width"](output, 88)
     cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
     app = subprocess.Popen([str(cmd), "/d", "/v:off", "/c", "启动AI.bat"],
                            cwd=root, stdin=kfd, stdout=ofd, stderr=ofd)
@@ -97,11 +96,11 @@ def child(root, cp):
         cutoff = time.monotonic() + 45
         selected = False
         while time.monotonic() < cutoff and app.poll() is None:
-            body = physical["text_of"](physical["snapshot"](output, tools))
-            if not selected and "AI Portable" in body:
+            body = tools["visible_console"]()
+            if not selected and b"AI Portable" in body:
                 enter_google(keyboard, physical)
                 selected = True
-            if selected and "https://accounts.google.com/" in body:
+            if selected and b"https://accounts.google.com/" in body:
                 cores = current_core()
                 if len(cores) == 1:
                     # Report only our test window/process IDs to the parent.
@@ -144,14 +143,17 @@ def trial(root, stage, tools, cp):
             why = proc.stderr.read(8192) if proc.poll() is not None else b""
             labels = tuple(word for word in (
                 "standalone classic Console Host unavailable", "owned classic Console Host could not be shown",
-                "real Google manual preauthorization not reached", "standalone console width",
+                "real Google manual preauthorization not reached", "read Windows console geometry",
+                "bounded native screen", "read Windows console characters",
                 "dedicated Console Host process list", "could not type the app selection", "fixture Chinese codepage")
                            if word.encode() in why)
             types = tuple(kind for kind in ("KeyError", "TypeError", "ValueError", "OSError",
                                               "FileNotFoundError", "NameError", "AssertionError")
                           if (kind + ":").encode() in why)
+            frames = tuple((int(num), fn.decode("ascii")) for num, fn in re.findall(
+                rb"line ([0-9]+), in ([A-Za-z_]+)", why)[-6:])
             raise AssertionError(f"missing dedicated Console Host receipt, exit={proc.poll()}, "
-                                 f"output_bytes={len(raw)}, known_errors={types}, labels={labels}")
+                                 f"output_bytes={len(raw)}, known_errors={types}, labels={labels}, frames={frames}")
         wid, bat, agy = (int(x) for x in found.groups())
         check(len({proc.pid, bat, agy}) == 3 and U.IsWindowVisible(H(wid)), "owned visible window no longer present")
         check(tools["held"](lock), "Google lock not held during native authorization")
