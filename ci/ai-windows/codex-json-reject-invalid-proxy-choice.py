@@ -14,6 +14,7 @@ BEFORE = "        $JsonProxyInput = Read-Host \"请选择是否走本地代理 (
 AFTER = "        do {\r\n            $JsonProxyInput = Read-Host \"请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)\"\r\n            if ($null -eq $JsonProxyInput) { exit 80 }\r\n            $JsonProxyChoice = (ConvertTo-CodexNumericMenuInput $JsonProxyInput).Trim()\r\n            $ProxyChoiceValid = $JsonProxyChoice -in @('', '0', '1', '2')\r\n            if (-not $ProxyChoiceValid) { Write-Host '请输入 0、1 或 2；只有直接按回车才使用默认值。' -ForegroundColor Yellow }\r\n        } until ($ProxyChoiceValid)\r\n        if ($JsonProxyChoice -eq '0') { exit 80 }\r\n        switch ($JsonProxyChoice) {"
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+REPORTS = {"login_json_report.json", "login_json_report.cache.json", "login_json_report.csv"}
 
 
 def check(ok, label):
@@ -29,13 +30,15 @@ def blob(raw):
     return hashlib.sha1(f"blob {len(raw)}\0".encode("ascii") + raw).hexdigest()
 
 
-def unchanged(root, win, seed, prior):
+def unchanged(root, win, seed, prior, *, ran_import=False):
     home = root / "home"
+    entries = {entry.name for entry in (root / "login_json").iterdir()}
     flags = {
         "auth_unchanged": seed["verify_state"](home, prior),
         "no_transition": not (home / "auth-transition.block").exists(),
         "no_result": not (root / "tmp/login-json-selection.json").exists(),
-        "no_sources": not list((root / "login_json").glob("*.json")),
+        "only_expected_reports": ("login_json_report.cache.json" in entries and entries <= REPORTS)
+                                 if ran_import else not entries,
         "lock_released": not win["held"](root / ".codex-portable.instance.lock"),
     }
     check(all(flags.values()), f"empty or cancelled operation state classification: {flags}")
@@ -66,7 +69,10 @@ def main():
             ui.need("No JSON files found")
             ui.need("No valid account with a usable model list")
             ui.need("Session ended with exit code")
-        unchanged(root, win, seed, prior)
+        unchanged(root, win, seed, prior, ran_import=True)
+        for name in REPORTS:
+            # Only this freshly staged test package's own empty-scan reports.
+            (root / "login_json" / name).unlink(missing_ok=True)
         print("CODEX_JSON_CHOICE baseline=CP936 typo_used_direct_default_and_started_empty_import", flush=True)
 
         product = root / PRODUCT
@@ -109,7 +115,7 @@ def main():
             ui.need("No JSON files found")
             ui.need("No valid account with a usable model list")
             ui.need("Session ended with exit code")
-        unchanged(root, win, seed, prior)
+        unchanged(root, win, seed, prior, ran_import=True)
         check(not list(host.iterdir()), "common launcher wrote to unrelated host state")
         print("CODEX_JSON_CHOICE candidate=CP936 blank_enter_still_uses_configured_proxy_empty_local_import", flush=True)
 
