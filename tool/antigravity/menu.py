@@ -220,6 +220,12 @@ def menu_key(raw):
     )).lower()
 
 
+def confirm_account(prompt):
+    # Only an explicit single-letter yes confirms these account actions.
+    # A Chinese IME may render that same key in full width.
+    return input(prompt).strip().lower() in ("y", "ｙ")
+
+
 def numbered(title, choices, *, default=1):
     print("\n" + title)
     for i, label in enumerate(choices, 1):
@@ -1333,10 +1339,10 @@ class Session:
                 elif action == "5":
                     self.show_status()
                 elif action == "6":
-                    if input("先退出原账号再手动登录，取消登录不会恢复原账号。确认切换？ [y/N] > ").strip().lower() == "y":
+                    if confirm_account("先退出原账号再手动登录，取消登录不会恢复原账号。确认切换？ [y/N] > "):
                         self.login(switch=True)
                 elif action == "7":
-                    if input("退出当前 Google 账号？ [y/N] > ").strip().lower() == "y":
+                    if confirm_account("退出当前 Google 账号？ [y/N] > "):
                         self.logout()
                 elif action == "8":
                     if self.authorized(True) == 0:

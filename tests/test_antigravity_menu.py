@@ -1345,6 +1345,14 @@ class GoogleMenuTest(unittest.TestCase):
             with self.subTest(path=unsafe), self.assertRaises(menu.PortableError):
                 menu.project(self.work, unsafe, create=True)
 
+    def test_account_action_requires_an_explicit_single_letter_yes(self):
+        for value in ("y", "Y", "ｙ", "Ｙ", " Ｙ "):
+            with self.subTest(value=value), patch("builtins.input", return_value=value):
+                self.assertTrue(menu.confirm_account("confirm"))
+        for value in ("", "n", "Ｎ", "ＹＥＳ", "yes", "ＹＮ", "ＹＹ", "是"):
+            with self.subTest(value=value), patch("builtins.input", return_value=value):
+                self.assertFalse(menu.confirm_account("confirm"))
+
     def test_fullwidth_menu_choices_do_not_fold_project_text_or_use_an_account(self):
         with (patch("builtins.input", side_effect=["Ｄ", "４", "Ｗ", "版本２", "Ｔ", "２", "０"]),
               patch.object(menu, "interactive_console", return_value=True),
