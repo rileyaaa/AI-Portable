@@ -945,6 +945,24 @@ class GoogleMenuTest(unittest.TestCase):
                 self.session.dispatch(["--settings", value, "--version"])
         self.session.native.assert_not_called()
 
+    def test_inline_display_settings_ignore_outer_whitespace_without_trimming_paths(self):
+        form = '{ "colorScheme":"terminal" }'
+        padded = " \t\r\n  " + form + " \r\n"
+        combined = '{"colorScheme":"terminal","altScreenMode":"always"}'
+        for wanted in (None, "always"):
+            expected = combined if wanted else form
+            for argument, vetted in ((["--settings", padded], ["--settings", expected]),
+                                     (["--settings=" + padded], ["--settings=" + expected])):
+                with self.subTest(argument=argument, mode=wanted):
+                    self.assertEqual(menu.check_file_options(argument, self.work, saved_screen=wanted), vetted)
+        for invalid in ('{"modelProvider":"gemini"}', '{"showTips":true,"showTips":false}'):
+            with self.assertRaises(menu.PortableError):
+                menu.check_file_options(["--settings", " \n" + invalid + "\n "], self.work)
+        lead = " leading display.json"
+        (self.work / lead).write_text('{"showTips":false}', encoding="utf-8")
+        self.assertEqual(menu.check_file_options(["--settings", lead], self.work),
+                         ["--settings", '{"showTips":false}'])
+
     def test_display_file_is_checked_and_passed_as_a_fixed_snapshot(self):
         settings = self.work / "presentation.json"
         settings.write_bytes(b'\xef\xbb\xbf { "altScreenMode":"always", "showTips":false }\r\n')

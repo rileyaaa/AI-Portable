@@ -685,10 +685,14 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
             if not value.strip() or not value.isprintable() or any(c in value for c in "/\\:"):
                 raise PortableError("--project 请填写 Google 项目名称或 ID，不是本地路径。")
             continue
-        if name == "--settings" and inline_settings(value):
-            snapshot = display_with_saved_screen(value, saved_screen)
-            normalized[option_index if sep else option_index + 1] = name + "=" + snapshot if sep else snapshot
-            continue
+        if name == "--settings":
+            # Indented JSON pasted from PowerShell is still an inline object.
+            # Trim only in this branch; a relative filename is not rewritten.
+            inline = value.strip()
+            if inline_settings(inline):
+                snapshot = display_with_saved_screen(inline, saved_screen)
+                normalized[option_index if sep else option_index + 1] = name + "=" + snapshot if sep else snapshot
+                continue
         if name == "--json-schema" and inline_schema(value):
             continue
         # Account tools can use the base directory when a project moves, but
