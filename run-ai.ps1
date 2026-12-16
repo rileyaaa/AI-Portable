@@ -49,6 +49,7 @@ if (!$picker -and $provider -eq 'codex' -and $forward.Count -ge 1 -and $forward[
     & $python -I -B -S -X utf8 $repair $forward[1] ($id.ToString('D'))
     exit $LASTEXITCODE
 }
+$PortableAISharedPicker = $picker -and $provider -eq 'codex'
 $adapter = Join-Path $PSScriptRoot "run-$provider.ps1"
 $item = Get-Item -LiteralPath $adapter -Force
 if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or

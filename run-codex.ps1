@@ -21,6 +21,8 @@
 # The BAT supplies a startup-safe path; Windows may still reconstruct it.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, "Modules")
 $ErrorActionPreference = "Stop"
+# Read the picker's caller-local flag, never a user or provider environment value.
+$CodexPickerInvocation = ($args.Count -eq 0 -and $PortableAISharedPicker -eq $true)
 Remove-Item Env:CODEX_PORTABLE_MAINTENANCE_LAUNCHER -ErrorAction SilentlyContinue
 $LauncherDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -180,6 +182,11 @@ function Get-PortableRootIdentity {
 $RootIdentity = Get-PortableRootIdentity $Root
 $RootIdentityBytes = [System.Text.Encoding]::UTF8.GetBytes($RootIdentity)
 $RootIdentityHash = [System.BitConverter]::ToString(([System.Security.Cryptography.SHA256]::Create()).ComputeHash($RootIdentityBytes)).Replace("-", "").Substring(0, 24)
+function Stop-CodexPackageBusy {
+    Write-Host 'Codex 已在另一个窗口运行，或便携包正在维护。请等它退出后再试。[CODEX-BUSY]' -ForegroundColor Yellow
+    if ($CodexPickerInvocation) { exit 80 }
+    exit 2
+}
 $PortableInstanceMutex = $null
 $PortableInstanceMutexHeld = $false
 $PortableInstanceFileLock = $null
@@ -192,8 +199,7 @@ try {
 }
 if (-not $PortableInstanceMutexHeld) {
     $PortableInstanceMutex.Dispose()
-    Write-Host "这个 Codex Portable 目录已有一个实例正在运行。为避免登录凭证和配置互相覆盖，本次启动已取消。" -ForegroundColor Red
-    exit 2
+    Stop-CodexPackageBusy
 }
 
 function Test-IsUnderDirectory {
@@ -332,12 +338,17 @@ try {
         [System.IO.FileShare]::None
     )
 } catch {
+    $lockCause = $_.Exception
+    while ($lockCause.InnerException) { $lockCause = $lockCause.InnerException }
     if ($PortableInstanceMutexHeld) {
         try { $PortableInstanceMutex.ReleaseMutex() } catch {}
         $PortableInstanceMutexHeld = $false
     }
     if ($null -ne $PortableInstanceMutex) { $PortableInstanceMutex.Dispose() }
-    Write-Host "这个 Codex Portable 目录已被另一个实例占用，或无法安全创建包级锁文件。本次启动已取消。" -ForegroundColor Red
+    if ($lockCause -is [IO.IOException] -and (($lockCause.HResult -band 0xffff) -in @(32,33))) {
+        Stop-CodexPackageBusy
+    }
+    Write-Host '无法打开 Codex 的便携状态锁，请检查目录写入权限。[CODEX-LOCK-OPEN]' -ForegroundColor Red
     exit 2
 }
 
