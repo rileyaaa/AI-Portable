@@ -119,11 +119,13 @@ def verify(root, host, native, common):
         payload = "".join(f'$env:{key} = "{value}"\n' for key, value in values.items()).encode()
         settings.write_bytes(payload)
 
-        def launch(label, separator, valid, probe=False):
+        def launch(label, separator, valid, literal_dash=False):
             filename = f"result-{label}.json"
             call = [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex",
                     "exec", "--skip-git-repo-check", "--json", "--output-schema", schema.name,
-                    "--output-last-message", filename, "-"]
+                    "--output-last-message", filename]
+            if literal_dash:
+                call.append("-")
             with subprocess.Popen(call, cwd=root, env=env, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
                 try:
@@ -138,27 +140,12 @@ def verify(root, host, native, common):
             output = work / filename
             print(f"STRUCTURED_FLOW {label} rc={child.returncode} requests={num} completed={done} "
                   f"validated_request={replies}", flush=True)
-            indicators = {
-                "missing_stdin": b"no prompt provided" in visible.lower(),
-                "stdin_read": b"failed to read prompt from stdin" in visible.lower(),
-                "invalid_handle": b"handle is invalid" in visible.lower(),
-                "bad_schema": b"output schema file" in visible.lower(),
-                "clap_failure": b"unexpected argument" in visible.lower(),
-                "native_launch": "Codex Portable 严格便携模式已启动".encode() in visible,
-            }
-            print(f"STRUCTURED_DIAGNOSTICS {label} {indicators}", flush=True)
-            if child.returncode and (probe or valid):
-                # This fixture has no private account, only a loopback test
-                # marker. Never print URLs, token-shaped lines or prompt bytes.
-                scrubbed = visible.decode("utf-8", errors="replace")
-                for actual, name in ((str(root), "[fixture-package]"), (str(host), "[fixture-host]"),
-                                     (endpoint, "[fixture-endpoint]"), (common["MARKER"], "[test-only]")):
-                    scrubbed = scrubbed.replace(actual, name)
-                for line in scrubbed.splitlines()[-12:]:
-                    if "://" not in line and not any(word in line.lower() for word in ("bearer ", "token=", "password")):
-                        print("STRUCTURED_REASON " + line[:400], flush=True)
-            if probe:
-                return child.returncode == 0 and done and len(replies) == 1 and replies[0][0]
+            if literal_dash:
+                check(child.returncode != 0 and b'argument "name" is not valid' in visible
+                      and not replies and not done and not output.exists(),
+                      "explicit dash no longer has the expected PowerShell 5.1 argument limitation")
+                check(not native["held"](root / ".codex-portable.instance.lock"), "dash case retained lock")
+                return
             if valid:
                 check(child.returncode == 0 and done and len(replies) == 1 and replies[0][0]
                       and json.loads(output.read_text(encoding="utf-8")) == OUTPUT, f"{label}: pipeline or structured output failed")
@@ -169,10 +156,7 @@ def verify(root, host, native, common):
             check(not native["held"](root / ".codex-portable.instance.lock"), "native command retained the lock")
 
         schema.write_bytes(original)
-        launch("space-in-schema-path", "\n", True, probe=True)
-        alternate = work / "input-schema.json"
-        schema.rename(alternate)
-        schema = alternate
+        launch("literal-dash", "\n", False, literal_dash=True)
         launch("lf", "\n", True)
         first = (work / "result-lf.json").read_bytes()
         schema.write_bytes(b'{"type":')

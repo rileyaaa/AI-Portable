@@ -325,7 +325,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-structured-differential-v3')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-structured-implicit-stdin-v4')) {
             python -I -B -X utf8 ci/ai-windows/codex-native-structured.py
             if ($LASTEXITCODE) { throw 'Original Windows Codex structured stdin check failed' }
             exit 0
