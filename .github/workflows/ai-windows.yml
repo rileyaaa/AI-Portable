@@ -257,7 +257,6 @@ jobs:
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
             /ci/ai-windows/powershell-host-scope.py
-            /tool/automation/versions.json
             /ci/ai-windows/portable-offline-npm.py
             /ci/ai-windows/portable-npm-bootstrap-boundary.py
             /ci/ai-windows/portable-pdf-native.py
@@ -283,9 +282,9 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'powershell-host-scope-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'powershell-host-scope-v2')) {
             python -I -B -X utf8 ci/ai-windows/powershell-host-scope.py
-            if ($LASTEXITCODE) { throw 'Windows PowerShell metadata scope comparison failed' }
+            if ($LASTEXITCODE) { throw 'Windows PowerShell host folder comparison failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and

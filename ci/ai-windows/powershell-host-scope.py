@@ -1,40 +1,13 @@
 """Attribute an ordinary empty Windows profile path without running Chromium."""
-import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 
-SOURCE = Path(__file__).resolve().parents[2]
-
-
 def check(ok, message):
     if not ok:
         raise AssertionError(message)
-
-
-def write(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-
-
-def stage(root):
-    for name in ("env.ps1", "tool/automation/start-browser.ps1",
-                 "tool/automation/portable-automation.ps1", "tool/automation/versions.json"):
-        blob = subprocess.run(["git", "cat-file", "blob", "HEAD:" + name], cwd=SOURCE,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
-        check(blob.returncode == 0 and 0 < len(blob.stdout) <= 1 << 20, "public source unavailable")
-        write(root / name, blob.stdout)
-    for name in ("tool/node/node.exe",
-                 "tool/automation/playwright/node_modules/playwright-core/browsers.json",
-                 "tool/automation/playwright/node_modules/playwright-core/lib/coreBundle.js",
-                 "tool/automation/playwright/node_modules/playwright-core/lib/utilsBundle.js",
-                 "tool/automation/playwright/node_modules/playwright/index.js"):
-        # -Check validates these paths, never executes them. Missing Chromium
-        # is deliberate and its exact detector response is asserted below.
-        write(root / name, b"inert path-only stage; not an executable")
-    check(not (root / "b01/chrome.exe").exists(), "browser should be absent from metadata-only fixture")
 
 
 def examine(host, tag):
@@ -58,21 +31,14 @@ def compare(root, parent):
         "COMMONPROGRAMFILES", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
         "PROCESSOR_IDENTIFIER", "COMPUTERNAME", "USERNAME", "OS", "PATH", "GITHUB_ACTIONS",
     }}
-    metadata = root / "tool/automation/start-browser.ps1"
     plain = root / "minimal.ps1"
     plain.write_text('[Console]::WriteLine("BARE_FILE_OK")\n', encoding="utf-8")
-    parse = root / "minimal-json.ps1"
-    parse.write_text("$null = Get-Item -LiteralPath $PSCommandPath\n"
-                     "$null = Get-Content -LiteralPath './tool/automation/versions.json' -Raw | ConvertFrom-Json\n"
-                     "[Console]::WriteLine('BARE_JSON_OK')\n", encoding="utf-8")
     pairs = [
         ("cmd", [str(cmd), "/d", "/c", "echo", "BARE_CMD_OK"], b"BARE_CMD_OK", {}),
         ("powershell-command", prefix + ["-Command", "[Console]::WriteLine('BARE_PS_OK')"], b"BARE_PS_OK", {}),
         ("powershell-file", prefix + ["-File", str(plain)], b"BARE_FILE_OK", {}),
-        ("powershell-json", prefix + ["-File", str(parse)], b"BARE_JSON_OK", {}),
-        ("project-check", prefix + ["-File", str(metadata), "-Check"], b'"BrowserPresent":  false', {}),
-        ("project-check-no-module-cache", prefix + ["-File", str(metadata), "-Check"],
-         b'"BrowserPresent":  false', {"PSModuleAnalysisCachePath": "NUL"}),
+        ("powershell-command-no-module-cache", prefix + ["-Command", "[Console]::WriteLine('BARE_PS_OK')"],
+         b"BARE_PS_OK", {"PSModuleAnalysisCachePath": "NUL"}),
     ]
     results = {}
     for name, args, marker, overrides in pairs:
@@ -82,27 +48,16 @@ def compare(root, parent):
         scoped = {key: str(host) for key in ("USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")}
         child = subprocess.run(args, cwd=root, env={**env, **scoped, **overrides}, stdin=subprocess.DEVNULL,
                                stderr=subprocess.STDOUT, stdout=subprocess.PIPE, timeout=45)
-        if name.startswith("project"):
-            parsed = None
-            if child.returncode == 0:
-                try:
-                    parsed = json.loads(child.stdout.decode("utf-8-sig"))
-                except (UnicodeError, ValueError):
-                    pass
-            ok = bool(parsed and parsed["BrowserPresent"] is False
-                      and parsed["BrowserExecutableIdentity"] == "missing" and parsed["AutomaticStart"] is False)
-        else:
-            ok = marker in child.stdout
-        check(child.returncode == 0 and ok, f"control {name} failed, rc={child.returncode}")
+        check(child.returncode == 0 and marker in child.stdout, f"control {name} failed, rc={child.returncode}")
         results[name] = examine(host, name)
-    if results["cmd"][1] == 0 and any(results[name][0] for name in ("powershell-command", "powershell-file")):
-        print("PASS ordinary Windows PowerShell can create the same empty roaming folders without any project or browser code",
+    if results["cmd"][1] == 0 and all(results[name][0] for name in ("powershell-command", "powershell-file")):
+        print("PASS Windows PowerShell alone reproduced the empty folders in both controls, without browser or project code",
               flush=True)
     else:
-        print("OBSERVED the controls do not establish PowerShell startup as a sufficient condition; no product attribution",
-              flush=True)
-    check(not (root / "cache/browser").exists(), "metadata check initialized the browser profile")
-    print("PASS actual project -Check reported browser missing, never launched a runtime and generated no browser profile", flush=True)
+        print("OBSERVED this Windows runner differs from the earlier reported empty folders", flush=True)
+    print("MODULE_CACHE_NONE also_creates_roaming_folders=" + str(results["powershell-command-no-module-cache"][0]),
+          flush=True)
+    check(list(root.iterdir()) == [plain], "bare shell wrote an unrelated working-directory entry")
 
 
 def main():
@@ -112,7 +67,6 @@ def main():
         root, profiles = parent / "AI Portable", parent / "fixture profiles"
         root.mkdir()
         profiles.mkdir()
-        stage(root)
         compare(root, profiles)
 
 
