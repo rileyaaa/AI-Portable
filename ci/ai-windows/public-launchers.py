@@ -401,6 +401,24 @@ def attached(codepage):
             argv.append("启动AI.bat")
             if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
                 argv.extend(("--antigravity", "--continue"))
+        direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
+        if direct_login:
+            import signal
+            check(direct_login in ("login", "no-browser"), "explicit fixture login mode")
+            if direct_login == "login":
+                argv.extend(("--antigravity", "login"))
+            else:
+                argv.extend(("--antigravity", "login", "--no-browser"))
+            with subprocess.Popen(argv, stdin=keyboard, stdout=display, stderr=display) as owned:
+                # Only the driver ignores Ctrl+C, after CMD inherited the
+                # original control-event disposition in its own child.
+                previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+                try:
+                    rc = owned.wait()
+                finally:
+                    signal.signal(signal.SIGINT, previous)
+            os.write(display, f"FIXTURE_DIRECT_AGY_RC={rc}\r\n".encode("ascii"))
+            return
         rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
         check(rc == 0, f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
