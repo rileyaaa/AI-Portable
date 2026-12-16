@@ -2019,6 +2019,115 @@ function Resolve-PortableCliPath {
     return $candidate
 }
 
+# The official non-interactive resume can silently create a new conversation
+# when --last finds no session in the current cwd (especially after relocation).
+# Fail the ordinary scoped form before native startup; never broaden it to --all
+# or rewrite the upstream state database to guess which history the user meant.
+function Test-PortableScopedExecResume {
+    param([string[]]$Arguments)
+    if ($Arguments.Count -lt 3 -or $Arguments[0] -cnotin @('exec','e')) { return $false }
+    $resume = $false
+    $last = $false
+    for ($i = 1; $i -lt $Arguments.Count; $i++) {
+        $arg = $Arguments[$i]
+        if ($arg -ceq '--') { break }
+        if ($arg -cin @('-h','--help','-V','--version')) { return $false }
+        if ($arg -cin @('-m','--model','-o','--output-last-message','--output-schema',
+                       '-i','--image','--color','--thread-source','--cloud-env','--cyber-access-program')) {
+            $i++
+            continue
+        }
+        if (-not $resume -and -not $arg.StartsWith('-')) {
+            if ($arg -cne 'resume') { return $false }
+            $resume = $true
+        } elseif ($resume) {
+            if ($arg -ceq '--all') { return $false } # explicit native scope, not the default
+            if ($arg -ceq '--last') { $last = $true }
+        }
+    }
+    return ($resume -and $last)
+}
+
+function Get-PortableResumeWorkspaceWitness {
+    param([string]$SessionHome, [string]$Workspace)
+    # Only the first, bounded session_meta record is decoded. No prompts,
+    # answers, DB pages, credentials, old directories, or external paths are read.
+    $sessions = Join-Path $SessionHome 'sessions'
+    if (-not (Test-IsUnderDirectory -Path $sessions -Directory $Root)) { return 'unverified' }
+    if (-not [IO.Directory]::Exists($sessions)) {
+        if ([IO.File]::Exists($sessions)) { return 'unverified' }
+        return 'empty'
+    }
+    $target = [IO.Path]::GetFullPath($Workspace).TrimEnd('\')
+    $pending = New-Object 'System.Collections.Generic.Stack[object]'
+    $pending.Push(@($sessions, 0))
+    $examined = 0
+    $other = $false
+    $unverified = $false
+    try {
+        while ($pending.Count -gt 0) {
+            $part = $pending.Pop()
+            foreach ($path in [IO.Directory]::EnumerateFileSystemEntries($part[0])) {
+                if ((++$examined) -gt 768) { return 'unverified' }
+                $name = [IO.Path]::GetFileName($path)
+                $isDayPart = ($part[1] -eq 0 -and $name -cmatch '^[0-9]{4}$') -or
+                             ($part[1] -in @(1,2) -and $name -cmatch '^[0-9]{2}$')
+                $isRollout = $name -cmatch '^rollout-[0-9T-]+-[a-fA-F0-9-]{36}\.jsonl$'
+                if (-not ($isDayPart -or $isRollout)) {
+                    if ($name.StartsWith('rollout-', [StringComparison]::OrdinalIgnoreCase)) { $unverified = $true }
+                    continue
+                }
+                if (-not (Test-IsUnderDirectory -Path $path -Directory $Root)) { $unverified = $true; continue }
+                if ($isDayPart -and [IO.Directory]::Exists($path)) {
+                    $pending.Push(@($path, ($part[1] + 1)))
+                    continue
+                }
+                if (-not $isRollout) { $unverified = $true; continue }
+                $leaf = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+                if ($leaf.PSIsContainer -or $leaf.LinkType -or ([string]$leaf.Mode).Contains('l')) {
+                    $unverified = $true
+                    continue
+                }
+                $reader = $null
+                try {
+                    $reader = [IO.File]::OpenText($path)
+                    $buf = New-Object char[] 1024
+                    $line = New-Object Text.StringBuilder
+                    $end = $false
+                    while ($line.Length -lt 262144 -and -not $end) {
+                        $count = $reader.Read($buf, 0, $buf.Length)
+                        if ($count -eq 0) { break }
+                        $nl = [Array]::IndexOf($buf, [char]10, 0, $count)
+                        if ($nl -ge 0) { $count = $nl; $end = $true }
+                        [void]$line.Append($buf, 0, $count)
+                    }
+                    if (-not $end) { $unverified = $true; continue }
+                    $meta = $line.ToString() | ConvertFrom-Json -ErrorAction Stop
+                    $cwd = [string]$meta.payload.cwd
+                    $cwd = $cwd -replace '^\\\\\?\\(?=[A-Za-z]:\\)', ''
+                    if ($meta.type -cne 'session_meta' -or $cwd -cnotmatch '^[A-Za-z]:\\') {
+                        $unverified = $true
+                        continue
+                    }
+                    if ([IO.Path]::GetFullPath($cwd).TrimEnd('\').Equals($target, [StringComparison]::OrdinalIgnoreCase)) {
+                        return 'current'
+                    }
+                    $other = $true
+                } catch {
+                    $unverified = $true
+                } finally {
+                    if ($reader) { $reader.Dispose() }
+                }
+            }
+        }
+    } catch {
+        return 'unverified'
+    }
+    if ($unverified) { return 'unverified' }
+    if ($other) { return 'other' }
+    return 'empty'
+}
+
 function Test-AndNormalizeCodexCliArgs {
     param([System.Collections.Generic.List[string]]$InputArgs)
     $result = New-Object System.Collections.Generic.List[string]
@@ -2207,6 +2316,14 @@ function Test-AndNormalizeCodexCliArgs {
 # Launcher-only privilege marker must never flow into codex.exe or tool children.
 Remove-Item Env:CODEX_PORTABLE_MAINTENANCE_LAUNCHER -ErrorAction SilentlyContinue
 $CodexLaunchArgs = Test-AndNormalizeCodexCliArgs -InputArgs $CodexLaunchArgs
+
+if (Test-PortableScopedExecResume -Arguments @($CodexLaunchArgs)) {
+    $witness = Get-PortableResumeWorkspaceWitness -SessionHome $env:CODEX_HOME -Workspace $PortableWork
+    if ($witness -eq 'other') {
+        Write-Host '未续聊：现有会话都在其他工作目录下；便携目录搬移后也会出现这种情况。本次没有新建对话，也未修改历史或数据库。要开始新对话，请明确运行 codex exec。[CODEX-RESUME-CWD]' -ForegroundColor Yellow
+        exit 2
+    }
+}
 if ($script:CodexRootCommand -eq 'login') {
     if (@($CodexLaunchArgs)[1] -ceq 'status') {
         $statusMode = $ConfiguredAuthMode

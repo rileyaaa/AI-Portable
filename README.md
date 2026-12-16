@@ -231,6 +231,8 @@ Codex 登录菜单按回车选择 API，输入 0 返回；输入无效选项不�
 
 正常退出 Codex、Host 和相关工具后移动完整目录，再从新位置的 BAT 启动。受管理环境路径和生成配置会自动重建。自定义 `env.local.ps1`、模型指令、MCP 或插件中的绝对路径仍需核对，确认不会继续调用旧包或包外程序；启动器不会推测并改写这些用户配置。
 
+如果搬移后，`启动AI.bat --codex exec resume --last` 提示 `[CODEX-RESUME-CWD]`，表示当前工作目录没有匹配的旧会话，本次没有另开对话。保留原会话文件和 SQLite 索引，启动器不会重写或清除它们。若本来就是要开始新会话，请明确运行 `启动AI.bat --codex exec`。
+
 不要把个人指令保存在自动生成的 `home/codex-runtime-instructions.generated.md`。旧设置如指向此文件，启动器会停止，避免覆盖或重复追加。请先把个人指令另存为其他文件，再更新 `CODEX_MODEL_INSTRUCTIONS_FILE`。
 
 ### 迁移到另一台电脑
