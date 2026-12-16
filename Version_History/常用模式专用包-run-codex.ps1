@@ -2389,7 +2389,9 @@ function Get-BundledModelsResponse {
 function Select-CodexStartupModel {
     param([string]$AuthMode, [string]$ConfiguredModel, [string]$CodexExe)
     $configured = $ConfiguredModel.Trim()
-    if ($AuthMode -ne 'browser') { return $configured }
+    $configuredPick = [pscustomobject]@{ Slug=$configured; FromOfficial=$false; Entry=$null }
+    if ($AuthMode -ne 'browser') { return $configuredPick }
+    $nativePick = [pscustomobject]@{ Slug=''; FromOfficial=$true; Entry=$null }
     $hasConfigured = $configured -and $configured -ne '你的模型名称'
     if ($hasConfigured) {
         Write-Host ''
@@ -2397,7 +2399,7 @@ function Select-CodexStartupModel {
         Write-Host '  1) 使用設定檔模型    2) 從 Codex 內建目錄選擇' -ForegroundColor Cyan
         while ($true) {
             $answer = [string](Read-Host '是否使用設定檔模型？(1/2，Enter=1)')
-            if ($answer.Trim() -in @('', '1')) { return $configured }
+            if ($answer.Trim() -in @('', '1')) { return $configuredPick }
             if ($answer.Trim() -eq '2') { break }
             Write-Host '請按 1 或 2。' -ForegroundColor Yellow
         }
@@ -2409,27 +2411,71 @@ function Select-CodexStartupModel {
         if ($null -eq $entry -or $entry.visibility -cne 'list' -or
             $entry.slug -isnot [string] -or $entry.slug -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._/-]{0,159}\z' -or
             -not $seen.Add($entry.slug)) { continue }
-        $entry.slug
+        $entry
     })
     if (-not $models.Count) {
         Write-Host '無法取得 Codex 內建清單。本次使用 Codex 預設，可在會話中輸入 /model。' -ForegroundColor Yellow
-        return ''
+        return $nativePick
     }
     Write-Host ''
     Write-Host '模型（Codex 內建目錄，帳號可用範圍由官方判定）:' -ForegroundColor Cyan
     Write-Host '  0) 使用 Codex 預設，可在會話中輸入 /model' -ForegroundColor Cyan
     for ($i = 0; $i -lt $models.Count; $i++) {
-        Write-Host ('  {0}) {1}' -f ($i + 1), $models[$i]) -ForegroundColor Cyan
+        Write-Host ('  {0}) {1}' -f ($i + 1), $models[$i].slug) -ForegroundColor Cyan
     }
     while ($true) {
         $answer = [string](Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設)")
-        if (-not $answer.Trim()) { return $models[0] }
-        if ($answer.Trim() -eq '0') { return '' }
+        if (-not $answer.Trim()) {
+            return [pscustomobject]@{ Slug=$models[0].slug; FromOfficial=$true; Entry=$models[0] }
+        }
+        if ($answer.Trim() -eq '0') { return $nativePick }
         $number = 0
         if ([int]::TryParse($answer.Trim(), [ref]$number) -and $number -ge 1 -and $number -le $models.Count) {
-            return $models[$number - 1]
+            $entry = $models[$number - 1]
+            return [pscustomobject]@{ Slug=$entry.slug; FromOfficial=$true; Entry=$entry }
         }
         Write-Host '請按編號選擇。' -ForegroundColor Yellow
+    }
+}
+
+function Read-CodexOfficialPickerEffort {
+    param([AllowNull()][object]$Entry)
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $levels = @()
+    if ($null -ne $Entry -and $Entry.PSObject.Properties['supported_reasoning_levels']) {
+        $levels = @(foreach ($level in @($Entry.supported_reasoning_levels)) {
+            if ($null -eq $level -or -not $level.PSObject.Properties['effort'] -or
+                $level.effort -isnot [string] -or $level.effort -cnotmatch '\A[a-z][a-z0-9_-]{0,31}\z' -or
+                -not $seen.Add($level.effort)) { continue }
+            $level.effort
+        })
+    }
+    if ($levels.Count -eq 0) {
+        Write-Host '官方目录未列出可选思考强度，沿用 Codex 自身默认，不套用设置档的思考强度。' -ForegroundColor Cyan
+        return [pscustomobject]@{ Effort=''; Source='Codex 自身默认' }
+    }
+    $default = ''
+    if ($Entry.PSObject.Properties['default_reasoning_level'] -and
+        $Entry.default_reasoning_level -is [string] -and $Entry.default_reasoning_level -cin $levels) {
+        $default = $Entry.default_reasoning_level
+    }
+    $display = if ($default) { $default } else { '由 Codex 决定' }
+    $labels = @{ minimal='最少'; low='较快'; medium='中等'; high='沉思'; xhigh='极限'; max='最大'; ultra='超高' }
+    Write-Host ''
+    Write-Host "思考强度（模型: $($Entry.slug)，来源: Codex 内置模型目录）:" -ForegroundColor Cyan
+    for ($i = 0; $i -lt $levels.Count; $i++) {
+        $level = $levels[$i]
+        $label = if ($labels.ContainsKey($level)) { $labels[$level] } else { $level }
+        Write-Host ('  {0}) {1} ({2})' -f ($i+1),$label,$level) -ForegroundColor Cyan
+    }
+    while ($true) {
+        $value = ([string](Read-Host "请选择思考强度 (1-$($levels.Count)，回车=$display)")).Trim()
+        if (-not $value) { return [pscustomobject]@{ Effort=$default; Source='Codex 内置模型目录默认' } }
+        $index = 0
+        if ([int]::TryParse($value,[ref]$index) -and $index -ge 1 -and $index -le $levels.Count) {
+            return [pscustomobject]@{ Effort=$levels[$index - 1]; Source='Codex 内置模型目录（手动选择）' }
+        }
+        Write-Host '请选择该模型列出的档位编号。' -ForegroundColor Yellow
     }
 }
 
@@ -2671,42 +2717,51 @@ if ($ShowStartupMenu) {
 
     # API/JSON use the package configuration; only the official browser or
     # device-code account mode offers the bundled Codex picker.
-    $env:CODEX_MODEL = Select-CodexStartupModel -AuthMode $SelectedAuthMode -ConfiguredModel $env:CODEX_MODEL -CodexExe $CodexExe
-    $UseNativeDefaultModel = $SelectedAuthMode -eq 'browser' -and [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
-    $ReasoningMenu = Get-ModelReasoningMenuInfo -ModelSlug $env:CODEX_MODEL
-    $ReasoningLevels = @($ReasoningMenu.Levels)
-    if ([string]::IsNullOrWhiteSpace($env:CODEX_REASONING_EFFORT)) {
-        $DefEffort = [string]$ReasoningMenu.Default
-        $ReasoningSettingSource = "模型目录默认"
+    $StartupModel = Select-CodexStartupModel -AuthMode $SelectedAuthMode -ConfiguredModel $env:CODEX_MODEL -CodexExe $CodexExe
+    $env:CODEX_MODEL = $StartupModel.Slug
+    $UseNativeDefaultModel = $StartupModel.FromOfficial -and [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
+    if ($StartupModel.FromOfficial) {
+        # Only the selected official row may supply effort choices. Never import
+        # a third-party effort, fabricate a tier, or ask for a free-form value.
+        $EffortPick = Read-CodexOfficialPickerEffort -Entry $StartupModel.Entry
+        $env:CODEX_REASONING_EFFORT = $EffortPick.Effort
+        $ReasoningSettingSource = $EffortPick.Source
     } else {
-        $DefEffort = Normalize-ReasoningEffortValue $env:CODEX_REASONING_EFFORT
-    }
-    $env:CODEX_REASONING_EFFORT = $DefEffort
-    $DefEffortDisplay = if ([string]::IsNullOrWhiteSpace($DefEffort)) { "不指定" } else { $DefEffort }
-
-    $ReasoningLabels = @{ minimal = "最少"; low = "较快"; medium = "中等"; high = "沉思"; xhigh = "极限"; max = "最大"; ultra = "超高" }
-    $ReasoningItems = for ($i = 0; $i -lt $ReasoningLevels.Count; $i++) {
-        $level = $ReasoningLevels[$i]
-        $label = if ($ReasoningLabels.ContainsKey($level)) { $ReasoningLabels[$level] } else { $level }
-        "{0}){1}({2})" -f ($i + 1), $label, $level
-    }
-    $CustomEffortIndex = $ReasoningLevels.Count + 1
-    Write-Host ""
-    Write-Host "思考强度（模型: $($env:CODEX_MODEL)，来源: $($ReasoningMenu.Source)）:" -ForegroundColor Cyan
-    Write-Host ("  " + ($ReasoningItems -join "  ") + "  $CustomEffortIndex)自定义值   [回车=默认: $DefEffortDisplay]") -ForegroundColor Cyan
-    $EffortChoice = (Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)").Trim()
-    $EffortIndex = 0
-    if ([int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
-        $env:CODEX_REASONING_EFFORT = $ReasoningLevels[$EffortIndex - 1]
-        $ReasoningSettingSource = "启动菜单"
-    } elseif ($EffortIndex -eq $CustomEffortIndex) {
-        $CustomEffort = (Read-Host "请输入第三方 API 接受的 reasoning.effort 值").Trim()
-        if (-not [string]::IsNullOrWhiteSpace($CustomEffort)) {
-            $env:CODEX_REASONING_EFFORT = Normalize-ReasoningEffortValue $CustomEffort
-            $ReasoningSettingSource = "启动菜单自定义值"
+        $ReasoningMenu = Get-ModelReasoningMenuInfo -ModelSlug $env:CODEX_MODEL
+        $ReasoningLevels = @($ReasoningMenu.Levels)
+        if ([string]::IsNullOrWhiteSpace($env:CODEX_REASONING_EFFORT)) {
+            $DefEffort = [string]$ReasoningMenu.Default
+            $ReasoningSettingSource = "模型目录默认"
+        } else {
+            $DefEffort = Normalize-ReasoningEffortValue $env:CODEX_REASONING_EFFORT
         }
-    }
+        $env:CODEX_REASONING_EFFORT = $DefEffort
+        $DefEffortDisplay = if ([string]::IsNullOrWhiteSpace($DefEffort)) { "不指定" } else { $DefEffort }
 
+        $ReasoningLabels = @{ minimal = "最少"; low = "较快"; medium = "中等"; high = "沉思"; xhigh = "极限"; max = "最大"; ultra = "超高" }
+        $ReasoningItems = for ($i = 0; $i -lt $ReasoningLevels.Count; $i++) {
+            $level = $ReasoningLevels[$i]
+            $label = if ($ReasoningLabels.ContainsKey($level)) { $ReasoningLabels[$level] } else { $level }
+            "{0}){1}({2})" -f ($i + 1), $label, $level
+        }
+        $CustomEffortIndex = $ReasoningLevels.Count + 1
+        Write-Host ""
+        Write-Host "思考强度（模型: $($env:CODEX_MODEL)，来源: $($ReasoningMenu.Source)）:" -ForegroundColor Cyan
+        Write-Host ("  " + ($ReasoningItems -join "  ") + "  $CustomEffortIndex)自定义值   [回车=默认: $DefEffortDisplay]") -ForegroundColor Cyan
+        $EffortChoice = (Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)").Trim()
+        $EffortIndex = 0
+        if ([int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
+            $env:CODEX_REASONING_EFFORT = $ReasoningLevels[$EffortIndex - 1]
+            $ReasoningSettingSource = "启动菜单"
+        } elseif ($EffortIndex -eq $CustomEffortIndex) {
+            $CustomEffort = (Read-Host "请输入第三方 API 接受的 reasoning.effort 值").Trim()
+            if (-not [string]::IsNullOrWhiteSpace($CustomEffort)) {
+                $env:CODEX_REASONING_EFFORT = Normalize-ReasoningEffortValue $CustomEffort
+                $ReasoningSettingSource = "启动菜单自定义值"
+            }
+        }
+
+    }
     Write-Host ""
     Write-Host "联网（仅影响 Codex 调用的本地命令，不影响访问 API）:" -ForegroundColor Cyan
     Write-Host "  1) 关闭(更安全)   2) 开启(可下依赖)   [回车=默认: $DefNet]" -ForegroundColor Cyan

@@ -34,8 +34,11 @@ class GoogleMenuTest(unittest.TestCase):
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_interactive_start_twice_only_prompts_for_first_google_login(self):
+        self.session.save(menu.Preferences())
+        before = self.session.config.read_bytes()
         events = []
         authenticated = False
+        fullscreen = ["--sandbox", "--settings", '{"altScreenMode":"always"}']
 
         def native(args, **kw):
             nonlocal authenticated
@@ -46,7 +49,7 @@ class GoogleMenuTest(unittest.TestCase):
             if args == ["login", "--no-browser"]:
                 authenticated = True
                 return 0
-            self.assertEqual(args, ["--sandbox"])
+            self.assertEqual(args, fullscreen)
             return 0
 
         with (patch("builtins.input", side_effect=AssertionError("no setup questionnaire")),
@@ -57,12 +60,13 @@ class GoogleMenuTest(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(menu.Session(self.root, self.home, self.work).guided(), 0)
         self.assertEqual(events, [["login", "--status"], ["login", "--no-browser"],
-                                  ["login", "--status"], ["--sandbox"],
-                                  ["login", "--status"], ["--sandbox"]])
-        self.assertFalse(self.session.config.exists())
+                                  ["login", "--status"], fullscreen,
+                                  ["login", "--status"], fullscreen])
+        self.assertEqual(self.session.config.read_bytes(), before)
         self.assertNotIn("[8]", self.output.getvalue())
 
     def test_unknown_status_does_not_trigger_browser_logout_or_native_ui(self):
+        self.session.save(menu.Preferences())
         with (patch.object(self.session, "native", return_value=3) as call_cli,
               patch("builtins.input", side_effect=["0"])):
             self.assertEqual(self.session.guided(), menu.BACK)
@@ -122,7 +126,7 @@ class GoogleMenuTest(unittest.TestCase):
                   patch.object(self.session, "native", return_value=0) as run,
                   patch.object(menu.subprocess, "run", side_effect=[reply]),
                   patch("builtins.input", side_effect=AssertionError)):
-                self.session.prefs = menu.Preferences("x-high", "low")
+                self.session.save(menu.Preferences("x-high", "low"))
                 self.assertEqual(self.session.guided(), 0)
                 run.assert_called_with(["--sandbox"])
         self.assertNotIn("private details", self.output.getvalue())
@@ -144,6 +148,7 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertNotIn("u:p@", self.output.getvalue())
 
     def test_failed_tui_returns_to_settings_without_restarting_or_forgetting_login(self):
+        self.session.save(menu.Preferences())
         with (patch.object(self.session, "native", side_effect=[0, 3]) as run,
               patch("builtins.input", side_effect=["0"])):
             self.assertEqual(self.session.guided(), menu.BACK)
@@ -155,14 +160,51 @@ class GoogleMenuTest(unittest.TestCase):
             self.session.config.write_bytes(contents)
             with self.assertRaises(menu.InvalidPreferences):
                 menu.Session(self.root, self.home, self.work)
-            temp = menu.Session(self.root, self.home, self.work, temporary=True)
-            temp.save(menu.Preferences(proxy="http://localhost:1080"))
+            temp = menu.Session(self.root, self.home, self.work, recover=True)
+            with patch("builtins.input", side_effect=["0"]):
+                self.assertEqual(temp.guided(settings=True), menu.BACK)
             self.assertEqual(self.session.config.read_bytes(), contents)
+            with patch("builtins.input", side_effect=["d", "0"]):
+                self.assertEqual(temp.guided(settings=True), menu.BACK)
+            self.assertEqual(menu.Preferences.inspect(self.session.config), (menu.Preferences(), True))
         self.session.config.unlink()
         self.session.config.mkdir()
         with self.assertRaises(menu.PortableError) as error:
             menu.Session(self.root, self.home, self.work)
         self.assertNotIsInstance(error.exception, menu.InvalidPreferences)
+
+    def test_cold_partial_or_cancelled_setup_blocks_start_before_auth(self):
+        self.session.native = Mock(side_effect=AssertionError("must not check the account or open the main program"))
+        self.assertEqual(self.session.guided(), menu.BACK)
+        with patch("builtins.input", side_effect=["", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertFalse(self.session.config.exists())
+        self.session.config.write_text('{"proxy":"http://127.0.0.1:1080"}')
+        saved = menu.Session(self.root, self.home, self.work)
+        with patch.object(saved, "native", side_effect=AssertionError("partial file must not start")):
+            self.assertEqual(saved.guided(), menu.BACK)
+        self.assertFalse(saved.saved)
+        self.assertEqual(saved.prefs.proxy, "http://127.0.0.1:1080")
+
+    def test_g_d_saves_complete_defaults_without_touching_google_auth(self):
+        token = self.home / "synthetic-auth.fixture"
+        token.write_bytes(b"simulated user state")
+        with patch("builtins.input", side_effect=["d", "0"]), patch.object(self.session, "native", side_effect=AssertionError):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        new = menu.Session(self.root, self.home, self.work)
+        self.assertTrue(new.saved)
+        self.assertEqual(new.prefs, menu.Preferences())
+        self.assertEqual(token.read_bytes(), b"simulated user state")
+
+    def test_pref_change_during_auth_cannot_launch_with_stale_config(self):
+        self.session.save(menu.Preferences())
+        def auth(_):
+            self.session.config.write_text("{}")
+            return 0
+        with (patch.object(self.session, "authorized", side_effect=auth),
+              patch.object(self.session, "native", side_effect=AssertionError("using stale config")),
+              patch("builtins.input", side_effect=["0"])):
+            self.assertEqual(self.session.guided(), menu.BACK)
 
     def test_unicode_vt_and_console_modes_restore_after_ctrl_c(self):
         kernel = Mock()
@@ -191,6 +233,7 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertIn("Google Antigravity CLI", self.output.getvalue())
 
     def test_restore_and_continue_use_same_profile(self):
+        self.session.save(menu.Preferences())
         self.session.native = Mock(side_effect=[0, 9])
         with patch("builtins.input", return_value="2"):
             self.assertEqual(self.session.menu(), 9)
@@ -200,6 +243,7 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(self.session.environment()["GEMINI_HOME"], str(self.home / ".gemini"))
 
     def test_history_passes_one_selected_id(self):
+        self.session.save(menu.Preferences())
         self.session.native = Mock(side_effect=[0, 0, 0])
         with patch("builtins.input", side_effect=["3", "id A"]):
             self.assertEqual(self.session.menu(), 0)
@@ -250,6 +294,16 @@ class GoogleMenuTest(unittest.TestCase):
         for argv in (["--project"], ["--project="], ["--project", "  "], ["--project", "C:/other"]):
             with self.subTest(argv=argv), self.assertRaises(menu.PortableError):
                 menu.check_file_options(argv, self.work)
+
+    def test_alternate_screen_is_scoped_to_interactive_launch(self):
+        prefs = menu.Preferences()
+        for args in (["--settings", '{"altScreenMode":"default"}'], ["--settings=presentation.json"],
+                     ["-p", "synthetic"], ["--version"], ["login", "--status"]):
+            with self.subTest(args=args):
+                self.assertEqual(menu.session_args(args, prefs, interactive_display=True), menu.session_args(args, prefs))
+        self.assertEqual(menu.session_args([], prefs), ["--sandbox"])
+        self.assertEqual(menu.session_args([], prefs, interactive_display=True),
+                         ["--sandbox", "--settings", '{"altScreenMode":"always"}'])
 
     def test_settings_accept_session_appearance_without_reading_or_writing_files(self):
         # CLI 1.5.29 accepts both an inline settings object and a file name.
@@ -499,14 +553,69 @@ class GoogleMenuTest(unittest.TestCase):
         self.session.prefs.save(self.session.config)
         menu.check_profile(self.home)
 
+    def test_migrate_only_exact_legacy_google_log_pair(self):
+        cli = self.home / ".gemini/antigravity-cli"
+        logs = cli / "log"
+        logs.mkdir(parents=True)
+        for name in ("cli.log", "cli.log.tmp"):
+            with self.subTest(name=name):
+                original = logs / "cli-20261216_120512.log"
+                original.write_bytes(b"private session log")
+                alias = cli / name
+                alias.hardlink_to(original)
+                with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+                    menu.check_profile(self.home)
+                menu.drop_legacy_log_alias(self.home)
+                menu.check_profile(self.home)
+                self.assertFalse(alias.exists())
+                self.assertEqual(original.read_bytes(), b"private session log")
+                self.assertEqual(original.stat().st_nlink, 1)
+        ordinary = cli / "cli.log"
+        ordinary.write_bytes(b"never delete a regular log")
+        menu.drop_legacy_log_alias(self.home)
+        self.assertEqual(ordinary.read_bytes(), b"never delete a regular log")
+
+    def test_unknown_or_external_hardlinks_never_migrate(self):
+        cli = self.home / ".gemini/antigravity-cli"
+        logs = cli / "log"
+        logs.mkdir(parents=True)
+        alias = cli / "cli.log"
+        source = self.root / "cli-20261216_120512.log"
+        source.write_bytes(b"external")
+        alias.hardlink_to(source)
+        menu.drop_legacy_log_alias(self.home)
+        self.assertTrue(alias.is_file())
+        with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+            menu.check_profile(self.home)
+        (logs / source.name).hardlink_to(source)
+        menu.drop_legacy_log_alias(self.home)
+        self.assertEqual(source.stat().st_nlink, 3)
+        self.assertEqual(source.read_bytes(), b"external")
+        with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+            menu.check_profile(self.home)
+
+    def test_log_redirect_is_private_and_does_not_override_cli_flags(self):
+        private = self.root / "antigravity"
+        tmp = private / "tmp" / ("a" * 32)
+        tmp.mkdir(parents=True)
+        env = {"TEMP": str(tmp)}
+        self.assertEqual(menu.isolated_log_args(["--sandbox"], private, env),
+                         ["--log-file", str(tmp / "agy.log"), "--sandbox"])
+        for args in (["login", "--status"], ["--version"], ["--log-file=custom.log"]):
+            self.assertEqual(menu.isolated_log_args(args, private, env), args)
+        with self.assertRaisesRegex(menu.PortableError, "AGY-LOG-PATH"):
+            menu.isolated_log_args([], private, {"TEMP": str(self.work)})
+
     def test_rejects_nested_linked_profile_and_log_without_touching_target(self):
         folder = self.home / ".gemini/antigravity-cli"
         folder.mkdir(parents=True)
         target = self.root / "outside"
         target.write_bytes(b"unchanged")
         (folder / "fixture").hardlink_to(target)
-        with self.assertRaises(menu.PortableError):
+        with self.assertRaisesRegex(menu.PortableError, r"\[AGY-PROFILE-LINK\].*\.gemini/antigravity-cli/fixture.*2") as diagnostic:
             menu.check_profile(self.home)
+        self.assertNotIn(str(target), str(diagnostic.exception))
+        self.assertEqual((folder / "fixture").read_bytes(), b"unchanged")
         (self.work / "trace.log").hardlink_to(target)
         with self.assertRaises(menu.PortableError):
             menu.check_file_options(["--log-file=trace.log"], self.work)

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -142,8 +143,8 @@ def stage_official(exe):
 
 
 class Console:
-    def __init__(self, root, env, *, columns=100):
-        self.root, self.env, self.columns = root, env, columns
+    def __init__(self, root, env, *, columns=100, codepage=936):
+        self.root, self.env, self.columns, self.codepage = root, env, columns, codepage
         self.pty = Handle()
         self.proc = Process()
         self.text = bytearray()
@@ -168,7 +169,7 @@ class Console:
             check(k.UpdateProcThreadAttribute(buf, 0, 0x20016, self.pty, c.sizeof(Handle), None, None), "ConPTY attribute")
             startup = Startup(cb=c.sizeof(Startup), attributes=c.addressof(buf))
             line = c.create_unicode_buffer(subprocess.list2cmdline(
-                [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--fixture-console"]))
+                [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--fixture-console", str(self.codepage)]))
             block = c.create_unicode_buffer("".join(f"{key}={value}\0" for key, value in sorted(
                 self.env.items(), key=lambda kv: kv[0].upper())) + "\0")
             saved = {i: k.GetStdHandle(i) for i in (-10, -11, -12)}
@@ -218,6 +219,21 @@ class Console:
                           rb"Safety stop:|Failed to start", self.text)
         raise AssertionError(f"Missing console marker {marker!r}; fixed diagnostics={tags[:8]}")
 
+    def bootstrap_observation(self):
+        until = time.monotonic() + 18
+        with self.cv:
+            while len(self.text) <= 131072:
+                current = bytes(self.text)
+                # Official sign-in UI only; never open a URL or enter any key.
+                cleared = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", current).lower()
+                signedout = any(label in cleared for label in (
+                    b"continue with google", b"google oauth", b"sign in", b"sign-in",
+                    b"select an authentication", b"login method"))
+                if signedout or self.closed or time.monotonic() >= until:
+                    return signedout, b"\x1b[?1049h" in current, b"\xef\xbf\xbd" not in current
+                self.cv.wait(0.25)
+        raise AssertionError("Exceeded native bootstrap display budget")
+
     def need_google_link(self, is_complete):
         until = time.monotonic() + 30
         with self.cv:
@@ -253,18 +269,107 @@ class Console:
         os.close(self.out)
 
 
-def attached():
-    check(k.SetConsoleCP(936) and k.SetConsoleOutputCP(936), "legacy code page fixture")
+def attached(codepage):
+    check(k.SetConsoleCP(codepage) and k.SetConsoleOutputCP(codepage), "initial code page fixture")
     display = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     try:
+        bootstrap = os.environ.pop("AI_PUBLIC_AGY_BOOTSTRAP", "")
+        if bootstrap:
+            return attached_native_bootstrap(display, keyboard, bootstrap)
         rc = subprocess.call([str(CMD), "/d", "/v:off", "/c", "启动AI.bat"],
                              stdin=keyboard, stdout=display, stderr=display)
-        check(rc == 0 and k.GetConsoleCP() == 936 and k.GetConsoleOutputCP() == 936, "restore parent code page")
+        check(rc == 0 and k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
     finally:
         os.close(keyboard)
         os.close(display)
+
+
+def attached_native_bootstrap(display, keyboard, mode):
+    check(mode in ("inline", "alt"), "unknown bootstrap mode")
+    root = Path.cwd()
+    stage = root / ("signedout-" + mode)
+    stage.mkdir()
+    session = "antigravity/tmp/" + ("a" * 32)
+    paths = {name: stage / value for name, value in {
+        "HOME": "home", "USERPROFILE": "home", "GEMINI_HOME": "home/.gemini",
+        "APPDATA": "config", "LOCALAPPDATA": "local", "PROGRAMDATA": "data",
+        "XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data", "XDG_CACHE_HOME": "cache",
+        "TEMP": session, "TMP": session, "TMPDIR": session,
+    }.items()}
+    for path in paths.values():
+        path.mkdir(parents=True, exist_ok=True)
+    env = {"SYSTEMROOT": str(WIN), "WINDIR": str(WIN), "ComSpec": str(CMD),
+           "PATH": str(WIN / "System32"), "TERM": "xterm-256color",
+           "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1",
+           "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+           **{k: str(v) for k, v in paths.items()}}
+    sys.path.insert(0, str(root / "tool/antigravity"))
+    import menu
+    exe = root / "cores/antigravity/agy.exe"
+    # Pinned original, separate fresh profile, don't submit anything to it.
+    args = menu.session_args([], menu.Preferences(), interactive_display=mode == "alt")
+    if mode == "alt":
+        args = menu.isolated_log_args(args, stage / "antigravity", env)
+    with menu.console_modes(k, [Handle(msvcrt.get_osfhandle(keyboard)),
+                                Handle(msvcrt.get_osfhandle(display)), Handle(msvcrt.get_osfhandle(display))]):
+        try:
+            subprocess.run([str(exe), *args], cwd=stage, env=env, stdin=keyboard, stdout=display,
+                           stderr=display, timeout=16)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def test_original_bootstrap(root, env):
+    for mode in ("inline", "alt"):
+        with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP=mode), codepage=936) as console:
+            auth, alt, valid = console.bootstrap_observation()
+        stage = root / ("signedout-" + mode)
+        check(stage.is_dir(), "official bootstrap did not start")
+        dirs = [stage]
+        links = []
+        count = 0
+        while dirs:
+            for entry in dirs.pop().iterdir():
+                i = entry.lstat()
+                count += 1
+                check(count < 2000, "official bootstrap state metadata budget")
+                if getattr(i, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or (
+                        stat.S_ISREG(i.st_mode) and i.st_nlink != 1):
+                    name = entry.name if re.fullmatch(r"(?:agy|jetski|latest|current|cli)(?:[.-][a-z]{1,8}){0,2}", entry.name, re.I) else "other"
+                    links.append((name, getattr(i, "st_reparse_tag", 0), i.st_nlink))
+                elif stat.S_ISDIR(i.st_mode):
+                    dirs.append(entry)
+        print(f"Official signed-out bootstrap {mode}: signin_screen={auth}; alternate_buffer={alt}; "
+              f"no_utf8_replacement={valid}; entries={count}; link_metadata={links}", flush=True)
+        sys.path.insert(0, str(root / "tool/antigravity"))
+        import menu
+        if mode == "inline":
+            alias = stage / "home/.gemini/antigravity-cli/cli.log"
+            if alias.exists() and alias.stat().st_nlink == 2:
+                try:
+                    menu.check_profile(stage / "home")
+                except menu.PortableError as exc:
+                    check("AGY-PROFILE-LINK" in str(exc), "old-launch gate must cite a link")
+                else:
+                    raise AssertionError("Default native CLI log did not reproduce the old launch failure")
+                menu.drop_legacy_log_alias(stage / "home")
+                check(not alias.exists(), "recognized native alias was not cleaned")
+                menu.check_profile(stage / "home")
+                print("PASS actual default agy log reproduced the legacy startup block; fixed startup keeps the log content",
+                      flush=True)
+            else:
+                print("LIMIT native signed-out default did not produce a legacy log pair on this runner", flush=True)
+        else:
+            target = stage / "antigravity/tmp" / ("a" * 32) / "agy.log"
+            if not target.is_file():
+                print("LIMIT native signed-out alternate startup did not reach log initialization", flush=True)
+            else:
+                check(target.stat().st_nlink == 1, "redirected original log has a second link")
+                menu.check_profile(stage / "home")
+                print("PASS official per-session log is a single ordinary file and the profile passes the unchanged gate",
+                      flush=True)
 
 
 def fixture_environment(host):
@@ -279,10 +384,32 @@ def fixture_environment(host):
     return env
 
 
+def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
+    terminal.need("AI Portable")
+    terminal.send("2")
+    terminal.need("请先按 G 配置并保存")
+    terminal.need("AI Portable")
+    if verify_cancel:
+        terminal.send("G")
+        terminal.need("请先保存设置（D=保存默认）")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        check(not prefs.exists(), "Opening Google settings without saving created a settings file")
+    terminal.send("G")
+    terminal.need("保存默认模型")
+    terminal.send("D")
+    terminal.need("已保存设置")
+    terminal.need("回车=开始会话")
+    terminal.send("0")
+    terminal.need("AI Portable")
+    check(prefs.is_file(), "Explicit defaults weren't saved")
+
+
 def test(root, host):
     env = fixture_environment(host)
+    prefs = root / "antigravity/home/menu.json"
     with Console(root, env) as agy:
-        agy.need("AI Portable")
+        save_default_google_settings(agy, prefs, verify_cancel=True)
         agy.send("2")
         agy.need("复制下方完整网址")
         agy.need("FIXTURE_MANUAL_AUTH_READY")
@@ -291,12 +418,21 @@ def test(root, host):
         agy.send("finish")
         agy.finish()
         check(b"FIXTURE_MANUAL_AUTH_DONE" in agy.text, "first launch did not complete synthetic auth")
-    print("PASS public WinPS launcher: Chinese manual login, default session and original code page")
+    print("PASS public WinPS launcher: cold gate, cancelled setup, explicit defaults, Chinese manual login and restored code page")
 
+    cli_dir = root / "antigravity/home/.gemini/antigravity-cli"
+    dated_log = cli_dir / "log/cli-20261216_120512.log"
+    dated_log.parent.mkdir(parents=True)
+    dated_log.write_bytes(b"prior log")
+    legacy_name = cli_dir / "cli.log"
+    legacy_name.hardlink_to(dated_log)
+    check(legacy_name.stat().st_nlink == 2, "NTFS legacy alias not created")
     with Console(root, env) as settings:
         settings.need("AI Portable")
         settings.send("G")
+        settings.need("已移除旧版 Google 日志的重复文件名")
         settings.need("模型与思考强度")
+        check(not legacy_name.exists() and dated_log.read_bytes() == b"prior log", "legacy material preserved")
         settings.send("1")
         settings.need("本地代理（仅")
         settings.send("2")
@@ -315,7 +451,6 @@ def test(root, host):
         settings.need("AI Portable")
         settings.send("0")
         settings.finish()
-    prefs = root / "antigravity/home/menu.json"
     wanted = json.loads(prefs.read_bytes())
     check(wanted["model"] == "fixture-high" and wanted["proxy"] == "http://127.0.0.1:1080"
           and not wanted["effort"], "stored model/effort/proxy not selected")
@@ -342,10 +477,97 @@ def test(root, host):
                                 cwd=root, env=env, input=inputs, capture_output=True, timeout=40)
         check(result.returncode == 0 and "本地代理".encode() in result.stdout
               and json.loads(prefs.read_bytes())["proxy"] == expected, "redirected UTF-8/proxy run")
+    synthetic_auth = root / "antigravity/home/synthetic-login.fixture"
+    before = synthetic_auth.read_bytes()
+    damaged = b"{invalid fixture"
+    prefs.write_bytes(damaged)
+    with Console(root, env) as settings:
+        settings.need("AI Portable")
+        settings.send("2")
+        settings.need("Google 设置无法读取")
+        settings.need("AI Portable")
+        settings.send("G")
+        settings.need("仅在你明确选择保存")
+        settings.need("保存默认模型")
+        settings.send("0")
+        settings.need("AI Portable")
+        settings.send("0")
+        settings.finish()
+    check(prefs.read_bytes() == damaged and synthetic_auth.read_bytes() == before, "Cancelled recovery modified state")
+    print("PASS corrupt settings block launch, G cancellation preserves preferences and separate login")
     check(not any((root / "antigravity/tmp").iterdir()), "Google per-session temp not cleaned")
     check(not list(host.iterdir()), "host sentinel tree modified")
     check(not (root / "home/auth.json").exists(), "Codex credential unexpectedly created")
     print("PASS real CMD/WinPS, UTF-8 under redirected I/O, custom proxy/off, temp cleanup, and no host sentinel writes")
+
+
+class Coord(c.Structure):
+    _fields_ = [("x", c.c_short), ("y", c.c_short)]
+
+
+class Rect(c.Structure):
+    _fields_ = [(name, c.c_short) for name in ("left", "top", "right", "bottom")]
+
+
+class ConsoleInfo(c.Structure):
+    _fields_ = [("size", Coord), ("cursor", Coord), ("attrs", c.c_ushort),
+                ("window", Rect), ("maximum", Coord)]
+
+
+def visible_console():
+    # Read characters from the stand-alone Windows console's active screen
+    # buffer, not a synthetic stream or an assumption about the font/rendering.
+    handle = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+    try:
+        native = Handle(msvcrt.get_osfhandle(handle))
+        info = ConsoleInfo()
+        check(k.GetConsoleScreenBufferInfo(native, c.byref(info)), "read Windows console geometry")
+        cols, rows = info.size.x, min(info.size.y, info.cursor.y + 1)
+        check(cols > 0 and rows > 0 and cols * rows <= 131072, "bounded native screen")
+        buffer = c.create_unicode_buffer(cols * rows + 1)
+        count = c.c_uint32()
+        k.ReadConsoleOutputCharacterW.argtypes = (Handle, c.c_void_p, c.c_uint32, Coord, c.POINTER(c.c_uint32))
+        check(k.ReadConsoleOutputCharacterW(native, buffer, cols * rows, Coord(0, 0), c.byref(count)),
+              "read Windows console characters")
+        chars = buffer[:count.value]
+        return "\n".join(chars[i:i+cols].rstrip() for i in range(0, len(chars), cols)).encode("utf-8")
+    finally:
+        os.close(handle)
+
+
+def native_console_host(codepage):
+    check(k.SetConsoleCP(codepage) and k.SetConsoleOutputCP(codepage), "stand-alone console code page")
+    decode = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+    display = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+    keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
+    proc = None
+    try:
+        # Explicit portable login command, without an account or a code. This
+        # helper itself is started in its own console by the disposable suite.
+        proc = subprocess.Popen([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", "login", "--no-browser"],
+                                stdin=keyboard, stdout=display, stderr=display)
+        until = time.monotonic() + 50
+        while time.monotonic() < until and proc.poll() is None:
+            time.sleep(0.20)
+            view = visible_console()
+            if "复制下方完整网址".encode() in view and decode(view, streaming=True):
+                check(k.GetConsoleCP() == 65001 and k.GetConsoleOutputCP() == 65001,
+                      "UTF-8 not scoped to live stand-alone console")
+                print(f"PASS console-host CP{codepage}: correct wrapper text and native Google manual link in screen buffer",
+                      flush=True)
+                return
+        raise AssertionError(f"Stand-alone console CP{codepage} did not show expected pre-auth text/link")
+    finally:
+        os.close(keyboard)
+        os.close(display)
+        if proc is not None and proc.poll() is None:
+            # Terminate only this disposable fixture's owned process tree so
+            # no official dialog, wait or authentication state can linger.
+            stopped = subprocess.run([str(WIN / "System32/taskkill.exe"), "/pid", str(proc.pid), "/t", "/f"],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     timeout=15)
+            check(stopped.returncode == 0, "Terminate fixture console tree")
+            proc.wait(timeout=10)
 
 
 def official_test(root, host):
@@ -371,26 +593,42 @@ def official_test(root, host):
           "Pinned native version through actual BAT")
     print("PASS version of the pinned original Google executable through the current launcher", flush=True)
     assert_signed_out(command("login", "--status"), "fresh login status")
-    for i in range(2):
-        with Console(root, env, columns=512) as agy:
+    for i, codepage in enumerate((936, 950, 65001)):
+        with Console(root, env, columns=512, codepage=codepage) as agy:
+            if not i:
+                save_default_google_settings(agy, root / "antigravity/home/menu.json")
             agy.need("AI Portable")
             agy.send("2")
             agy.need("复制下方完整网址")
             agy.need_google_link(ready)
             # Close the private test terminal instead of attempting authorization.
-        print(f"PASS official agy start {i + 1}: BAT version, fresh status, Chinese CP936 entry and complete manual link; no code sent",
+        print(f"PASS ConPTY CP{codepage}, official start {i + 1}: wrapper Chinese and complete native manual link; no code sent",
               flush=True)
+    prefs = (root / "antigravity/home/menu.json").read_bytes()
+    # CREATE_NEW_CONSOLE exercises a real stand-alone Windows console host
+    # separately from the ConPTY above. Report screen-buffer bytes, not
+    # graphical display or any post-authenticated TUI claim.
+    for codepage in (936, 950, 65001):
+        con = subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--host-console", str(codepage)],
+                             cwd=root, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=80,
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
+        marker = f"PASS console-host CP{codepage}: correct wrapper text and native Google manual link in screen buffer"
+        check(con.returncode == 0 and marker.encode() in con.stdout,
+              f"Stand-alone official console CP{codepage}: rc={con.returncode}")
+        print(marker, flush=True)
+    check((root / "antigravity/home/menu.json").read_bytes() == prefs, "Official starts changed user choices")
 
     catalog = command("models", "--help")
     check(catalog.returncode == 0 and b"models" in (catalog.stdout + catalog.stderr).lower(), "Pinned native models subcommand help")
     assert_signed_out(command("login", "--status"), "status after cancellation")
     check(not list(host.iterdir()), "Host sentinel directory modified by the official run")
     print("PASS official models help and auth remains signed out; live model catalog/unlocked TUI not tested", flush=True)
+    test_original_bootstrap(root, env)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--fixture-console"]:
-        attached()
+    if len(sys.argv) == 3 and sys.argv[1] in ("--fixture-console", "--host-console") and sys.argv[2] in ("936", "950", "65001"):
+        (attached if sys.argv[1] == "--fixture-console" else native_console_host)(int(sys.argv[2]))
     elif sys.argv[1:] in ([], ["--official-agy"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:

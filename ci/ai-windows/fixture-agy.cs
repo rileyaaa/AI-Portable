@@ -54,8 +54,12 @@ internal static class Fixture {
             }
             Check(File.Exists(state), "session before auth");
             Check(GetConsoleCP() == 65001 && GetConsoleOutputCP() == 65001, "UTF-8 not applied before launch");
-            string model = args.Length == 3 && args[1] == "--model" ? args[2] : "default";
-            Check((args.Length == 1 || args.Length == 3) && args[0] == "--sandbox", "arguments");
+            string model = args.Length == 7 && args[5] == "--model" ? args[6] : "default";
+            Check((args.Length == 5 || args.Length == 7) && args[0] == "--log-file"
+                && Norm(args[1]) == Path.Combine(Norm(Env("TEMP")), "agy.log")
+                && args[2] == "--sandbox" && args[3] == "--settings"
+                && args[4] == "{\"altScreenMode\":\"always\"}", "arguments");
+            File.WriteAllText(args[1], "synthetic log", Encoding.ASCII);
             Check(model == "default" || model == "fixture-high", "unsupported model/effort");
             Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));
             Check(Console.ReadLine() == "finish", "session end");

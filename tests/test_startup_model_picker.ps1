@@ -12,14 +12,15 @@ function Import-TestFunction([string]$File,[string[]]$Names) {
         Set-Item -Path "Function:script:$name" -Value $node.Body.GetScriptBlock()
     }
 }
-Import-TestFunction 'run-codex.ps1' @('Select-CodexStartupModel')
+Import-TestFunction 'run-codex.ps1' @('Select-CodexStartupModel','Read-CodexOfficialPickerEffort')
 Import-TestFunction 'login-json.ps1' @('Select-LoginJson')
 $script:Listings = 0
 $script:Prompts = [Collections.Generic.List[string]]::new()
 $script:Replies = [Collections.Generic.Queue[string]]::new()
 $script:Catalog = [pscustomobject]@{models=@(
     [pscustomobject]@{slug='hidden'; visibility='hide'},
-    [pscustomobject]@{slug='a-stock'; visibility='list'},
+    [pscustomobject]@{slug='a-stock'; visibility='list'; default_reasoning_level='high';
+                      supported_reasoning_levels=@([pscustomobject]@{effort='low'},[pscustomobject]@{effort='high'})},
     [pscustomobject]@{slug='--forged'; visibility='list'},
     [pscustomobject]@{slug='a-stock'; visibility='list'},
     [pscustomobject]@{slug='b-stock'; visibility='list'}
@@ -33,7 +34,7 @@ function Assert-Picker($mode, $configured, [string[]]$keys, $expected, $expected
     $script:Replies.Clear()
     foreach ($value in $keys) { $script:Replies.Enqueue($value) }
     $actual = Select-CodexStartupModel -AuthMode $mode -ConfiguredModel $configured -CodexExe 'unused.exe'
-    if ($actual -cne $expected -or $script:Listings -ne $expectedListings -or
+    if ($actual.Slug -cne $expected -or $actual.FromOfficial -ne ($expectedListings -eq 1) -or $script:Listings -ne $expectedListings -or
         $script:Replies.Count -or $script:Prompts.Count -ne $keys.Count) {
         throw "Startup picker mismatch for $mode ($actual)"
     }
@@ -46,6 +47,38 @@ Assert-Picker 'browser' 'configured-explicit' @('wrong','2','out of range','2') 
 Assert-Picker 'browser' '' @('') 'a-stock' 1
 Assert-Picker 'browser' '' @('2') 'b-stock' 1
 Assert-Picker 'browser' '你的模型名称' @('0') '' 1
+
+# Deliberately incompatible configured value must not appear in the official list.
+$env:CODEX_REASONING_EFFORT = 'ultra'
+$script:Replies.Enqueue('2')
+$script:Replies.Enqueue('1')
+$pick = Select-CodexStartupModel 'browser' 'configured' 'unused.exe'
+if (-not $pick.FromOfficial -or $pick.Entry.slug -ne 'a-stock') { throw 'Selected official row lost' }
+$script:Shown = [Collections.Generic.List[string]]::new()
+function Write-Host { param($Object,[string]$ForegroundColor) $script:Shown.Add([string]$Object) }
+
+function Assert-Effort($row,[string[]]$answers,$expected) {
+    $script:Prompts.Clear()
+    $script:Shown.Clear()
+    $script:Replies.Clear()
+    foreach ($choice in $answers) { $script:Replies.Enqueue($choice) }
+    $effort = Read-CodexOfficialPickerEffort -Entry $row
+    if ($effort.Effort -cne $expected -or $script:Replies.Count -or
+        $script:Prompts.Count -ne $answers.Count -or
+        ($script:Shown -join ";") -match 'ultra|自定义|自訂') {
+        throw 'Wrong official effort or settings leaked'
+    }
+}
+Assert-Effort $pick.Entry @('') 'high'
+Assert-Effort $pick.Entry @('ultra','3','1') 'low'
+Assert-Effort $null @() ''
+Assert-Effort ([pscustomobject]@{slug='no-tier'}) @() ''
+Assert-Effort ([pscustomobject]@{slug='one-tier'; default_reasoning_level='not-offered'; supported_reasoning_levels=@(
+    [pscustomobject]@{effort='future-tier'}, [pscustomobject]@{effort='future-tier'},
+    [pscustomobject]@{effort='--bad'}, [pscustomobject]@{effort=42}
+)}) @('2','1') 'future-tier'
+Assert-Effort ([pscustomobject]@{slug='without-default'; supported_reasoning_levels=@([pscustomobject]@{effort='low'})}) @('') ''
+Remove-Item Env:CODEX_REASONING_EFFORT
 $script:Catalog = $null
 Assert-Picker 'browser' 'configured-explicit' @('2') '' 1
 Assert-Picker 'browser' $null @() '' 1
@@ -84,5 +117,5 @@ if ($launch -notmatch '(?s)\$LoginChoice -in @\(''3'',''4''\).*?\$UseBrowserLogi
     -not $launch.Contains($device) -or $launch -notmatch '\$SelectedAuthMode = .+elseif \(\$UseBrowserLogin\) \{ "browser" \}') {
     throw 'Browser/device-code startup routing changed'
 }
-Write-Output 'PASS configured API/JSON, official browser/device-code picker matrix, native default, no manual JSON model selection'
+Write-Output 'PASS configured API/JSON, official browser/device-code picker matrix, native default, no manual JSON model selection, selected-model effort only'
 

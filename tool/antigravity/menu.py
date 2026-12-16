@@ -88,15 +88,23 @@ class Preferences:
             raise PortableError("antigravity/home/menu.json 应为普通文件，请检查同名目录。")
 
     @classmethod
-    def read(cls, path):
+    def inspect(cls, path):
         cls.check_path(path)
         try:
             with path.open(encoding="utf-8-sig") as stream:
-                return cls(**json.load(stream)).validate()
+                content = json.load(stream)
+            prefs = cls(**content).validate()
+            # Each successful menu save writes the complete snapshot. Keep old
+            # complete profiles; a missing/partial file is not proof of setup.
+            return prefs, set(content) == set(asdict(prefs))
         except FileNotFoundError:
-            return cls()
+            return cls(), False
         except (TypeError, UnicodeError, ValueError, RecursionError, PortableError) as exc:
             raise InvalidPreferences("无法读取 antigravity/home/menu.json，请检查个人设置。") from exc
+
+    @classmethod
+    def read(cls, path):
+        return cls.inspect(path)[0]
 
     def save(self, path):
         self.validate()
@@ -128,11 +136,16 @@ def flags_and_command(args):
     return flags, None
 
 
-def session_args(args, prefs):
+def session_args(args, prefs, *, interactive_display=False):
     flags, command = flags_and_command(args)
     if command is not None or flags & HELP_FLAGS:
         return list(args)
     prefix = [] if "--sandbox" in flags else ["--sandbox"]
+    if interactive_display and "--settings" not in flags and not flags & PRINT_FLAGS:
+        # The inline renderer can leave fragments on the legacy Windows console
+        # during streamed text and model-picker redraws. Use Google's full-screen
+        # buffer for menu starts, without writing the official settings file.
+        prefix.extend(("--settings", '{"altScreenMode":"always"}'))
     for name in ("model", "effort", "mode"):
         option = "--" + name
         if name in ("model", "effort") and flags & {"--model", "--effort"}:
@@ -584,14 +597,13 @@ def check_private_paths(private, env):
 
 
 class Session:
-    def __init__(self, root, home, work, *, temporary=False):
+    def __init__(self, root, home, work, *, recover=False):
         self.root = root
         self.home = home
         self.base = work
         self.work = work
         self.config = home / "menu.json"
-        self.temporary = temporary
-        self.prefs = Preferences() if temporary else Preferences.read(self.config)
+        self.prefs, self.saved = (Preferences(), False) if recover else Preferences.inspect(self.config)
         try:
             self.work = project(self.base, self.prefs.workspace)
             self.unavailable = False
@@ -660,6 +672,7 @@ class Session:
                   "stderr": subprocess.DEVNULL} if quiet else {}
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
+        args = isolated_log_args(args, self.root / "antigravity", env)
         return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
                               shell=False, **kwargs).returncode
 
@@ -898,7 +911,24 @@ class Session:
             "自动模式 (auto，需账号和系统支持，可能自动批准操作)",
         ])]
 
+    def confirm_start_settings(self):
+        # The short credential status and models queries are separate from the
+        # interactive core; a saved settings snapshot and a valid account are
+        # independent checks. A concurrent edit must not start with stale data.
+        try:
+            current, complete = Preferences.inspect(self.config)
+        except InvalidPreferences:
+            self.saved = False
+            say("Google 设置无法读取。请先按 G 选择并保存；不会清除账号凭证。")
+            return False
+        if not self.saved or not complete or self.prefs != current:
+            say("尚无已确认的 Google 设置，或文件已变更。请按 G 保存（可按 D 保存全部默认值）。")
+            return False
+        return True
+
     def start(self, args):
+        if not self.confirm_start_settings():
+            return None
         status = self.authorized(True)
         if status != 0:
             if status != 130:
@@ -914,7 +944,9 @@ class Session:
             if not confirmed:
                 say("未能确认原模型及思考强度，本次沿用 Google 设置。可用 /model 选择。")
             prefs = replace(prefs, model=prefs.model if confirmed else "", effort="")
-        rc = self.native(session_args(args, prefs))
+        if not self.confirm_start_settings():
+            return None
+        rc = self.native(session_args(args, prefs, interactive_display=interactive_console()))
         if rc not in (0, 130, 0xC000013A, -1073741510):
             say(f"Google CLI 已退出（代码 {rc}）。可重新选择模型或修改代理后重试。")
             return None
@@ -922,6 +954,9 @@ class Session:
 
     def guided(self, *, settings=False):
         print("\n========== Google Antigravity CLI ==========")
+        if not settings and not self.saved:
+            say("请先按 G 配置并保存 Google 设置（可以全用默认值，不需要逐项设置）。")
+            return BACK
         if self.unavailable:
             return self.menu()
         while True:
@@ -933,14 +968,18 @@ class Session:
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
                 print("  [4] 更多：历史、账号、工作目录、离线检查")
+                print("  [D] 保存默认模型、思考强度和执行模式（关闭代理）")
                 print("  [0] 返回 AI 选择菜单")
-                action = input("请选择（回车=开始会话）> ").strip().lower()
+                prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
+                action = input(prompt).strip().lower()
             settings = True
             try:
                 if not action:
                     result = self.start([])
                     if result is not None:
                         return result
+                elif action == "d":
+                    self.save(Preferences(workspace=self.prefs.workspace))
                 elif action == "1":
                     self.save(replace(self.prefs, proxy=self.proxy_choice()))
                 elif action == "2":
@@ -988,7 +1027,7 @@ class Session:
                 if action in ("", "1", "2"):
                     argv = ["--continue"] if action == "2" else []
                     if not interactive_console():
-                        if self.authorized(False) == 0:
+                        if self.confirm_start_settings() and self.authorized(False) == 0:
                             return self.native(session_args(argv, prefs))
                     else:
                         result = self.start(argv)
@@ -1036,10 +1075,64 @@ class Session:
                 say("系统调用失败，请检查便携包后重试。")
 
     def save(self, prefs):
-        if not self.temporary:
-            prefs.save(self.config)
+        prefs.save(self.config)
         self.prefs = prefs
-        say("仅本次生效，原设置文件未改动。" if self.temporary else "已保存设置。")
+        self.saved = True
+        say("已保存设置。")
+
+
+def isolated_log_args(args, private, env):
+    flags, command = flags_and_command(args)
+    if command is not None or flags & HELP_FLAGS or "--log-file" in flags:
+        return args
+    # agy 1.5.29 links the default cli.log to its dated log file on NTFS.
+    # Use the documented per-session log output with a freshly created,
+    # package-owned TEMP path. The PowerShell owner already removes this
+    # one session directory after the child exits.
+    session = Path(env.get("TEMP", ""))
+    if session.parent != private / "tmp" or not re.fullmatch(r"[a-f0-9]{32}", session.name):
+        raise PortableError("Google 会话临时目录不在便携包内。[AGY-LOG-PATH]")
+    ordinary(session)
+    if not session.is_dir():
+        raise PortableError("Google 会话临时目录不可用。[AGY-LOG-PATH]")
+    log = session / "agy.log"
+    ordinary(log)
+    return ["--log-file", str(log), *args]
+
+
+def drop_legacy_log_alias(home):
+    """Remove only the duplicate NTFS names pinned agy used for its own logs."""
+    cli = home / ".gemini/antigravity-cli"
+    ordinary(cli)
+    logs = cli / "log"
+    for name in ("cli.log", "cli.log.tmp"):
+        alias = cli / name
+        try:
+            left = alias.lstat()
+        except FileNotFoundError:
+            continue
+        def identity(info):
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 2 or not info.st_ino or
+                    getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                return None
+            return (info.st_dev, info.st_ino)
+        key = identity(left)
+        if key is None:
+            continue
+        ordinary(logs)  # never open or traverse a linked logs directory
+        if not logs.is_dir():
+            continue
+        with os.scandir(logs) as entries:
+            for entry in entries:
+                if re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", entry.name) and identity(
+                        os.stat(entry.path, follow_symlinks=False)) == key:
+                    # Only the known duplicate name is unlinked; the dated
+                    # log still owns the data. Unknown links fail closed below.
+                    if identity(alias.lstat()) != key:
+                        raise PortableError("Google 旧日志状态已变更，请重新打开启动器。[AGY-LOG-CHANGED]")
+                    alias.unlink()
+                    say("已移除旧版 Google 日志的重复文件名，原始日志和账号凭证保留。")
+                    break
 
 
 def check_profile(home):
@@ -1049,9 +1142,17 @@ def check_profile(home):
             for entry in entries:
                 # Windows DirEntry.stat reports st_nlink=0 even on ordinary files.
                 info = os.stat(entry.path, follow_symlinks=False)
-                if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                        or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1)):
-                    raise PortableError("Google 个人目录含链接，请检查 antigravity/home。")
+                reparse = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                if stat.S_ISLNK(info.st_mode) or reparse or (stat.S_ISREG(info.st_mode) and info.st_nlink != 1):
+                    relative = Path(entry.path).relative_to(home)
+                    # repr escapes terminal control bytes. Show only the local
+                    # relative entry, never its target or file/credential contents.
+                    if stat.S_ISLNK(info.st_mode) or reparse:
+                        kind = f"重解析点 0x{getattr(info, 'st_reparse_tag', 0):08x}" if reparse else "符号链接"
+                    else:
+                        kind = f"文件链接计数 {info.st_nlink}"
+                    raise PortableError(f"Google 个人目录含链接：[AGY-PROFILE-LINK] antigravity/home/{relative.as_posix()!r}（{kind}）。"
+                                        "为保护包外路径，启动器未跟随或删除此项目。")
                 if stat.S_ISDIR(info.st_mode):
                     pending.append(entry.path)
 
@@ -1068,17 +1169,19 @@ def main(args):
     ordinary(work)
     # Inspect metadata only, before reading preferences or running the CLI.
     # A nested junction or hard link could otherwise redirect writes out of the profile.
+    drop_legacy_log_alias(home)
     check_profile(home)
     settings = args == ["--antigravity-menu"]
     try:
         session = Session(root, home, work)
     except InvalidPreferences:
-        if not interactive_console() or (args and not settings):
-            raise
-        say("Google 启动设置损坏，启动器不会覆盖原 menu.json。")
-        if input("仅本次使用 work 根目录和默认设置（无代理）？[y/N] > ").strip().lower() != "y":
+        if not settings:
+            if args:
+                raise
+            say("Google 设置无法读取。请按 G 重新选择并保存；不会清除账号凭证。")
             return BACK
-        session = Session(root, home, work, temporary=True)
+        say("Google 设置无法读取。仅在你明确选择保存后才替换设置，不会清除账号凭证。")
+        session = Session(root, home, work, recover=True)
     if settings:
         return session.guided(settings=True)
     if args:
