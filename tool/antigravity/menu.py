@@ -726,6 +726,8 @@ class Session:
         self.work = work
         self.config = home / "menu.json"
         self.prefs, self.saved = (Preferences(), False) if recover else Preferences.inspect(self.config)
+        # None is an invalid file explicitly reopened in G's repair flow.
+        self._prefs_seen = None if recover else (self.prefs, self.saved)
         try:
             self.work = project(self.base, self.prefs.workspace)
             self.unavailable = False
@@ -1291,9 +1293,20 @@ class Session:
                 say("系统调用失败，请检查便携包后重试。")
 
     def save(self, prefs):
+        # The wrapper lock excludes another launcher, not an editor changing
+        # the file while we wait for a menu choice. Do not overwrite fields
+        # from a newer snapshot that the user did not see when choosing.
+        try:
+            current = Preferences.inspect(self.config)
+        except InvalidPreferences:
+            current = None
+        if current != self._prefs_seen:
+            raise PortableError("Google 设置文件已在外部变更，本次未保存。"
+                                "请返回 AI 选择菜单，再重新按 G 修改。[AGY-PREFS-CHANGED]")
         prefs.save(self.config)
         self.prefs = prefs
         self.saved = True
+        self._prefs_seen = (prefs, True)
         say("已保存设置。")
 
 
