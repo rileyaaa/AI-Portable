@@ -80,6 +80,7 @@ def install_case(root, host, work, env, who, version, expected_cache):
                 raise AssertionError(f"{who}: {args[0]} exceeded 160 s, lockfile={(work / 'package-lock.json').exists()}") from None
         print(f"END {who} native {args[0]} rc={p.returncode} after {time.monotonic()-start:.1f}s", flush=True)
         classify = {"guard": b"Safety stop" in stdout + stderr, "npm_error": b"npm error" in stderr.lower(),
+                    "portable_config_guard": b"Portable npm refused unsafe" in stderr,
                     "no_cache": b"ENOTCACHED" in stderr, "node_error": b"Error: Cannot find module" in stderr,
                     "stdout": bool(stdout)}
         check(p.returncode == 0, f"{who} {args[0]} failed rc={p.returncode}; fixed markers={classify}")
@@ -182,7 +183,7 @@ def stage_npm(baseline, root, pipeline):
         check(len(inventory) == 2, "public RC has no factory inventory")
         factory = json.loads(base64.b64decode(inventory[1].strip(), validate=True))
         for name, record in factory.items():
-            if not name.startswith("tool/node/"):
+            if not name.startswith("tool/node/") and name not in ("run-ai.ps1", "env.ps1"):
                 continue
             info = asset.getinfo(prefix + name)
             check(stat.S_ISREG(info.external_attr >> 16), "unexpected file type in locked Node input")
@@ -200,7 +201,7 @@ def stage_npm(baseline, root, pipeline):
         # npm prepends these normal package directories but this fixture
         # never executes their tools. Do not extract the unrelated runtimes.
         (root / directory).mkdir()
-    check({"tool/node/node.exe", "tool/node/npm.cmd", "tool/node/portable-npm.js"} <= selected.keys(),
+    check({"run-ai.ps1", "env.ps1", "tool/node/node.exe", "tool/node/npm.cmd", "tool/node/portable-npm.js"} <= selected.keys(),
           "native Node proof missing an input")
     print(f"PASS staged only {len(selected)} digest-verified public Node/npm members", flush=True)
     return selected
