@@ -1,7 +1,9 @@
 """Prove a narrow, reversible relocation on a synthetic native Codex index."""
 from contextlib import closing
 import hashlib
+import json
 import os
+import shutil
 from pathlib import Path
 import runpy
 import sqlite3
@@ -163,8 +165,12 @@ def prove(parent, source, host, helpers, resume, common):
 
         live = destination / index_rel
         original_bytes = {file.name: hash_file(file) for file in db_family(live)}
+        verification_image = parent / "read-only-original-image"
+        verification_image.mkdir()
+        for side in db_family(live):
+            shutil.copyfile(side, verification_image / side.name)
         repaired = parent / "verified-copy.sqlite"
-        one_row_copy(live, repaired, one, old_path, new_path)
+        one_row_copy(verification_image / live.name, repaired, one, old_path, new_path)
         check({file.name: hash_file(file) for file in db_family(live)} == original_bytes,
               "inspection or repair changed the unselected original DB family")
         original_location = parent / "verified-original-database"
