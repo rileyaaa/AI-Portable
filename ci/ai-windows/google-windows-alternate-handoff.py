@@ -75,6 +75,10 @@ def owned(folder, case):
                           "pre-existing caller alternate screen not established")
 
             start = native["text_of"](native["snapshot"](out, win))
+            previous_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+            previous = c.c_void_p(msvcrt.get_osfhandle(previous_fd))
+            dll.SetConsoleActiveScreenBuffer.argtypes = (c.c_void_p,)
+            dll.SetConsoleActiveScreenBuffer.restype = wt.BOOL
             with menu["console_modes"](dll, [key, out, out]):
                 child = subprocess.Popen([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--render",
                                           str(signal), case], cwd=folder, stdin=subprocess.DEVNULL,
@@ -83,7 +87,11 @@ def owned(folder, case):
                                    "actual alternate buffer with child text never appeared")
                 signal.touch()
                 exit_status = child.wait(timeout=13)
-            time.sleep(.35)
+            time.sleep(.25)
+            before_recovery = native["text_of"](native["snapshot"](out, win))
+            activation = bool(dll.SetConsoleActiveScreenBuffer(previous)) if exit_status else None
+            os.close(previous_fd)
+            time.sleep(.25)
             recovered = native["text_of"](native["snapshot"](out, win))
             os.write(out_fd, RETURNED.encode("ascii") + b"\r\n")
             visible = native["text_of"](native["snapshot"](out, win))
@@ -97,6 +105,8 @@ def owned(folder, case):
                 "caller_started_alternate": OUTER in start,
                 "child_alt_visible": ALT in inside and PRIMARY not in inside,
                 "original_primary_returns": PRIMARY in recovered,
+                "primary_before_prototype": PRIMARY in before_recovery,
+                "win32_activate_captured_buffer": activation,
                 "original_alternate_stays": OUTER in recovered,
                 "old_child_frame_stays": ALT in recovered,
                 "next_prompt_visible": RETURNED in visible,
