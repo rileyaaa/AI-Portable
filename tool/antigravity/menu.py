@@ -251,8 +251,8 @@ def menu_key(raw):
     # Fold only the single-key menu alphabet and digits produced by Chinese
     # full-width input. Do not change free text, paths or authentication input.
     return raw.strip().translate(str.maketrans(
-        "０１２３４５６７８９ＤｄＩｉＭｍＱｑＲｒＴｔＷｗ",
-        "0123456789DdIiMmQqRrTtWw",
+        "０１２３４５６７８９ＤｄＩｉＭｍＱｑＲｒＳｓＴｔＷｗ",
+        "0123456789DdIiMmQqRrSsTtWw",
     )).lower()
 
 
@@ -870,6 +870,7 @@ class Session:
             self.unavailable = True
         self.exe = root / "cores/antigravity/agy.exe"
         self.verified = False
+        self.explicit_start = False
 
     def environment(self):
         # The entry point supplies an isolated environment. Ensure that a proxy
@@ -1015,6 +1016,7 @@ class Session:
             except subprocess.TimeoutExpired:
                 say("本次授权已超时。")
             except KeyboardInterrupt:
+                self.explicit_start = True
                 say("\n已取消 Google 登录。[AGY-AUTH-CANCEL]")
                 return 130
             else:
@@ -1030,6 +1032,7 @@ class Session:
                         "请先回到菜单查看登录状态；不会自动重试授权或退出账号。[AGY-AUTH-STATE]")
                     return 2
                 if rc in (130, 0xC000013A, -1073741510):
+                    self.explicit_start = True
                     say("已取消 Google 登录。[AGY-AUTH-CANCEL]")
                     return 130
                 say(f"Google 登录程序未完成（代码 {rc}），请查看上方官方提示。[AGY-AUTH-EXIT]")
@@ -1394,10 +1397,17 @@ class Session:
                 print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
                 print("  [0] 返回 AI 选择菜单")
                 prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
+                if self.saved and self.explicit_start:
+                    # A held Enter used to submit the native sign-in input
+                    # must not trigger a second challenge in this menu.
+                    prompt = "请选择（S=重新开始会话）> "
                 action = menu_key(input(prompt))
+                while self.saved and self.explicit_start and not action:
+                    action = menu_key(input(prompt))
             settings = True
             try:
-                if not action:
+                if not action or (action == "s" and self.saved and self.explicit_start):
+                    self.explicit_start = False
                     result = self.start([])
                     if result is not None:
                         return result
@@ -1453,11 +1463,15 @@ class Session:
             print("  [Q] 退出")
             if self.unavailable:
                 say("原工作目录已移动或不可用，请按 W 重新选择。")
-            action = menu_key(input("选择 [1] > "))
+            prompt = "选择（1=新会话，2=继续上次）> " if self.explicit_start else "选择 [1] > "
+            action = menu_key(input(prompt))
+            while self.explicit_start and not action:
+                action = menu_key(input(prompt))
             # Reuse one core check within an action, not across time spent at the menu.
             self.verified = False
             try:
                 if action in ("", "1", "2"):
+                    self.explicit_start = False
                     argv = ["--continue"] if action == "2" else []
                     if not interactive_console():
                         if self.confirm_start_settings():

@@ -86,6 +86,40 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(self.session.config.read_bytes(), before)
         self.assertNotIn("[8]", self.output.getvalue())
 
+    def test_google_cancelled_login_requires_an_explicit_choice_after_repeat_enter(self):
+        for settings_only in (False, True):
+            with self.subTest(advanced=settings_only):
+                if not self.session.saved:
+                    self.session.save(menu.Preferences())
+                self.session.explicit_start = False
+                before = self.session.config.read_bytes()
+                events = []
+                answers = iter(("4", "", "１", "0") if settings_only else ("", "Ｓ", "0"))
+                prompts = []
+
+                def native(args, **_):
+                    events.append(args)
+                    if args == ["login", "--status"]:
+                        return 1
+                    if args == ["login", "--no-browser"]:
+                        return 130
+                    raise AssertionError("cancelled login must not start the interactive CLI")
+
+                def answer(prompt):
+                    prompts.append((prompt, events.count(["login", "--no-browser"])))
+                    return next(answers)
+
+                with (patch("builtins.input", side_effect=answer),
+                      patch.object(menu, "interactive_console", return_value=True),
+                      patch.object(menu, "hidden_input", contextlib.nullcontext),
+                      patch.object(self.session, "prepare"), patch.object(self.session, "native", side_effect=native)):
+                    result = self.session.menu() if settings_only else self.session.guided()
+                    self.assertEqual(result, menu.BACK)
+                self.assertEqual([count for _, count in prompts], [0, 1, 1, 2] if settings_only else [1, 1, 2])
+                self.assertIn("1=新会话" if settings_only else "S=重新开始会话", prompts[-2][0])
+                self.assertEqual(events.count(["login", "--no-browser"]), 2)
+                self.assertEqual(self.session.config.read_bytes(), before)
+
     def test_unknown_status_does_not_trigger_browser_logout_or_native_ui(self):
         self.session.save(menu.Preferences())
         with (patch.object(self.session, "native", return_value=3) as call_cli,
