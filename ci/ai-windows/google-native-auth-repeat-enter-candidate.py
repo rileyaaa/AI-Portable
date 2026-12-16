@@ -113,7 +113,7 @@ def main():
         unit_dir = root / "tests"
         unit_dir.mkdir(exist_ok=True)
         unit_file = unit_dir / "test_antigravity_menu.py"
-        data_test = (HERE.parents[2] / "tests" / unit_file.name).read_bytes()
+        data_test = (HERE.parents[2] / "tests" / unit_file.name).read_bytes().replace(b"\r\n", b"\n")
         check(data_test.count(BASE.encode("utf-8")) == 1, "unit test anchor shifted")
         unit_file.write_bytes(data_test.replace(BASE.encode("utf-8"), (UNIT + BASE).encode("utf-8"), 1))
         subprocess.run([str(root / "tool/python/python.exe"), "-I", "-B", "-X", "utf8", str(unit_file),
