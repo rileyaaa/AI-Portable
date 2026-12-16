@@ -323,7 +323,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-busy-qualification-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-busy-qualification-root-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-core-busy-qualification.py
             if ($LASTEXITCODE) { throw 'Exact Google CLI file-lock candidate failed Windows qualification' }
             exit 0

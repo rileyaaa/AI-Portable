@@ -22,7 +22,7 @@ def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
     staging = runpy.run_path(str(HERE.with_name("public-full-tree.py")))
     ctl = runpy.run_path(str(HERE.with_name("public-launchers.py")))
-    source = HERE.parents[1]
+    source = HERE.parents[2]
     packer = runpy.run_path(str(source / "tool/package-release.py"))
     template = staging["public_source"](CLEANER, staging["TEMPLATE_BLOB"])
     changes = json.loads(CHANGES)
