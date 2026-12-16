@@ -538,6 +538,35 @@ class GoogleMenuTest(unittest.TestCase):
         catalog.assert_not_called()
         self.assertTrue(menu.Session(self.root, self.home, self.work).saved)
 
+    def test_google_failed_manual_login_needs_fresh_choice_but_allows_r_retry(self):
+        self.session.save(menu.Preferences())
+        before = self.session.config.read_bytes()
+        prompts, events = [], []
+        answers = iter(("", "", "Ｓ", "r", "", "0"))
+
+        def native(args, **_):
+            events.append(args)
+            if args == ["login", "--status"]:
+                return 1
+            if args == ["login", "--no-browser"]:
+                return 7
+            raise AssertionError("failed sign-in must never start the interactive CLI")
+
+        def answer(prompt):
+            prompts.append((prompt, events.count(["login", "--no-browser"])))
+            return next(answers)
+
+        with (patch("builtins.input", side_effect=answer),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu, "hidden_input", contextlib.nullcontext),
+              patch.object(self.session, "prepare"), patch.object(self.session, "native", side_effect=native)):
+            self.assertEqual(self.session.guided(), menu.BACK)
+        self.assertEqual([count for _, count in prompts], [1, 1, 1, 2, 3, 3])
+        self.assertIn("重新获取授权网址", prompts[0][0])
+        self.assertIn("S=重新开始会话", prompts[1][0])
+        self.assertIn("重新获取授权网址", prompts[3][0])
+        self.assertEqual(self.session.config.read_bytes(), before)
+
     def test_login_completion_without_verified_state_never_reopens_oauth(self):
         for status in (1, 2, 19):
             with (self.subTest(status=status),
@@ -547,7 +576,9 @@ class GoogleMenuTest(unittest.TestCase):
                   patch.object(self.session, "native", side_effect=[0, status]) as native,
                   patch("builtins.input", side_effect=AssertionError("no automatic login retry")),
                   contextlib.redirect_stderr(io.StringIO()) as errors):
+                self.session.explicit_start = False
                 self.assertEqual(self.session.login(), 2)
+                self.assertTrue(self.session.explicit_start)
                 self.assertIn("[AGY-AUTH-STATE]", errors.getvalue())
                 self.assertIn("不回显字符", errors.getvalue())
                 self.assertEqual([c.args[0] for c in native.call_args_list], [

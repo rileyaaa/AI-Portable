@@ -1028,6 +1028,7 @@ class Session:
                     if status == 0:
                         say("Google 官方账号已登录。")
                         return 0
+                    self.explicit_start = True
                     say("Google 登录程序已完成，但未能确认此便携目录中的登录状态。"
                         "请先回到菜单查看登录状态；不会自动重试授权或退出账号。[AGY-AUTH-STATE]")
                     return 2
@@ -1041,6 +1042,9 @@ class Session:
             except EOFError:
                 retry = ""
             if retry != "r":
+                # Input submitted to the native prompt can leave another
+                # Enter behind. Returning after failure must not start over.
+                self.explicit_start = True
                 return 1
 
     def logout(self):
