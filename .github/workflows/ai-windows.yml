@@ -262,6 +262,14 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-console-recovery-v1')) {
+            python -I -B -X utf8 tests/test_antigravity_menu.py
+            if ($LASTEXITCODE) { throw 'Google adapter unit regression' }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --console-after-failed-renderer
+            if ($LASTEXITCODE) { throw 'Windows menu could not recover the console after a renderer error' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-damaged-google-state-v5')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_official_status_exit_one_does_not_mean_every_profile_is_signed_out GoogleMenuTest.test_google_status_keeps_existing_local_slots_without_reading_them
             if ($LASTEXITCODE) { throw 'Google exit-1 handling or private diagnostic regression' }

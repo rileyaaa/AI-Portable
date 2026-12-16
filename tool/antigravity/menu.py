@@ -800,8 +800,14 @@ class Session:
         args = isolated_log_args(args, self.root / "antigravity", env)
         if args == ["login", "--no-browser"] and not quiet and interactive_console():
             return relay_manual_console([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout)
-        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
-                              shell=False, **kwargs).returncode
+        flags, position = flags_and_command(args)
+        # The interactive core owns the same Win32 console and can leave it
+        # in raw mode when it exits with an error. Restore the menu's modes
+        # before prompting again, not only when the entire adapter exits.
+        interactive = not quiet and position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
+        with portable_console() if interactive else contextlib.nullcontext():
+            return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
+                                  shell=False, **kwargs).returncode
 
     def status(self):
         existing = self.has_local_account_state()

@@ -463,6 +463,55 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(kernel.SetConsoleMode.call_args_list[-3:], [call("err", 3), call("out", 2), call("in", 7)])
 
 
+    def test_interactive_error_restores_console_before_reprompt(self):
+        self.session.save(menu.Preferences())
+        state = {"codepage": 65001, "echo": True}
+        good = dict(state)
+        events = []
+
+        @contextlib.contextmanager
+        def track_console():
+            snapshot = dict(state)
+            events.append("begin")
+            try:
+                yield
+            finally:
+                state.update(snapshot)
+                events.append("restore")
+
+        def run_child(argv, **kwargs):
+            if argv[1:] == ["login", "--status"]:
+                self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
+                return subprocess.CompletedProcess(argv, 0)
+            events.append("spawn")
+            state.update(codepage=437, echo=False)
+            return subprocess.CompletedProcess(argv, 37)
+
+        def answer(*_args):
+            self.assertEqual(state, good, "the native display left a raw console at the next menu prompt")
+            return "0"
+
+        with (patch.object(self.session, "prepare"),
+              patch.object(menu, "isolated_log_args", side_effect=lambda argv, private, env: argv),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu, "portable_console", track_console),
+              patch.object(menu.subprocess, "run", side_effect=run_child),
+              patch("builtins.input", side_effect=answer)):
+            self.assertEqual(self.session.guided(), menu.BACK)
+        self.assertEqual(events, ["begin", "spawn", "restore"])
+
+    def test_redirected_native_and_short_commands_do_not_enter_interactive_console_scope(self):
+        with (patch.object(self.session, "prepare"),
+              patch.object(menu, "isolated_log_args", side_effect=lambda argv, private, env: argv),
+              patch.object(menu, "interactive_console", return_value=False) as interactive,
+              patch.object(menu, "portable_console", side_effect=AssertionError("unexpected terminal scope")),
+              patch.object(menu.subprocess, "run", return_value=subprocess.CompletedProcess([], 0))):
+            self.assertEqual(self.session.native(["--sandbox"]), 0)
+            interactive.return_value = True
+            self.assertEqual(self.session.native(["--sandbox", "--print", "text"]), 0)
+            self.assertEqual(self.session.native(["--version"]), 0)
+            self.assertEqual(self.session.native(["login", "--status"], quiet=True), 0)
+
     def test_cold_menu_and_navigation_do_not_download(self):
         with patch.object(self.session, "prepare", side_effect=AssertionError), patch("builtins.input", return_value="0"):
             self.assertEqual(self.session.menu(), 80)

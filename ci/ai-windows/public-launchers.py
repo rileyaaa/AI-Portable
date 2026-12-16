@@ -1140,6 +1140,41 @@ def official_diagnostics_recovery(root, host):
           "interactive launch remains blocked and the broken settings stay unchanged", flush=True)
 
 
+def interactive_console_after_failure(root, host):
+    home = root / "antigravity/home"
+    home.mkdir(parents=True)
+    prefs = home / "menu.json"
+    original = b'{"model":"","effort":"","mode":"","proxy":"","workspace":".","screen":"default"}'
+    prefs.write_bytes(original)
+    auth = home / "synthetic-login.fixture"
+    auth.write_bytes(b"fixture-only, no account")
+    (home / "synthetic-console-error.fixture").touch()
+    env = fixture_environment(host)
+    with Console(root, env, columns=92, codepage=950) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("回车=开始会话")
+        terminal.send("")
+        terminal.need("Google CLI 已退出（代码 37）")
+        terminal.need("回车=开始会话")
+        terminal.send("4")
+        terminal.need("查看登录状态")
+        terminal.send("5")
+        result, _ = terminal.need_one(("Google 官方账号已登录。", "[AGY-AUTH-STATUS]"))
+        state = (home / "synthetic-console-mode-after.fixture").read_text(encoding="ascii")
+        check(result == "Google 官方账号已登录。" and state == "restored",
+              "fixture console mode or code pages remained mutated at the next settings prompt")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+    check(prefs.read_bytes() == original and auth.read_bytes() == b"fixture-only, no account",
+          "console recovery changed preferences or inert state")
+    check(not list(host.iterdir()) and not any((root / "antigravity/tmp").iterdir()),
+          "console recovery left host data or session temp")
+    print("PASS Windows CP950 ConPTY: failed synthetic renderer restored UTF-8 and input echo before the next menu; CP950 restored after exit")
+
+
 def direct_resume_display(root, host):
     # Real Windows BAT invocation with only synthetic account state.
     env = fixture_environment(host)
@@ -1881,10 +1916,10 @@ if __name__ == "__main__":
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
                           ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
-                          ["--official-damaged-google-state"]):
+                          ["--official-damaged-google-state"], ["--console-after-failed-renderer"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
-            "--execution-mode-selection", "--official-codex-info")
+            "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -1899,6 +1934,8 @@ if __name__ == "__main__":
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--console-after-failed-renderer"]:
+                interactive_console_after_failure(root, host)
             elif sys.argv[1:] == ["--official-damaged-google-state"]:
                 official_damaged_google_state(root, host)
             elif sys.argv[1:] == ["--official-busy-google-window"]:

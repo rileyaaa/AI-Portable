@@ -6,6 +6,26 @@ using System.Text;
 internal static class Fixture {
     [DllImport("kernel32.dll")] static extern uint GetConsoleCP();
     [DllImport("kernel32.dll")] static extern uint GetConsoleOutputCP();
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCP(uint codepage);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleOutputCP(uint codepage);
+    [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr handle, uint mode);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern IntPtr CreateFileW(string path, uint access, uint share, IntPtr security, uint open, uint flags, IntPtr template);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    static uint InputMode(bool set, uint requested) {
+        IntPtr input = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        Check(input != new IntPtr(-1), "open console input");
+        try {
+            uint mode;
+            Check(GetConsoleMode(input, out mode), "read console input mode");
+            if (set) Check(SetConsoleMode(input, requested), "set console input mode");
+            return mode;
+        } finally {
+            CloseHandle(input);
+        }
+    }
     static string Env(string key) { return Environment.GetEnvironmentVariable(key) ?? ""; }
     static void Check(bool ok, string label) {
         if (!ok) throw new InvalidOperationException(label);
@@ -32,10 +52,19 @@ internal static class Fixture {
             }
             Check(Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == "1" && Env("AGY_CLI_DISABLE_AUTO_UPDATE") == "true", "token/update");
             string state = Path.Combine(home, "synthetic-login.fixture");
+            string mutated = Path.Combine(home, "synthetic-console-mode-before.fixture");
             string proxy = Env("HTTPS_PROXY");
             Check(proxy == Env("HTTP_PROXY") && proxy == Env("ALL_PROXY"), "proxy agreement");
             Check(proxy == "" || proxy == "http://127.0.0.1:1080" || proxy == "http://127.0.0.1:18765", "proxy source");
             if (args.Length == 2 && args[0] == "login" && args[1] == "--status") {
+                if (File.Exists(mutated)) {
+                    uint before = UInt32.Parse(File.ReadAllText(mutated, Encoding.ASCII));
+                    bool recovered = InputMode(false, 0) == before &&
+                        GetConsoleCP() == 65001 && GetConsoleOutputCP() == 65001;
+                    File.WriteAllText(Path.Combine(home, "synthetic-console-mode-after.fixture"),
+                                      recovered ? "restored" : "still-mutated", Encoding.ASCII);
+                    if (!recovered) return 33;
+                }
                 return File.Exists(state) ? 0 : 1;
             }
             if (args.Length == 2 && args[0] == "login" && args[1] == "--no-browser") {
@@ -80,6 +109,16 @@ internal static class Fixture {
             Check(model == "default" || model == "fixture-high", "unsupported model/effort");
             if (resume) Console.WriteLine("FIXTURE_RESUME");
             Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));
+            if (File.Exists(Path.Combine(home, "synthetic-console-error.fixture"))) {
+                uint initial = InputMode(false, 0);
+                Check((initial & 4) != 0, "input echo starts enabled");
+                InputMode(true, initial & ~4u);
+                Check(SetConsoleCP(437) && SetConsoleOutputCP(437), "set temporary child code pages");
+                Check(GetConsoleCP() == 437 && GetConsoleOutputCP() == 437 &&
+                      (InputMode(false, 0) & 4) == 0, "mutation was applied");
+                File.WriteAllText(mutated, initial.ToString(), Encoding.ASCII);
+                return 37;  // Simulate a renderer exit before its own teardown.
+            }
             Check(Console.ReadLine() == "finish", "session end");
             return 0;
         } catch (Exception ex) {
