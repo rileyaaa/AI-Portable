@@ -3010,13 +3010,23 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "思考强度（模型: $($env:CODEX_MODEL)，来源: $($ReasoningMenu.Source)）:" -ForegroundColor Cyan
         Write-Host ("  " + ($ReasoningItems -join "  ") + "  $CustomEffortIndex)自定义值   [回车=默认: $DefEffortDisplay]") -ForegroundColor Cyan
-        $EffortChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)"))
-        $EffortIndex = 0
-        if ([int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
+        while ($true) {
+            $EffortIndex = 0
+            $EffortInput = Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)"
+            if ($null -eq $EffortInput) { exit 80 }
+            if ($EffortInput -ceq '') { break }
+            $EffortChoice = ConvertTo-CodexNumericMenuInput $EffortInput
+            if ($EffortChoice -cmatch '\A[1-9][0-9]*\z' -and
+                [int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -le $CustomEffortIndex) { break }
+            Write-Host '请按列出的思考强度编号；只有直接按回车才使用默认值。' -ForegroundColor Yellow
+        }
+        if ($EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
             $env:CODEX_REASONING_EFFORT = $ReasoningLevels[$EffortIndex - 1]
             $ReasoningSettingSource = "启动菜单"
         } elseif ($EffortIndex -eq $CustomEffortIndex) {
-            $CustomEffort = (Read-Host "请输入第三方 API 接受的 reasoning.effort 值").Trim()
+            $CustomInput = Read-Host "请输入第三方 API 接受的 reasoning.effort 值"
+            if ($null -eq $CustomInput) { exit 80 }
+            $CustomEffort = $CustomInput.Trim()
             if (-not [string]::IsNullOrWhiteSpace($CustomEffort)) {
                 $env:CODEX_REASONING_EFFORT = Normalize-ReasoningEffortValue $CustomEffort
                 $ReasoningSettingSource = "启动菜单自定义值"
