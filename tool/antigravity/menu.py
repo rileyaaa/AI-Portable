@@ -1346,7 +1346,8 @@ class Session:
         # G must keep its own numbering even after a project moves: in the
         # advanced menu, [4] means "sign in" rather than "more".
         if self.unavailable and not settings:
-            return self.menu()
+            say("原工作目录已移动或不可用。请在 AI 选择菜单按 G，再按 W 重新选择；账号凭证不变。[AGY-WORK-RESELECT]")
+            return BACK
         while True:
             self.verified = False
             action = ""
