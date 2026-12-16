@@ -387,6 +387,57 @@ def console_modes(kernel, handles):
         yield
 
 
+def classic_console_buffer(*, leave_window_sized=False):
+    """Inspect the actual visible Win32 console, not a hidden pseudoconsole."""
+    if os.name != "nt":
+        return None
+    import msvcrt
+    from ctypes import wintypes
+
+    class Coord(ctypes.Structure):
+        _fields_ = [("x", wintypes.SHORT), ("y", wintypes.SHORT)]
+
+    class Rectangle(ctypes.Structure):
+        _fields_ = [(key, wintypes.SHORT) for key in ("left", "top", "right", "bottom")]
+
+    class ScreenInfo(ctypes.Structure):
+        _fields_ = [("size", Coord), ("cursor", Coord), ("attributes", wintypes.WORD),
+                    ("view", Rectangle), ("max_size", Coord)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetConsoleWindow.restype = wintypes.HWND
+    hwnd = kernel.GetConsoleWindow()
+    if not hwnd:
+        return None
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.IsWindowVisible.argtypes = (wintypes.HWND,)
+    user.IsWindowVisible.restype = wintypes.BOOL
+    if not user.IsWindowVisible(hwnd):
+        return None
+    # Reopen the current active buffer: a saved stdout handle can still
+    # address the main buffer while the alternate remains visible.
+    try:
+        fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+    except OSError:
+        return None
+    try:
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+        info = ScreenInfo()
+        if not kernel.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)):
+            return None
+        dims = (info.size.x, info.size.y, info.view.right - info.view.left + 1,
+                info.view.bottom - info.view.top + 1)
+        if leave_window_sized and dims[:2] == dims[2:]:
+            mode = wintypes.DWORD()
+            if kernel.GetConsoleMode(handle, ctypes.byref(mode)) and mode.value & 0x0004:
+                os.write(fd, b"\x1b[?1049l")  # restore the main buffer without clearing it
+        return dims
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
 @contextlib.contextmanager
 def portable_console():
     if os.name != "nt" or not interactive_console():
@@ -1018,8 +1069,15 @@ class Session:
         # before prompting again, not only when the entire adapter exits.
         interactive = not quiet and position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
         with portable_console() if interactive else contextlib.nullcontext():
-            return subprocess.run(command, cwd=cwd, env=env, timeout=timeout,
-                                  shell=False, **kwargs).returncode
+            caller = classic_console_buffer() if interactive else None
+            rc = subprocess.run(command, cwd=cwd, env=env, timeout=timeout,
+                                shell=False, **kwargs).returncode
+            # A window-sized buffer alone is ambiguous: it may belong to the
+            # caller already. Require proven classic-console scrollback before
+            # the child and a failed child before attempting the VT leave.
+            if rc and caller is not None and caller[1] > caller[3]:
+                classic_console_buffer(leave_window_sized=True)
+            return rc
 
     def status(self):
         existing = self.has_local_account_state()

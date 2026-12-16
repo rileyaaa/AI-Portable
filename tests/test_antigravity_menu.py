@@ -744,6 +744,23 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.guided(), menu.BACK)
         self.assertEqual(events, ["begin", "spawn", "restore"])
 
+    def test_failed_interactive_renderer_only_attempts_vt_leave_with_caller_scrollback(self):
+        for interactive, terminal, rc, expected in (
+                (True, (90, 9001, 90, 26), 37, [call(), call(leave_window_sized=True)]),
+                (True, (90, 9001, 90, 26), 0, [call()]),
+                (True, (90, 26, 90, 26), 37, [call()]),
+                (True, None, 37, [call()]),
+                (False, (90, 9001, 90, 26), 37, [])):
+            with (self.subTest(interactive=interactive, terminal=terminal, rc=rc),
+                  patch.object(self.session, "prepare"),
+                  patch.object(menu, "isolated_log_args", side_effect=lambda argv, private, env: argv),
+                  patch.object(menu, "interactive_console", return_value=interactive),
+                  patch.object(menu, "portable_console", contextlib.nullcontext),
+                  patch.object(menu, "classic_console_buffer", return_value=terminal) as probe,
+                  patch.object(menu.subprocess, "run", return_value=subprocess.CompletedProcess([], rc))):
+                self.assertEqual(self.session.native(["--sandbox"]), rc)
+                self.assertEqual(probe.call_args_list, expected)
+
     def test_redirected_native_and_short_commands_do_not_enter_interactive_console_scope(self):
         with (patch.object(self.session, "prepare"),
               patch.object(menu, "isolated_log_args", side_effect=lambda argv, private, env: argv),
