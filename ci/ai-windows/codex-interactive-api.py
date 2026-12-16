@@ -7,6 +7,7 @@ import re
 import runpy
 import tempfile
 import threading
+import time
 import tomllib
 
 
@@ -93,26 +94,39 @@ def verify(root, host, helpers):
             initial, _ = terminal.need_one(("0.177.3", "Do you trust", "Set up sandbox", "Set up a sandbox"),
                                             timeout=90)
             check(initial == "0.177.3", f"original TUI did not reach its version banner; classified marker={initial!r}")
-            terminal.resize(75)
-            compact = terminal.repaint_metrics(seconds=1.25)
-            terminal.resize(150)
-            wide = terminal.repaint_metrics(seconds=1.25)
-            print(f"Native terminal resize receipts: narrow_bytes={compact[0]} wide_bytes={wide[0]} "
-                  f"utf8_replacement={compact[-1] or wide[-1]}", flush=True)
+            # Keep the geometry fixed. Deliver command text and its Enter
+            # separately to distinguish native composer processing from a
+            # conpty batch containing both, and require a real status field.
+            def native_slash(text):
+                with terminal.cv:
+                    terminal.mark = len(terminal.text)
+                os.write(terminal.keys, text.encode())
+                terminal.need(text, timeout=12)
+                with terminal.cv:
+                    terminal.mark = len(terminal.text)
+                os.write(terminal.keys, b"\r")
 
-            terminal.send("/status")
-            _, receipt = terminal.need_one((MODEL, "Do you trust", "Set up sandbox", "Set up a sandbox"),
-                                          timeout=65)
-            model_lines = [line for line in re.split(rb"[\r\n]+", receipt)
-                           if MODEL.encode() in line or b"reasoning" in line.lower()]
-            # The generated config independently verifies effort. The
-            # version-specific native status can split it across layout fields.
-            actual = any(MODEL.encode() in line for line in model_lines)
-            effort_visible = any(EFFORT.encode() in line.lower() for line in model_lines)
-            check(actual and not requests.is_set(), "native status did not report the configured model or sent a model request")
-            print(f"PASS original native Codex /status reported the configured model after resize; "
-                  f"effort shown in status={effort_visible}; no model turn", flush=True)
-            terminal.send("/quit")
+            native_slash("/status")
+            deadline = time.monotonic() + 35
+            actual = None
+            with terminal.cv:
+                while time.monotonic() < deadline and not terminal.closed:
+                    receipt = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", terminal.text[terminal.mark:])
+                    actual = re.search(rb"(?im)\bModel[ \t]*:[ \t]*" + re.escape(MODEL.encode()) + rb"[^\r\n]*", receipt)
+                    if actual is not None:
+                        break
+                    terminal.cv.wait(.25)
+            check(actual is not None and not requests.is_set(), "native /status field was not observed or made a model request")
+            print(f"PASS original native Codex /status reported the configured model; "
+                  f"effort shown in field={EFFORT.encode() in actual[0].lower()}; no model turn", flush=True)
+
+            native_slash("/quit")
+            if helpers["k"].WaitForSingleObject(terminal.proc.process, 22000) == 258:
+                with terminal.cv:
+                    shown = bytes(terminal.text[terminal.mark:])
+                markers = {key: key.encode() in shown for key in
+                           ("Exit the CLI", "Conversation", "Quit", "Terminal", "Token usage", "reasoning", "Error")}
+                raise AssertionError(f"original terminal still alive after explicit quit; fixed markers={markers}")
             terminal.finish()
         check(not requests.is_set(), "the local status/exit test submitted a model request")
         check(not helpers["held"](root / ".codex-portable.instance.lock") and settings.read_bytes() == original

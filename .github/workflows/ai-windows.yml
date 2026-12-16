@@ -272,7 +272,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
             if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
             exit 0
