@@ -575,6 +575,33 @@ class GoogleMenuTest(unittest.TestCase):
         menu.drop_legacy_log_alias(self.home)
         self.assertEqual(ordinary.read_bytes(), b"never delete a regular log")
 
+    def test_migrate_only_known_same_profile_log_symlinks(self):
+        cli = self.home / ".gemini/antigravity-cli"
+        logs = cli / "log"
+        logs.mkdir(parents=True)
+        real = logs / "cli-20261216_121212.log"
+        real.write_bytes(b"log")
+        alias = cli / "cli.log"
+        try:
+            alias.symlink_to(Path("log") / real.name)
+        except (NotImplementedError, OSError) as e:
+            self.skipTest("Symbolic links unavailable for this test account: " + str(type(e).__name__))
+        with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+            menu.check_profile(self.home)
+        menu.drop_legacy_log_alias(self.home)
+        menu.check_profile(self.home)
+        self.assertFalse(alias.is_symlink())
+        self.assertEqual(real.read_bytes(), b"log")
+
+        outside = self.root / real.name
+        outside.write_bytes(b"outside")
+        alias.symlink_to(outside)
+        menu.drop_legacy_log_alias(self.home)
+        self.assertTrue(alias.is_symlink())
+        with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+            menu.check_profile(self.home)
+        self.assertEqual(outside.read_bytes(), b"outside")
+
     def test_unknown_or_external_hardlinks_never_migrate(self):
         cli = self.home / ".gemini/antigravity-cli"
         logs = cli / "log"

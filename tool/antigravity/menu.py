@@ -1101,7 +1101,7 @@ def isolated_log_args(args, private, env):
 
 
 def drop_legacy_log_alias(home):
-    """Remove only the duplicate NTFS names pinned agy used for its own logs."""
+    """Remove only verified legacy aliases pinned agy used for its own logs."""
     cli = home / ".gemini/antigravity-cli"
     ordinary(cli)
     logs = cli / "log"
@@ -1111,6 +1111,34 @@ def drop_legacy_log_alias(home):
             left = alias.lstat()
         except FileNotFoundError:
             continue
+        if stat.S_ISLNK(left.st_mode):
+            # Windows retains the upstream latest-log shortcut as a file
+            # symlink on some builds. Read its target string as metadata and
+            # touch only a standard dated log in this exact real directory.
+            ordinary(logs)
+            raw = os.readlink(alias)
+            target = Path(raw)
+            if os.name == "nt" and raw.startswith("\\\\?\\"):
+                target = Path(raw[4:])
+            if not re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", target.name):
+                continue
+            if target not in (Path("log") / target.name, logs / target.name):
+                continue
+            real = logs / target.name
+            try:
+                dated = real.lstat()
+            except FileNotFoundError:
+                continue
+            if (not stat.S_ISREG(dated.st_mode) or dated.st_nlink != 1
+                    or getattr(dated, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                continue
+            again = alias.lstat()
+            if not stat.S_ISLNK(again.st_mode) or again.st_ino != left.st_ino or os.readlink(alias) != raw:
+                raise PortableError("Google 旧日志状态已变更，请重新打开启动器。[AGY-LOG-CHANGED]")
+            alias.unlink()  # Remove the shortcut, never its target.
+            say("已移除旧版 Google 日志的重复文件名，原始日志和账号凭证保留。")
+            continue
+
         def identity(info):
             if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 2 or not info.st_ino or
                     getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):

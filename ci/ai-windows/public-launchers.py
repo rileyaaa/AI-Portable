@@ -314,17 +314,28 @@ def attached_native_bootstrap(display, keyboard, mode):
         args = menu.isolated_log_args(args, stage / "antigravity", env)
     with menu.console_modes(k, [Handle(msvcrt.get_osfhandle(keyboard)),
                                 Handle(msvcrt.get_osfhandle(display)), Handle(msvcrt.get_osfhandle(display))]):
+        proc = subprocess.Popen([str(exe), *args], cwd=stage, env=env, stdin=keyboard,
+                                stdout=display, stderr=display)
+        # Give the signed-out UI time to render. Reap the original process
+        # tree while the console is still open before Windows removes files.
         try:
-            subprocess.run([str(exe), *args], cwd=stage, env=env, stdin=keyboard, stdout=display,
-                           stderr=display, timeout=16)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            pass
+            stopped = subprocess.run([str(WIN / "System32/taskkill.exe"), "/pid", str(proc.pid), "/t", "/f"],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     timeout=10)
+            check(stopped.returncode == 0 or proc.poll() is not None, "Stop the owned native bootstrap process")
+            proc.wait(timeout=5)
 
 
 def test_original_bootstrap(root, env):
     for mode in ("inline", "alt"):
         with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP=mode), codepage=936) as console:
             auth, alt, valid = console.bootstrap_observation()
+            check(k.WaitForSingleObject(console.proc.process, 22000) == 0, "native test process tree still running")
+            returncode = c.c_uint32()
+            check(k.GetExitCodeProcess(console.proc.process, c.byref(returncode)) and returncode.value == 0,
+                  "native bootstrap helper failed")
         stage = root / ("signedout-" + mode)
         check(stage.is_dir(), "official bootstrap did not start")
         dirs = [stage]
@@ -347,7 +358,11 @@ def test_original_bootstrap(root, env):
         import menu
         if mode == "inline":
             alias = stage / "home/.gemini/antigravity-cli/cli.log"
-            if alias.exists() and alias.stat().st_nlink == 2:
+            if alias.is_symlink() or (alias.exists() and alias.stat().st_nlink == 2):
+                logs = alias.parent / "log"
+                receipts = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in logs.glob("cli-*.log")
+                            if not p.is_symlink() and p.is_file()}
+                check(bool(receipts), "real legacy alias lacks dated log")
                 try:
                     menu.check_profile(stage / "home")
                 except menu.PortableError as exc:
@@ -355,16 +370,18 @@ def test_original_bootstrap(root, env):
                 else:
                     raise AssertionError("Default native CLI log did not reproduce the old launch failure")
                 menu.drop_legacy_log_alias(stage / "home")
-                check(not alias.exists(), "recognized native alias was not cleaned")
+                check(not alias.exists() and not alias.is_symlink(), "recognized native alias was not cleaned")
                 menu.check_profile(stage / "home")
+                check(all(hashlib.sha256((logs / name).read_bytes()).hexdigest() == sha for name, sha in receipts.items()),
+                      "legacy original log was modified")
                 print("PASS actual default agy log reproduced the legacy startup block; fixed startup keeps the log content",
                       flush=True)
             else:
-                print("LIMIT native signed-out default did not produce a legacy log pair on this runner", flush=True)
+                raise AssertionError("Default official startup did not create the observed legacy alias")
         else:
             target = stage / "antigravity/tmp" / ("a" * 32) / "agy.log"
             if not target.is_file():
-                print("LIMIT native signed-out alternate startup did not reach log initialization", flush=True)
+                raise AssertionError("Official per-session log flag produced no normal log")
             else:
                 check(target.stat().st_nlink == 1, "redirected original log has a second link")
                 menu.check_profile(stage / "home")

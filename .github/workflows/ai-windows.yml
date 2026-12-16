@@ -264,7 +264,7 @@ jobs:
           python -I -B -X utf8 ci/ai-windows/public-launchers.py
           if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-ux-console-matrix-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-ux-log-alias-v2')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy
             if ($LASTEXITCODE) { throw 'Official console-host/ConPTY matrix failed' }
           }
