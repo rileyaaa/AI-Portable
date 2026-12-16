@@ -115,7 +115,7 @@ def test(root, host, native, tree, originals):
                 "CODEX_STARTUP_INTERACTIVE": "false", "CODEX_PROXY_ENABLED": "true", "CODEX_PROXY_HOST": "127.0.0.1",
                 "CODEX_PROXY_PROTOCOL": "socks5", "CODEX_PROXY_PORT": str(socks_port),
                 "CODEX_PROXY_HTTP_BRIDGE": "true", "CODEX_PROXY_BYPASS_MODEL": "false",
-                "CODEX_PROXY_FOR_SUBPROCESS": "false", "CODEX_SANDBOX_NETWORK_ACCESS": "false",
+                "CODEX_PROXY_FOR_SUBPROCESS": "false",
             }
             content = "".join(f'$env:{key} = "{value}"\n' for key, value in values.items()).encode()
             settings.write_bytes(content)
@@ -154,6 +154,10 @@ def test(root, host, native, tree, originals):
                   "the shipped local bridge did not start or did not release its listener")
             check(settings.read_bytes() == content and config.get("model_providers", {}).get("myproxy", {}).get("base_url") == base,
                   "runtime changed source preferences or configured a different endpoint")
+            check(config.get("sandbox_workspace_write", {}).get("network_access") is False and
+                  not any(x in config.get("shell_environment_policy", {}).get("set", {})
+                          for x in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")),
+                  "testing model routing changed the built-in offline tool policy")
             check(not native["held"](root / ".codex-portable.instance.lock"), "launcher left a process lock")
             return child.returncode, receipt
 
