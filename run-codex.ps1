@@ -45,6 +45,25 @@ function Find-CodexPortableRoot {
     return $current
 }
 
+# Login status runs before the generated configuration. Use the same input
+# normalization and placeholder policy in both paths.
+$CodexApiKeyPlaceholders = @("在这里填写你的中转Key")
+
+function Get-CodexConfiguredProviderMode {
+    $mode = [string]$env:CODEX_PROVIDER_MODE
+    if ([string]::IsNullOrWhiteSpace($mode)) { return "custom_provider" }
+    return $mode.Trim().ToLowerInvariant()
+}
+
+function Test-IsBlankOrPlaceholder {
+    param([string]$Value, [string[]]$Placeholders)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
+    foreach ($p in $Placeholders) {
+        if ($Value -eq $p) { return $true }
+    }
+    return $false
+}
+
 function ConvertTo-CodexNumericMenuInput {
     param([string]$Text)
     # Fold the Chinese IME's full-width digits only at numbered prompts.
@@ -2379,10 +2398,21 @@ if ($script:CodexRootCommand -eq 'login') {
     if (@($CodexLaunchArgs)[1] -ceq 'status') {
         $statusMode = $ConfiguredAuthMode
         if ($statusMode -in @('menu','last')) { $statusMode = $PreviousAuthMode }
+        if ($statusMode -eq 'api') {
+            $statusProvider = Get-CodexConfiguredProviderMode
+            if ($statusProvider -eq 'local_ollama') {
+                Write-Host '本地 Ollama 模式不需要 API Key；本次未连接服务或验证模型。'
+                exit 0
+            }
+            if ($statusProvider -ne 'custom_provider') {
+                Write-Host '当前提供方不能使用 API 模式；官方账号请使用官方登录方式。'
+                exit 1
+            }
+        }
         $valid = switch ($statusMode) {
             'browser' { -not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt) }
             'account_json' { -not (Test-CodexLogoutBlocked 'account_json') -and (Test-CodexAuthFile $AccountJsonAuthPath -RequireChatGpt) }
-            'api' { -not [string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY) }
+            'api' { -not (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders) }
             default { $false }
         }
         if ($valid) { Write-Host "本地已配置认证 ($statusMode)。"; exit 0 }
@@ -3198,15 +3228,6 @@ function Write-Utf8TextAtomic {
     }
 }
 
-function Test-IsBlankOrPlaceholder {
-    param([string]$Value, [string[]]$Placeholders)
-    if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
-    foreach ($p in $Placeholders) {
-        if ($Value -eq $p) { return $true }
-    }
-    return $false
-}
-
 function Assert-EnvValue {
     param([string]$Name, [string]$Value, [string[]]$Placeholders)
     if (Test-IsBlankOrPlaceholder $Value $Placeholders) {
@@ -3679,9 +3700,7 @@ $TomlSqlite      = Convert-ToTomlString (Join-Path $Root "sqlite")
 $TomlChatGptBaseUrl = Convert-ToTomlString "https://chatgpt.com/backend-api"
 $TomlModel       = Convert-ToTomlString $env:CODEX_MODEL
 
-$ProviderMode = [string]$env:CODEX_PROVIDER_MODE
-if ([string]::IsNullOrWhiteSpace($ProviderMode)) { $ProviderMode = "custom_provider" }
-$ProviderMode = $ProviderMode.Trim().ToLowerInvariant()
+$ProviderMode = Get-CodexConfiguredProviderMode
 if ($ProviderMode -notin @("custom_provider", "local_ollama", "official_chatgpt")) {
     Write-Host "未知 CODEX_PROVIDER_MODE：$ProviderMode" -ForegroundColor Red
     Write-Host "r15-clean 仅支持：custom_provider, local_ollama, official_chatgpt" -ForegroundColor Yellow
@@ -3987,7 +4006,7 @@ switch ($ProviderMode) {
     }
 
     "custom_provider" {
-        Assert-EnvValue "OPENAI_API_KEY" $env:OPENAI_API_KEY @("在这里填写你的中转Key")
+        Assert-EnvValue "OPENAI_API_KEY" $env:OPENAI_API_KEY $CodexApiKeyPlaceholders
         $resolvedBaseUrl = Resolve-HttpBaseUrl -Name "CODEX_BASE_URL" -Value $env:CODEX_BASE_URL -RequireSecureTransport
         $env:CODEX_BASE_URL = $resolvedBaseUrl
         $env:OPENAI_BASE_URL = $resolvedBaseUrl
