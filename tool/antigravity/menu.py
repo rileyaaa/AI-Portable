@@ -1028,15 +1028,16 @@ class Session:
                 prefs = self.confirmed_model_preferences()
         return self.native(session_args(args, prefs, interactive_display=interactive and self.saved))
 
-    def check(self):
+    def check(self, *, settings_available=True):
         """Offline diagnostics never starts agy or accesses an account."""
         self.verified = False
-        workspace_ok = True
-        try:
-            self.require_workspace()
-        except (PortableError, OSError):
-            workspace_ok = False
-            say("保存的项目不可用，请在菜单按 W 重新选择。本次仅检查便携组件。")
+        workspace_ok = False
+        if settings_available:
+            try:
+                self.require_workspace()
+                workspace_ok = True
+            except (PortableError, OSError):
+                say("保存的项目不可用，请在菜单按 W 重新选择。本次仅检查便携组件。")
         # The offline check has no project I/O. Use the verified package
         # work root for all verifier subprocesses even when the project moves.
         ordinary(self.base)
@@ -1093,6 +1094,9 @@ class Session:
         self.prepare(env=env)
         print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")
+        if not settings_available:
+            print("ANTIGRAVITY_OFFLINE_CHECK=PREFERENCES_UNAVAILABLE", flush=True)
+            return 2
         if not workspace_ok:
             print("ANTIGRAVITY_OFFLINE_CHECK=WORKSPACE_UNAVAILABLE", flush=True)
             return 2
@@ -1543,6 +1547,9 @@ def main(args):
     try:
         session = Session(root, home, work)
     except UnreadablePreferences as exc:
+        if args == ["--antigravity-check"]:
+            say(str(exc) + " 本次仅检查便携组件。")
+            return Session(root, home, work, recover=True).check(settings_available=False)
         if len(args) == 1 and args[0] in HELP_FLAGS:
             say(str(exc) + " 本次只查询版本或帮助。")
             session = Session(root, home, work, recover=True)
@@ -1552,6 +1559,9 @@ def main(args):
         else:
             raise
     except InvalidPreferences:
+        if args == ["--antigravity-check"]:
+            say("Google 设置无法读取，请按 G 重新选择并保存。本次仅检查便携组件，不修改设置或账号。")
+            return Session(root, home, work, recover=True).check(settings_available=False)
         if len(args) == 1 and args[0] in HELP_FLAGS:
             # Version/help are needed to diagnose a broken launcher profile.
             # Do not use fallback preferences for auth, account status or tasks.

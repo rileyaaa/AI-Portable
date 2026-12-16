@@ -372,11 +372,14 @@ class GoogleMenuTest(unittest.TestCase):
         with (patch.object(menu, "__file__", str(self.root / "tool/antigravity/menu.py")),
               patch.object(menu, "os", host),
               patch.object(menu, "interactive_console", return_value=True),
-              patch.object(menu.Session, "native", side_effect=[0, 0, 0, 0]) as native):
+              patch.object(menu.Session, "native", side_effect=[0, 0, 0, 0]) as native,
+              patch.object(menu.Session, "check", return_value=2) as check):
             for flag in ("--version", "--help", "-v", "-h"):
                 self.assertEqual(menu.main([flag]), 0)
+            self.assertEqual(menu.main(["--antigravity-check"]), 2)
+            check.assert_called_once_with(settings_available=False)
             for argv in (["login", "--no-browser"], ["login", "--status"], ["logout"],
-                         ["--continue"], ["--antigravity-check"], ["--version", "--continue"]):
+                         ["--continue"], ["--version", "--continue"]):
                 with self.subTest(argv=argv), self.assertRaises(menu.InvalidPreferences):
                     menu.main(argv)
             self.assertEqual(menu.main([]), menu.BACK)
@@ -406,8 +409,11 @@ class GoogleMenuTest(unittest.TestCase):
               patch.object(menu, "interactive_console", return_value=True),
               patch.object(Path, "open", blocked_read),
               patch.object(menu.Session, "native", return_value=0) as native,
+              patch.object(menu.Session, "check", return_value=2) as check,
               patch("builtins.input", side_effect=AssertionError("locked settings entered the wizard"))):
             self.assertEqual(menu.main(["--version"]), 0)
+            self.assertEqual(menu.main(["--antigravity-check"]), 2)
+            check.assert_called_once_with(settings_available=False)
             self.assertEqual(menu.main([]), menu.BACK)
             self.assertEqual(menu.main(["--antigravity-menu"]), menu.BACK)
             with self.assertRaisesRegex(menu.PortableError, "AGY-PREFS-IO"):
