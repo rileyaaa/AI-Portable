@@ -215,8 +215,8 @@ def menu_key(raw):
     # Fold only the single-key menu alphabet and digits produced by Chinese
     # full-width input. Do not change free text, paths or authentication input.
     return raw.strip().translate(str.maketrans(
-        "０１２３４５６７８９ＤｄＩｉＱｑＴｔＷｗ",
-        "0123456789DdIiQqTtWw",
+        "０１２３４５６７８９ＤｄＩｉＱｑＲｒＴｔＷｗ",
+        "0123456789DdIiQqRrTtWw",
     )).lower()
 
 
@@ -926,7 +926,7 @@ class Session:
                     return 130
                 say(f"Google 登录程序未完成（代码 {rc}），请查看上方官方提示。[AGY-AUTH-EXIT]")
             try:
-                retry = input("[R] 重新获取授权网址 / Enter 返回 > ").strip().lower()
+                retry = menu_key(input("[R] 重新获取授权网址 / Enter 返回 > "))
             except EOFError:
                 retry = ""
             if retry != "r":

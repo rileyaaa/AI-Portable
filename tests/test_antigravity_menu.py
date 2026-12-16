@@ -845,6 +845,19 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual([args.args[0] for args in self.session.native.call_args_list],
                          [["logout"], ["login", "--status"], ["login", "--no-browser"], ["login", "--status"]])
 
+    def test_manual_auth_retry_accepts_the_ime_key_not_other_text(self):
+        for key, result, count in (("Ｒ", 130, 2), ("ｒ", 130, 2), ("R", 130, 2),
+                                   ("ＲＲ", 1, 1), ("", 1, 1)):
+            with (self.subTest(key=key), patch.object(self.session, "prepare"),
+                  patch.object(menu, "hidden_input", contextlib.nullcontext),
+                  patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(self.session, "native", side_effect=[7, 130]) as native,
+                  patch("builtins.input", return_value=key) as decision):
+                self.assertEqual(self.session.login(), result)
+                decision.assert_called_once()
+                self.assertEqual(native.call_args_list,
+                                 [call(["login", "--no-browser"], timeout=menu.LOGIN_SECONDS)] * count)
+
     def test_timeout_redoes_native_flow_without_buffering_url_or_code(self):
         self.session.native = Mock(side_effect=[subprocess.TimeoutExpired("agy", 1), 0, 0])
         with (patch.object(self.session, "prepare"), patch.object(menu, "hidden_input", contextlib.nullcontext),
