@@ -1793,14 +1793,16 @@ def main(args):
     drop_legacy_log_alias(home)
     check_profile(home)
     settings = args == ["--antigravity-menu"]
+    local_history = read_only_history(args)
+    history_notice = " 本次只查看便携包内的 Google 会话或帮助，不修改设置或账号。"
     try:
         session = Session(root, home, work)
     except UnreadablePreferences as exc:
         if args == ["--antigravity-check"]:
             say(str(exc) + " 本次仅检查便携组件。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if read_only_cli_info(args):
-            say(str(exc) + " 本次只查询版本或帮助。")
+        if local_history or read_only_cli_info(args):
+            say(str(exc) + (history_notice if local_history else " 本次只查询版本或帮助。"))
             session = Session(root, home, work, recover=True)
         elif settings or not args:
             say(str(exc))
@@ -1811,7 +1813,11 @@ def main(args):
         if args == ["--antigravity-check"]:
             say("Google 设置无法读取，请按 G 重新选择并保存。本次仅检查便携组件，不修改设置或账号。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if read_only_cli_info(args):
+        if local_history:
+            # Native conversation listings are local and do not use saved proxy
+            # or workspace settings. Keep auth and session resume gated below.
+            say("Google 设置无法读取。" + history_notice)
+        elif read_only_cli_info(args):
             # Version/help are needed to diagnose a broken launcher profile.
             # Do not use fallback preferences for auth, account status or tasks.
             say("Google 设置无法读取。这里只查询版本或帮助，不修改设置；启动会话前请按 G 重新保存。")
