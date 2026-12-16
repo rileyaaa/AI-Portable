@@ -252,6 +252,9 @@ jobs:
             /ci/ai-windows/google-retry-rejected.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
+            /ci/ai-windows/google-core-busy-qualification.py
+            /tool/package-release.py
+            /ci/ai-release/inventory.sha256
             /ci/ai-windows/portable-shortcut-path.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
@@ -319,6 +322,13 @@ jobs:
             if ($LASTEXITCODE) { throw 'Native Codex resume after Windows relocation failed' }
             exit 0
           }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-busy-qualification-v2')) {
+            python -I -B -X utf8 ci/ai-windows/google-core-busy-qualification.py
+            if ($LASTEXITCODE) { throw 'Exact Google CLI file-lock candidate failed Windows qualification' }
+            exit 0
+          }
+
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-file-state-v1')) {
             python -I -B -X utf8 ci/ai-windows/google-core-file-state.py

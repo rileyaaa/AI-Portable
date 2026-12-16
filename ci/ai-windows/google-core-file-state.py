@@ -94,6 +94,7 @@ def verify(root, host, ctl):
     check(launch("reader-released") == (0, True, False, False, False),
           "release of the reader was not enough to restore normal startup")
     check(hash512(exe) == identity["sha512"], "temporary reader changed executable bytes")
+    check(occupied == (2, False, False, False, True), "busy executable was not distinguished from damaged bytes")
     print(f"AGY_OCCUPIED classified_as_damaged={occupied[2]} classified_as_temporary={occupied[4]}", flush=True)
 
     parked = exe.with_name("original-runner-fixture.exe")
