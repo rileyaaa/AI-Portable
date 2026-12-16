@@ -656,6 +656,22 @@ class GoogleMenuTest(unittest.TestCase):
                           call(["--sandbox", "--continue"])])
         self.assertEqual(self.session.environment()["GEMINI_HOME"], str(self.home / ".gemini"))
 
+    def test_empty_history_menu_does_not_ask_for_an_id_or_authorize(self):
+        with (patch.object(self.session, "known_empty_history", wraps=self.native_history_probe),
+              patch.object(self.session, "prepare"),
+              patch.object(menu.subprocess, "run",
+                           return_value=Mock(returncode=0, stdout=b"No saved conversations found.\r\n", stderr=b"")) as run,
+              patch.object(self.session, "native") as native,
+              patch.object(self.session, "authorized") as auth,
+              patch("builtins.input", side_effect=["3", "0"]) as prompts):
+            self.assertEqual(self.session.menu(), menu.BACK)
+            self.assertNotIn("会话 ID", "".join(c.args[0] for c in prompts.call_args_list))
+            native.assert_not_called()
+            auth.assert_not_called()
+            self.skill_sync.assert_not_called()
+            self.assertEqual(run.call_args.args[0][-4:], ["conversations", "list", "--limit", "1"])
+            self.assertIn("[AGY-HISTORY-EMPTY]", sys.stderr.getvalue())
+
     def test_history_passes_one_selected_id(self):
         self.session.save(menu.Preferences())
         self.session.native = Mock(side_effect=[0, 0, 0])

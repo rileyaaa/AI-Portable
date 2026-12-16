@@ -1404,6 +1404,11 @@ class Session:
                         if result is not None:
                             return result
                 elif action == "3":
+                    # The native list reports an empty profile with exit 0.
+                    # Do not ask the user for an ID when there is none to copy.
+                    if self.known_empty_history():
+                        say("本机没有保存的 Google 会话。[AGY-HISTORY-EMPTY]")
+                        continue
                     if self.native(["conversations", "list"]) == 0:
                         # Showing local IDs still helps after a move. Don't
                         # invite a resume until the user has reselected work.
