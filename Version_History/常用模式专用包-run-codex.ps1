@@ -2796,14 +2796,9 @@ if ($ShowStartupMenu) {
         $UseAccountJsonLogin = $true
         $env:CODEX_ACCOUNT_JSON_AUTH = "true"
         $CodexAuthDisplay = "login_json"
-        Start-CodexAuthTransition
-        if (Test-CodexLogoutBlocked 'account_json') {
-            Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'old active auth before fresh JSON selection'
-        }
-        if (-not (Test-CodexLogoutBlocked 'account_json') -and (Test-Path -LiteralPath $AccountJsonAuthPath -PathType Leaf) -and ((Get-Item -LiteralPath $AccountJsonAuthPath).Length -gt 0)) {
-            Copy-CodexAuthAtomic -Source $AccountJsonAuthPath -Destination $ActiveAuthPath
-            Write-Host "已切回账号 JSON 登录凭证：$AccountJsonAuthPath" -ForegroundColor Green
-        }
+        # The importer opens the authentication transition only once it has a
+        # selected credential to write. A scan or cancellation changes neither
+        # active auth nor the snapshot from the previously used login method.
         $env:CODEX_PROVIDER_MODE = "official_chatgpt"
         $env:CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
         $env:OPENAI_BASE_URL = $env:CODEX_BASE_URL
@@ -2829,8 +2824,11 @@ if ($ShowStartupMenu) {
         $JsonProxyDefault = if ($UseLoginJsonProxy) { "开启" } else { "关闭" }
         Write-Host ""
         Write-Host "账号 JSON 登录访问 ChatGPT 后端是否走本地代理:" -ForegroundColor Cyan
-        Write-Host "  1) 关闭(直连/TUN)   2) 开启(本地代理)   [回车=默认: $JsonProxyDefault]" -ForegroundColor Cyan
-        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $JsonProxyDefault)"))
+        Write-Host "  1) 关闭(直连/TUN)   2) 开启(本地代理)   0) 返回 AI 选择菜单   [回车=默认: $JsonProxyDefault]" -ForegroundColor Cyan
+        $JsonProxyInput = Read-Host "请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)"
+        if ($null -eq $JsonProxyInput) { exit 80 }
+        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput $JsonProxyInput
+        if ($JsonProxyChoice.Trim() -eq "0") { exit 80 }
         switch ($JsonProxyChoice.Trim()) {
             "1" { $UseLoginJsonProxy = $false }
             "2" { $UseLoginJsonProxy = $true }
@@ -2862,6 +2860,7 @@ if ($ShowStartupMenu) {
         $loginMutexBypassToken = ([Guid]::NewGuid().ToString("N") + [Guid]::NewGuid().ToString("N"))
         $loginMutexTokenName = "CODEX_PORTABLE_INTERNAL_LOGIN_MUTEX_TOKEN"
         $loginParentEnvironment = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
+        if (Test-CodexAuthTransitionPending) { throw 'An unfinished auth transition must be recovered before switching modes.' }
         [Environment]::SetEnvironmentVariable($loginMutexTokenName, $loginMutexBypassToken, [EnvironmentVariableTarget]::Process)
         try {
             & $LoginJsonScript -Mode Select -ResultPath $LoginResultPath -SkipEnvFile -NoProxyPrompt -SkipPackageMutex -PackageMutexBypassToken $loginMutexBypassToken
