@@ -152,11 +152,20 @@ def main():
         product = root / PRODUCT
         old = product.read_bytes()
         check(owner() == OWNER and blob(old) == OLD, "original portable package differs")
+        # Use a second, minimal native-Codex fixture for the interactive
+        # experiment: the released-tree run ended before it reached Read-Host.
+        # Keep the first
+        # verified official RC tree unchanged except for the exact candidate.
+        fixture = base / "Codex 互動測試"
+        fixture.mkdir()
+        helpers["fixture"](fixture, host, official=False)
+        helpers["stage_real_codex"](fixture)
+        (fixture / PRODUCT).write_bytes(old)
         env = helpers["fixture_environment"](host)
         env.pop("OPENAI_API_KEY", None)
         with endpoint["closed_model_service"]() as (url, requests):
             port = urlsplit(url).port
-            settings = root / "env.local.ps1"
+            settings = fixture / "env.local.ps1"
             local = {
                 "OPENAI_API_KEY": "test-only-inert-portable-tui-marker", "CODEX_AUTH_MODE": "menu",
                 "CODEX_MODEL": MODEL, "CODEX_REASONING_EFFORT": "medium", "CODEX_BASE_URL": url,
@@ -170,15 +179,16 @@ def main():
             settings.write_bytes(content)
             proxy = f"http://127.0.0.1:{port}"
             verify_receivers(root, changed=False)
-            api_trial(root, env, helpers, requests, proxy, changed=False)
+            api_trial(fixture, env, helpers, requests, proxy, changed=False)
             data = candidate(old)
             product.write_bytes(data)
             files[PRODUCT] = item(data)
+            (fixture / PRODUCT).write_bytes(data)
             verify_receivers(root, changed=True)
-            api_trial(root, env, helpers, requests, proxy, changed=True)
+            api_trial(fixture, env, helpers, requests, proxy, changed=True)
             check(settings.read_bytes() == content and not requests.is_set() and not list(host.iterdir())
-                  and not (root / "home/auth-browser.json").exists()
-                  and not (root / "home/auth-account-json.json").exists(),
+                  and not (fixture / "home/auth-browser.json").exists()
+                  and not (fixture / "home/auth-account-json.json").exists(),
                   "test changed configuration, account snapshots, unrelated host, or made a model turn")
         rendered = packer["render_cleaner"]({n: v for n, v in files.items() if n != CLEANER},
                                            lambda n: template if n == CLEANER else (root / n).read_bytes())

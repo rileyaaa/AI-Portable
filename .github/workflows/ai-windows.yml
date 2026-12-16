@@ -569,7 +569,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-network-fullwidth-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-network-fullwidth-v1-fixture')) {
             python -I -B -X utf8 ci/ai-windows/codex-network-fullwidth-qualification.py
             if ($LASTEXITCODE) { throw 'Codex full-width network choice qualification failed' }
             exit 0
