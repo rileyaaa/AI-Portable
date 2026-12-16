@@ -2848,11 +2848,15 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "账号 JSON 登录访问 ChatGPT 后端是否走本地代理:" -ForegroundColor Cyan
         Write-Host "  1) 关闭(直连/TUN)   2) 开启(本地代理)   0) 返回 AI 选择菜单   [回车=默认: $JsonProxyDefault]" -ForegroundColor Cyan
-        $JsonProxyInput = Read-Host "请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)"
-        if ($null -eq $JsonProxyInput) { exit 80 }
-        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput $JsonProxyInput
-        if ($JsonProxyChoice.Trim() -eq "0") { exit 80 }
-        switch ($JsonProxyChoice.Trim()) {
+        do {
+            $JsonProxyInput = Read-Host "请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)"
+            if ($null -eq $JsonProxyInput) { exit 80 }
+            $JsonProxyChoice = (ConvertTo-CodexNumericMenuInput $JsonProxyInput).Trim()
+            $ProxyChoiceValid = $JsonProxyChoice -in @('', '0', '1', '2')
+            if (-not $ProxyChoiceValid) { Write-Host '请输入 0、1 或 2；只有直接按回车才使用默认值。' -ForegroundColor Yellow }
+        } until ($ProxyChoiceValid)
+        if ($JsonProxyChoice -eq '0') { exit 80 }
+        switch ($JsonProxyChoice) {
             "1" { $UseLoginJsonProxy = $false }
             "2" { $UseLoginJsonProxy = $true }
             default { }
