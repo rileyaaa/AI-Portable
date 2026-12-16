@@ -289,7 +289,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-cwd-guard-qualification-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-cwd-guard-narrow-qualification-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-resume-cwd-guard.py
             if ($LASTEXITCODE) { throw 'Windows relocated conversation guard failed' }
             exit 0
