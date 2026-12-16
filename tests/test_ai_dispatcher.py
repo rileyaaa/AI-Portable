@@ -121,6 +121,12 @@ if ($parts.Count -ne 2) { throw 'Unexpected PATH construction' }
                 self.assertEqual(self.invoke("--" + name), (130, None))
         self.assertEqual(self.invoke("--antigravity", "--antigravity-menu"), (130, None))
 
+    def test_codex_explicit_login_keeps_normal_status_and_arguments(self):
+        for args in (["login"], ["login", "status"], ["login", "--device-auth"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.invoke("--codex", *args),
+                                 (17, dict(provider="codex", argv=args)))
+
     def test_session_display_settings_survive_selector_quoting(self):
         # Use a separate value: PowerShell -File can split a named argument
         # at the first colon before the dispatcher gets any control.
