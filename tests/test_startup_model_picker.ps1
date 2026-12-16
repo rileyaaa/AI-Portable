@@ -12,8 +12,8 @@ function Import-TestFunction([string]$File,[string[]]$Names) {
         Set-Item -Path "Function:script:$name" -Value $node.Body.GetScriptBlock()
     }
 }
-Import-TestFunction 'run-codex.ps1' @('Select-CodexStartupModel','Read-CodexOfficialPickerEffort')
-Import-TestFunction 'login-json.ps1' @('Select-LoginJson')
+Import-TestFunction 'run-codex.ps1' @('Select-CodexStartupModel','Read-CodexOfficialPickerEffort','Test-CodexOfficialMenuCancel','ConvertTo-CodexNumericMenuInput')
+Import-TestFunction 'login-json.ps1' @('Select-LoginJson','Test-ResultHasModel','Get-ModelSlug','Get-StringProperty','Get-ObjectProperty')
 $script:Listings = 0
 $script:Prompts = [Collections.Generic.List[string]]::new()
 $script:Replies = [Collections.Generic.Queue[string]]::new()
@@ -86,10 +86,10 @@ Assert-Picker 'browser' $null @() '' 1
 # A valid selection cache exists in memory. No scan or login writes are needed.
 $script:Imports=0
 $HomeDir=Join-Path $root "home"
-$env:CODEX_MODEL = 'configured-not-in-account-catalog'
+$env:CODEX_MODEL = 'synthetic-model'
 function Get-CodexClientVersion { return 'synthetic' }
 function Read-ScanCache { param($ClientVersion)
-    [pscustomobject]@{Status='VALID'; Quota='HAS_QUOTA'; Email='synthetic'; Plan='synthetic'; File='fixture'; Models=@([pscustomobject]@{slug='synthetic-other'})}
+    [pscustomobject]@{Status='VALID'; Quota='HAS_QUOTA'; Email='synthetic'; Plan='synthetic'; File='fixture'; Models=@([pscustomobject]@{slug='synthetic-model'})}
 }
 function Get-LoginJsonProxyMode { return 'direct' }
 function Write-AuthJson {
@@ -104,12 +104,23 @@ if ((Select-LoginJson) -cne 'inert-auth-output' -or $script:Imports -ne 1 -or
     $script:Prompts.Count -ne 1 -or $script:Prompts[0] -notmatch '^Select account') {
     throw 'JSON route prompted for a model or selected the wrong value'
 }
+$env:CODEX_MODEL = 'missing-configured-model'
+$unsupported = $false
+try { [void](Select-LoginJson) } catch { $unsupported = $_.Exception.Message -match 'LOGIN-JSON-MODEL' }
+if (-not $unsupported -or $script:Imports -ne 1) { throw 'Unsupported configured model altered JSON account state.' }
 Remove-Item Env:CODEX_MODEL
 $refused = $false
 try { [void](Select-LoginJson) } catch { $refused = $_.Exception.Message -match 'CODEX_MODEL' }
 if (-not $refused -or $script:Imports -ne 1) { throw 'Missing configured model did not fail before importing.' }
 
-# Both official choices route to browser auth before selecting a model; the
+foreach ($quitKey in @('Q','q','Ｑ','ｑ',$null)) {
+    if (-not (Test-CodexOfficialMenuCancel $quitKey)) { throw 'Expected explicit official picker cancellation.' }
+}
+foreach ($notQuit in @('','0','1','２')) {
+    if (Test-CodexOfficialMenuCancel $notQuit) { throw 'Numeric or Enter option was treated as cancellation.' }
+}
+
+# Both official choices select browser-auth routing before model selection; the
 # only device-code delta is the official flow argument.
 $launch = [IO.File]::ReadAllText((Join-Path $root 'run-codex.ps1'))
 $device = '$BrowserLoginFlow = ''device_auth'''

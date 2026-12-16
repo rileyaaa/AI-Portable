@@ -2607,6 +2607,12 @@ function Get-BundledModelsResponse {
 }
 
 
+function Test-CodexOfficialMenuCancel {
+    param([AllowNull()][object]$InputValue)
+    return ($null -eq $InputValue -or ([string]$InputValue).Trim() -cin @('Q','q','Ｑ','ｑ'))
+}
+
+
 function Select-CodexStartupModel {
     param([string]$AuthMode, [string]$ConfiguredModel, [string]$CodexExe)
     $configured = $ConfiguredModel.Trim()
@@ -2617,9 +2623,11 @@ function Select-CodexStartupModel {
     if ($hasConfigured) {
         Write-Host ''
         Write-Host "設定檔模型（CODEX_MODEL）：$configured" -ForegroundColor Cyan
-        Write-Host '  1) 使用設定檔模型    2) 從 Codex 內建目錄選擇' -ForegroundColor Cyan
+        Write-Host '  1) 使用設定檔模型    2) 從 Codex 內建目錄選擇    Q) 返回 AI 選擇選單' -ForegroundColor Cyan
         while ($true) {
-            $answer = ConvertTo-CodexNumericMenuInput ([string](Read-Host '是否使用設定檔模型？(1/2，Enter=1)'))
+            $modelInput = Read-Host '是否使用設定檔模型？(1/2，Enter=1，Q=返回)'
+            if (Test-CodexOfficialMenuCancel $modelInput) { exit 80 }
+            $answer = ConvertTo-CodexNumericMenuInput ([string]$modelInput)
             if ($answer.Trim() -in @('', '1')) { return $configuredPick }
             if ($answer.Trim() -eq '2') { break }
             Write-Host '請按 1 或 2。' -ForegroundColor Yellow
@@ -2645,7 +2653,9 @@ function Select-CodexStartupModel {
         Write-Host ('  {0}) {1}' -f ($i + 1), $models[$i].slug) -ForegroundColor Cyan
     }
     while ($true) {
-        $answer = ConvertTo-CodexNumericMenuInput ([string](Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設)"))
+        $modelInput = Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設，Q=返回)"
+        if (Test-CodexOfficialMenuCancel $modelInput) { exit 80 }
+        $answer = ConvertTo-CodexNumericMenuInput ([string]$modelInput)
         if (-not $answer.Trim()) {
             return [pscustomobject]@{ Slug=$models[0].slug; FromOfficial=$true; Entry=$models[0] }
         }
@@ -2690,7 +2700,9 @@ function Read-CodexOfficialPickerEffort {
         Write-Host ('  {0}) {1} ({2})' -f ($i+1),$label,$level) -ForegroundColor Cyan
     }
     while ($true) {
-        $value = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择思考强度 (1-$($levels.Count)，回车=$display)"))
+        $effortInput = Read-Host "请选择思考强度 (1-$($levels.Count)，回车=$display，Q=返回)"
+        if (Test-CodexOfficialMenuCancel $effortInput) { exit 80 }
+        $value = ConvertTo-CodexNumericMenuInput ([string]$effortInput)
         if (-not $value) { return [pscustomobject]@{ Effort=$default; Source='Codex 内置模型目录默认' } }
         $index = 0
         if ([int]::TryParse($value,[ref]$index) -and $index -ge 1 -and $index -le $levels.Count) {
@@ -2918,13 +2930,10 @@ if ($ShowStartupMenu) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
         }
 
-        Backup-LegacyAccountJsonAuthForBrowser
         $HasBrowserAuth = -not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)
 
         if ($HasBrowserAuth) {
-            Start-CodexAuthTransition
-            Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
-            Write-Host "已载入官方账号凭证，无需重新登录：$BrowserAuthPath" -ForegroundColor Green
+            Write-Host '已检测到官方账号凭证，完成设置后直接使用，无需重新登录。' -ForegroundColor Green
         } else {
             $BrowserLoginRequired = $true
             # Keep the existing active account while the user chooses settings.
@@ -2934,9 +2943,9 @@ if ($ShowStartupMenu) {
         Write-Host ""
     }
     $SelectedAuthMode = if ($UseAccountJsonLogin) { "account_json" } elseif ($UseBrowserLogin) { "browser" } else { "api" }
-    # Fresh official login may still be cancelled. Save its mode only
-    # after the validated browser snapshot was durably committed.
-    if (-not $BrowserLoginRequired) {
+    # The official account branch stays provisional until settings decisions
+    # finish. A fresh sign-in keeps its existing later transaction/rollback.
+    if (-not $UseBrowserLogin) {
         Write-CodexAuthMode $SelectedAuthMode
         Complete-CodexAuthTransition
     }
@@ -3028,6 +3037,21 @@ if ($ShowStartupMenu) {
             "1" { $env:CODEX_PROXY_FOR_SUBPROCESS = "false" }
             "2" { $env:CODEX_PROXY_FOR_SUBPROCESS = "true" }
             default { }  # 回车或其它输入 = 沿用 env.ps1 的默认值
+        }
+    }
+    if ($UseBrowserLogin) {
+        if (-not $BrowserLoginRequired -and
+            ((Test-CodexLogoutBlocked 'browser') -or -not (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt))) {
+            Write-Host '官方账号凭证在选择期间已变更，本次未切换，请重新选择登录方式。' -ForegroundColor Yellow
+            exit 80
+        }
+        Backup-LegacyAccountJsonAuthForBrowser
+        if (-not $BrowserLoginRequired) {
+            Start-CodexAuthTransition
+            Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
+            Write-CodexAuthMode $SelectedAuthMode
+            Complete-CodexAuthTransition
+            Write-Host "已载入官方账号凭证，无需重新登录：$BrowserAuthPath" -ForegroundColor Green
         }
     }
     Write-Host ""
