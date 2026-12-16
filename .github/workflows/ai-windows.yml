@@ -263,6 +263,7 @@ jobs:
             /ci/ai-windows/portable-shortcut-path.py
             /ci/ai-windows/portable-cross-volume.py
             /ci/ai-windows/codex-exit-label.py
+            /ci/ai-windows/google-empty-resume-native-observation.py
             /ci/ai-windows/google-history-local.py
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/codex-local-socks-scope.py
@@ -303,6 +304,13 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'agy-empty-history-open-resume-observation-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-empty-resume-native-observation.py
+            if ($LASTEXITCODE) { throw 'Original Google empty local resume observation failed' }
+            exit 0
+          }
+
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
             python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
