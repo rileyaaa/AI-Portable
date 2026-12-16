@@ -1022,9 +1022,10 @@ class Session:
             rc = self.authorized(interactive)
             if rc:
                 return rc
-            # A direct interactive resume should follow the same saved-model
-            # rules as the menu. Never query for a user-supplied override.
-            if interactive and not flags & {"--model", "--effort"}:
+            # Every direct task that inherits a saved model follows the same
+            # catalog rules as the menu, including redirected/print tasks.
+            # Never query for a user-supplied model or effort override.
+            if position is None and not flags & {"--model", "--effort"}:
                 prefs = self.confirmed_model_preferences()
         return self.native(session_args(args, prefs, interactive_display=interactive and self.saved))
 

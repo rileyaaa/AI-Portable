@@ -1056,6 +1056,25 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(fresh.dispatch(["--continue"]), 17)
             run.assert_called_with(["--sandbox", "--continue"])
 
+    def test_google_print_confirms_inherited_model_without_overriding_explicit_flags(self):
+        self.session.save(menu.Preferences("demo", "high"))
+        before = self.session.config.read_bytes()
+        catalog = menu.model_groups("demo-high  Demo (High)")
+        for explicit, available, expected, queries in (
+                ([], catalog, ["--model", "demo-high"], 1),
+                (["--model", "manual"], catalog, [], 0),
+                (["--effort", "low"], catalog, [], 0),
+                ([], {}, [], 1)):
+            argv = [*explicit, "--print", "test-only"]
+            with (self.subTest(explicit=explicit, available=bool(available)),
+                  patch.object(menu, "interactive_console", return_value=False),
+                  patch.object(self.session, "available_models", return_value=available) as listing,
+                  patch.object(self.session, "native", side_effect=[0, 17]) as run):
+                self.assertEqual(self.session.dispatch(argv), 17)
+                run.assert_called_with(["--sandbox", *expected, *argv])
+                self.assertEqual(listing.call_count, queries)
+            self.assertEqual(self.session.config.read_bytes(), before)
+
     def test_direct_resume_override_and_cancel_do_not_query_catalog(self):
         self.session.save(menu.Preferences("demo-high", "", "plan"))
         argv = ["--continue", "--model", "manual"]
