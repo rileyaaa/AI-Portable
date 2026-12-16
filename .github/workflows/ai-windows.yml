@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-account-confirm-ime-pinned-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-account-confirm-ime-piped-bat-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-account-confirm-ime-qualification.py
             if ($LASTEXITCODE) { throw 'Original Windows Google account confirmation IME failed' }
             exit 0
