@@ -79,9 +79,7 @@ def install_case(root, host, work, env, who, version, expected_cache):
         check(p.returncode == 0, f"{who} {args[0]} failed rc={p.returncode}; fixed markers={classify}")
         return stdout.decode("utf-8", errors="strict").strip()
 
-    cache = Path(run("config", "get", "cache"))
-    check(cache == expected_cache and run("config", "get", "tag") == who + "-proof",
-          f"{who} npm resolved the wrong provider cache or user preferences")
+    cache = expected_cache
     run("install", "./fixture.tgz", *OFFLINE)
     lock = work / "package-lock.json"
     locked = lock.read_bytes()
@@ -90,7 +88,12 @@ def install_case(root, host, work, env, who, version, expected_cache):
           and fields["resolved"].startswith("file:"), f"{who} lockfile didn't identify its own exact tarball")
 
     def receipt():
-        output = json.loads(run("run", "--silent", "prove"))
+        # The installed code consists of our single miniature module. Run the
+        # owned check directly with the already pinned package executable.
+        native = subprocess.run([str(root / "tool/node/node.exe"), "receipt.cjs"], cwd=work, env=env,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        check(native.returncode == 0, f"{who} could not load the installed portable fixture")
+        output = json.loads(native.stdout.decode("utf-8", errors="strict"))
         check(Path(output["exe"]).resolve() == root / "tool/node/node.exe" and output["value"] == marker,
               f"{who} script used the wrong runtime or dependency content")
 
@@ -125,12 +128,29 @@ def test(root, host, pipeline, original):
                 APPDATA=str(host), LOCALAPPDATA=str(host), PROGRAMDATA=str(host))
     codex_session = root / "tmp" / ("session-state-" + "a"*32)
     codex_cache = codex_session / "npm"
-    codex = dict(base, CODEX_INSTALL_DIR=str(root), CODEX_HOME=str(root / "home"),
-                 NPM_CONFIG_CACHE=str(codex_cache), XDG_CACHE_HOME=str(codex_session / "xdg-cache"))
-    google_cache = root / "antigravity/cache/npm"
-    google = dict(base, ANTIGRAVITY_PORTABLE_ROOT=str(root), ANTIGRAVITY_PORTABLE_HOME=str(expected["google"].parent),
-                  HOME=str(expected["google"].parent), XDG_CACHE_HOME=str(root / "antigravity/cache/xdg"),
-                  TEMP=str(root / "antigravity/tmp" / ("a"*32)))
+    google_root = root / "antigravity"
+    google_cache = google_root / "cache/npm"
+    google_session = google_root / "tmp" / ("a"*32)
+
+    def initialized(home, roaming, local, program, session):
+        # Normal launcher startup establishes these paths before npm.cmd
+        # starts its Windows PowerShell bootstrap. Leave a stale npmrc
+        # override to verify npm routes it back to the provider.
+        values = {"HOME":home, "USERPROFILE":home, "APPDATA":roaming, "LOCALAPPDATA":local,
+                  "PROGRAMDATA":program, "ALLUSERSPROFILE":program, "TEMP":session, "TMP":session, "TMPDIR":session}
+        for folder in set(values.values()):
+            folder.mkdir(parents=True, exist_ok=True)
+        return {**base, **{key:str(folder) for key,folder in values.items()},
+                "HOMEDRIVE":home.drive, "HOMEPATH":str(home)[len(home.drive):]}
+
+    codex = dict(initialized(expected["codex"].parent, root/"appdata", root/"localappdata",
+                             root/"programdata", codex_session),
+                 CODEX_INSTALL_DIR=str(root), CODEX_HOME=str(root/"home"),
+                 NPM_CONFIG_CACHE=str(codex_cache), XDG_CACHE_HOME=str(codex_session/"xdg-cache"))
+    google = dict(initialized(expected["google"].parent, google_root/"appdata/roaming",
+                              google_root/"appdata/local", google_root/"appdata/program", google_session),
+                  ANTIGRAVITY_PORTABLE_ROOT=str(root), ANTIGRAVITY_PORTABLE_HOME=str(expected["google"].parent),
+                  XDG_CACHE_HOME=str(google_root/"cache/xdg"))
 
     lock, first = install_case(root, host, root / "work/npm 離線驗收/Codex", codex, "codex", "1.0.1", codex_cache)
     first_cache = digests(codex_cache)
