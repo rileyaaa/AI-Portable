@@ -258,6 +258,7 @@ jobs:
             /ci/ai-windows/public-full-tree.py
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
+            /ci/ai-windows/browser-incomplete-payload.py
             /ci/ai-windows/powershell-host-scope.py
             /ci/ai-windows/portable-offline-npm.py
             /ci/ai-windows/portable-npm-bootstrap-boundary.py
@@ -281,6 +282,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
             if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'browser-incomplete-payload-v1')) {
+            python -I -B -X utf8 ci/ai-windows/browser-incomplete-payload.py
+            if ($LASTEXITCODE) { throw 'Windows incomplete browser diagnostic failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
