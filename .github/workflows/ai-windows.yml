@@ -307,7 +307,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-preauth-active-text-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-preauth-active-text-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-native-preauth-active-text.py
             if ($LASTEXITCODE) { throw 'Actual Windows native local text redraw evidence was unavailable' }
             exit 0

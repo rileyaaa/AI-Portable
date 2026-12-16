@@ -64,15 +64,19 @@ def signature(selector, output, native, win, words):
     bands = [(line.casefold(), attrs) for line, attrs in page["signature"] if
              any(term in line.casefold() for term in words)]
     check(len(bands) == 1, "could not isolate the exact named local chooser row")
-    return bands[0][1]
+    return bands[0]
 
 
-def down_to(selector, output, keyboard, native, win, words):
+def down_to(selector, output, keyboard, native, win, words, name):
     before = signature(selector, output, native, win, words)
     selector["pressed"](0x28, keyboard, native)
     time.sleep(.50)
     after = signature(selector, output, native, win, words)
-    check(before != after, "named local selection was not positively identified")
+    # Real conhost may move a pointer glyph while the row attributes remain
+    # identical, so the evidence must include both character and color cells.
+    check(before != after, "named local selection was not positively identified: " + name)
+    print(f"AGY_PREAUTH_LOCAL_NAV {name} chars_changed={before[0] != after[0]} "
+          f"attributes_changed={before[1] != after[1]}", flush=True)
     key(native, keyboard, 0x0D, 0x0D)  # never called in the populated field
 
 
@@ -118,11 +122,11 @@ def owned(root, mode):
             native["wait_prelogin"](proc, output, win)
             # In the pinned older CLI, Google documents the advanced SSO
             # choice inside the Google Cloud sign-in submenu, not at root.
-            down_to(selector, output, keyboard, native, win, ("use a google cloud project",))
+            down_to(selector, output, keyboard, native, win, ("use a google cloud project",), "cloud")
             wait_native(native, win, proc, output,
                         lambda _, body: "continue with google cloud" in body.casefold()
                         and "advanced sso" in body.casefold(), "documented Cloud submenu did not appear")
-            down_to(selector, output, keyboard, native, win, ("advanced sso",))
+            down_to(selector, output, keyboard, native, win, ("advanced sso",), "sso")
             wait_native(native, win, proc, output, lambda _, body: any(s in body.casefold() for s in FIELD),
                         "native local SSO input was not presented")
             letters(native, keyboard, SMALL)
@@ -172,11 +176,15 @@ def main():
             run = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--owned", str(root), mode],
                                  cwd=root, env=win["fixture_environment"](root), stdin=subprocess.DEVNULL,
                                  capture_output=True, creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=85)
-            lines = [line for line in run.stdout.decode("utf-8", "replace").splitlines()
-                     if line.startswith("AGY_REAL_PREAUTH_TEXT ")]
+            captured = run.stdout.decode("utf-8", "replace").splitlines()
+            lines = [line for line in captured if line.startswith("AGY_REAL_PREAUTH_TEXT ")]
+            for line in captured:
+                if line.startswith("AGY_PREAUTH_LOCAL_NAV "):
+                    print(line, flush=True)
             error = run.stderr.decode("utf-8", "replace")
             known = tuple(x for x in (
-                "native keyboard", "exact named local chooser", "named local selection", "documented Cloud submenu",
+                "native keyboard", "exact named local chooser", "named local selection was not positively identified: cloud",
+                "named local selection was not positively identified: sso", "documented Cloud submenu",
                 "native local SSO input", "native field did not", "entered text not visible",
                 "must not start any authorization", "shrunk", "credential files", "did not reach its signed-out")
                           if x in error)
