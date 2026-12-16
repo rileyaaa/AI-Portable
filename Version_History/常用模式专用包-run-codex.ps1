@@ -1874,33 +1874,6 @@ function Backup-LegacyAccountJsonAuthForBrowser {
 $StandaloneCodexInfoArg = if ($args.Count -eq 1 -and [string]$args[0] -cin @('--version','-V','--help','-h')) {
     [string]$args[0]
 } else { '' }
-$PreviousAuthMode = ''
-if (-not $StandaloneCodexInfoArg) {
-    # 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
-    # 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
-    Repair-CodexAuthTransition
-    $PreviousAuthMode = Read-CodexAuthMode
-    if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
-        Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
-    }
-    # A syntactically valid API-key auth file is not an official account
-    # credential. Preserve a mismatched active file instead of overwriting
-    # a known account snapshot with it.
-    if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
-        if ($PreviousAuthMode -eq "account_json") {
-            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
-        } elseif ($PreviousAuthMode -eq "browser") {
-            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
-        }
-    } elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
-        Move-InvalidCodexAuthFile $ActiveAuthPath
-    }
-    foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
-        if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
-            Move-InvalidCodexAuthFile $savedAuthPath
-        }
-    }
-}
 
 $ConfiguredAuthMode = $env:CODEX_AUTH_MODE
 if ([string]::IsNullOrWhiteSpace($ConfiguredAuthMode)) { $ConfiguredAuthMode = "menu" }
@@ -1945,6 +1918,53 @@ $ConfiguredAuthMode = $ConfiguredAuthMode.Trim().ToLowerInvariant()
 if ($ConfiguredAuthMode -notin @("menu", "last", "api", "account_json", "browser")) {
     Write-Host "CODEX_AUTH_MODE 只支持 menu / last / api / account_json / browser：$ConfiguredAuthMode" -ForegroundColor Red
     exit 1
+}
+
+# Match the same two native arguments accepted by the status handler after
+# parsing launcher-only switches. Normal launch keeps its existing recovery.
+$ReadOnlyCodexLoginStatus = ($CodexLaunchArgs.Count -eq 2 -and
+    $CodexLaunchArgs[0] -ceq 'login' -and $CodexLaunchArgs[1] -ceq 'status')
+$PreviousAuthMode = ''
+if (-not $StandaloneCodexInfoArg) {
+    # 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
+    # 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
+    if ($ReadOnlyCodexLoginStatus) {
+        # Looking at local status must not recycle, quarantine or clear auth.
+        $PreviousAuthMode = Read-CodexAuthMode
+    } else {
+        Repair-CodexAuthTransition
+        $PreviousAuthMode = Read-CodexAuthMode
+        if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
+            Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
+        }
+        # A syntactically valid API-key auth file is not an official account
+        # credential. Preserve a mismatched active file instead of overwriting
+        # a known account snapshot with it.
+        if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
+            if ($PreviousAuthMode -eq "account_json") {
+                Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
+            } elseif ($PreviousAuthMode -eq "browser") {
+                Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
+            }
+        } elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
+            Move-InvalidCodexAuthFile $ActiveAuthPath
+        }
+        foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
+            if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
+                Move-InvalidCodexAuthFile $savedAuthPath
+            }
+        }
+    }
+}
+
+function Test-CodexSavedAccountStatus {
+    param([string]$Mode, [string]$Snapshot)
+    if (Test-CodexLogoutBlocked $Mode) { return $false }
+    if (Test-CodexAuthFile $Snapshot -RequireChatGpt) { return $true }
+    # A completed prior run may have a newer active token. It is diagnostic
+    # evidence only if the recorded mode matches and no transition is pending.
+    return ($PreviousAuthMode -eq $Mode -and -not (Test-CodexAuthTransitionPending) -and
+        (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt))
 }
 
 # 普通模式的持久缓存也不能成为跨会话代码注入点。Python pycache、Gradle
@@ -2410,8 +2430,8 @@ if ($script:CodexRootCommand -eq 'login') {
             }
         }
         $valid = switch ($statusMode) {
-            'browser' { -not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt) }
-            'account_json' { -not (Test-CodexLogoutBlocked 'account_json') -and (Test-CodexAuthFile $AccountJsonAuthPath -RequireChatGpt) }
+            'browser' { Test-CodexSavedAccountStatus -Mode 'browser' -Snapshot $BrowserAuthPath }
+            'account_json' { Test-CodexSavedAccountStatus -Mode 'account_json' -Snapshot $AccountJsonAuthPath }
             'api' { -not (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders) }
             default { $false }
         }
