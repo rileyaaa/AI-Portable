@@ -21,13 +21,10 @@ BACK = 80
 LOGIN_SECONDS = 600
 STATUS_SECONDS = 20
 VERIFY_SECONDS = 120
-# These are status phrases, not guesses based only on a process exit code.
-# Unknown output and any reported read/parse failure cannot start OAuth.
-SIGNED_OUT_STATUS = re.compile(
-    rb"\b(?:not logged in(?:to)?|not signed in|not authenticated|no (?:stored )?credentials|logged out)\b", re.I)
-AUTH_STATUS_ERROR = re.compile(
-    rb"\b(?:failed|could not|cannot|invalid|malformed|unexpected end|permission denied|"
-    rb"parse|error|corrupt|unable to|timed out)\b", re.I)
+# File-token storage is fixed to this portable profile. Inspect slot names
+# only: a failed status with a slot still present is not a fresh sign-out.
+GOOGLE_TOKEN_STEMS = ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
+GOOGLE_TOKEN_SUFFIXES = ("", "-unified", "-unified-session")
 AUTH_STATUS_UNKNOWN = ("无法确认 Google 登录状态，不会自动重新登录。"
                        "请检查便携目录或网络，必要时从菜单手动登录。[AGY-AUTH-STATUS]")
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
@@ -768,6 +765,24 @@ class Session:
         if self.unavailable or not self.work.is_dir():
             raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
 
+    def has_local_account_state(self):
+        gemini = self.home / ".gemini"
+        for stem in GOOGLE_TOKEN_STEMS:
+            for suffix in GOOGLE_TOKEN_SUFFIXES:
+                slot = gemini / (stem + suffix)
+                try:
+                    ordinary(slot.parent)
+                    info = slot.lstat()
+                except FileNotFoundError:
+                    continue
+                except (OSError, PortableError):
+                    return True
+                # A zero-byte placeholder cannot contain an account. Any
+                # other existing entry is uncertain until native validation.
+                if not stat.S_ISREG(info.st_mode) or info.st_size != 0:
+                    return True
+        return False
+
     def native(self, args, *, quiet=False, timeout=None):
         # Account management and version checks do not require a live project.
         # Never silently redirect a task or a resume to a different workspace.
@@ -778,34 +793,26 @@ class Session:
         else:
             self.require_workspace()
         self.prepare()
-        status_probe = quiet and args == ["login", "--status"]
-        quiet_output = subprocess.PIPE if status_probe else subprocess.DEVNULL
-        kwargs = {"stdin": subprocess.DEVNULL, "stdout": quiet_output,
-                  "stderr": quiet_output} if quiet else {}
+        kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                  "stderr": subprocess.DEVNULL} if quiet else {}
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
-        if status_probe:
-            env.update(NO_COLOR="1", TERM="dumb")
         args = isolated_log_args(args, self.root / "antigravity", env)
         if args == ["login", "--no-browser"] and not quiet and interactive_console():
             return relay_manual_console([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout)
-        child = subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
-                               shell=False, **kwargs)
-        if status_probe and child.returncode == 1:
-            # Pinned agy reports both missing login and a credential-store
-            # read error with code 1. Only the explicit signed-out reply can
-            # offer automatic login. Do not print or parse any account data.
-            out, err = child.stdout, child.stderr
-            if not isinstance(out, bytes) or not isinstance(err, bytes) or len(out) + len(err) > 8192:
-                return 2
-            reply = re.sub(rb"\x1b\[[0-9;]*m", b"", out + b"\n" + err).strip()
-            return 1 if SIGNED_OUT_STATUS.search(reply) and not AUTH_STATUS_ERROR.search(reply) else 2
-        return child.returncode
+        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
+                              shell=False, **kwargs).returncode
 
     def status(self):
+        existing = self.has_local_account_state()
         try:
             rc = self.native(["login", "--status"], quiet=True, timeout=STATUS_SECONDS)
         except (subprocess.TimeoutExpired, OSError):
+            return 2
+        # The pinned CLI also returns 1 for damaged local credentials. Do not
+        # make an existing account reauthorize just because its status was
+        # not confirmed. A genuinely empty profile keeps native sign-in.
+        if rc == 1 and (existing or self.has_local_account_state()):
             return 2
         return rc if rc in (0, 1) else 2
 

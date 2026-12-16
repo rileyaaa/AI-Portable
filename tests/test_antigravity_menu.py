@@ -100,30 +100,38 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(menu.Preferences.inspect(self.session.config), (menu.Preferences(), True))
 
     def test_official_status_exit_one_does_not_mean_every_profile_is_signed_out(self):
-        signed_out = b"You are not logged into Antigravity.\r\n"
-        cases = ((1, signed_out, b"", 1), (1, b"", signed_out, 1),
-                 (1, b"You are currently not signed in.\r\n", b"", 1),
-                 (1, b"", b"Welcome back! You are currently not signed in.\r\n", 1),
-                 (1, b"Not logged in. You can run agy login to sign in.\r\n", b"", 1),
-                 (1, b"Not signed in: cannot parse local account information.", b"", 2),
-                 (1, b"No credentials because local authentication data is corrupt.", b"", 2),
-                 (1, b"", b"Failed to read token store: synthetic diagnostics must stay private", 2),
-                 (1, signed_out, b"Failed to read token store", 2),
-                 (1, b"", b"", 2), (27, signed_out, b"", 2),
-                 (0, b"synthetic account owner should not be printed", b"", 0))
-        for code, out, err, expected in cases:
+        slot = self.home / ".gemini/antigravity-cli/antigravity-oauth-token"
+        slot.parent.mkdir(parents=True)
+        cases = ((1, None, 1), (1, b"", 1), (1, b"invalid local account file", 2),
+                 (27, None, 2), (0, b"synthetic account file", 0))
+        for code, data, expected in cases:
             with self.subTest(code=code, expected=expected):
-                result = subprocess.CompletedProcess([], code, out, err)
+                slot.unlink(missing_ok=True)
+                if data is not None:
+                    slot.write_bytes(data)
+                result = subprocess.CompletedProcess([], code, b"native output is not shared", b"")
                 with (patch.object(self.session, "prepare"), patch.object(menu.subprocess, "run", return_value=result) as run,
                       patch.object(self.session, "login", return_value=19) as login,
                       contextlib.redirect_stderr(io.StringIO()) as messages):
                     self.assertEqual(self.session.authorized(True), 19 if expected == 1 else expected)
                     self.assertEqual(login.call_count, int(expected == 1))
-                    self.assertEqual(run.call_args.kwargs.get("stdout"), subprocess.PIPE)
-                    self.assertEqual(run.call_args.kwargs.get("stderr"), subprocess.PIPE)
-                    self.assertNotIn("synthetic", messages.getvalue())
+                    self.assertEqual(run.call_args.kwargs.get("stdout"), subprocess.DEVNULL)
+                    self.assertEqual(run.call_args.kwargs.get("stderr"), subprocess.DEVNULL)
+                    self.assertNotIn("native output", messages.getvalue())
                     if expected == 2:
                         self.assertIn("[AGY-AUTH-STATUS]", messages.getvalue())
+
+    def test_google_status_keeps_existing_local_slots_without_reading_them(self):
+        slot = self.home / ".gemini/antigravity-cli/antigravity-oauth-token-unified-session"
+        slot.parent.mkdir(parents=True)
+        data = b"deliberately invalid local state"
+        slot.write_bytes(data)
+        result = subprocess.CompletedProcess([], 1, b"", b"")
+        with (patch.object(self.session, "prepare"), patch.object(menu.subprocess, "run", return_value=result),
+              patch.object(self.session, "login", side_effect=AssertionError("do not start authorization")),
+              patch.object(Path, "read_bytes", side_effect=AssertionError("do not read credential slots"))):
+            self.assertEqual(self.session.authorized(True), 2)
+        self.assertEqual(slot.read_bytes(), data)
 
     def test_google_list_is_live_private_and_follows_selected_proxy(self):
         sample = b"demo-high    Demo (High)\r\ndemo-low    Demo (Low)\r\n"

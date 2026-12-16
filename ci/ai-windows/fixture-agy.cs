@@ -36,9 +36,7 @@ internal static class Fixture {
             Check(proxy == Env("HTTP_PROXY") && proxy == Env("ALL_PROXY"), "proxy agreement");
             Check(proxy == "" || proxy == "http://127.0.0.1:1080" || proxy == "http://127.0.0.1:18765", "proxy source");
             if (args.Length == 2 && args[0] == "login" && args[1] == "--status") {
-                if (File.Exists(state)) return 0;
-                Console.WriteLine("You are not logged into Antigravity.");
-                return 1;
+                return File.Exists(state) ? 0 : 1;
             }
             if (args.Length == 2 && args[0] == "login" && args[1] == "--no-browser") {
                 Check(!File.Exists(state), "unexpected repeat login");
