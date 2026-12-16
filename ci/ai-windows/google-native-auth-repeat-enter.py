@@ -51,7 +51,8 @@ def main():
                     ui.need("AI Portable")
                     ui.send("2")
                     ui.need(HINT)
-                    auth["wait_current_attempt"](ui, win, source)
+                    first = auth["wait_current_attempt"](ui, win, source)
+                    check(first.get("state") and first.get("code_challenge"), "native first attempt lacked independent challenge metadata")
                     check(count_starts(ui) == 1, "launch did not show exactly one manual authorization")
                     with ui.cv:
                         ui.mark = len(ui.text)
@@ -62,14 +63,24 @@ def main():
                     ui.need(PROMPT, timeout=30)
                     # Await either the next authorization or stable readable
                     # settings; don't interpret old screen contents as a start.
-                    cutoff = time.monotonic() + 10
+                    cutoff = time.monotonic() + 38
+                    second = None
                     with ui.cv:
-                        while count_starts(ui) == 1 and not ui.closed and time.monotonic() < cutoff:
+                        while not ui.closed and time.monotonic() < cutoff:
+                            remainder = bytes(ui.text[ui.mark:])
+                            value = auth["challenge_metadata"](remainder, source)
+                            if value and value.get("state") and value.get("code_challenge") and value != first:
+                                second = value
+                                break
                             ui.cv.wait(.3)
-                        total = count_starts(ui)
-                    check(total in (1, 2) and not ui.closed, "unexpected authorization count or closed console")
-                    if total == 2:
-                        auth["wait_current_attempt"](ui, win, source)
+                    # Establish a fresh challenge, not merely the UI echo/repaint
+                    # of the first authorization. Send no normal input into it.
+                    starts = count_starts(ui)
+                    print(f"AUTH_REPEAT_ENTER_PHASE cp={cp} independent_second_challenge={bool(second)} "
+                          f"wrapper_prompt_count={starts} console_open={not ui.closed}", flush=True)
+                    check(not ui.closed and (bool(second) or starts == 1),
+                          "possible remaining authorization was not fully identified; do not send another key")
+                    if second:
                         ui.send("\x1a")
                         ui.need(CANCEL, timeout=30)
                         ui.need(PROMPT, timeout=30)
@@ -78,7 +89,7 @@ def main():
                     check(not win["held"](lock), "Google lock remained after returning from authorization")
                     ui.send("0")
                     ui.finish()
-                    print(f"AUTH_REPEAT_ENTER CP={cp} automatically_started_second={'yes' if total == 2 else 'no'} "
+                    print(f"AUTH_REPEAT_ENTER CP={cp} automatically_started_second={'yes' if second else 'no'} "
                           "ordinary_cancel=yes fresh_menu_exit=yes", flush=True)
                 check(settings.read_bytes() == original and not list(settings.parent.rglob("*oauth-token*"))
                       and not list(host.iterdir()), "test modified account, preferences or host")
