@@ -257,6 +257,12 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-maintenance-without-skills-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-maintenance-skills
+            if ($LASTEXITCODE) { throw 'Official Google diagnostic/account entry point depends on skill publication' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-busy-google-preferences-v1')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_unreadable_saved_profile_allows_version_but_not_account_or_menu_action GoogleMenuTest.test_open_settings_retry_after_read_lock_uses_the_same_saved_preferences
             if ($LASTEXITCODE) { throw 'Google preferences read-lock handling regression' }

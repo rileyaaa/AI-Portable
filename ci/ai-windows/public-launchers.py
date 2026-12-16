@@ -776,6 +776,70 @@ def model_catalog_unavailable(root, host):
           "the model and thinking level; offline provider fixture", flush=True)
 
 
+def official_maintenance_skills(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    pin = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+    # Exercise the actual package helper and released bundled YAML sources.
+    tool = root / "tool"
+    shutil.copyfile(ROOT / "tool/antigravity-skills.py", tool / "antigravity-skills.py")
+    yaml_files = ROOT / "tool/python/Lib/site-packages/yaml"
+    target = tool / "python/Lib/site-packages/yaml"
+    target.mkdir(parents=True)
+    for source in yaml_files.glob("*.py"):
+        shutil.copyfile(source, target / source.name)
+    check((target / "__init__.py").is_file(), "bundled YAML source must be present")
+    shared = root / "home/skills"
+    source = shared / "diagnostic-guide/SKILL.md"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    raw = b"---\nname: diagnostic-guide\ndescription: Harmless fixture guide\n---\n"
+    source.write_bytes(raw)
+    generated = profile / ".gemini/config/skills/antigravity-diagnostic-guide/SKILL.md"
+    state = profile / ".portable-skills.json"
+
+    def invoke(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+
+    def verify_maintenance():
+        ver = invoke("--version")
+        check(ver.returncode == 0 and pin in ver.stdout + ver.stderr, "real version requires no shared skill sync")
+        status = invoke("login", "--status")
+        check(status.returncode == 1 and "尚未登录".encode() in status.stderr, "real status requires no shared skill sync")
+        attempt = invoke("login", "--no-browser")
+        check(attempt.returncode == 2 and b"[AGY-TTY]" in attempt.stderr and
+              b"https://accounts.google.com/" not in attempt.stdout + attempt.stderr,
+              "redirected login should refuse without skills or emitting a URL")
+
+    verify_maintenance()
+    check(not generated.exists() and not state.exists() and source.read_bytes() == raw,
+          "diagnostics or account commands published a skill")
+    print("PASS original Google CLI version and signed-out status do not publish skills; redirected login refuses safely",
+          flush=True)
+
+    # A temporary ordinary-file conflict in home/skills must not block the
+    # maintenance entry point; the next actual interactive launch still syncs.
+    held = root / "home/test-held-skills"
+    shared.rename(held)
+    shared.write_bytes(b"ordinary temporary file occupying the skills directory name")
+    verify_maintenance()
+    shared.unlink()
+    held.rename(shared)
+    with Console(root, env, columns=110, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("请先保存设置")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+    check(b"Harmless fixture guide" in generated.read_bytes() and state.is_file() and source.read_bytes() == raw,
+          "real interactive startup did not publish the otherwise valid portable skill")
+    check(not list(host.iterdir()), "maintenance or interactive fixture wrote into the host")
+    print("PASS actual BAT diagnostics survive a conflicting shared skill path; subsequent interactive G still syncs "
+          "the unchanged ordinary package guide; no live Google account used", flush=True)
+
+
 def official_busy_preferences(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1552,7 +1616,8 @@ if __name__ == "__main__":
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
-                          ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"]):
+                          ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
+                          ["--official-maintenance-skills"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection")
@@ -1570,6 +1635,8 @@ if __name__ == "__main__":
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--official-maintenance-skills"]:
+                official_maintenance_skills(root, host)
             elif sys.argv[1:] == ["--official-busy-preferences"]:
                 official_busy_preferences(root, host)
             elif sys.argv[1:] == ["--official-diagnostics-recovery"]:

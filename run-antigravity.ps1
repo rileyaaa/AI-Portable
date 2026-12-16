@@ -3,6 +3,23 @@ $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 $nativeArgs = @($args)
+function Test-AntigravityNeedsSkillSync {
+    param([string[]]$Arguments)
+    # Use the same exact, case-sensitive maintenance forms as the Python adapter.
+    # An option's value that happens to say --help or login is not maintenance.
+    if ($Arguments.Count -eq 1) {
+        return ($Arguments[0] -cnotin @('--antigravity-check','--version','-v','--help','-h','login','logout'))
+    }
+    if ($Arguments.Count -eq 2) {
+        if ($Arguments[0] -ceq 'login') {
+            return ($Arguments[1] -cnotin @('--status','--no-browser','--help','-h'))
+        }
+        if ($Arguments[0] -ceq 'logout') {
+            return ($Arguments[1] -cnotin @('--help','-h'))
+        }
+    }
+    return $true
+}
 if ($Root.Contains(';') -or $Root -notmatch '^[A-Za-z]:\\') { throw 'Unsupported package path.' }
 $automation = Join-Path $Root 'tool\automation\portable-automation.ps1'
 for ($p = $automation; $p; $p = [IO.Path]::GetDirectoryName($p)) {
@@ -100,9 +117,9 @@ try {
     foreach ($rel in @('antigravity-cli\settings.json','config\mcp_config.json')) {
         [void](Assert-AutomationPath $Root (Join-Path $env:GEMINI_HOME $rel) -MayNotExist)
     }
-    # A standalone check validates the original skill tree before loading
-    # PyYAML. It must not run recovery or republish discovery guides.
-    if ($nativeArgs.Count -ne 1 -or $nativeArgs[0] -cne '--antigravity-check') {
+    # Diagnostics and standalone account commands do not need to publish skills.
+    # Interactive sessions keep the existing sync and all package path checks.
+    if (Test-AntigravityNeedsSkillSync $nativeArgs) {
         Sync-AntigravitySkills -Root $Root -Home $profileHome
     }
     $psi = New-Object Diagnostics.ProcessStartInfo
