@@ -133,81 +133,93 @@ def main():
         host.mkdir()
         native["fixture"](root, host, official=False)
         native["stage_real_codex"](root)
-        env = native["fixture_environment"](host)
-        sentinel = host / "unrelated.txt"
-        sentinel.write_bytes(b"owned test-only host data\n")
-        config = root / "env.local.ps1"
-        work = root / "work"
+        verify(root, host, native, common, streams)
 
-        with streams["api"](common, MODEL) as (endpoint, requests, first_chunk, closed):
-            options = {"OPENAI_API_KEY": common["MARKER"], "CODEX_AUTH_MODE": "api",
-                       "CODEX_MODEL": MODEL, "CODEX_REASONING_EFFORT": "low",
-                       "CODEX_BASE_URL": endpoint, "CODEX_PROVIDER_MODE": "custom_provider",
-                       "CODEX_STARTUP_INTERACTIVE": "false", "CODEX_PROXY_ENABLED": "false",
-                       "CODEX_DISABLE_WEBSOCKET": "true", "CODEX_ENABLE_PLUGINS": "false", "CODEX_DISABLE_APPS": "true"}
-            cfg = "".join(f'$env:{key}="{value}"\n' for key, value in options.items()).encode()
-            config.write_bytes(cfg)
 
-            def command(name, prompt):
-                return [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex", "exec",
-                        "--skip-git-repo-check", "--json", "--output-last-message", name, prompt]
+def verify(root, host, native, common, streams):
+    cmd = native["CMD"]
+    env = native["fixture_environment"](host)
+    sentinel = host / "unrelated.txt"
+    sentinel.write_bytes(b"owned test-only host data\n")
+    config = root / "env.local.ps1"
+    work = root / "work"
 
-            def stop_owned(child):
-                if child.poll() is None:
-                    subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(child.pid), "/t", "/f"],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=8)
+    with streams["api"](common, MODEL) as (endpoint, requests, first_chunk, closed):
+        options = {"OPENAI_API_KEY": common["MARKER"], "CODEX_AUTH_MODE": "api",
+                   "CODEX_MODEL": MODEL, "CODEX_REASONING_EFFORT": "low",
+                   "CODEX_BASE_URL": endpoint, "CODEX_PROVIDER_MODE": "custom_provider",
+                   "CODEX_STARTUP_INTERACTIVE": "false", "CODEX_PROXY_ENABLED": "false",
+                   "CODEX_DISABLE_WEBSOCKET": "true", "CODEX_ENABLE_PLUGINS": "false", "CODEX_DISABLE_APPS": "true"}
+        cfg = "".join(f'$env:{key}="{value}"\n' for key, value in options.items()).encode()
+        config.write_bytes(cfg)
 
-            with subprocess.Popen(command("cancelled.txt", streams["FIRST"]), cwd=root, env=env,
-                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  creationflags=subprocess.CREATE_NEW_CONSOLE) as child:
+        def command(name, prompt):
+            return [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex", "exec",
+                    "--skip-git-repo-check", "--json", "--output-last-message", name, prompt]
+
+        def stop_owned(child):
+            if child.poll() is None:
+                subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(child.pid), "/t", "/f"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=8)
+
+        with subprocess.Popen(command("cancelled.txt", streams["FIRST"]), cwd=root, env=env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              creationflags=subprocess.CREATE_NEW_CONSOLE) as child:
+            try:
+                check(first_chunk.wait(45) and not closed.is_set()
+                      and native["held"](root / ".codex-portable.instance.lock"),
+                      "the real exec did not reach a held-open stream")
+                nonce = uuid.uuid4().hex
+                bind = root / ".test-owned-console.json"
+                bind.write_text(json.dumps({"target_pid": child.pid, "nonce": nonce}), encoding="utf-8")
                 try:
-                    check(first_chunk.wait(45) and not closed.is_set()
-                          and native["held"](root / ".codex-portable.instance.lock"),
-                          "the real exec did not reach a held-open stream")
-                    nonce = uuid.uuid4().hex
-                    bind = root / ".test-owned-console.json"
-                    bind.write_text(json.dumps({"target_pid": child.pid, "nonce": nonce}), encoding="utf-8")
-                    try:
-                        delegated = subprocess.run([sys.executable, "-I", "-B", str(HERE), "--send-owned-ctrl-c",
-                                                    str(child.pid)], cwd=root,
-                                                   env=dict(env, AI_PORTABLE_FIXTURE_CONSOLE_NONCE=nonce,
-                                                            GITHUB_ACTIONS="true"),
-                                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                                   stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
-                                                   timeout=10, check=False)
-                        check(delegated.returncode == 0, "the dedicated Windows control-event helper did not send Ctrl+C")
-                    finally:
-                        bind.unlink(missing_ok=True)
-                    check(closed.wait(17), "the held native Windows request did not close after Ctrl+C")
-                    print("CONSOLE_CTRL_C held native HTTP stream closed after the owned console signal", flush=True)
-                    try:
-                        raw = child.communicate(timeout=15)[0]
-                    except subprocess.TimeoutExpired:
-                        raise AssertionError("HTTP cancellation succeeded but the original BAT did not exit") from None
-                    output = work / "cancelled.txt"
-                    print(f"CONSOLE_CTRL_C exit={child.returncode} final_answer_nonempty={output.is_file() and output.stat().st_size > 0}",
-                          flush=True)
-                    check(child.returncode != 0 and b'"turn.completed"' not in raw
-                          and (not output.exists() or not output.read_bytes()), "canceled command reported a successful result")
+                    delegated = subprocess.run([sys.executable, "-I", "-B", str(HERE), "--send-owned-ctrl-c",
+                                                str(child.pid)], cwd=root,
+                                               env=dict(env, AI_PORTABLE_FIXTURE_CONSOLE_NONCE=nonce,
+                                                        GITHUB_ACTIONS="true"),
+                                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                               stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
+                                               timeout=10, check=False)
+                    check(delegated.returncode == 0, "the dedicated Windows control-event helper did not send Ctrl+C")
                 finally:
-                    stop_owned(child)
+                    bind.unlink(missing_ok=True)
+                check(closed.wait(17), "the held native Windows request did not close after Ctrl+C")
+                print("CONSOLE_CTRL_C held native HTTP stream closed after the owned console signal", flush=True)
+                try:
+                    raw = child.communicate(timeout=15)[0]
+                except subprocess.TimeoutExpired:
+                    raise AssertionError("HTTP cancellation succeeded but the original BAT did not exit") from None
+                output = work / "cancelled.txt"
+                print(f"CONSOLE_CTRL_C exit={child.returncode} final_answer_nonempty={output.is_file() and output.stat().st_size > 0}",
+                      flush=True)
+                check(child.returncode == 130 and b'"turn.completed"' not in raw
+                      and (not output.exists() or not output.read_bytes()), "canceled command reported a successful result")
+            finally:
+                stop_owned(child)
 
-            check(not native["held"](root / ".codex-portable.instance.lock"), "normal cancellation retained the package lock")
-            follow = subprocess.run(command("after.txt", streams["NEXT"]), cwd=root, env=env,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    timeout=70, check=False)
-            check(follow.returncode == 0, "the next BAT command did not start successfully")
-            common["assert_receipts"](follow.stdout, work / "after.txt", want_success=True)
-            check(requests.qsize() == 2 and [requests.get_nowait(), requests.get_nowait()]
-                  == [streams["FIRST"], streams["NEXT"]], "unexpected or extra owned requests")
+        check(not native["held"](root / ".codex-portable.instance.lock"), "normal cancellation retained the package lock")
+        follow = subprocess.run(command("after.txt", streams["NEXT"]), cwd=root, env=env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=70, check=False)
+        check(follow.returncode == 0, "the next BAT command did not start successfully")
+        common["assert_receipts"](follow.stdout, work / "after.txt", want_success=True)
+        check(requests.qsize() == 2 and [requests.get_nowait(), requests.get_nowait()]
+              == [streams["FIRST"], streams["NEXT"]], "unexpected or extra owned requests")
 
-        check(not native["held"](root / ".codex-portable.instance.lock") and config.read_bytes() == cfg
-              and sentinel.read_bytes() == b"owned test-only host data\n"
-              and not any(p.is_file() and p != sentinel for p in host.rglob("*"))
-              and not any((root / item).exists() for item in ("home/auth-browser.json", "home/auth-account-json.json",
-                                                           "antigravity/home")), "cancellation affected shared state")
-        print("PASS real Windows console Ctrl+C released the request and package lock; new native BAT request worked",
-              flush=True)
+    ordinary = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex",
+                               "exec", "--not-a-real-cancellation-test-flag"],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=55)
+    check(ordinary.returncode == 2, "ordinary CLI errors must keep their own exit status")
+    print("CONSOLE_CTRL_C ordinary invalid option still returned its original status 2", flush=True)
+
+    check(not native["held"](root / ".codex-portable.instance.lock") and config.read_bytes() == cfg
+          and sentinel.read_bytes() == b"owned test-only host data\n"
+          and not any(p.is_file() and p != sentinel for p in host.rglob("*"))
+          and not any((root / item).exists() for item in ("home/auth-browser.json", "home/auth-account-json.json",
+                                                       "antigravity/home")), "cancellation affected shared state")
+    print("PASS real Windows console Ctrl+C released the request and package lock; new native BAT request worked",
+          flush=True)
 
 
 if __name__ == "__main__":

@@ -251,6 +251,7 @@ jobs:
             /ci/ai-windows/codex-interactive-api.py
             /ci/ai-windows/codex-interactive-cancel.py
             /ci/ai-windows/codex-console-ctrl-c.py
+            /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
@@ -300,8 +301,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-powershell-ctrl-c-control-v6')) {
-            python -I -B -X utf8 ci/ai-windows/codex-console-ctrl-c.py --ps-host-control
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
+            python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
             if ($LASTEXITCODE) { throw 'Original Windows Codex dedicated console cancellation failed' }
             exit 0
           }
