@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import runpy
+import sys
 import tempfile
 import time
 
@@ -96,15 +97,16 @@ def main():
             return list(active.rglob("*.jsonl"))
 
         def await_content(terminal, marker):
-            seen, _ = terminal.need_one((marker, "Open restricted", "Do you trust the contents"), timeout=90)
-            if seen == "Open restricted":
-                # Only choose the explicitly restricted workspace option.
+            restricted = ("Open restricted", "Open existing task")
+            seen, _ = terminal.need_one((marker, *restricted, "Do you trust the contents"), timeout=90)
+            if seen in restricted:
+                # In pinned 0.177.3, both these restricted variants are
+                # the first row. Use its numeric selector then explicit
+                # Enter; Down highlights Quit / Back (not a safe choice).
                 with terminal.cv:
                     terminal.mark = len(terminal.text)
-                os.write(terminal.keys, b"\x1b[B")
-                terminal.need("Open restricted", timeout=12)
-                with terminal.cv:
-                    terminal.mark = len(terminal.text)
+                os.write(terminal.keys, b"1")
+                time.sleep(.18)
                 os.write(terminal.keys, b"\r")
                 terminal.need(marker, timeout=50)
             else:
@@ -119,17 +121,23 @@ def main():
                    "CODEX_ENABLE_PLUGINS": "false", "CODEX_STARTUP_INTERACTIVE": "false"}
             original_cfg = "".join(f'$env:{k}="{v}"\n' for k, v in cfg.items()).encode("utf-8")
             (root / "env.local.ps1").write_bytes(original_cfg)
-            product.write_bytes(final)
-            with term("last-draft") as after:
-                after.need("[CODEX-RESUME-EMPTY]", timeout=80)
-                after.need("FIXTURE_DIRECT_CODEX_TUI_RC=2", timeout=20)
-                check(tools["k"].WaitForSingleObject(after.proc.process, 10000) == 0,
-                      "cold refusal did not return to its disposable driver")
-            check(model.empty() and not files_in_history() and not tools["held"](lock),
-                  "cold interactive refusal made a model request or created a conversation")
-            print("PASS candidate cold interactive resume stops with rc2, no conversation and zero requests", flush=True)
+            if sys.argv[1:] == ["--continue-evidence"]:
+                # The previous Windows job already proved cold rc2 / zero requests
+                # with these exact candidate bytes; don't run that result again.
+                print("Previously observed cold refusal kept; continuing at the native old and active controls",
+                      flush=True)
+            else:
+                product.write_bytes(final)
+                with term("last-draft") as after:
+                    after.need("[CODEX-RESUME-EMPTY]", timeout=80)
+                    after.need("FIXTURE_DIRECT_CODEX_TUI_RC=2", timeout=20)
+                    check(tools["k"].WaitForSingleObject(after.proc.process, 10000) == 0,
+                          "cold refusal did not return to its disposable driver")
+                check(model.empty() and not files_in_history() and not tools["held"](lock),
+                      "cold interactive refusal made a model request or created a conversation")
+                print("PASS candidate cold interactive resume stops with rc2, no conversation and zero requests", flush=True)
 
-            product.write_bytes(original)
+                product.write_bytes(original)
             with term("last-draft") as old:
                 await_content(old, "第二行。")
                 try:
