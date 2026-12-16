@@ -58,9 +58,10 @@ if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileA
 $codexExec = $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e')
 $googleManualLogin = $provider -eq 'antigravity' -and $forward.Count -in @(1,2) -and
     $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--no-browser')
-$codexManualLogin = $provider -eq 'codex' -and $forward.Count -eq 1 -and $forward[0] -ceq 'login'
+$codexAccountLogin = $provider -eq 'codex' -and $forward.Count -in @(1,2) -and
+    $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--device-auth')
 $ownsCancelableFileHost = $false
-if (!$picker -and ($codexExec -or $googleManualLogin -or $codexManualLogin)) {
+if (!$picker -and ($codexExec -or $googleManualLogin -or $codexAccountLogin)) {
     $hostArguments = [Environment]::GetCommandLineArgs()
     for ($i = 1; $i -lt ($hostArguments.Length - 1); $i++) {
         if ($hostArguments[$i] -ieq '-NoExit') { break }
