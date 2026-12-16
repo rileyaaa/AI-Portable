@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "63817d5855f2d5ae5608e89e4ff9c202f1fefc74e3f2064fcef57084749b53c7"
-CLEANER_SHA256 = "8a0db463e72da187bcbb94e287823421e08253d43e9da58012866bd6e90b40e1"
+TREE_SHA256 = "faf3d3920b3cb39e27ff92cc17cac2f8bc5400ab0fb41aa99987d4226f619cdc"
+CLEANER_SHA256 = "9f0e4353e704e1f59a793eaa7339d3b3b904bfdf3338fe990598f269469d3d99"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"

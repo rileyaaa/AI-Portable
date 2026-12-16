@@ -1293,7 +1293,8 @@ class Session:
         status = self.authorized(True)
         if status != 0:
             if status not in (2, 130):
-                say("需要代理才能登录？请先在主菜单 G → 1 设置代理。")
+                say("登录未完成，请先查看上方 Google 提示。若授权网页打不开或提示连接失败，"
+                    "再到主菜单 G → 1 检查本地代理。")
             return None
         prefs = self.confirmed_model_preferences()
         if not self.confirm_start_settings():
