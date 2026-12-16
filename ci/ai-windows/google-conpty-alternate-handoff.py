@@ -85,6 +85,20 @@ def attached(cp):
                 wait_view(native, win, out, OUTER)
             before = geom(out, win)
             classic = adapter["classic_console_buffer"]()
+            original_active_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+            compare = c.WinDLL("kernelbase", use_last_error=True).CompareObjectHandles
+            compare.argtypes = (c.c_void_p, c.c_void_p)
+            compare.restype = c.c_int32
+            def compare_active():
+                current_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+                try:
+                    c.set_last_error(0)
+                    same = bool(compare(c.c_void_p(msvcrt.get_osfhandle(original_active_fd)),
+                                        c.c_void_p(msvcrt.get_osfhandle(current_fd))))
+                    return [same, c.get_last_error()]
+                finally:
+                    os.close(current_fd)
+            first_identity = compare_active()
             with adapter["console_modes"](dll, [key, out, out]):
                 child = subprocess.Popen([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--render"],
                                          cwd=folder, stdin=subprocess.DEVNULL, stdout=display, stderr=display)
@@ -92,10 +106,13 @@ def attached(cp):
                 (folder / "release-renderer").touch()
                 rc = child.wait(timeout=12)
             after = geom(out, win)
+            last_identity = compare_active()
+            os.close(original_active_fd)
             os.write(display, NEXT.encode("ascii") + b"\r\n")
             resumed = wait_view(native, win, out, NEXT)
             info = {"case": case, "code_page": cp, "exit": rc, "before": before, "after": after,
                     "visible_classic_detector": classic is not None, "actual_child_frame_visible": ALT in frame,
+                    "compare_reopened_before": first_identity, "compare_reopened_after": last_identity,
                     "parent_text_visible_at_next_prompt": PRIMARY in resumed,
                     "caller_alt_visible_at_next_prompt": OUTER in resumed,
                     "child_frame_visible_at_next_prompt": ALT in resumed}
