@@ -258,6 +258,7 @@ jobs:
             /ci/ai-windows/codex-native-resume.py
             /ci/ai-windows/codex-resume-after-move.py
             /ci/ai-windows/codex-rebase-index-proof.py
+            /ci/ai-windows/codex-repair-moved-session-product.py
             /ci/ai-windows/codex-resume-cwd-guard.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
@@ -287,6 +288,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
             if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-repair-moved-session-product-qualification-v1')) {
+            python -I -B -X utf8 ci/ai-windows/codex-repair-moved-session-product.py
+            if ($LASTEXITCODE) { throw 'Opt-in Codex DB repair candidate failed Windows qualification' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
