@@ -54,14 +54,17 @@ $item = Get-Item -LiteralPath $adapter -Force
 if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
 # Windows PowerShell 5.1 -File otherwise reports 0 for Ctrl+C, even
-# when the adapter did not finish. Only fix the independent exec host.
-$ownsExecFileHost = $false
-if (!$picker -and $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e')) {
+# when the adapter did not finish. Only fix explicit commands in our own host.
+$codexExec = $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e')
+$googleManualLogin = $provider -eq 'antigravity' -and $forward.Count -in @(1,2) -and
+    $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--no-browser')
+$ownsCancelableFileHost = $false
+if (!$picker -and ($codexExec -or $googleManualLogin)) {
     $hostArguments = [Environment]::GetCommandLineArgs()
     for ($i = 1; $i -lt ($hostArguments.Length - 1); $i++) {
         if ($hostArguments[$i] -ieq '-NoExit') { break }
         if ($hostArguments[$i] -ieq '-File') {
-            try { $ownsExecFileHost = [IO.Path]::GetFullPath($hostArguments[$i + 1]) -ieq $PSCommandPath }
+            try { $ownsCancelableFileHost = [IO.Path]::GetFullPath($hostArguments[$i + 1]) -ieq $PSCommandPath }
             catch [ArgumentException] {}
             break
         }
@@ -77,7 +80,7 @@ try {
     $adapterFailed = $true
     throw
 } finally {
-    if ($ownsExecFileHost -and !$adapterCompleted -and !$adapterFailed) {
+    if ($ownsCancelableFileHost -and !$adapterCompleted -and !$adapterFailed) {
         # An externally stopped runspace skips catch and the final 'exit'.
         # This is only our -File process, after the adapter's cleanup unwinds.
         [Environment]::Exit(130)
