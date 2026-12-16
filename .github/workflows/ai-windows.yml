@@ -253,6 +253,8 @@ jobs:
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
+            /ci/ai-windows/google-native-preauth-key-repaint.py
+            /ci/ai-windows/google-native-provider-preference.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -303,6 +305,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-provider-preference-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-provider-preference.py
+            if ($LASTEXITCODE) { throw 'Owned Windows stale provider preference evidence was unavailable' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
             python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
