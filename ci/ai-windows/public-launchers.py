@@ -390,8 +390,10 @@ def attached(codepage):
             return attached_stream_fixture(display, keyboard)
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
-        rc = subprocess.call([str(CMD), "/d", "/v:off", "/c", "启动AI.bat"],
-                             stdin=keyboard, stdout=display, stderr=display)
+        argv = [str(CMD), "/d", "/v:off", "/c", "启动AI.bat"]
+        if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
+            argv.extend(("--antigravity", "--continue"))
+        rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
         check(rc == 0, f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
@@ -592,6 +594,30 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     terminal.send("0")
     terminal.need("AI Portable")
     check(prefs.is_file(), "Explicit defaults weren't saved")
+
+
+def direct_resume_display(root, host):
+    # Real Windows BAT invocation with only synthetic account state.
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    token = profile / "synthetic-login.fixture"
+    token.write_bytes(b"inert auth status")
+    prefs = profile / "menu.json"
+    original = b'{"model":"","effort":"","mode":"","proxy":"","workspace":".","screen":"default"}'
+    prefs.write_bytes(original)
+    with Console(root, dict(env, AI_PUBLIC_GOOGLE_DIRECT_RESUME="1"), columns=72, codepage=936) as console:
+        console.need("FIXTURE_RENDERER default")
+        console.need("FIXTURE_RESUME")
+        console.need("FIXTURE_SESSION model=default proxy=off")
+        console.send("finish")
+        console.finish()
+        check(b"FIXTURE_MANUAL_AUTH_READY" not in console.text, "Direct resume reauthenticated account fixture")
+    check(prefs.read_bytes() == original and token.read_bytes() == b"inert auth status",
+          "Direct resume rewrote settings or account fixture")
+    check(not list(host.iterdir()), "direct resume wrote to the host")
+    print("PASS real Windows BAT direct interactive resume applies saved renderer at process start; "
+          "preference and synthetic account state unchanged; renderer is an inert fixture", flush=True)
 
 
 def display_preference(root, host):
@@ -1242,15 +1268,17 @@ if __name__ == "__main__":
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
-                          ["--official-moved-log"], ["--renderer-selector"]):
-        official = bool(sys.argv[1:]) and sys.argv[1:] != ["--renderer-selector"]
+                          ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"]):
+        official = bool(sys.argv[1:]) and sys.argv[1] not in ("--renderer-selector", "--direct-resume-renderer")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--renderer-selector"]:
+            if sys.argv[1:] == ["--direct-resume-renderer"]:
+                direct_resume_display(root, host)
+            elif sys.argv[1:] == ["--renderer-selector"]:
                 display_preference(root, host)
             elif sys.argv[1:] == ["--official-portable-pair"]:
                 stage_real_codex(root)

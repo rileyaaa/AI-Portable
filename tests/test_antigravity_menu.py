@@ -638,9 +638,34 @@ class GoogleMenuTest(unittest.TestCase):
                   patch.object(self.session, "native", side_effect=[0, 17]) as run,
                   patch.object(self.session, "available_models", return_value=listing) as catalog):
                 self.assertEqual(self.session.dispatch(argv), 17)
-                run.assert_called_with(["--sandbox", *expected, "--mode", "plan", *argv])
+                run.assert_called_with(["--sandbox", "--settings", '{"altScreenMode":"always"}',
+                                        *expected, "--mode", "plan", *argv])
                 catalog.assert_called_once_with()
         self.assertEqual(self.session.config.read_bytes(), before)
+
+    def test_direct_resume_applies_saved_display_only_to_interactive_sessions(self):
+        for screen, argv, tty, effective in (
+            ("default", ["--continue"], True, ["--settings", '{"altScreenMode":"default"}']),
+            ("always", ["--conversation", "opaque"], True, ["--settings", '{"altScreenMode":"always"}']),
+            ("default", ["--continue"], False, []),
+            ("always", ["--print", "sample"], True, []),
+            ("default", ["--continue", "--settings", '{"altScreenMode":"always"}'], True, []),
+        ):
+            with self.subTest(screen=screen, argv=argv, tty=tty):
+                self.session.save(menu.Preferences(screen=screen))
+                before = self.session.config.read_bytes()
+                with (patch.object(menu, "interactive_console", return_value=tty),
+                      patch.object(self.session, "native", side_effect=[0, 11]) as run):
+                    self.assertEqual(self.session.dispatch(argv), 11)
+                    self.assertEqual(run.call_args.args[0], ["--sandbox", *effective, *argv])
+                self.assertEqual(self.session.config.read_bytes(), before)
+
+        self.session.config.unlink()
+        fresh = menu.Session(self.root, self.home, self.work)
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(fresh, "native", side_effect=[0, 17]) as run):
+            self.assertEqual(fresh.dispatch(["--continue"]), 17)
+            run.assert_called_with(["--sandbox", "--continue"])
 
     def test_direct_resume_override_and_cancel_do_not_query_catalog(self):
         self.session.save(menu.Preferences("demo-high", "", "plan"))
@@ -650,7 +675,8 @@ class GoogleMenuTest(unittest.TestCase):
               patch.object(self.session, "native", side_effect=[0, 8, 1]) as run,
               patch.object(self.session, "login", return_value=130) as login):
             self.assertEqual(self.session.dispatch(argv), 8)
-            run.assert_called_with(["--sandbox", "--mode", "plan", *argv])
+            run.assert_called_with(["--sandbox", "--settings", '{"altScreenMode":"always"}',
+                                    "--mode", "plan", *argv])
             self.assertEqual(self.session.dispatch(["--continue"]), 130)
             self.assertEqual(run.call_count, 3)
             login.assert_called_once_with()

@@ -877,6 +877,7 @@ class Session:
         local = cmd in ("help", "changelog", "conversations")
         command_help = position == 0 and args[1:] in (["--help"], ["-h"])
         prefs = self.prefs
+        interactive = False
         if not local and not flags & HELP_FLAGS and not command_help:
             # A prompt whose value is "-h" is not help. Never turn a print task
             # or a redirected invocation into a blocking sign-in.
@@ -888,7 +889,7 @@ class Session:
             # rules as the menu. Never query for a user-supplied override.
             if interactive and not flags & {"--model", "--effort"}:
                 prefs = self.confirmed_model_preferences()
-        return self.native(session_args(args, prefs))
+        return self.native(session_args(args, prefs, interactive_display=interactive and self.saved))
 
     def check(self):
         """Offline diagnostics never starts agy or accesses an account."""
