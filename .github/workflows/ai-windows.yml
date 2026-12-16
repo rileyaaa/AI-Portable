@@ -569,7 +569,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-dual-provider-live-proxy-prefs-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-dual-provider-live-proxy-prefs-v1-state')) {
             python -I -B -X utf8 ci/ai-windows/dual-provider-live-proxy-prefs.py
             if ($LASTEXITCODE) { throw 'Real Windows dual-provider live proxy preference isolation failed' }
             exit 0

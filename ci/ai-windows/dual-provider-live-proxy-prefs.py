@@ -75,10 +75,32 @@ def main():
                 check(expected["model"] == MODEL and live["base_url"] == model_url
                       and not helpers["held"](google_lock) and helpers["held"](codex_lock),
                       "original Codex TUI/configuration is not active")
+                def snapshot(label):
+                    current = cfg.read_bytes()
+                    parsed = tomllib.loads(current.decode("utf-8-sig"))
+                    provider = parsed.get("model_providers", {}).get(parsed.get("model_provider"), {})
+                    keys = ("model", "model_provider", "model_reasoning_effort", "sandbox_workspace_write",
+                            "shell_environment_policy", "features", "chatgpt_base_url")
+                    watched = [k for k in keys if parsed.get(k) != expected.get(k)]
+                    other_changes = len({k for k in set(parsed) | set(expected)
+                                         if k not in keys and parsed.get(k) != expected.get(k)})
+                    state = {
+                        "bytes_equal": current == original, "changed_relevant_keys": watched,
+                        "other_top_level_change_count": other_changes, "provider_config_correct": provider == live,
+                        "caller_env_unchanged": local.read_bytes() == local_bytes,
+                        "codex_lock": helpers["held"](codex_lock), "google_lock": helpers["held"](google_lock),
+                    }
+                    markers = ("Session ended with exit code", "could not", "failed to")
+                    state["codex_exit_banner"] = any(m.encode() in codex.text for m in markers[:1])
+                    print(f"DUAL_PROXY_DIAGNOSTIC phase={label} state={state}", flush=True)
+                    return state
+
+                snapshot("before_opening_Google")
                 with helpers["Console"](root, env, columns=512, codepage=936) as google:
                     google.need("AI Portable")
                     google.send("G")
                     google.need("本地代理：关闭")
+                    snapshot("opened_G_not_saved")
                     google.send("1")
                     google.need("本地代理（仅 Google CLI")
                     google.send("2")
@@ -87,9 +109,12 @@ def main():
                     google.need("本地代理：" + b)
                     google.need("回车=开始会话")
                     saved = google_prefs.read_bytes()
-                    check(json.loads(saved)["proxy"] == b and cfg.read_bytes() == original
-                          and local.read_bytes() == local_bytes and helpers["held"](codex_lock)
-                          and helpers["held"](google_lock), "Google proxy change leaked to running Codex settings/lock")
+                    accepted = json.loads(saved)["proxy"] == b
+                    observed = snapshot("Google_proxy_saved")
+                    print(f"DUAL_PROXY_DIAGNOSTIC Google_proxy_matched={accepted}", flush=True)
+                    check(accepted and observed["bytes_equal"] and observed["caller_env_unchanged"] and
+                          observed["codex_lock"] and observed["google_lock"],
+                          "unexpected dual-provider state; see fixed diagnostic categories")
                     google.send("")
                     google.need("粘贴时此窗口不回显字符")
                     google.need_google_link(auth["has_google_signin_url"])
