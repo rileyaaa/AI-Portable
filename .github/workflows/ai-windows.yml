@@ -254,7 +254,7 @@ jobs:
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
             /ci/ai-windows/google-native-preauth-key-repaint.py
-            /ci/ai-windows/google-native-provider-preference.py
+            /ci/ai-windows/google-native-provider-preference-candidate.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -306,8 +306,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-provider-subcommands-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-native-provider-preference.py --short
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-provider-preference-candidate-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-provider-preference-candidate.py
             if ($LASTEXITCODE) { throw 'Owned Windows stale provider preference evidence was unavailable' }
             exit 0
           }
