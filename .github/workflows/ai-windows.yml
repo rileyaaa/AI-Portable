@@ -253,7 +253,7 @@ jobs:
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
-            /ci/ai-windows/google-native-auth-repeat-enter.py
+            /ci/ai-windows/google-native-auth-repeat-enter-candidate.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -305,8 +305,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-auth-repeat-enter-v2')) {
-            python -I -B -X utf8 ci/ai-windows/google-native-auth-repeat-enter.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-auth-repeat-enter-candidate-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-auth-repeat-enter-candidate.py
             if ($LASTEXITCODE) { throw 'Native Windows authorization handoff was not observed' }
             exit 0
           }
