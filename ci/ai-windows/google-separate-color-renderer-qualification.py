@@ -49,7 +49,15 @@ def start(root, env, helpers, case, expected):
     theme = root / "work/theme.fixture.json"
     before = prefs.read_bytes(), theme.read_bytes()
     with helpers["Console"](root, env, columns=110, codepage=950) as terminal:
-        terminal.need(f"FIXTURE_COLOR_OVERRIDE renderer={expected}")
+        try:
+            terminal.need(f"FIXTURE_COLOR_OVERRIDE renderer={expected}")
+        except AssertionError:
+            sample = bytes(terminal.text)
+            clues = ("unsafe package", "FIXTURE_FAILURE ", "设置 请", "显示设置", "工作目录",
+                     "缺少", "文件", "选择", "renderer=always", "renderer=unset", "run-ai.ps1")
+            signs = [label for label in clues if label.encode("utf-8") in sample]
+            print("FIXED_CONSOLE_CLUES " + json.dumps(signs, ensure_ascii=True), flush=True)
+            raise
         terminal.need("FIXTURE_SESSION model=default proxy=http://127.0.0.1:1080")
         terminal.send("finish")
         terminal.finish()
@@ -97,18 +105,17 @@ def main():
         (profile / "menu.json").write_bytes(json.dumps({"workspace": ".", "model": "", "effort": "",
                                                       "proxy": "http://127.0.0.1:1080",
                                                       "mode": "", "screen": "always"}).encode("utf-8"))
-        theme = fixture / "work/theme.fixture.json"
-        theme.parent.mkdir(parents=True, exist_ok=True)
-        theme.write_bytes(b'\xef\xbb\xbf{ "colorScheme":"terminal" }\r\n')
-        env = dict(helpers["fixture_environment"](host), AI_PUBLIC_AGY_COLOR_FILE="theme")
-        start(fixture, env, helpers, "original_color_only", "unset")
-
+        # The original and candidate color-only traces are already recorded
+        # by the earlier Windows proof. Isolate explicit priority on a fresh
+        # workspace instead of repeating those two launch cases.
         data = candidate(old)
         dest.write_bytes(data)
         product.write_bytes(data)
         files[PRODUCT] = identify(data)
-        start(fixture, env, helpers, "candidate_color_only", "always")
+        theme = fixture / "work/theme.fixture.json"
+        theme.parent.mkdir(parents=True, exist_ok=True)
         theme.write_bytes(b'{"colorScheme":"terminal","altScreenMode":"default"}')
+        env = dict(helpers["fixture_environment"](host), AI_PUBLIC_AGY_COLOR_FILE="theme")
         start(fixture, env, helpers, "explicit_renderer", "default")
         check(not list(host.iterdir()) and not helpers["held"](fixture / ".antigravity.instance.lock"),
               "test changed unrelated profile or leaked work lock")
