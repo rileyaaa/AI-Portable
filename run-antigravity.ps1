@@ -12,6 +12,10 @@ function Test-AntigravityNeedsSkillSync {
         ($Arguments.Count -eq 1 -and $Arguments[0] -ceq '--antigravity-menu')) { return $false }
     # Use the same exact, case-sensitive maintenance forms as the Python adapter.
     # An option's value that happens to say --help or login is not maintenance.
+    # Exact native model help must work even if shared skills are unavailable.
+    if (($Arguments.Count -eq 1 -and $Arguments[0] -ceq 'help') -or
+        ($Arguments.Count -eq 2 -and (($Arguments[0] -ceq 'help' -and $Arguments[1] -ceq 'models') -or
+         ($Arguments[0] -ceq 'models' -and $Arguments[1] -cin @('--help','-h'))))) { return $false }
     # The local history listing does not use agent skills. Keep it available
     # even when the unrelated shared guides cannot be read or published.
     if ($Arguments.Count -ge 2 -and $Arguments[0] -ceq 'conversations') {

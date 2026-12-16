@@ -165,6 +165,11 @@ def flags_and_command(args):
     return flags, None
 
 
+def read_only_model_help(args):
+    # These exact native help forms need neither a project nor a live account.
+    return tuple(args) in {("help",), ("help", "models"), ("models", "--help"), ("models", "-h")}
+
+
 def read_only_history(args):
     """Keep the app-profile listing separate from workspace-scoped resumption."""
     if args[:1] != ["conversations"]:
@@ -901,7 +906,8 @@ class Session:
         # Account management, version checks, and the official profile-wide
         # read-only list do not require a live project. A resume still does.
         independent = (args[:1] in (["login"], ["logout"]) or
-                       (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_history(args))
+                       (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args)
+                       or read_only_history(args))
         cwd = self.base if independent else self.work
         if independent:
             ordinary(cwd)
@@ -1613,7 +1619,7 @@ def main(args):
         if args == ["--antigravity-check"]:
             say(str(exc) + " 本次仅检查便携组件。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if len(args) == 1 and args[0] in HELP_FLAGS:
+        if (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args):
             say(str(exc) + " 本次只查询版本或帮助。")
             session = Session(root, home, work, recover=True)
         elif settings or not args:
@@ -1625,7 +1631,7 @@ def main(args):
         if args == ["--antigravity-check"]:
             say("Google 设置无法读取，请按 G 重新选择并保存。本次仅检查便携组件，不修改设置或账号。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if len(args) == 1 and args[0] in HELP_FLAGS:
+        if (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args):
             # Version/help are needed to diagnose a broken launcher profile.
             # Do not use fallback preferences for auth, account status or tasks.
             say("Google 设置无法读取。这里只查询版本或帮助，不修改设置；启动会话前请按 G 重新保存。")
