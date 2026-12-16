@@ -402,6 +402,9 @@ def relay_manual_console(command, *, cwd, env, timeout, stream=None):
     # Windows widths. Ask only the short login subprocess for plain output.
     # stdin still belongs to the real console: the wrapper never reads codes.
     plain = dict(env, TERM="dumb", NO_COLOR="1")
+    # Exact final diagnostic verified in the pinned 1.5.29 login command.
+    closed_input_line = "Error: login cancelled: no authorization code was entered"
+    closed_input = False
     with subprocess.Popen(command, cwd=cwd, env=plain, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, shell=False) as proc:
         broken = []
@@ -409,17 +412,29 @@ def relay_manual_console(command, *, cwd, env, timeout, stream=None):
         def relay():
             decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
             pending = ""
+            prefix = ""
 
             def write(text, final=False):
-                nonlocal pending
+                nonlocal pending, prefix, closed_input
                 text = pending + text
                 pending = ""
                 if not final and text.endswith("\r"):
                     pending, text = "\r", text[:-1]
+                # Normalize CRLF even when a native chunk splits the pair.
+                text = text.replace("\r\n", "\n")
+                # Retain only a matching prefix of the fixed diagnostic, not
+                # the sign-in URL, other output lines or any console input.
+                parts = text.split("\n")
+                for index, part in enumerate(parts):
+                    if prefix is not None:
+                        prefix = (prefix + part if len(prefix) + len(part) <= len(closed_input_line)
+                                  and closed_input_line.startswith(part, len(prefix)) else None)
+                    if final or index < len(parts) - 1:
+                        if prefix != "":
+                            closed_input = prefix == closed_input_line
+                        prefix = ""
                 if text:
-                    # Python's Windows text writer inserts CR for newlines.
-                    # Normalize CRLF even when requests split a UTF-8 chunk.
-                    stream.write(text.replace("\r\n", "\n"))
+                    stream.write(text)
                     stream.flush()
 
             try:
@@ -445,7 +460,7 @@ def relay_manual_console(command, *, cwd, env, timeout, stream=None):
             pump.join(timeout=5)
         if broken or pump.is_alive():
             raise PortableError("无法完整显示 Google 登录提示，请重新打开便携窗口。[AGY-AUTH-DISPLAY]")
-        return rc
+        return 130 if closed_input and rc == 1 else rc
 
 
 def local_path(base, relative):
@@ -995,7 +1010,7 @@ class Session:
                         "或在官方明确提示时粘贴完整回调网址。")
                     say("粘贴时此窗口不回显字符，粘贴一次后按 Enter；不要把授权内容发给别人。"
                         "10 分钟后超时，按 Ctrl+C 取消。")
-                    say("在 Windows 终端也可按 Ctrl+Z、Enter 结束输入，再在重试提示按 Enter 返回。")
+                    say("在 Windows 终端也可按 Ctrl+Z，再按 Enter 取消并返回，不用关闭窗口。")
                     rc = self.native(["login", "--no-browser"], timeout=LOGIN_SECONDS)
             except subprocess.TimeoutExpired:
                 say("本次授权已超时。")
