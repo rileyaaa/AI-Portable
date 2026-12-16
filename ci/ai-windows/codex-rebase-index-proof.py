@@ -161,14 +161,31 @@ def prove(parent, source, host, helpers, resume, common):
         one_rel, other_rel = old_path.relative_to(source), other_old.relative_to(source)
         check(one_rel.is_relative_to(Path("home/sessions")) and other_rel.is_relative_to(Path("home/sessions")),
               "synthetic indexed paths are not in the expected original package")
-        one_bytes, other_bytes = old_path.read_bytes(), other_old.read_bytes()
-        # Put unmistakable human-entered title metadata into the synthetic
-        # index; demonstrate preservation for both selected and other thread.
+        one_bytes = old_path.read_bytes()
+        titles = {one: "合成摘要甲", other: "合成摘要乙"}
+        names = {one: "用户自取名稱甲", other: "用户自取名稱乙"}
         with closing(sqlite3.connect(index, timeout=4)) as own:
-            for ident, title in ((one, "合成標題：不要重建本列"), (other, "另一個合成會話：不要改")):
-                check(own.execute("UPDATE threads SET title=? WHERE id=?", (title, ident)).rowcount == 1,
+            for ident in (one, other):
+                check(own.execute("UPDATE threads SET title=?, name=?, is_pinned=1 WHERE id=?",
+                                  (titles[ident], names[ident], ident)).rowcount == 1,
                       "synthetic metadata fixture could not initialize")
             own.commit()
+
+        def records(database):
+            with closing(readonly(database)) as db:
+                db.row_factory = sqlite3.Row
+                return {item["id"]: dict(item) for item in db.execute("SELECT * FROM threads WHERE id IN (?,?)", (one, other))}
+
+        ordinary_id, _ = launch(source, "ordinary-other-resume", ["resume", other, resume["CONTINUE"]])
+        check(ordinary_id == other and old_path.read_bytes() == one_bytes,
+              "ordinary no-move control did not preserve the separate target thread")
+        before_move = records(index)
+        ordinary_summary = before_move[other]["title"] != titles[other]
+        check(before_move[other]["name"] == names[other] and before_move[other]["is_pinned"] == 1
+              and before_move[one]["name"] == names[one] and before_move[one]["title"] == titles[one],
+              "same-path control did not preserve chosen names and secondary metadata")
+        print(f"INDEX_PROOF ordinary_resume_recomputed_summary={ordinary_summary} ordinary_name_preserved=yes", flush=True)
+        other_bytes = other_old.read_bytes()
         index_rel = index.relative_to(source)
         source.rename(destination)
         new_path = destination / one_rel
@@ -200,12 +217,18 @@ def prove(parent, source, host, helpers, resume, common):
         check(new_path.read_bytes().startswith(one_bytes) and new_path.stat().st_size > len(one_bytes)
               and (destination / other_rel).read_bytes() == other_bytes,
               "actual resume did not append only to the selected conversation")
-        with closing(readonly(live)) as db:
-            result = db.execute("SELECT id,title,rollout_path FROM threads WHERE id IN (?,?)", (one, other)).fetchall()
-        by_id = {ident: (title, Path(path)) for ident, title, path in result}
-        check(by_id[one] == ("合成標題：不要重建本列", new_path)
-              and by_id[other] == ("另一個合成會話：不要改", other_old),
-              "native resume lost the preserved titles or changed the unrelated index row")
+        after_resume = records(live)
+        selected = after_resume[one]
+        repaired_summary = selected["title"] != titles[one]
+        same_other = after_resume[other] == before_move[other]
+        print(f"INDEX_PROOF relocated_resume_recomputed_summary={repaired_summary} "
+              f"user_name_preserved={selected['name'] == names[one]} pin_preserved={selected['is_pinned'] == 1} "
+              f"other_thread_row_unchanged={same_other} target_path_is_relocated={Path(selected['rollout_path']) == new_path}",
+              flush=True)
+        check(selected["name"] == names[one] and selected["is_pinned"] == 1 and
+              selected["archived"] == before_move[one]["archived"] and Path(selected["rollout_path"]) == new_path and
+              same_other and ordinary_summary == repaired_summary,
+              "relocated resume changed durable user metadata differently from usual native resume")
         check(all(hash_file(original_location / n) == digest for n, digest in kept.items()),
               "native recovery modified the preserved original physical database family")
         print("PASS identical old context recovered; both titles and unrelated conversation content intact", flush=True)
