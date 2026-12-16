@@ -299,7 +299,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-escape-during-stream-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-escape-send-diagnostics-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-cancel.py
             if ($LASTEXITCODE) { throw 'Original Windows Codex interactive turn cancellation failed' }
             exit 0

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import runpy
 import select
 import socket
@@ -47,8 +48,12 @@ def api(common, model):
                     raise ValueError("unexpected native body size")
                 body = json.loads(self.rfile.read(n))
                 prompts = [p for p in common["user_messages"](body) if p in (FIRST, NEXT)]
-                auth = (body.get("model") == model and body.get("stream") is True and bool(prompts)
-                        and self.headers.get("Authorization") == "Bearer " + common["MARKER"])
+                expected_model = body.get("model") == model
+                streaming = body.get("stream") is True
+                marker_header = self.headers.get("Authorization") == "Bearer " + common["MARKER"]
+                auth = expected_model and streaming and bool(prompts) and marker_header
+                print(f"KEY_CANCEL_REQUEST recognized_message={bool(prompts)} configured_model={expected_model} "
+                      f"streaming={streaming} inert_header={marker_header}", flush=True)
             except (ValueError, TypeError, AttributeError):
                 auth = False
                 prompts = []
@@ -136,7 +141,19 @@ def verify(root, host, helpers, chooser, common):
             chooser["choose"](terminal)
             terminal.need("0.177.3", timeout=30)
             typed(terminal, FIRST)
-            check(first_chunk.wait(25), "native composer did not start the held-open request")
+            if not first_chunk.wait(25):
+                with terminal.cv:
+                    transcript = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", terminal.text).decode("utf-8", "replace")
+                for value, substitute in ((common["MARKER"], "[inert]"), (endpoint, "[loopback]"),
+                                          (str(root), "[package]"), (str(host), "[test-host]")):
+                    transcript = transcript.replace(value, substitute)
+                # All prompts and credentials here are generated fixture data.
+                # Print a bounded transcript tail, excluding every URL and header.
+                excerpt = transcript.splitlines()[-14:]
+                for line in excerpt:
+                    if "://" not in line and not any(word in line.lower() for word in ("token=", "bearer ", "password")):
+                        print("KEY_CANCEL_TERMINAL " + line[-350:].encode("unicode_escape").decode(), flush=True)
+                raise AssertionError(f"native composer did not start the held-open request; observed_posts={requests.qsize()}")
             terminal.need(PARTIAL, timeout=20)
             check(not peer_cancel.is_set() and helpers["held"](root / ".codex-portable.instance.lock"),
                   "local stream had already disappeared before the input")
