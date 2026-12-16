@@ -281,7 +281,7 @@ jobs:
             /ci/ai-windows/codex-resume-cwd-guard.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
-            /ci/ai-windows/codex-bat-preprompt-classify.py
+            /ci/ai-windows/codex-network-fullwidth-native-bat.py
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
             /ci/ai-windows/browser-incomplete-payload.py
@@ -569,9 +569,9 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-bat-preprompt-classify-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-bat-preprompt-classify.py
-            if ($LASTEXITCODE) { throw 'Codex Windows BAT diagnostic could not classify its pre-prompt exit' }
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-network-native-bat-v1')) {
+            python -I -B -X utf8 ci/ai-windows/codex-network-fullwidth-native-bat.py
+            if ($LASTEXITCODE) { throw 'Full Windows Codex BAT network-key qualification failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
