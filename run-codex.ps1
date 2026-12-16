@@ -3921,8 +3921,8 @@ if ($UseBrowserLogin -and $BrowserLoginRequired -and $script:CodexRootCommand -e
 if ($UseBrowserLogin -and $BrowserLoginRequired) {
     $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit:$ExplicitBrowserLogin
     if ($BrowserLoginExitCode -ne 0) {
-        Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
         if ($BrowserLoginExitCode -eq 130) { exit 130 }
+        Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
         Write-Host '重新运行 login 可重试；如需设备码，可显式运行 login --device-auth。' -ForegroundColor Yellow
         exit 1
     }

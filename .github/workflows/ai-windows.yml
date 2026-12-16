@@ -251,7 +251,18 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-pair-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-pair-v2')) {
+            $cases = @(
+              'GoogleMenuTest.test_g_moved_project_keeps_w_shortcut_and_never_redirects_start',
+              'GoogleMenuTest.test_g_more_never_turns_into_login_when_saved_project_has_moved',
+              'GoogleMenuTest.test_g_proxy_and_defaults_before_reselecting_a_moved_project',
+              'GoogleMenuTest.test_interactive_cli_resume_checks_saved_model_after_sign_in',
+              'GoogleMenuTest.test_direct_resume_override_and_cancel_do_not_query_catalog'
+            )
+            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
+            if ($LASTEXITCODE) { throw 'Google moved-project / resume recovery regression' }
+            python -I -B -X utf8 tests/test_ai_dispatcher.py Dispatcher.test_user_cancel_returns_to_menu_but_keeps_cli_exit
+            if ($LASTEXITCODE) { throw 'AI native cancellation exit regression' }
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-portable-pair
             if ($LASTEXITCODE) { throw 'Pinned official pre-auth pair failed' }
             exit 0

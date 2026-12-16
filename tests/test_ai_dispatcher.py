@@ -34,7 +34,7 @@ class Dispatcher(unittest.TestCase):
         proc = subprocess.run([POWERSHELL, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
                                "-File", str(self.entry), *args], input=feed.encode(), capture_output=True,
                               cwd=cwd or self.dir, env=env, timeout=20)
-        if proc.returncode not in (0, 17, 80):
+        if proc.returncode not in (0, 17, 80, 130):
             self.fail(proc.stderr.decode(errors="replace"))
         record = json.loads(result.read_text(encoding="utf-8-sig")) if result.exists() else None
         return proc.returncode, record
@@ -101,6 +101,14 @@ if ($parts.Count -ne 2) { throw 'Unexpected PATH construction' }
         for flags, provider in (([], "codex"), (["--codex"], "codex"), (["--antigravity"], "antigravity")):
             args = ["exec", "一 二", "--antigravity", "--codex", "a&b", "x=y"]
             self.assertEqual(self.invoke(*flags, *args), (17, dict(provider=provider, argv=args)))
+
+    def test_user_cancel_returns_to_menu_but_keeps_cli_exit(self):
+        for name, key in (("codex", "1"), ("antigravity", "2"), ("antigravity", "G")):
+            with self.subTest(name=name, key=key):
+                (self.dir / f"run-{name}.ps1").write_text("exit 130\n", encoding="ascii")
+                self.assertEqual(self.invoke(feed=key + "\n"), (80, None))
+                self.assertEqual(self.invoke("--" + name), (130, None))
+        self.assertEqual(self.invoke("--antigravity", "--antigravity-menu"), (130, None))
 
     def test_session_display_settings_survive_selector_quoting(self):
         # Use a separate value: PowerShell -File can split a named argument

@@ -548,6 +548,76 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(stale.menu(), 0)
         self.assertEqual(stale.work, self.work)
 
+    def test_g_moved_project_keeps_w_shortcut_and_never_redirects_start(self):
+        prefs = menu.Preferences(proxy="http://localhost:7890", workspace="old")
+        prefs.save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(stale, "native", side_effect=AssertionError("no start in a fallback project")),
+              patch("builtins.input", side_effect=["", "w", "new", "0"])):
+            self.assertEqual(stale.guided(settings=True), menu.BACK)
+        self.assertIn("[W]", self.output.getvalue())
+        self.assertEqual(stale.work, self.work / "new")
+        self.assertEqual(menu.Preferences.read(stale.config), menu.Preferences(proxy=prefs.proxy, workspace="new"))
+
+    def test_g_more_never_turns_into_login_when_saved_project_has_moved(self):
+        menu.Preferences(workspace="moved").save(self.session.config)
+        before = self.session.config.read_bytes()
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(stale, "login", return_value=130) as login,
+              patch.object(stale, "native", side_effect=AssertionError("no account action")),
+              patch("builtins.input", side_effect=["4", "0"])):
+            self.assertEqual(stale.guided(settings=True), menu.BACK)
+        login.assert_not_called()
+        self.assertIn("Google 设置", self.output.getvalue())
+        self.assertIn("[W]", self.output.getvalue())
+        self.assertEqual(self.session.config.read_bytes(), before)
+
+    def test_g_proxy_and_defaults_before_reselecting_a_moved_project(self):
+        menu.Preferences("demo-high", "", "plan", "", "moved").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(stale, "login", return_value=130) as login,
+              patch.object(stale, "native", side_effect=AssertionError("no account action")),
+              patch("builtins.input", side_effect=["1", "2", "", "d", "4", "w", "新目录", "0"])):
+            self.assertEqual(stale.guided(settings=True), menu.BACK)
+        restored = menu.Session(self.root, self.home, self.work)
+        self.assertEqual(restored.prefs, menu.Preferences(proxy="http://127.0.0.1:1080", workspace="新目录"))
+        self.assertEqual(restored.work, self.work / "新目录")
+        self.assertFalse((self.work / "moved").exists())
+        login.assert_not_called()
+
+    def test_interactive_cli_resume_checks_saved_model_after_sign_in(self):
+        self.session.save(menu.Preferences("demo-high", "high", "plan"))
+        before = self.session.config.read_bytes()
+        for argv, listing, expected in (
+            (["--continue"], {}, []),
+            (["--resume", "id-A"], menu.model_groups("other  Other"), []),
+            (["--continue"], menu.model_groups("demo-high  Demo (High)"), ["--model", "demo-high"]),
+        ):
+            with (self.subTest(argv=argv, listing=listing),
+                  patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(self.session, "native", side_effect=[0, 17]) as run,
+                  patch.object(self.session, "available_models", return_value=listing) as catalog):
+                self.assertEqual(self.session.dispatch(argv), 17)
+                run.assert_called_with(["--sandbox", *expected, "--mode", "plan", *argv])
+                catalog.assert_called_once_with()
+        self.assertEqual(self.session.config.read_bytes(), before)
+
+    def test_direct_resume_override_and_cancel_do_not_query_catalog(self):
+        self.session.save(menu.Preferences("demo-high", "", "plan"))
+        argv = ["--continue", "--model", "manual"]
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(self.session, "available_models", side_effect=AssertionError("unnecessary catalog")),
+              patch.object(self.session, "native", side_effect=[0, 8, 1]) as run,
+              patch.object(self.session, "login", return_value=130) as login):
+            self.assertEqual(self.session.dispatch(argv), 8)
+            run.assert_called_with(["--sandbox", "--mode", "plan", *argv])
+            self.assertEqual(self.session.dispatch(["--continue"]), 130)
+            self.assertEqual(run.call_count, 3)
+            login.assert_called_once_with()
+
     def test_missing_workspace_does_not_lock_out_account_or_redirect_tasks(self):
         menu.Preferences(workspace="removed").save(self.session.config)
         stale = menu.Session(self.root, self.home, self.work)

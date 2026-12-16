@@ -873,6 +873,7 @@ class Session:
             raise PortableError("支持 login、login --no-browser、login --status 和 logout。")
         local = cmd in ("help", "changelog", "conversations")
         command_help = position == 0 and args[1:] in (["--help"], ["-h"])
+        prefs = self.prefs
         if not local and not flags & HELP_FLAGS and not command_help:
             # A prompt whose value is "-h" is not help. Never turn a print task
             # or a redirected invocation into a blocking sign-in.
@@ -880,7 +881,11 @@ class Session:
             rc = self.authorized(interactive)
             if rc:
                 return rc
-        return self.native(session_args(args, self.prefs))
+            # A direct interactive resume should follow the same saved-model
+            # rules as the menu. Never query for a user-supplied override.
+            if interactive and not flags & {"--model", "--effort"}:
+                prefs = self.confirmed_model_preferences()
+        return self.native(session_args(args, prefs))
 
     def check(self):
         """Offline diagnostics never starts agy or accesses an account."""
@@ -1027,14 +1032,7 @@ class Session:
             return False
         return True
 
-    def start(self, args):
-        if not self.confirm_start_settings():
-            return None
-        status = self.authorized(True)
-        if status != 0:
-            if status != 130:
-                say("需要代理才能登录？请先在主菜单 G → 1 设置代理。")
-            return None
+    def confirmed_model_preferences(self):
         prefs = self.prefs
         if prefs.model or prefs.effort:
             # Old versions let users type arbitrary names/effort pairs. Never
@@ -1045,6 +1043,17 @@ class Session:
             if not confirmed:
                 say("未能确认原模型及思考强度，本次沿用 Google 设置。可用 /model 选择。")
             prefs = replace(prefs, model=prefs.model if confirmed else "", effort="")
+        return prefs
+
+    def start(self, args):
+        if not self.confirm_start_settings():
+            return None
+        status = self.authorized(True)
+        if status != 0:
+            if status != 130:
+                say("需要代理才能登录？请先在主菜单 G → 1 设置代理。")
+            return None
+        prefs = self.confirmed_model_preferences()
         if not self.confirm_start_settings():
             return None
         rc = self.native(session_args(args, prefs, interactive_display=interactive_console()))
@@ -1053,12 +1062,21 @@ class Session:
             return None
         return 0
 
+    def choose_workspace(self):
+        name = input("work 下的项目目录（回车返回 work，缺少时创建）> ").strip() or "."
+        destination = project(self.base, name, create=True)
+        self.save(replace(self.prefs, workspace=name))
+        self.work = destination
+        self.unavailable = False
+
     def guided(self, *, settings=False):
         print("\n========== Google Antigravity CLI ==========")
         if not settings and not self.saved:
             say("请先按 G 配置并保存 Google 设置（可以全用默认值，不需要逐项设置）。")
             return BACK
-        if self.unavailable:
+        # G must keep its own numbering even after a project moves: in the
+        # advanced menu, [4] means "sign in" rather than "more".
+        if self.unavailable and not settings:
             return self.menu()
         while True:
             self.verified = False
@@ -1069,6 +1087,8 @@ class Session:
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
                 print("  [4] 更多：历史、账号、工作目录、离线检查")
+                if self.unavailable:
+                    print("  [W] 原工作目录已移动或不可用，请重新选择")
                 print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
                 print("  [0] 返回 AI 选择菜单")
                 prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
@@ -1090,6 +1110,8 @@ class Session:
                     self.save(replace(self.prefs, mode=self.execution_mode()))
                 elif action == "4":
                     return self.menu()
+                elif action == "w" and self.unavailable:
+                    self.choose_workspace()
                 elif action in ("0", "q"):
                     return BACK if action == "0" else 0
                 else:
@@ -1157,11 +1179,7 @@ class Session:
                 elif action == "9":
                     self.save(replace(prefs, proxy=self.proxy_choice()))
                 elif action == "w":
-                    name = input("work 下的项目目录（回车返回 work，缺少时创建）> ").strip() or "."
-                    destination = project(self.base, name, create=True)
-                    self.save(replace(prefs, workspace=name))
-                    self.work = destination
-                    self.unavailable = False
+                    self.choose_workspace()
                 elif action == "i":
                     self.check()
                 elif action in ("0", "q"):

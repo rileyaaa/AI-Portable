@@ -26,6 +26,9 @@ if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileA
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
 $global:LASTEXITCODE = 0
 & $adapter @forward
+# Ctrl+C or an explicit provider cancellation is Back in the menu, not a failure.
+# Explicit CLI invocations still return the real cancellation status to scripts.
+if ($picker -and $LASTEXITCODE -eq 130) { exit 80 }
 $googleMenu = $provider -eq 'antigravity' -and $forward.Count -eq 1 -and $forward[0] -ceq '--antigravity-menu'
 if ($LASTEXITCODE -eq 80 -and !$picker -and (!$forward.Count -or $googleMenu)) { exit 0 }
 exit $LASTEXITCODE

@@ -390,13 +390,9 @@ def attached(codepage):
             return attached_stream_fixture(display, keyboard)
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
-        expect_cancel = os.environ.pop("AI_PUBLIC_CODEX_CANCEL", "") == "1"
         rc = subprocess.call([str(CMD), "/d", "/v:off", "/c", "启动AI.bat"],
                              stdin=keyboard, stdout=display, stderr=display)
-        if expect_cancel:
-            check(rc == 130, f"Expected clean manual Codex cancellation, got rc={rc}")
-        else:
-            check(rc == 0, f"Launcher exit rc={rc}")
+        check(rc == 0, f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
     finally:
@@ -889,7 +885,7 @@ def official_pair(root, host):
         agy.need("复制下方完整网址")
         agy.need_google_link(probe["has_google_signin_url"])
         check(held(google_lock), "Real Antigravity launch lock")
-        with Console(root, dict(env, AI_PUBLIC_CODEX_CANCEL="1"), columns=512, codepage=65001) as codex:
+        with Console(root, env, columns=512, codepage=65001) as codex:
             codex.need("AI Portable")
             codex.send("1")
             codex.need("请选择登录方式", timeout=90)
@@ -927,13 +923,15 @@ def official_pair(root, host):
                 codex.mark = len(codex.text)
             os.write(codex.keys, b"q")
             codex.need("已取消官方账号登录")
-            codex.need("Failed to start.")
-            os.write(codex.keys, b" ")
-            codex.finish()
-            check(not held(codex_lock) and held(google_lock)
+            codex.need("AI Portable")
+            check(b"Failed to start." not in codex.text[codex.mark:]
+                  and not held(codex_lock) and held(google_lock)
                   and k.WaitForSingleObject(agy.proc.process, 0) == 258,
-                  "Closing original Codex affected the active original Google client")
-            print("PASS actual Codex cancellation releases only Codex lock, leaves Antigravity live", flush=True)
+                  "Provider cancellation did not return cleanly or affected the other live provider")
+            codex.send("0")
+            codex.finish()
+            print("PASS actual Codex cancellation returns to the menu, releases only Codex lock and leaves Antigravity live",
+                  flush=True)
         cancelled = agy.interrupt_manual_login()
         print(f"Original Google cancel receipt: {cancelled}", flush=True)
     until = time.monotonic() + 8
