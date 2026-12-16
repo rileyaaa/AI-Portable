@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-confirm-configured-model-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-confirm-configured-model-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-json-confirm-configured-model.py
             if ($LASTEXITCODE) { throw 'Windows JSON configured-model eligibility regression failed' }
             exit 0

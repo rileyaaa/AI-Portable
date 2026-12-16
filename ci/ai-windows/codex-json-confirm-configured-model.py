@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import subprocess
@@ -47,7 +48,15 @@ def powershell(env, cwd, script, *args, wanted=(), count=None):
         err = run.stderr.decode("utf-8", "replace")
         tags = tuple(x for x in ("Unexpected selection for", "Production source did not parse",
                                   "Expected exactly one production function", "Validation", "Assert-Case") if x in err)
-        raise AssertionError(f"Windows PowerShell fixture stopped rc={run.returncode}; tags={tags}")
+        detail = []
+        for line in err.splitlines():
+            if not re.search(r"Cannot bind|CategoryInfo|FullyQualifiedErrorId|^At |Unexpected selection", line):
+                continue
+            # Test scripts in this fixture contain only placeholder model/row
+            # labels. Still redact absolute runner paths from failure receipts.
+            line = re.sub(r"[A-Za-z]:\\\\[^\r\n]+?\.ps1", "[fixture.ps1]", line)
+            detail.append(line[:200])
+        raise AssertionError(f"Windows PowerShell fixture stopped rc={run.returncode}; tags={tags}; detail={detail[:8]}")
 
 
 def main():
