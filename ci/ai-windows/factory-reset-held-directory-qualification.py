@@ -53,7 +53,7 @@ def fixture_driver(stage, base):
           "disposable driver exit receipt anchor differs")
     raw = raw.replace(b'        check(rc == 0, f"Launcher exit rc={rc}")\n',
                       b'        os.write(display, f"FIXTURE_RESET_EXIT={rc}\\r\\n".encode("ascii"))\n'
-                      b'        check(rc == 1, f"Fixture expected observed reset refusal rc=1, got {rc}")\n', 1)
+                      b'        check(rc == 2, f"Fixture expected observed reset refusal rc=2, got {rc}")\n', 1)
     driver = base / "test-held-directory-console.py"
     driver.write_bytes(raw)
     return runpy.run_path(str(driver))
@@ -66,7 +66,9 @@ def directory_open_without_delete_share(helpers, path):
     create = k.CreateFileW
     create.argtypes = (w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE)
     create.restype = w.HANDLE
-    file = create(str(path), 0x80, 3, None, 3, 0x02200000, None)
+    # Read file-list data, not only attributes: attribute-only opens need not
+    # participate in delete sharing on Windows.
+    file = create(str(path), 0x80000000, 3, None, 3, 0x02200000, None)
     check(file != w.HANDLE(-1).value, "could not hold normal disposable directory without share-delete")
     try:
         yield
@@ -86,15 +88,16 @@ def trial(root, env, tools, blocked, log, kept, content, *, changed):
                   "preview wrote or deleted the disposable cache")
             # Explicitly authorize only this runner fixture; don't touch real files.
             term.send("RESET")
-            term.need("CLEANUP_STOPPED", timeout=65)
-            term.need("FIXTURE_RESET_EXIT=1")
+            outcome, _ = term.need_one(("CLEANUP_STOPPED", "CLEANUP_RESET_OK", "CLEANUP_CANCELLED"), timeout=45)
+            check(outcome == "CLEANUP_STOPPED", "unexpected real reset result: " + outcome)
+            term.need("FIXTURE_RESET_EXIT=2")
             term.finish()
         check(blocked.is_dir() and all(p.is_file() for p in kept), "reset removed held dir or protected files")
         if changed:
             check(log.read_bytes() == content, "new preflight removed an earlier cache file")
         else:
             check(not log.exists(), "old partial application did not reproduce")
-    print(f"RESET_HELD_DIRECTORY candidate={changed} exit=1 "
+    print(f"RESET_HELD_DIRECTORY candidate={changed} exit=2 "
           f"ordinary_earlier_log_retained={changed} protected_files_retained=True", flush=True)
 
 

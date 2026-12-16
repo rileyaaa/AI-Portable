@@ -569,7 +569,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-factory-reset-held-directory-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-factory-reset-held-directory-v1-list-handle')) {
             python -I -B -X utf8 ci/ai-windows/factory-reset-held-directory-qualification.py
             if ($LASTEXITCODE) { throw 'Genuine Windows held-directory reset preflight test failed' }
             exit 0
