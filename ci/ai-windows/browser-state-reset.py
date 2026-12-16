@@ -10,7 +10,6 @@ import threading
 
 HERE = Path(__file__).resolve()
 COOKIE = "portable_browser_fixture=v1"
-CANDIDATE_EDITS = {"tool/automation/start-browser.ps1":[["Compatibility switch: task exit and default cache cleanup both retain browser data.","Compatibility switch: normal task exit retains browser data; it does not protect against RESET."],["Default cache cleanup preserves the browser profile, Cookies and site logins. Full reset requires explicit -CleanAll; preview its broader scope with -CleanAll -WhatIf first.","Normal task exit keeps browser data. Confirming RESET in cleanup deletes the browser profile, Cookies, site logins and browser downloads, even when work, plugins and skills are kept. Use cleanup -WhatIf to preview without changes."],["Profile/cache survive sequential tasks and default cleanup; explicit -CleanAll resets them.","Profile/cache survive sequential tasks, not a confirmed package RESET."]],"home/skills/browser-debug/SKILL.md":[["根目录的 `清理缓存.bat` 默认保留本地对话、浏览器 profile、Cookies 和网站登录。仅显式完整重置 `-CleanAll` 才将这些资料列入清理范围；它还可能清理工作区，先用 `清理缓存.bat -CleanAll -WhatIf` 查看范围摘要。","即使保留工作区、插件和技能，`清理缓存.bat` 确认 `RESET` 后也会清除浏览器 profile、Cookies、网站登录和浏览器下载。它们不属于保留的 AI 官方登录凭证。不确定时先运行 `清理缓存.bat -WhatIf` 预览，不会删除文件。"],["旧 `-KeepSessionData` 仅兼容既有命令，默认已经保留。","旧 `-KeepSessionData` 只与浏览器任务正常退出兼容，不能让资料在清理 `RESET` 后继续保留。"]]}
 
 
 def check(value, reason):
@@ -66,75 +65,6 @@ def host_scope(host, label):
     return len(dirs), files
 
 
-def validate_warning_candidate(root, env, baseline, pipeline):
-    """Qualify the exact pending source bytes without a package build or write."""
-    import base64
-    import hashlib
-    system = Path(os.environ["SystemRoot"]) / "System32"
-    ps = system / "WindowsPowerShell/v1.0/powershell.exe"
-    clean = root / pipeline["CLEANER"]
-    old = clean.read_bytes()
-    manifest = json.loads(base64.b64decode(old.split(b"# AI_FACTORY_BASE64:", 1)[1].strip(), validate=True))
-    reviewed = {name: value.copy() for name, value in baseline.items()}
-    template = pipeline["public_source"](pipeline["CLEANER"], pipeline["TEMPLATE_BLOB"])
-    def identity(data):
-        return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    def hashed_inventory(files):
-        return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    reviewed[pipeline["CLEANER"]] = identity(template)
-    cherry = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
-    check(cherry in reviewed, "old reviewed inventory lacks Cherry input")
-    # Same reviewed owner policy as verify_owner: Cherry follows the exact commit.
-    reviewed[cherry] = {"git_blob": "HEAD:" + cherry}
-    check(hashed_inventory(reviewed) == "40f9bae634a38c4740b10d933b6e5f8ffda39a634b6dcb710cae72ffb8492ebd",
-          "recounted previous reviewed pin mismatch")
-    candidate_members = {}
-    for name, edits in CANDIDATE_EDITS.items():
-        target = root / name
-        blob = target.read_bytes()
-        check(identity(blob) == baseline[name], "baseline for warning patch differs")
-        for before, after in edits:
-            before, after = before.encode("utf-8"), after.encode("utf-8")
-            check(blob.count(before) == 1, "warning span does not match baseline uniquely")
-            blob = blob.replace(before, after)
-        info = identity(blob)
-        record = [info["size"], info["sha256"]]
-        if len(manifest[name]) == 3:
-            record.append(base64.b64encode(blob).decode("ascii"))
-        manifest[name] = record
-        reviewed[name] = candidate_members[name] = info
-        target.write_bytes(blob)
-        sha = hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest()
-        print(f"CANDIDATE_BLOB {name}={sha}", flush=True)
-    new_inventory = hashed_inventory(reviewed)
-    payload = json.dumps(manifest, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
-    bootstrap = "\n".join(f"    '{name}' = '{data[1]}'" for name, data in sorted(manifest.items())
-                          if name.casefold() in {"tool/portable-reset.py",
-                              "tool/python/lib/site-packages/distutils-precedence.pth"}
-                          or name.casefold().startswith("tool/python/") and name.count("/") == 2)
-    text = template.decode("utf-8-sig")
-    for old_text, value in (("@@FACTORY_SHA@@", hashlib.sha256(payload).hexdigest()),
-                            ("# @@BOOTSTRAP@@", bootstrap),
-                            ("@@FACTORY_DATA@@", base64.b64encode(payload).decode("ascii"))):
-        check(text.count(old_text) == 1, "unexpected cleaner template marker")
-        text = text.replace(old_text, value)
-    candidate_cleaner = text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8-sig")
-    candidate_members[pipeline["CLEANER"]] = identity(candidate_cleaner)
-    clean.write_bytes(candidate_cleaner)
-    new_tree = hashed_inventory({**baseline, **candidate_members})
-    cmd = system / "cmd.exe"
-    run = subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                          str(root / "tool/automation/start-browser.ps1"), "-Check"], cwd=root, env=env,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=40)
-    check(run.returncode == 0 and b"Confirming RESET in cleanup deletes" in run.stdout
-          and b"even when work, plugins and skills are kept" in run.stdout
-          and b"Default cache cleanup preserves" not in run.stdout
-          and b"pinned-executable-verified" in run.stdout, "real Windows -Check lacks the corrected warning")
-    print(f"CANDIDATE_PINS owner={new_inventory} tree={new_tree} "
-          f"cleaner={candidate_members[pipeline['CLEANER']]['sha256']}", flush=True)
-    print("PASS candidate runs existing -Check through Windows and gives an accurate RESET warning; no profile opened", flush=True)
-
-
 def perform(root, env, originals, pipeline, host):
     launch = runpy.run_path(str(HERE.with_name("public-launchers.py")))
     system = Path(os.environ["SystemRoot"]) / "System32"
@@ -181,9 +111,11 @@ def perform(root, env, originals, pipeline, host):
             write_task(True)
             rc, result = task("-Check")
             check(rc == 0 and b"pinned-executable-verified" in result and
-                  b"Default cache cleanup preserves the browser profile" in result,
-                  "check mode did not report the known warning and pinned executable")
-            print("PASS packaged Chromium identity verified; existing -Check claims default cleanup preserves browser Cookies",
+                  b"Confirming RESET in cleanup deletes" in result and
+                  b"even when work, plugins and skills are kept" in result and
+                  b"Default cache cleanup preserves" not in result,
+                  "check mode misreports web Cookie retention or native executable identity")
+            print("PASS packaged Chromium identity and confirmed-reset warning",
                   flush=True)
             host_scope(host, "check")
             with start(["-TaskAuthorized", "-TaskTimeoutSec", "160"]) as child:
@@ -233,8 +165,8 @@ def perform(root, env, originals, pipeline, host):
             rc, result = task("-TaskAuthorized", "-TaskTimeoutSec", "100")
             check(rc == 0 and b'{"seen":false}' in result and httpd.observed == [True, False],
                   "new normal browser after reset reused an old site's state")
-            print("OBSERVED warning mismatch: the signed-off default-retention reset deletes the web profile and Cookie; "
-                  "it preserves work and both AI file slots. -CleanAll is not required to lose web logins.", flush=True)
+            print("PASS default-retention RESET deletes actual web Cookie while preserving work and both AI file slots",
+                  flush=True)
             pipeline["assert_unchanged"](root, originals)
         finally:
             httpd.release.set()
@@ -257,12 +189,9 @@ def main():
         pipeline["download_baseline"](baseline)
         originals = pipeline["stage_tree"](baseline, root)
         perform(root, env, originals, pipeline, host)
-        counts = host_scope(host, "third-browser-closed")
+        host_scope(host, "third-browser-closed")
         check(seed.read_bytes() == b"untouched synthetic host", "sentinel contents were modified")
         print("PASS all originally shipped files and unrelated host sentinel bytes unchanged; local pages only", flush=True)
-        validate_warning_candidate(root, env, originals, pipeline)
-        after = host_scope(host, "candidate-check")
-        check(after == counts, "corrected check created additional synthetic host entries")
     check(not scratch.exists(), "owned Windows fixture was not removed")
 
 
