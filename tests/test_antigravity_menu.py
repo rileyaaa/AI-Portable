@@ -178,6 +178,35 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertFalse(menu.model_groups("x Title\nx Other\n"))
         self.assertFalse(menu.model_groups("".join(f"x{i} Title\n" for i in range(257))))
 
+    def test_google_extra_label_matches_only_explicit_xhigh_variant(self):
+        for label in ("XHigh", "Extra", "Extra High", "Extra-High"):
+            with self.subTest(label=label):
+                listing = menu.model_groups(
+                    f"sample-high    Example Model (High)\n"
+                    f"sample-xhigh   Example Model ({label})\n"
+                    "another-high Another (Extra)\n"
+                    "third-exp   Third (Extra)\n"
+                    "fixed   Orchestrator (Extra)\n")
+                self.assertEqual(listing[("sample", "Example Model")],
+                                 {"high": "sample-high", "xhigh": "sample-xhigh"})
+                self.assertEqual(listing[("another-high", "Another (Extra)")], {"": "another-high"})
+                self.assertEqual(listing[("third-exp", "Third (Extra)")], {"": "third-exp"})
+                self.assertEqual(listing[("fixed", "Orchestrator (Extra)")], {"": "fixed"})
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(self.session, "available_models", return_value=listing),
+              patch.object(self.session, "native", return_value=0),
+              patch("builtins.input", side_effect=["2", "2", "2", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        saved = menu.Session(self.root, self.home, self.work)
+        self.assertEqual((saved.prefs.model, saved.prefs.effort), ("sample-xhigh", ""))
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(saved, "available_models", return_value=listing),
+              patch.object(saved, "native", return_value=0) as native):
+            self.assertEqual(saved.guided(), 0)
+        native.assert_called_with(["--sandbox", "--settings", '{"altScreenMode":"always"}',
+                                   "--model", "sample-xhigh"])
+        self.assertIn("xhigh", self.output.getvalue())
+
     def test_open_catalog_and_reselect_group_keeps_saved_model_and_effort(self):
         prefs = menu.Preferences("demo-high", "", "plan", "http://127.0.0.1:1080", screen="default")
         groups = menu.model_groups("demo-low  Demo (Low)\ndemo-high  Demo (High)\nsolo  Another model")

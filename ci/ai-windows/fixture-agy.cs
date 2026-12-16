@@ -53,6 +53,7 @@ internal static class Fixture {
             Check(Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == "1" && Env("AGY_CLI_DISABLE_AUTO_UPDATE") == "true", "token/update");
             string state = Path.Combine(home, "synthetic-login.fixture");
             string mutated = Path.Combine(home, "synthetic-console-mode-before.fixture");
+            bool extraEffort = File.Exists(Path.Combine(home, "synthetic-extra-effort.fixture"));
             string proxy = Env("HTTPS_PROXY");
             Check(proxy == Env("HTTP_PROXY") && proxy == Env("ALL_PROXY"), "proxy agreement");
             Check(proxy == "" || proxy == "http://127.0.0.1:1080" || proxy == "http://127.0.0.1:18765", "proxy source");
@@ -80,6 +81,7 @@ internal static class Fixture {
                 if (File.Exists(Path.Combine(home, "synthetic-catalog-unavailable.fixture"))) return 61;
                 Console.WriteLine("fixture-low    Fixture Model (Low)");
                 Console.WriteLine("fixture-high   Fixture Model (High)");
+                if (extraEffort) Console.WriteLine("fixture-xhigh  Fixture Model (Extra High)");
                 return 0;
             }
             Check(File.Exists(state), "session before auth");
@@ -106,7 +108,8 @@ internal static class Fixture {
             Console.WriteLine("FIXTURE_MODE " + mode);
             Console.WriteLine("FIXTURE_RENDERER " + (args[4].Contains("\"always\"") ? "always" : "default"));
             File.WriteAllText(args[1], "synthetic log", Encoding.ASCII);
-            Check(model == "default" || model == "fixture-high", "unsupported model/effort");
+            Check(model == "default" || model == "fixture-high" ||
+                  (extraEffort && model == "fixture-xhigh"), "unsupported model/effort");
             if (resume) Console.WriteLine("FIXTURE_RESUME");
             Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));
             if (File.Exists(Path.Combine(home, "synthetic-console-error.fixture"))) {

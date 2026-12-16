@@ -706,6 +706,67 @@ def workspace_moved_during_settings(root, host):
     print("PASS real Windows BAT in CP936: project renamed with G open, same G offered W, no reauthorization or fallback project")
 
 
+def google_extra_effort(root, host):
+    env = fixture_environment(host)
+    home = root / "antigravity/home"
+    home.mkdir(parents=True)
+    (home / "synthetic-login.fixture").write_bytes(b"not an account")
+    (home / "synthetic-extra-effort.fixture").touch()
+    prefs = home / "menu.json"
+    with Console(root, env, columns=105, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("请先保存设置")
+        terminal.send("2")
+        terminal.need("来源：Google 官方 agy models")
+        terminal.send("2")
+        terminal.need("思考强度（Fixture Model）")
+        terminal.need("很高 (xhigh)")
+        terminal.send("3")
+        terminal.need("已保存设置")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("2")
+        terminal.need("FIXTURE_SESSION model=fixture-xhigh")
+        terminal.send("finish")
+        terminal.finish()
+    saved = json.loads(prefs.read_bytes())
+    check(saved["model"] == "fixture-xhigh" and saved["effort"] == "",
+          "advertised slug not preserved exactly after model/effort selection")
+    check(not any((root / "antigravity/tmp").iterdir()), "model selection left session files")
+    print("PASS real Windows BAT with synthetic catalog: Extra High offered under the model, preserved and replayed as exact -xhigh slug", flush=True)
+
+    # Separately ask the publisher-pinned Windows executable what its listing
+    # returns on a new, isolated, signed-out profile. Do not attempt auth or
+    # log raw provider output, and do not equate this to an account catalog.
+    native = root / "official-offline-catalog"
+    native.mkdir()
+    exe = native / "agy.exe"
+    stage_official(exe)
+    fresh_home = native / "home"
+    fresh_home.mkdir()
+    for part in ("roaming", "local", "tmp"):
+        (native / part).mkdir()
+    fresh_env = dict(env, HOME=str(fresh_home), USERPROFILE=str(fresh_home),
+                     GEMINI_HOME=str(fresh_home / ".gemini"), APPDATA=str(native / "roaming"),
+                     LOCALAPPDATA=str(native / "local"), TEMP=str(native / "tmp"), TMP=str(native / "tmp"),
+                     AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", AGY_CLI_DISABLE_AUTO_UPDATE="true",
+                     HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1",
+                     ALL_PROXY="http://127.0.0.1:1", NO_COLOR="1", TERM="dumb")
+    fresh_env.pop("OPENAI_API_KEY", None)
+    result = subprocess.run([str(exe), "models"], cwd=native, env=fresh_env, stdin=subprocess.DEVNULL,
+                            capture_output=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
+    merged = (result.stdout + result.stderr).lower()
+    check(b"accounts.google.com/" not in merged, "offline catalogue unexpectedly started a login flow")
+    explicit_auth = bool(re.search(rb"not (?:logged|signed) in|no (?:valid |saved )?(?:credentials|token)|"
+                                   rb"please (?:log|sign) in|authentication (?:required|failed)|agy login", merged))
+    rows = re.findall(rb"(?m)^\s*(?:gemini|claude|orchestrator)[a-z0-9._-]*[ \t]+[^\r\n]+", result.stdout)
+    check(not list(fresh_home.rglob("*oauth-token*")) and not list(host.iterdir()),
+          "offline catalogue created a credential or wrote into host profile")
+    print(f"Native signed-out models with outbound proxy unavailable: exit={result.returncode}; "
+          f"auth diagnostic={explicit_auth}; plausible catalog rows={len(rows)}; no browser/code/credential", flush=True)
+
+
 def execution_mode_selection(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -2014,11 +2075,11 @@ if __name__ == "__main__":
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
                           ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
                           ["--official-damaged-google-state"], ["--console-after-failed-renderer"],
-                          ["--workspace-moved-during-settings"]):
+                          ["--workspace-moved-during-settings"], ["--google-extra-effort"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer",
-            "--workspace-moved-during-settings")
+            "--workspace-moved-during-settings", "--google-extra-effort")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -2027,6 +2088,8 @@ if __name__ == "__main__":
             fixture(root, host, official=official)
             if sys.argv[1:] == ["--official-moved-work-file-options"]:
                 official_moved_work_file_options(root, host)
+            elif sys.argv[1:] == ["--google-extra-effort"]:
+                google_extra_effort(root, host)
             elif sys.argv[1:] == ["--workspace-moved-during-settings"]:
                 workspace_moved_during_settings(root, host)
             elif sys.argv[1:] == ["--execution-mode-selection"]:

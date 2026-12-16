@@ -262,6 +262,14 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-extra-effort-v1')) {
+            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_google_extra_label_matches_only_explicit_xhigh_variant
+            if ($LASTEXITCODE) { throw 'Google explicit Extra variant unit test failed' }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --google-extra-effort
+            if ($LASTEXITCODE) { throw 'Windows Extra effort selector or official signed-out model probe failed' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-old-agy-log-reset-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --old-agy-log-reset
             if ($LASTEXITCODE) { throw 'Windows cache reset failed to safely handle known old Google log aliases' }

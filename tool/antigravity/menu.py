@@ -219,7 +219,13 @@ def model_groups(output):
     for slug, label in entries.items():
         base, dash, level = slug.rpartition("-")
         title, sep, suffix = label.rpartition(" (")
-        if dash and sep and base and title and level in EFFORTS[1:] and suffix.lower() == level + ")":
+        shown = suffix.casefold()
+        # Google calls xhigh "Extra" / "Extra High" in its model UI.
+        # Match this label only on a real -xhigh row; never derive a new slug.
+        matches_effort = shown == level + ")" or (
+            level == "xhigh" and shown in ("extra)", "extra high)", "extra-high)")
+        )
+        if dash and sep and base and title and level in EFFORTS[1:] and matches_effort:
             key = (base, title)
         else:
             key, level = (slug, label), ""
