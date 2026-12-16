@@ -238,6 +238,9 @@ jobs:
             /tool/portable-process.ps1
             /tool/antigravity-core.ps1
             /tool/antigravity-skills.ps1
+            /tool/antigravity-skills.py
+            /tool/python/Lib/site-packages/yaml/*.py
+            /ci/ai-windows/skill-file-lock.py
             /tool/antigravity/menu.py
             /tool/automation/portable-automation.ps1
             /tool/cli-versions.json
@@ -253,6 +256,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-skill-read-lock-v1')) {
+            python -I -B -X utf8 ci/ai-windows/skill-file-lock.py
+            if ($LASTEXITCODE) { throw 'Actual Windows skill read lock regression' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-short-path-system-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-short-path-system-temp

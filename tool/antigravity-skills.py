@@ -195,15 +195,7 @@ def discover(source):
         if not check(original, missing=True):
             continue
         try:
-            stream = original.open("rb")
-        except (PermissionError, FileNotFoundError):
-            # An editor may be saving or holding this one guide. Keep its last
-            # published adapter without treating the guide as deleted.
-            print(f"Antigravity skill deferred (not readable): {name}", file=sys.stderr)
-            result[name] = None
-            continue
-        try:
-            with stream:
+            with original.open("rb") as stream:
                 # Read front matter only. The maintained body may be long and is
                 # read by the client only after the user selects the skill.
                 if stream.readline(16).decode("utf-8-sig").strip() != "---":
@@ -230,6 +222,12 @@ def discover(source):
             # PyYAML returns JSON-style escaped surrogate pairs as two code
             # units. Join valid pairs; an unfinished pair skips this guide only.
             description = description.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+        except (PermissionError, FileNotFoundError):
+            # An editor can temporarily block either open or read (e.g. an
+            # NTFS byte-range lock). This is not a request to remove the guide.
+            print(f"Antigravity skill deferred (not readable): {name}", file=sys.stderr)
+            result[name] = None
+            continue
         except (yaml.YAMLError, ValueError):
             # Leave an existing adapter alone while a custom guide is being edited.
             print(f"Antigravity skill skipped (invalid front matter): {name}", file=sys.stderr)

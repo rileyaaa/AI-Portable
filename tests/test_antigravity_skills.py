@@ -1,5 +1,6 @@
 """Synthetic-profile regressions for the one-way Antigravity discovery adapters."""
 import hashlib
+import io
 import importlib.util
 import json
 import os
@@ -117,6 +118,34 @@ class Discovery(unittest.TestCase):
         self.sync()
         self.assertEqual(self.output("locked").read_bytes(),
                          skills.guide("locked", "New pending description"))
+
+    def test_lock_while_reading_header_defers_only_that_guide(self):
+        source = self.source("busy", "Original")
+        self.source("other", "Original other")
+        self.sync()
+        target = self.output("busy")
+        before = target.read_bytes()
+        self.source("busy", "Changed")
+        self.source("other", "Updated other")
+        open_file = Path.open
+
+        class LockedReader(io.BytesIO):
+            def readline(self, size=-1):
+                if self.tell() != 0:
+                    raise PermissionError(13, "editing lock during a header read")
+                return super().readline(size)
+
+        def deny_read(path, *args, **kwargs):
+            if path == source:
+                return LockedReader(b"---\n")
+            return open_file(path, *args, **kwargs)
+
+        with patch.object(Path, "open", deny_read):
+            self.sync()
+        self.assertEqual(target.read_bytes(), before)
+        self.assertEqual(self.output("other").read_bytes(), skills.guide("other", "Updated other"))
+        self.sync()
+        self.assertEqual(target.read_bytes(), skills.guide("busy", "Changed"))
 
     def test_unexpected_io_failure_does_not_mask_a_broken_disk(self):
         source = self.source("unreadable")
