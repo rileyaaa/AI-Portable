@@ -770,6 +770,43 @@ class GoogleMenuTest(unittest.TestCase):
             menu.check_profile(self.home)
         self.assertEqual(outside.read_bytes(), b"outside")
 
+    def test_legacy_log_recovery_accepts_only_exact_dangling_alias(self):
+        cli = self.home / ".gemini/antigravity-cli"
+        logs = cli / "log"
+        logs.mkdir(parents=True)
+        old = logs / "cli-20260108_131415.log"
+        other = logs / "cli-20260107_131415.log"
+        other.write_bytes(b"retained diagnostic")
+        alias = cli / "cli.log"
+        for target in (Path("log") / old.name, old):
+            with self.subTest(target=target):
+                old.write_bytes(b"expired diagnostic")
+                try:
+                    alias.symlink_to(target)
+                except (NotImplementedError, OSError) as exc:
+                    self.skipTest("File symlinks not available: " + type(exc).__name__)
+                try:
+                    old.unlink()
+                    self.assertTrue(alias.is_symlink())
+                    self.assertFalse(alias.exists())
+                    with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+                        menu.check_profile(self.home)
+                    menu.drop_legacy_log_alias(self.home)
+                    menu.check_profile(self.home)
+                    self.assertFalse(alias.is_symlink())
+                    self.assertEqual(other.read_bytes(), b"retained diagnostic")
+                finally:
+                    alias.unlink(missing_ok=True)
+
+        for target in (self.root / old.name, Path("log") / "custom.log"):
+            with self.subTest(unrecognized=target):
+                alias.symlink_to(target)
+                menu.drop_legacy_log_alias(self.home)
+                self.assertTrue(alias.is_symlink())
+                with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
+                    menu.check_profile(self.home)
+                alias.unlink()
+
     def test_unknown_or_external_hardlinks_never_migrate(self):
         cli = self.home / ".gemini/antigravity-cli"
         logs = cli / "log"

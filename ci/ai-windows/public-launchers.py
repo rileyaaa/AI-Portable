@@ -948,6 +948,44 @@ def official_pair(root, host):
           flush=True)
 
 
+def official_expired_log(root, host):
+    env = fixture_environment(host)
+    with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP="inline"), codepage=936) as console:
+        signed_out, _, _ = console.bootstrap_observation()
+        check(signed_out and k.WaitForSingleObject(console.proc.process, 25000) == 0,
+              "original signed-out process did not leave a closed fixture profile")
+    stage = root / "signedout-inline/home"
+    alias = stage / ".gemini/antigravity-cli/cli.log"
+    check(alias.is_symlink(), "original agy did not create its legacy log symlink")
+    raw = os.readlink(alias)
+    target = Path(raw[4:] if raw.startswith(chr(92) * 2 + "?" + chr(92)) else raw)
+    if not target.is_absolute():
+        target = alias.parent / target
+    logs = alias.parent / "log"
+    check(target.parent == logs and re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", target.name),
+          "original log target not in the expected fixture directory")
+    check(target.is_file() and not target.is_symlink() and target.stat().st_nlink == 1,
+          "original log target not a regular owned fixture file")
+    control = logs / "retained.log"
+    control.write_bytes(b"previous local diagnostic")
+    target.unlink()  # simulate expiration of just the fixture's dated log
+    check(alias.is_symlink() and not alias.exists(), "fixture must reproduce a dangling NTFS file symlink")
+    menu = runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))
+    try:
+        menu["check_profile"](stage)
+    except menu["PortableError"] as exc:
+        check("AGY-PROFILE-LINK" in str(exc), "expected old gate to reject the dangling alias")
+    else:
+        raise AssertionError("dangling alias did not reproduce the old startup failure")
+    menu["drop_legacy_log_alias"](stage)
+    menu["check_profile"](stage)
+    check(not alias.is_symlink() and not target.exists() and control.read_bytes() == b"previous local diagnostic",
+          "expired legacy log recovery modified unrelated files")
+    check(not list(host.iterdir()), "original log recovery wrote outside the fixture")
+    print("PASS expired original agy NTFS log shortcut no longer blocks the portable profile; other logs retained",
+          flush=True)
+
+
 def official_login_output_origin(root, host):
     # Compare the pinned CLI before the terminal renders anything with a real
     # isolated Console Host screen buffer. Never log or follow either URL.
@@ -1121,7 +1159,7 @@ if __name__ == "__main__":
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
-                          ["--official-agy-login-origin"], ["--official-portable-pair"]):
+                          ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -1132,6 +1170,8 @@ if __name__ == "__main__":
             if sys.argv[1:] == ["--official-portable-pair"]:
                 stage_real_codex(root)
                 official_pair(root, host)
+            elif sys.argv[1:] == ["--official-expired-log"]:
+                official_expired_log(root, host)
             elif sys.argv[1:] == ["--official-agy-login-origin"]:
                 official_login_output_origin(root, host)
             elif sys.argv[1:] == ["--official-agy-manual-cancel"]:

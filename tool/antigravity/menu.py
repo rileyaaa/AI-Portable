@@ -1231,6 +1231,8 @@ def drop_legacy_log_alias(home):
         except FileNotFoundError:
             continue
         if stat.S_ISLNK(left.st_mode):
+            if getattr(left, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_DIRECTORY:
+                continue
             # Windows retains the upstream latest-log shortcut as a file
             # symlink on some builds. Read its target string as metadata and
             # touch only a standard dated log in this exact real directory.
@@ -1247,15 +1249,18 @@ def drop_legacy_log_alias(home):
             try:
                 dated = real.lstat()
             except FileNotFoundError:
-                continue
-            if (not stat.S_ISREG(dated.st_mode) or dated.st_nlink != 1
-                    or getattr(dated, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                # A previous cleanup may have left this exact
+                # log shortcut dangling. There is no target data to preserve.
+                dated = None
+            if dated is not None and (not stat.S_ISREG(dated.st_mode) or dated.st_nlink != 1
+                                      or getattr(dated, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                 continue
             again = alias.lstat()
             if not stat.S_ISLNK(again.st_mode) or again.st_ino != left.st_ino or os.readlink(alias) != raw:
                 raise PortableError("Google 旧日志状态已变更，请重新打开启动器。[AGY-LOG-CHANGED]")
             alias.unlink()  # Remove the shortcut, never its target.
-            say("已移除旧版 Google 日志的重复文件名，原始日志和账号凭证保留。")
+            say("已移除已失效的 Google 旧日志链接；未改动账号凭证。" if dated is None else
+                "已移除旧版 Google 日志的重复文件名，原始日志和账号凭证保留。")
             continue
 
         def identity(info):
