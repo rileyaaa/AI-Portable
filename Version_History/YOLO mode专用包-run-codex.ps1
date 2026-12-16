@@ -1869,11 +1869,6 @@ function Backup-LegacyAccountJsonAuthForBrowser {
     }
 }
 
-# Strictly standalone native information needs no credential mode or recovery.
-# Never apply this shortcut to combined or positional arguments.
-$StandaloneCodexInfoArg = if ($args.Count -eq 1 -and [string]$args[0] -cin @('--version','-V','--help','-h')) {
-    [string]$args[0]
-} else { '' }
 
 $ConfiguredAuthMode = $env:CODEX_AUTH_MODE
 if ([string]::IsNullOrWhiteSpace($ConfiguredAuthMode)) { $ConfiguredAuthMode = "menu" }
@@ -1919,6 +1914,13 @@ if ($ConfiguredAuthMode -notin @("menu", "last", "api", "account_json", "browser
     Write-Host "CODEX_AUTH_MODE 只支持 menu / last / api / account_json / browser：$ConfiguredAuthMode" -ForegroundColor Red
     exit 1
 }
+
+# A native help/version request needs no credential recovery. Launcher-only
+# options have already been stripped; combined native or positional values
+# must still take the normal guarded path.
+$StandaloneCodexInfoArg = if ($CodexLaunchArgs.Count -eq 1 -and $CodexLaunchArgs[0] -cin @('--version','-V','--help','-h')) {
+    $CodexLaunchArgs[0]
+} else { '' }
 
 # Match the same two native arguments accepted by the status handler after
 # parsing launcher-only switches. Normal launch keeps its existing recovery.
