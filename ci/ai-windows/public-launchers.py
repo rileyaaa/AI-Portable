@@ -236,6 +236,38 @@ class Console:
                 self.cv.wait(0.25)
         raise AssertionError("Exceeded native bootstrap display budget")
 
+    def official_code_prompt(self):
+        until = time.monotonic() + 8
+        with self.cv:
+            while len(self.text) <= 131072 and not self.closed:
+                body = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", self.text[self.mark:]).lower()
+                # At narrow widths the native console can wrap inside these
+                # phrases; don't log, expose or follow the OAuth link itself.
+                body = re.sub(rb"\s+", b"", body)
+                if b"authorizationcode" in body:
+                    return "callback announced" if b"fullcallbackurl" in body or b"fullurlofthepage" in body else "code announced"
+                if time.monotonic() >= until:
+                    break
+                self.cv.wait(min(.25, max(0, until - time.monotonic())))
+        return "native prompt wording not recognized"
+
+    def interrupt_manual_login(self):
+        with self.cv:
+            self.mark = len(self.text)
+        os.write(self.keys, b"\x03")
+        until = time.monotonic() + 8
+        with self.cv:
+            while time.monotonic() < until:
+                fresh = self.text[self.mark:]
+                if b"[AGY-AUTH-CANCEL]" in fresh:
+                    return "adapter cancel receipt"
+                if b"Terminate batch job" in fresh:
+                    return "Windows batch interrupt prompt"
+                if self.closed or k.WaitForSingleObject(self.proc.process, 0) != 258:
+                    return "console exited after Ctrl+C"
+                self.cv.wait(.25)
+        return "no explicit interrupt receipt before controlled close"
+
     def need_google_link(self, is_complete):
         until = time.monotonic() + 30
         with self.cv:
@@ -662,6 +694,59 @@ def native_console_host(codepage):
             proc.wait(timeout=10)
 
 
+def official_manual_cancel(root, host):
+    env = fixture_environment(host)
+    prefs = root / "antigravity/home/menu.json"
+    ready = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+
+    def redirected(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=35)
+
+    noninteractive = redirected("login", "--no-browser")
+    check(noninteractive.returncode == 2 and b"[AGY-TTY]" in noninteractive.stderr and
+          b"https://accounts.google.com/" not in (noninteractive.stdout + noninteractive.stderr),
+          "redirected login must not start authorization")
+    print("PASS real BAT: redirected manual login refuses safely without generating a link", flush=True)
+    with Console(root, env, columns=72, codepage=936) as fresh:
+        fresh.need("AI Portable")
+        fresh.send("G")
+        fresh.need("请先保存设置")
+        fresh.send("2")  # Model discovery requires login, not saving model settings first.
+        fresh.need("复制下方完整网址")
+        fresh.need("不回显字符")
+        fresh.need_google_link(ready)
+        first = fresh.official_code_prompt()
+        cancel = fresh.interrupt_manual_login()
+    check(not prefs.exists(), "Cancelled first-run catalog saved settings before a user choice")
+    print(f"PASS native narrow CP936: G→models can reach manual Google auth without saved settings; {first}; "
+          f"Ctrl+C: {cancel}; no code sent and no preferences written", flush=True)
+
+    status = redirected("login", "--status")
+    check(status.returncode == 1 and "尚未登录".encode() in status.stderr,
+          "cancelled G auth must leave the official profile signed out")
+    with Console(root, env, columns=72, codepage=950) as second:
+        save_default_google_settings(second, prefs, verify_cancel=True)
+        original = prefs.read_bytes()
+        second.send("2")
+        second.need("复制下方完整网址")
+        second.need("不回显字符")
+        second.need_google_link(ready)
+        after_default = second.official_code_prompt()
+        pause = second.interrupt_manual_login()
+    status = redirected("login", "--status")
+    check(status.returncode == 1 and "尚未登录".encode() in status.stderr and prefs.read_bytes() == original,
+          "manual exit changed saved preferences or upstream auth state")
+    check(not list(host.iterdir()), "official cancel or reopen wrote outside the test package")
+    agyhome = root / "antigravity/home/.gemini"
+    # Metadata only. Never inspect or emit auth files or any identity info.
+    slots = (agyhome / "antigravity-cli/antigravity-oauth-token", agyhome / "jetski-standalone-oauth-token")
+    check(not any(f.with_name(f.name + suffix).exists() for f in slots
+                  for suffix in ("", "-unified", "-unified-session")), "Cancelled flow created credentials")
+    print(f"PASS native narrow CP950: defaults saved with no login; 2 generates the complete official URL again; "
+          f"{after_default}; Ctrl+C: {pause}; no provider token files created", flush=True)
+
+
 def official_test(root, host):
     # Probe only pre-authentication. Don't inject a real/fake authorization
     # code, send a model prompt or open the generated authorization link.
@@ -731,7 +816,7 @@ if __name__ == "__main__":
             host.mkdir()
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
-    elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"]):
+    elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -739,7 +824,9 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--official-agy-resize"]:
+            if sys.argv[1:] == ["--official-agy-manual-cancel"]:
+                official_manual_cancel(root, host)
+            elif sys.argv[1:] == ["--official-agy-resize"]:
                 env = fixture_environment(host)
                 test_original_bootstrap(root, env)
                 test_resized_console_transport(root, env)

@@ -196,6 +196,53 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(new.prefs, menu.Preferences())
         self.assertEqual(token.read_bytes(), b"simulated user state")
 
+    def test_g_save_defaults_after_setting_proxy_does_not_disable_it(self):
+        with (patch("builtins.input", side_effect=["1", "2", "", "d", "0"]),
+              patch.object(self.session, "native", side_effect=AssertionError("prefs must not require auth"))):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        restored = menu.Session(self.root, self.home, self.work)
+        self.assertTrue(restored.saved)
+        self.assertEqual(restored.prefs, menu.Preferences(proxy="http://127.0.0.1:1080"))
+        self.assertNotIn("授权码", self.output.getvalue())
+
+    def test_cold_g_catalog_can_cancel_then_save_default_without_auth(self):
+        with (patch("builtins.input", side_effect=["2", "d", "0"]),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(self.session, "status", return_value=1),
+              patch.object(self.session, "login", return_value=130) as login,
+              patch.object(self.session, "available_models") as catalog):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        login.assert_called_once_with()
+        catalog.assert_not_called()
+        self.assertTrue(menu.Session(self.root, self.home, self.work).saved)
+
+    def test_login_completion_without_verified_state_never_reopens_oauth(self):
+        for status in (1, 2, 19):
+            with (self.subTest(status=status),
+                  patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(menu, "hidden_input", contextlib.nullcontext),
+                  patch.object(self.session, "prepare"),
+                  patch.object(self.session, "native", side_effect=[0, status]) as native,
+                  patch("builtins.input", side_effect=AssertionError("no automatic login retry")),
+                  contextlib.redirect_stderr(io.StringIO()) as errors):
+                self.assertEqual(self.session.login(), 2)
+                self.assertIn("[AGY-AUTH-STATE]", errors.getvalue())
+                self.assertIn("不回显字符", errors.getvalue())
+                self.assertEqual([c.args[0] for c in native.call_args_list], [
+                    ["login", "--no-browser"], ["login", "--status"]])
+
+    def test_native_login_cancellation_is_distinct_from_failure(self):
+        for code, result, label in ((0xC000013A, 130, "CANCEL"), (7, 1, "EXIT")):
+            with (self.subTest(code=code), patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(menu, "hidden_input", contextlib.nullcontext), patch.object(self.session, "prepare"),
+                  patch.object(self.session, "native", return_value=code) as native,
+                  patch("builtins.input", return_value="") as retry,
+                  contextlib.redirect_stderr(io.StringIO()) as errors):
+                self.assertEqual(self.session.login(), result)
+                self.assertIn("[AGY-AUTH-" + label + "]", errors.getvalue())
+                self.assertEqual(retry.call_count, 0 if result == 130 else 1)
+                native.assert_called_once_with(["login", "--no-browser"], timeout=menu.LOGIN_SECONDS)
+
     def test_pref_change_during_auth_cannot_launch_with_stale_config(self):
         self.session.save(menu.Preferences())
         def auth(_):

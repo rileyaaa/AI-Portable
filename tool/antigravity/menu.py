@@ -691,7 +691,7 @@ class Session:
 
     def login(self, *, switch=False):
         if not interactive_console():
-            say("Google 手动登录需要交互终端。打开 Antigravity 菜单，选择 Google 登录。[AGY-TTY]")
+            say("Google 手动登录需要交互终端；请直接打开便携启动器，不能重定向输入或输出。[AGY-TTY]")
             return 2
         self.prepare()
         while True:
@@ -703,20 +703,32 @@ class Session:
                         if self.logout() != 0:
                             return 2
                         switch = False
-                    say("复制下方完整网址，在你选择的浏览器中打开。将授权码粘贴回此窗口后按 Enter。"
+                    say("复制下方完整网址，在你自己的浏览器打开。按 Google 提示粘贴授权码，"
+                        "或在官方明确提示时粘贴完整回调网址。")
+                    say("粘贴时此窗口不回显字符，粘贴一次后按 Enter；不要把授权内容发给别人。"
                         "10 分钟后超时，按 Ctrl+C 取消。")
                     rc = self.native(["login", "--no-browser"], timeout=LOGIN_SECONDS)
             except subprocess.TimeoutExpired:
                 say("本次授权已超时。")
             except KeyboardInterrupt:
-                say("\n已取消 Google 登录。")
+                say("\n已取消 Google 登录。[AGY-AUTH-CANCEL]")
                 return 130
             else:
-                if rc == 0 and self.show_status() == 0:
-                    return 0
+                if rc == 0:
+                    # If the native exchange succeeded, do not offer another
+                    # authorization immediately when the file/status check is
+                    # inconclusive. Leave the original credential state alone.
+                    status = self.status()
+                    if status == 0:
+                        say("Google 官方账号已登录。")
+                        return 0
+                    say("Google 登录程序已完成，但未能确认此便携目录中的登录状态。"
+                        "请先回到菜单查看登录状态；不会自动重试授权或退出账号。[AGY-AUTH-STATE]")
+                    return 2
                 if rc in (130, 0xC000013A, -1073741510):
+                    say("已取消 Google 登录。[AGY-AUTH-CANCEL]")
                     return 130
-                say("Google 未确认本次登录。")
+                say(f"Google 登录程序未完成（代码 {rc}），请查看上方官方提示。[AGY-AUTH-EXIT]")
             try:
                 retry = input("[R] 重新获取授权网址 / Enter 返回 > ").strip().lower()
             except EOFError:
@@ -968,7 +980,7 @@ class Session:
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
                 print("  [4] 更多：历史、账号、工作目录、离线检查")
-                print("  [D] 保存默认模型、思考强度和执行模式（关闭代理）")
+                print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
                 print("  [0] 返回 AI 选择菜单")
                 prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
                 action = input(prompt).strip().lower()
@@ -979,7 +991,7 @@ class Session:
                     if result is not None:
                         return result
                 elif action == "d":
-                    self.save(Preferences(workspace=self.prefs.workspace))
+                    self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace))
                 elif action == "1":
                     self.save(replace(self.prefs, proxy=self.proxy_choice()))
                 elif action == "2":
