@@ -81,7 +81,14 @@ function Invoke-CodexOfficialAccountLogin {
     param([string]$Flow)
     if ((Get-CodexBrowserLoginFlow -Value $Flow) -eq 'device_auth') {
         Write-Host '请按终端提示，在你选择的设备或浏览器完成设备码授权。' -ForegroundColor Cyan
-        return (Invoke-CodexChildInteractive -LaunchArgs @('login', '--device-auth'))
+        $code = Invoke-CodexChildInteractive -LaunchArgs @('login', '--device-auth')
+        # The native device flow can propagate signed STATUS_CONTROL_C_EXIT on Windows.
+        # Reuse the manual flow's deliberate-cancel result, not the failure/pause route.
+        if ($code -in @(130, -1073741510)) {
+            Write-Host '已取消官方设备码登录。' -ForegroundColor Yellow
+            return 130
+        }
+        return $code
     }
     return (Invoke-CodexManualLogin)
 }

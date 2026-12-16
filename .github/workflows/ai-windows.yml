@@ -253,6 +253,12 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-device-cancel-v1')) {
+            powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_browser_login_flow.ps1
+            if ($LASTEXITCODE) { throw 'Official device-code cancellation exit regression' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-renderer-selector-v1')) {
             $cases = @(
               'GoogleMenuTest.test_legacy_ready_profile_keeps_current_screen_behavior',

@@ -133,6 +133,34 @@ try {
         Assert-Equal 'login|--device-auth' ($script:Attempts[0] -join '|') 'Failure must not start browser login'
     }
 
+    Test-Case 'Device-code cancellation keeps the deliberate cancel exit status' {
+        # STATUS_CONTROL_C_EXIT is a signed Win32 process exit. On a Windows
+        # runner obtain it from an owned cmd fixture, without making an auth request.
+        $nativeCancelled = -1073741510
+        if ($env:OS -ieq 'Windows_NT') {
+            $child = New-Object Diagnostics.ProcessStartInfo
+            $child.FileName = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+            $child.Arguments = '/d /c exit /b -1073741510'
+            $child.UseShellExecute = $false
+            $child.CreateNoWindow = $true
+            $process = [Diagnostics.Process]::Start($child)
+            try {
+                if (-not $process.WaitForExit(5000)) { $process.Kill(); throw 'Owned cancellation fixture timed out' }
+                Assert-Equal $nativeCancelled $process.ExitCode 'Native Windows exit status'
+                $nativeCancelled = $process.ExitCode
+            } finally { $process.Dispose() }
+        }
+        foreach ($rc in @(130,$nativeCancelled)) {
+            Reset-LoginStub -ExitCode $rc
+            Assert-Equal 130 (Invoke-CodexOfficialAccountLogin 'device_auth') 'Intentional cancellation must not become a login failure'
+            Assert-Equal 1 $script:Attempts.Count 'Cancellation must not restart official login'
+            Assert-Equal 'login|--device-auth' ($script:Attempts[0] -join '|') 'Cancellation must stay in the chosen flow'
+        }
+        Reset-LoginStub -ExitCode 130
+        Assert-Equal 130 (Invoke-CodexOfficialAccountLogin 'manual_url') 'Existing manual cancellation'
+        Assert-Equal 1 $script:Attempts.Count 'Manual cancel still uses one attempt'
+    }
+
     Test-Case 'Local configuration permits only an explicitly configured supported flow' {
         $Scratch = Join-Path $Root 'tmp'
         $Cursor = $Scratch
