@@ -1008,6 +1008,40 @@ class GoogleMenuTest(unittest.TestCase):
                 stale.native(["--continue"])
             self.assertEqual(run.call_count, 3)
 
+    def test_missing_workspace_allows_only_read_only_profile_history(self):
+        menu.Preferences(workspace="removed").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(stale, "prepare"),
+              patch.object(menu.subprocess, "run", return_value=Mock(returncode=0)) as run):
+            allowed = (["conversations", "list"], ["conversations", "--help"],
+                       ["conversations", "list", "--help"],
+                       ["conversations", "list", "--sort", "age", "--limit=0"],
+                       ["conversations", "list", "--sort=size", "--limit", "7"])
+            for argv in allowed:
+                with self.subTest(argv=argv):
+                    self.assertEqual(stale.dispatch(argv), 0)
+                    self.assertEqual(run.call_args.args[0], [str(stale.exe), *argv])
+                    self.assertEqual(run.call_args.kwargs["cwd"], self.work)
+                    self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_PORTABLE_WORK"], str(self.work))
+            for argv in (["conversations", "clean", "--help"],
+                         ["conversations", "list", "--sort"],
+                         ["conversations", "list", "--limit=no"],
+                         ["--conversation", "test-id"]):
+                with self.subTest(argv=argv), self.assertRaisesRegex(menu.PortableError, "按 W"):
+                    stale.dispatch(argv)
+            self.assertEqual(run.call_count, len(allowed))
+
+    def test_history_menu_with_moved_workspace_lists_ids_without_asking_to_resume(self):
+        menu.Preferences(workspace="removed").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        with (patch.object(stale, "native", return_value=0) as run,
+              patch("builtins.input", side_effect=["3", "0"]) as prompts):
+            self.assertEqual(stale.menu(), menu.BACK)
+            self.assertTrue(all("会话 ID" not in args[0] for args, _ in prompts.call_args_list))
+        run.assert_called_once_with(["conversations", "list"])
+        self.skill_sync.assert_not_called()
+        self.assertEqual(menu.Preferences.read(stale.config).workspace, "removed")
+
     def test_moved_project_is_rejected_before_a_relative_setting_is_opened(self):
         menu.Preferences(workspace="moved").save(self.session.config)
         unrelated = self.work / "display.json"

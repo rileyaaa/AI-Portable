@@ -156,6 +156,34 @@ def flags_and_command(args):
     return flags, None
 
 
+def read_only_history(args):
+    """Keep the app-profile listing separate from workspace-scoped resumption."""
+    if args[:1] != ["conversations"]:
+        return False
+    if args[1:] in (["--help"], ["-h"]):
+        return True
+    if args[1:2] != ["list"]:
+        return False
+    rest = args[2:]
+    if rest in (["--help"], ["-h"]):
+        return True
+    # Same supported list forms as Test-AntigravityNeedsSkillSync in the
+    # PowerShell adapter. No maintenance action may borrow the fallback cwd.
+    i = 0
+    while i < len(rest):
+        item = rest[i]
+        if re.fullmatch(r"--(?:sort=(?:size|age)|limit=[0-9]+)", item):
+            i += 1
+            continue
+        if i + 1 < len(rest) and (
+                item == "--sort" and rest[i + 1] in ("size", "age")
+                or item == "--limit" and re.fullmatch(r"[0-9]+", rest[i + 1])):
+            i += 2
+            continue
+        return False
+    return True
+
+
 def session_args(args, prefs, *, interactive_display=False):
     flags, command = flags_and_command(args)
     if command is not None or flags & HELP_FLAGS:
@@ -813,9 +841,10 @@ class Session:
         return False
 
     def native(self, args, *, quiet=False, timeout=None):
-        # Account management and version checks do not require a live project.
-        # Never silently redirect a task or a resume to a different workspace.
-        independent = args[:1] in (["login"], ["logout"]) or (len(args) == 1 and args[0] in HELP_FLAGS)
+        # Account management, version checks, and the official profile-wide
+        # read-only list do not require a live project. A resume still does.
+        independent = (args[:1] in (["login"], ["logout"]) or
+                       (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_history(args))
         cwd = self.base if independent else self.work
         if independent:
             ordinary(cwd)
@@ -1275,6 +1304,9 @@ class Session:
                             return result
                 elif action == "3":
                     if self.native(["conversations", "list"]) == 0:
+                        # Showing local IDs still helps after a move. Don't
+                        # invite a resume until the user has reselected work.
+                        self.require_workspace()
                         session_id = input("要继续的会话 ID（回车返回）> ").strip()
                         if session_id:
                             result = self.start(["--conversation", session_id])

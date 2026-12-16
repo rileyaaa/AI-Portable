@@ -264,7 +264,6 @@ jobs:
             /ci/ai-windows/portable-cross-volume.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
-            /ci/ai-windows/google-moved-history-qualification.py
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/codex-local-socks-scope.py
             /ci/ai-windows/codex-native-resume.py
@@ -489,12 +488,6 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-exit-label-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-exit-label.py
             if ($LASTEXITCODE) { throw 'Native Codex exit status or launcher diagnostic failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-moved-workspace-readonly-history-qualification-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-moved-history-qualification.py
-            if ($LASTEXITCODE) { throw 'Original Windows Google moved-workspace history proof failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
