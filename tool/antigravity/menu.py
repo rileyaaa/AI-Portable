@@ -36,6 +36,10 @@ class PortableError(Exception):
     pass
 
 
+class InvalidPreferences(PortableError):
+    """Recoverable content errors only. Unsafe paths always stop the launcher."""
+
+
 def say(message):
     print(message, file=sys.stderr, flush=True)
 
@@ -91,8 +95,8 @@ class Preferences:
                 return cls(**json.load(stream)).validate()
         except FileNotFoundError:
             return cls()
-        except (TypeError, UnicodeError, ValueError) as exc:
-            raise PortableError("无法读取 antigravity/home/menu.json，请检查个人设置。") from exc
+        except (TypeError, UnicodeError, ValueError, RecursionError, PortableError) as exc:
+            raise InvalidPreferences("无法读取 antigravity/home/menu.json，请检查个人设置。") from exc
 
     def save(self, path):
         self.validate()
@@ -131,6 +135,8 @@ def session_args(args, prefs):
     prefix = [] if "--sandbox" in flags else ["--sandbox"]
     for name in ("model", "effort", "mode"):
         option = "--" + name
+        if name in ("model", "effort") and flags & {"--model", "--effort"}:
+            continue  # Do not mix a CLI override with a saved variant or effort.
         value = getattr(prefs, name)
         if value and option not in flags:
             prefix.extend([option, value])
@@ -139,6 +145,95 @@ def session_args(args, prefs):
 
 def interactive_console():
     return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
+
+
+class BackToMenu(Exception):
+    """User cancelled a wizard step, never an instruction to sign out."""
+
+
+def numbered(title, choices, *, default=1):
+    print("\n" + title)
+    for i, label in enumerate(choices, 1):
+        print(f"  {i}) {label}")
+    while True:
+        key = input(f"请选择（回车={default}，0=返回）> ").strip() or str(default)
+        if key == "0":
+            raise BackToMenu
+        if re.fullmatch(r"[1-9][0-9]{0,2}", key) and int(key) <= len(choices):
+            return int(key) - 1
+        say("请按编号选择。")
+
+
+def model_groups(output):
+    """Group only confirmed Google slug/display pairs. Never synthesize an ID."""
+    # https://antigravity.google/docs/cli/headless/ (agy models, text table).
+    # E.g. <slug>-high   <display name> (High). Keep non-tiered rows distinct.
+    entries = {}
+    for line in output.split("\n"):
+        line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip("\r")
+        match = re.fullmatch(r"[ \t]*([a-z0-9][a-z0-9._-]{0,159})[ \t]+(.{1,120}?) *", line)
+        if not match:
+            continue
+        slug, label = match.groups()
+        if (not label.isprintable() or not re.fullmatch(r"[\w ()+.,/&'-]+", label)
+                or slug in ("model", "name", "id", "slug", "available", "error", "warning")):
+            continue
+        if slug in entries and entries[slug] != label:
+            return {}
+        entries[slug] = label
+        if len(entries) > 256:
+            return {}
+    groups = {}
+    for slug, label in entries.items():
+        base, dash, level = slug.rpartition("-")
+        title, sep, suffix = label.rpartition(" (")
+        if dash and sep and base and title and level in EFFORTS[1:] and suffix.lower() == level + ")":
+            key = (base, title)
+        else:
+            key, level = (slug, label), ""
+        groups.setdefault(key, {})[level] = slug
+    return groups
+
+
+@contextlib.contextmanager
+def console_modes(kernel, handles):
+    """Go's native TUI needs UTF-8 and VT; -X utf8 covers Python, not its children."""
+    from ctypes import wintypes
+    # The console is shared with the parent shell. Restore it even on interruption.
+    with contextlib.ExitStack() as cleanup:
+        vt = True
+        for get_page, set_page in ((kernel.GetConsoleCP, kernel.SetConsoleCP),
+                                   (kernel.GetConsoleOutputCP, kernel.SetConsoleOutputCP)):
+            old = get_page()
+            if old and set_page(65001):
+                cleanup.callback(set_page, old)
+            else:
+                vt = False
+        for i, handle in enumerate(handles):
+            mode = wintypes.DWORD()
+            if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+                cleanup.callback(kernel.SetConsoleMode, handle, mode.value)
+                # Preserve processed input / echo control during manual authorization.
+                if i and not kernel.SetConsoleMode(handle, mode.value | 0x0001 | 0x0004):
+                    vt = False
+            else:
+                vt = False
+        if not vt:
+            say("此终端不支持完整界面，若出现乱码请在 Windows Terminal 中启动。")
+        yield
+
+
+@contextlib.contextmanager
+def portable_console():
+    if os.name != "nt" or not interactive_console():
+        yield
+        return
+    import msvcrt
+    from ctypes import wintypes
+    handles = [wintypes.HANDLE(msvcrt.get_osfhandle(s.fileno()))
+               for s in (sys.stdin, sys.stdout, sys.stderr)]
+    with console_modes(ctypes.WinDLL("kernel32", use_last_error=True), handles):
+        yield
 
 
 @contextlib.contextmanager
@@ -489,13 +584,14 @@ def check_private_paths(private, env):
 
 
 class Session:
-    def __init__(self, root, home, work):
+    def __init__(self, root, home, work, *, temporary=False):
         self.root = root
         self.home = home
         self.base = work
         self.work = work
         self.config = home / "menu.json"
-        self.prefs = Preferences.read(self.config)
+        self.temporary = temporary
+        self.prefs = Preferences() if temporary else Preferences.read(self.config)
         try:
             self.work = project(self.base, self.prefs.workspace)
             self.unavailable = False
@@ -564,7 +660,8 @@ class Session:
                   "stderr": subprocess.DEVNULL} if quiet else {}
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
-        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout, **kwargs).returncode
+        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
+                              shell=False, **kwargs).returncode
 
     def status(self):
         try:
@@ -728,16 +825,160 @@ class Session:
         print("ANTIGRAVITY_OFFLINE_CHECK=OK", flush=True)
         return 0
 
+    def proxy_choice(self):
+        old = self.prefs.proxy
+        labels = ["关闭", "开启本机代理（默认 127.0.0.1:1080，可修改）"]
+        if old:
+            labels.append("使用上次的代理：" + old)
+        choice = numbered("本地代理（仅 Google CLI 和支持代理的子进程）", labels,
+                          default=3 if old else 1)
+        if choice != 1:
+            return old if choice == 2 else ""
+        while True:
+            value = input("端口或完整代理地址（回车=http://127.0.0.1:1080，0=返回）> ").strip() or "1080"
+            if value == "0":
+                raise BackToMenu
+            if re.fullmatch("[0-9]{1,5}", value):
+                value = "http://127.0.0.1:" + value
+            elif "://" not in value:
+                value = "http://" + value
+            try:
+                return Preferences(proxy=value).validate().proxy
+            except PortableError:
+                say("请输入 1 到 65535 的端口或 http、https、socks5 地址，不要带账号密码。")
+
+    def available_models(self):
+        self.require_workspace()
+        self.prepare()
+        env = dict(self.environment(), NO_COLOR="1", TERM="dumb")
+        # Use the bundled CLI's public listing, not a prompt, private API or key.
+        # Never print/store raw output, URLs, or diagnostics from this query.
+        try:
+            result = subprocess.run([str(self.exe), "models"], cwd=self.work, env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
+            if result.returncode == 0 and len(result.stdout) <= 128 * 1024:
+                return model_groups(result.stdout.decode("utf-8-sig"))
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            pass
+        return {}
+
+    def model_choice(self):
+        print("\n正在查询 Google 官方模型列表…", flush=True)
+        groups = self.available_models()
+        if not groups:
+            say("未取得可识别的模型列表，不套用旧模型或思考强度。")
+            numbered("模型与思考强度", ["沿用官方设置（进入后用 /model 或 /effort 选择）"])
+            return ""
+        names = [label for _, label in groups]
+        selected = numbered("模型（来源：Google 官方 agy models）",
+                            ["沿用官方设置"] + names)
+        if not selected:
+            return ""
+        variants = list(groups.values())[selected - 1]
+        if len(variants) == 1:
+            level, slug = next(iter(variants.items()))
+            if level:
+                print(f"思考强度：{level}（该模型仅列出此档）")
+            return slug
+        levels = [key for key in EFFORTS if key in variants]
+        labels = {"": "官方默认", "none": "关闭", "low": "较快", "medium": "中等",
+                  "high": "高", "xhigh": "很高", "max": "最高"}
+        effort = numbered("思考强度（" + names[selected - 1] + "）",
+                          [labels[key] + (f" ({key})" if key else "") for key in levels])
+        # Pass only the advertised slug: pairing a qualified slug with another
+        # --effort could cause an unsupported or conflicting request on restart.
+        return variants[levels[effort]]
+
+    def execution_mode(self):
+        return MODES[numbered("执行模式（始终请求官方终端沙箱）", [
+            "沿用 Google 官方设置",
+            "仅规划 (plan)",
+            "自动接受工作区编辑 (accept-edits)",
+            "自动模式 (auto，需账号和系统支持，可能自动批准操作)",
+        ])]
+
+    def start(self, args):
+        status = self.authorized(True)
+        if status != 0:
+            if status != 130:
+                say("需要代理才能登录？请先在主菜单 G → 1 设置代理。")
+            return None
+        prefs = self.prefs
+        if prefs.model or prefs.effort:
+            # Old versions let users type arbitrary names/effort pairs. Never
+            # replay one blindly after a restart, plan change or account switch.
+            available = self.available_models()
+            confirmed = any(prefs.model == slug and (not prefs.effort or prefs.effort == level)
+                            for variants in available.values() for level, slug in variants.items())
+            if not confirmed:
+                say("未能确认原模型及思考强度，本次沿用 Google 设置。可用 /model 选择。")
+            prefs = replace(prefs, model=prefs.model if confirmed else "", effort="")
+        rc = self.native(session_args(args, prefs))
+        if rc not in (0, 130, 0xC000013A, -1073741510):
+            say(f"Google CLI 已退出（代码 {rc}）。可重新选择模型或修改代理后重试。")
+            return None
+        return 0
+
+    def guided(self, *, settings=False):
+        print("\n========== Google Antigravity CLI ==========")
+        if self.unavailable:
+            return self.menu()
+        while True:
+            self.verified = False
+            action = ""
+            if settings:
+                print("\nGoogle 设置")
+                print("  [1] 本地代理：" + (self.prefs.proxy or "关闭"))
+                print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
+                print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
+                print("  [4] 更多：历史、账号、工作目录、离线检查")
+                print("  [0] 返回 AI 选择菜单")
+                action = input("请选择（回车=开始会话）> ").strip().lower()
+            settings = True
+            try:
+                if not action:
+                    result = self.start([])
+                    if result is not None:
+                        return result
+                elif action == "1":
+                    self.save(replace(self.prefs, proxy=self.proxy_choice()))
+                elif action == "2":
+                    if self.authorized(True) == 0:
+                        self.save(replace(self.prefs, model=self.model_choice(), effort=""))
+                elif action == "3":
+                    self.save(replace(self.prefs, mode=self.execution_mode()))
+                elif action == "4":
+                    return self.menu()
+                elif action in ("0", "q"):
+                    return BACK if action == "0" else 0
+                else:
+                    say("请按编号选择。")
+            except BackToMenu:
+                continue
+            except PortableError as exc:
+                say(str(exc))
+            except OSError:
+                say("无法启动 Google CLI 或保存设置，请检查便携目录。")
+
     def menu(self):
         while True:
             prefs = self.prefs
-            print("\nGoogle Antigravity CLI  |  Google 官方账号")
-            print(f"模型 {prefs.model or '官方默认'}    思考 {prefs.effort or '官方默认'}    "
-                  f"模式 {prefs.mode or '官方默认'}    代理 {prefs.proxy or '关闭'}")
-            print("[1] 开始会话    [2] 继续上次    [3] 历史会话")
-            print("[4] Google 登录    [5] 登录状态    [6] 切换账号    [7] 退出账号")
-            print("[8] 模型与模式    [9] 网络代理    [0] 返回客户端选择    [Q] 退出")
-            print(f"[W] 工作目录 work/{prefs.workspace}    [I] 离线检查")
+            print("\n========== Google Antigravity CLI ==========")
+            print("  [1] 新会话")
+            print("  [2] 继续上次")
+            print("  [3] 历史会话（也可在官方界面用 /resume 选择）")
+            print("  [4] 手动登录 Google")
+            print("  [5] 查看登录状态")
+            print("  [6] 切换账号")
+            print("  [7] 退出账号")
+            if not interactive_console():  # preserve scripted menu shortcuts
+                print("  [8] 模型与思考强度")
+                print("  [9] 网络代理：" + (prefs.proxy or "关闭"))
+            print("  [W] 工作目录：" + (f"work/{prefs.workspace}" if prefs.workspace != "." else "work"))
+            print("  [I] 离线检查")
+            print("  [0] 返回 AI 选择菜单")
+            print("  [Q] 退出")
             if self.unavailable:
                 say("原工作目录已移动或不可用，请按 W 重新选择。")
             action = input("选择 [1] > ").strip().lower()
@@ -745,13 +986,21 @@ class Session:
             self.verified = False
             try:
                 if action in ("", "1", "2"):
-                    if self.authorized(True) == 0:
-                        return self.native(session_args(["--continue"] if action == "2" else [], prefs))
+                    argv = ["--continue"] if action == "2" else []
+                    if not interactive_console():
+                        if self.authorized(False) == 0:
+                            return self.native(session_args(argv, prefs))
+                    else:
+                        result = self.start(argv)
+                        if result is not None:
+                            return result
                 elif action == "3":
                     if self.native(["conversations", "list"]) == 0:
                         session_id = input("要继续的会话 ID（回车返回）> ").strip()
-                        if session_id and self.authorized(True) == 0:
-                            return self.native(session_args(["--conversation", session_id], prefs))
+                        if session_id:
+                            result = self.start(["--conversation", session_id])
+                            if result is not None:
+                                return result
                 elif action == "4":
                     self.login()
                 elif action == "5":
@@ -763,13 +1012,10 @@ class Session:
                     if input("退出当前 Google 账号？ [y/N] > ").strip().lower() == "y":
                         self.logout()
                 elif action == "8":
-                    model = input("模型名称（回车使用官方默认）> ").strip()
-                    effort = input("思考等级 none / low / medium / high / xhigh / max（回车默认）> ").strip()
-                    mode = input("执行模式 plan / accept-edits / auto（回车默认）> ").strip()
-                    self.save(replace(prefs, model=model, effort=effort, mode=mode))
+                    if self.authorized(True) == 0:
+                        self.save(replace(prefs, model=self.model_choice(), effort=""))
                 elif action == "9":
-                    proxy = input("代理地址，如 http://127.0.0.1:10808（回车关闭）> ").strip()
-                    self.save(replace(prefs, proxy=proxy))
+                    self.save(replace(prefs, proxy=self.proxy_choice()))
                 elif action == "w":
                     name = input("work 下的项目目录（回车返回 work，缺少时创建）> ").strip() or "."
                     destination = project(self.base, name, create=True)
@@ -782,15 +1028,18 @@ class Session:
                     return BACK if action == "0" else 0
                 else:
                     say("请输入菜单中的选项。")
+            except BackToMenu:
+                continue
             except PortableError as exc:
                 say(str(exc))
             except OSError:
                 say("系统调用失败，请检查便携包后重试。")
 
     def save(self, prefs):
-        prefs.save(self.config)
+        if not self.temporary:
+            prefs.save(self.config)
         self.prefs = prefs
-        say("已保存设置。")
+        say("仅本次生效，原设置文件未改动。" if self.temporary else "已保存设置。")
 
 
 def check_profile(home):
@@ -820,13 +1069,28 @@ def main(args):
     # Inspect metadata only, before reading preferences or running the CLI.
     # A nested junction or hard link could otherwise redirect writes out of the profile.
     check_profile(home)
-    session = Session(root, home, work)
-    return session.dispatch(args) if args else session.menu()
+    settings = args == ["--antigravity-menu"]
+    try:
+        session = Session(root, home, work)
+    except InvalidPreferences:
+        if not interactive_console() or (args and not settings):
+            raise
+        say("Google 启动设置损坏，启动器不会覆盖原 menu.json。")
+        if input("仅本次使用 work 根目录和默认设置（无代理）？[y/N] > ").strip().lower() != "y":
+            return BACK
+        session = Session(root, home, work, temporary=True)
+    if settings:
+        return session.guided(settings=True)
+    if args:
+        return session.dispatch(args)
+    # Keep scripted menu navigation / offline diagnostics non-authorizing.
+    return session.guided() if interactive_console() else session.menu()
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        with portable_console():
+            sys.exit(main(sys.argv[1:]))
     except EOFError:
         sys.exit(0)
     except KeyboardInterrupt:

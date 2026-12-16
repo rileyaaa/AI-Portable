@@ -3089,6 +3089,11 @@ function Write-AuthJson {
 }
 
 function Select-LoginJson {
+    $selectedModel = ([string]$env:CODEX_MODEL).Trim()
+    if (-not $selectedModel -or $selectedModel -eq '你的模型名称') {
+        throw '請先在 env.ps1 或包內 env.local.ps1 設定 CODEX_MODEL。'
+    }
+
     $clientVersion = Get-CodexClientVersion
     $cachedResults = Read-ScanCache -ClientVersion $clientVersion
     $usedCsvReportCache = $false
@@ -3113,7 +3118,7 @@ function Select-LoginJson {
     } else {
         $results = @($cachedResults)
         if ($usedCsvReportCache) {
-            Write-Host "Using cached login_json CSV report. CSV has no model list, so only CODEX_MODEL is offered." -ForegroundColor Cyan
+            Write-Host "Using cached login_json CSV report for account selection." -ForegroundColor Cyan
         } else {
             Write-Host "Using cached login_json scan: $ScanCachePath" -ForegroundColor Cyan
         }
@@ -3171,48 +3176,10 @@ function Select-LoginJson {
     }
     $selected = $valid[$accountIndex - 1]
 
-    $models = @($selected.Models | Sort-Object { Get-ModelSlug $_ })
-    $defaultModel = $env:CODEX_MODEL
-    if ([string]::IsNullOrWhiteSpace($defaultModel) -or -not ($models | Where-Object { (Get-ModelSlug $_) -eq $defaultModel } | Select-Object -First 1)) {
-        $defaultModel = Get-ModelSlug $models[0]
-    }
-
-    Write-Host ""
-    Write-Host "Available models for $($selected.Email):" -ForegroundColor Cyan
-    for ($i = 0; $i -lt $models.Count; $i++) {
-        $slug = Get-ModelSlug $models[$i]
-        $display = Get-StringProperty $models[$i] @("display_name")
-        if ([string]::IsNullOrWhiteSpace($display)) { $display = $slug }
-        $mark = ""
-        if ($slug -eq $defaultModel) { $mark = " [default]" }
-        Write-Host ("  {0}) {1} ({2}){3}" -f ($i + 1), $slug, $display, $mark)
-    }
-
-    $selectedModel = $defaultModel
-    while ($true) {
-        $modelChoice = Read-Host "Select model (1-$($models.Count), Enter=$defaultModel)"
-        if ([string]::IsNullOrWhiteSpace($modelChoice)) {
-            $selectedModel = $defaultModel
-            break
-        }
-        $matchedModel = $models | Where-Object { (Get-ModelSlug $_) -eq $modelChoice } | Select-Object -First 1
-        if ($null -ne $matchedModel) {
-            $selectedModel = Get-ModelSlug $matchedModel
-            break
-        }
-        $modelIndex = 0
-        if (-not [int]::TryParse($modelChoice, [ref]$modelIndex) -or $modelIndex -lt 1 -or $modelIndex -gt $models.Count) {
-            Write-Host "Invalid model selection. Enter 1-$($models.Count), a model slug, or press Enter for $defaultModel." -ForegroundColor Yellow
-            continue
-        }
-        $selectedModel = Get-ModelSlug $models[$modelIndex - 1]
-        break
-    }
-
     # 只写入本次人工选择的账号。
     $path = Write-AuthJson -Selection $selected -Model $selectedModel
     Write-Host "Selected account: $($selected.Email)" -ForegroundColor Green
-    Write-Host "Selected model  : $selectedModel" -ForegroundColor Green
+    Write-Host "Configured model: $selectedModel" -ForegroundColor Green
     $authDisplayPath = Join-Path $HomeDir "auth.json"
     Write-Host "Auth JSON       : $authDisplayPath" -ForegroundColor Green
     return $path

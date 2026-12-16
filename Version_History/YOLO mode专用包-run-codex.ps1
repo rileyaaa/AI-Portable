@@ -2359,6 +2359,80 @@ if (-not $PortableAuthExplicit -and
     exit $versionExit
 }
 
+$script:BundledModelsCache = $null
+
+function Get-BundledModelsResponse {
+    param([string]$CodexExe)
+    if ($null -ne $script:BundledModelsCache) { return $script:BundledModelsCache }
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $script:CodexCaptureStage = "capture"
+    try {
+        $capture = Invoke-CodexChildCapture -LaunchArgs @("debug","models","--bundled")
+        $raw = [string]$capture.StdOut
+        Write-Host ("BUNDLED_MODELS_CAPTURE exit={0} stdout_chars={1} stderr_chars={2} elapsed_ms={3}" -f $capture.ExitCode,$raw.Length,([string]$capture.StdErr).Length,$watch.ElapsedMilliseconds)
+        if ($capture.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) { return $null }
+        $script:CodexCaptureStage = "json"
+        $obj = $raw | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $obj -or $null -eq $obj.models) {
+            Write-Host "BUNDLED_MODELS_CAPTURE invalid-models-shape"
+            return $null
+        }
+        $script:BundledModelsCache = $obj
+        return $obj
+    } catch {
+        Write-Host ("BUNDLED_MODELS_CAPTURE failed stage={0} exception_type={1} elapsed_ms={2}" -f $script:CodexCaptureStage,$_.Exception.GetType().FullName,$watch.ElapsedMilliseconds)
+        return $null
+    } finally { $watch.Stop() }
+}
+
+
+function Select-CodexStartupModel {
+    param([string]$AuthMode, [string]$ConfiguredModel, [string]$CodexExe)
+    $configured = $ConfiguredModel.Trim()
+    if ($AuthMode -ne 'browser') { return $configured }
+    $hasConfigured = $configured -and $configured -ne '你的模型名称'
+    if ($hasConfigured) {
+        Write-Host ''
+        Write-Host "設定檔模型（CODEX_MODEL）：$configured" -ForegroundColor Cyan
+        Write-Host '  1) 使用設定檔模型    2) 從 Codex 內建目錄選擇' -ForegroundColor Cyan
+        while ($true) {
+            $answer = [string](Read-Host '是否使用設定檔模型？(1/2，Enter=1)')
+            if ($answer.Trim() -in @('', '1')) { return $configured }
+            if ($answer.Trim() -eq '2') { break }
+            Write-Host '請按 1 或 2。' -ForegroundColor Yellow
+        }
+    }
+
+    $catalog = Get-BundledModelsResponse -CodexExe $CodexExe
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $models = @(foreach ($entry in @($catalog.models)) {
+        if ($null -eq $entry -or $entry.visibility -cne 'list' -or
+            $entry.slug -isnot [string] -or $entry.slug -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._/-]{0,159}\z' -or
+            -not $seen.Add($entry.slug)) { continue }
+        $entry.slug
+    })
+    if (-not $models.Count) {
+        Write-Host '無法取得 Codex 內建清單。本次使用 Codex 預設，可在會話中輸入 /model。' -ForegroundColor Yellow
+        return ''
+    }
+    Write-Host ''
+    Write-Host '模型（Codex 內建目錄，帳號可用範圍由官方判定）:' -ForegroundColor Cyan
+    Write-Host '  0) 使用 Codex 預設，可在會話中輸入 /model' -ForegroundColor Cyan
+    for ($i = 0; $i -lt $models.Count; $i++) {
+        Write-Host ('  {0}) {1}' -f ($i + 1), $models[$i]) -ForegroundColor Cyan
+    }
+    while ($true) {
+        $answer = [string](Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設)")
+        if (-not $answer.Trim()) { return $models[0] }
+        if ($answer.Trim() -eq '0') { return '' }
+        $number = 0
+        if ([int]::TryParse($answer.Trim(), [ref]$number) -and $number -ge 1 -and $number -le $models.Count) {
+            return $models[$number - 1]
+        }
+        Write-Host '請按編號選擇。' -ForegroundColor Yellow
+    }
+}
+
 function Get-ModelReasoningMenuInfo {
     param([string]$ModelSlug)
 
@@ -2367,13 +2441,10 @@ function Get-ModelReasoningMenuInfo {
     $useOfficialCatalog = $UseAccountJsonLogin -or $UseBrowserLogin -or ($providerModeForCatalog -eq "official_chatgpt")
 
     if ($useOfficialCatalog) {
-        try {
-            $capture = Invoke-CodexChildCapture -LaunchArgs @("debug","models","--bundled")
-            $raw = [string]$capture.StdOut
-            if ($capture.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($raw)) {
-                $catalogs.Add([pscustomobject]@{ Source = "Codex 内置模型目录"; Data = ($raw | ConvertFrom-Json) })
-            }
-        } catch {}
+        $bundled = Get-BundledModelsResponse -CodexExe $CodexExe
+        if ($null -ne $bundled) {
+            $catalogs.Add([pscustomobject]@{ Source = "Codex 内置模型目录"; Data = $bundled })
+        }
     }
 
     $configuredCatalog = $env:CODEX_MODEL_CATALOG_JSON
@@ -2432,6 +2503,7 @@ function Normalize-ReasoningEffortValue {
 # ------------------------------------------------------------
 $StartupInteractiveEnabled = Convert-ToFeatureBool $env:CODEX_STARTUP_INTERACTIVE $true
 $ReasoningSettingSource = "env.ps1"
+$UseNativeDefaultModel = $false
 # Launcher options are stripped from the native argument list. An explicit
 # authentication choice must still select the existing CLI authentication path
 # when no native arguments remain. A bare launch or explicit menu keeps the menu.
@@ -2543,11 +2615,10 @@ if ($ShowStartupMenu) {
         Assert-PortableRegularInputFile "login JSON result" $LoginResultPath
         $LoginResultRaw = [System.IO.File]::ReadAllText($LoginResultPath, [System.Text.Encoding]::UTF8)
         $LoginResult = $LoginResultRaw | ConvertFrom-Json
-        if ([string]::IsNullOrWhiteSpace($LoginResult.model)) {
-            Write-Host "账号 JSON 登录未选择模型。" -ForegroundColor Red
+        if ([string]$LoginResult.model -cne ([string]$env:CODEX_MODEL).Trim()) {
+            Write-Host "账号 JSON 返回的模型和設定檔不一致，已停止启动。" -ForegroundColor Red
             exit 1
         }
-        $env:CODEX_MODEL = $LoginResult.model
         $CodexAuthDisplay = "login_json ($($LoginResult.email))"
         if (-not (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt)) {
             Write-Host "账号 JSON 登录生成的 auth.json 无效：$ActiveAuthPath" -ForegroundColor Red
@@ -2598,6 +2669,10 @@ if ($ShowStartupMenu) {
     # its validated credential is durably saved to the browser snapshot.
     if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
 
+    # API/JSON use the package configuration; only the official browser or
+    # device-code account mode offers the bundled Codex picker.
+    $env:CODEX_MODEL = Select-CodexStartupModel -AuthMode $SelectedAuthMode -ConfiguredModel $env:CODEX_MODEL -CodexExe $CodexExe
+    $UseNativeDefaultModel = $SelectedAuthMode -eq 'browser' -and [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
     $ReasoningMenu = Get-ModelReasoningMenuInfo -ModelSlug $env:CODEX_MODEL
     $ReasoningLevels = @($ReasoningMenu.Levels)
     if ([string]::IsNullOrWhiteSpace($env:CODEX_REASONING_EFFORT)) {
@@ -3085,32 +3160,6 @@ function New-RuntimeModelInstructions {
 #         真正未知模型才使用 fallback-shaped 最小 entry。
 #   稳健：第三方显式 override 的目录生成失败必须停止，避免配置看似生效其实被 fallback 截断。
 # ------------------------------------------------------------
-$script:BundledModelsCache = $null
-
-function Get-BundledModelsResponse {
-    param([string]$CodexExe)
-    if ($null -ne $script:BundledModelsCache) { return $script:BundledModelsCache }
-    $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $script:CodexCaptureStage = "capture"
-    try {
-        $capture = Invoke-CodexChildCapture -LaunchArgs @("debug","models","--bundled")
-        $raw = [string]$capture.StdOut
-        Write-Host ("BUNDLED_MODELS_CAPTURE exit={0} stdout_chars={1} stderr_chars={2} elapsed_ms={3}" -f $capture.ExitCode,$raw.Length,([string]$capture.StdErr).Length,$watch.ElapsedMilliseconds)
-        if ($capture.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) { return $null }
-        $script:CodexCaptureStage = "json"
-        $obj = $raw | ConvertFrom-Json -ErrorAction Stop
-        if ($null -eq $obj -or $null -eq $obj.models) {
-            Write-Host "BUNDLED_MODELS_CAPTURE invalid-models-shape"
-            return $null
-        }
-        $script:BundledModelsCache = $obj
-        return $obj
-    } catch {
-        Write-Host ("BUNDLED_MODELS_CAPTURE failed stage={0} exception_type={1} elapsed_ms={2}" -f $script:CodexCaptureStage,$_.Exception.GetType().FullName,$watch.ElapsedMilliseconds)
-        return $null
-    } finally { $watch.Stop() }
-}
-
 function Find-BundledModelSource {
     param([object]$Bundled, [string]$ModelSlug)
     if ($null -eq $Bundled -or $null -eq $Bundled.models -or [string]::IsNullOrWhiteSpace($ModelSlug)) { return $null }
@@ -3528,7 +3577,9 @@ if ($ProxyEnabled) {
 $ReasoningEffort = Normalize-ReasoningEffortValue $env:CODEX_REASONING_EFFORT
 $TomlReasoningEffort = Convert-ToTomlString $ReasoningEffort
 # 模型一般都必须填写
-Assert-EnvValue "CODEX_MODEL" $env:CODEX_MODEL @("你的模型名称")
+if (-not $UseNativeDefaultModel) {
+    Assert-EnvValue "CODEX_MODEL" $env:CODEX_MODEL @("你的模型名称")
+}
 
 # ------------------------------------------------------------
 # 6. 生成 config.toml
@@ -3537,7 +3588,9 @@ $Builder = New-Object System.Text.StringBuilder
 [void]$Builder.AppendLine("# This file is auto-generated by run-codex.ps1. Do not edit directly.")
 [void]$Builder.AppendLine("# Edit env.ps1 instead.")
 [void]$Builder.AppendLine("")
-[void]$Builder.AppendLine("model = `"$TomlModel`"")
+if (-not $UseNativeDefaultModel) {
+    [void]$Builder.AppendLine("model = `"$TomlModel`"")
+}
 if ($CustomModelContextWindow -gt 0) {
     [void]$Builder.AppendLine("model_context_window = $CustomModelContextWindow")
 }
@@ -3869,7 +3922,7 @@ Write-Host "Codex Portable 严格便携模式已启动" -ForegroundColor Green
 Write-Host "Root          : $Root"
 Write-Host "Auth          : $CodexAuthDisplay"
 Write-Host "ProviderMode  : $ProviderMode"
-Write-Host "Model         : $env:CODEX_MODEL"
+Write-Host "Model         : $(if ($UseNativeDefaultModel) { 'Codex 默认' } else { $env:CODEX_MODEL })"
 Write-Host "Approval      : $ApprovalPolicy"
 Write-Host "Sandbox       : $SandboxMode"
 Write-Host "Fast          : $(if ($FastModeEnabled) { 'ON (service_tier=priority)' } else { 'OFF (service_tier=default)' })"

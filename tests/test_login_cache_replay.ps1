@@ -83,6 +83,7 @@ function Scan-LoginJson { $script:ScanCalls++; return (New-SelectionRecord 'new-
 function Read-Host { param([string]$Prompt) return '' }
 function Write-AuthJson { param($Selection,[string]$Model) return $Selection.File }
 function Write-Host { param($Object,[string]$ForegroundColor) }
+$env:CODEX_MODEL = "synthetic-configured"
 $selected=Select-LoginJson
 $cacheOK=($selected -ceq 'new-scan' -and $script:CsvCalls -eq 0 -and $script:ScanCalls -eq 1)
 if ($BaselineCommit) {

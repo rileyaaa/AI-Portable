@@ -101,6 +101,32 @@ finally:
         parked.rename(settings)
 print("PASS Google menu settings blocked by a directory are reported without replacement")
 
+# Exercise the actual launcher twice, with no browser or real login. Preserve
+# any state the preceding tests left in the disposable extraction.
+if had_settings:
+    settings.rename(parked)
+try:
+    for feed, expected in [(b"1\r\n2\r\n\r\n0\r\n", "http://127.0.0.1:1080"),
+                           (b"1\r\n1\r\n0\r\n", "")]:
+        child = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
+                                "--antigravity", "--antigravity-menu"], cwd=root, input=feed,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+        if (child.returncode or "模型与思考强度".encode() not in child.stdout
+                or "本地代理".encode() not in child.stdout or b"[AGY-TTY]" in child.stdout
+                or json.loads(settings.read_bytes())["proxy"] != expected):
+            raise AssertionError("Google menu UTF-8 / proxy restart regression")
+    help_result = subprocess.run([str(cmd), "/d", "/v:off", "/c", "启动AI.bat",
+                                  "--antigravity", "models", "--help"], cwd=root,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, timeout=90)
+    if help_result.returncode or b"models" not in help_result.stdout.lower():
+        raise AssertionError("Bundled Google CLI did not advertise models")
+finally:
+    settings.unlink(missing_ok=True)
+    if had_settings:
+        parked.rename(settings)
+print("PASS Google UTF-8 menu, proxy on/restart/off and bundled models help")
+
 # Keep the PE header and size intact. A shape check alone must not pass
 # a changed shared tool even though both provider cores are still valid.
 shared = [root / "tool/bin" / (name + ".exe") for name in ("fd", "rg", "jq")]

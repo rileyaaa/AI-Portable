@@ -38,6 +38,8 @@ def check(value, label):
 @contextmanager
 def console(root, action):
     codex = action == "codex-login"
+    settings = action == "settings"
+    restored = threading.Event()
     checks = runpy.run_path(str(Path(__file__).with_name("login-probe.py")))
     helper = runpy.run_path(str(root / "tool/codex-manual-login.py")) if codex else None
 
@@ -59,6 +61,14 @@ def console(root, action):
         buf = b""
         try:
             while chunk := os.read(output, 8192):
+                if settings:
+                    buf = (buf + chunk)[-8192:]
+                    visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf)
+                    if "模型与思考强度".encode() in visible and "本地代理".encode() in visible:
+                        ready.set()
+                    if b"CONSOLE_RESTORED" in visible:
+                        restored.set()
+                    continue
                 if not ready.is_set():
                     buf = (buf + chunk)[-32768:]
                     visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf).replace(b"\r", b"").replace(b"\n", b"")
@@ -115,7 +125,8 @@ def console(root, action):
                 raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
             check(time.monotonic() < until, f"no {action} link on interactive console: {sorted(milestones)}")
         provider = "Codex" if codex else "Google"
-        print(f"PASS interactive BAT displayed {provider} URL with required fields", action, flush=True)
+        if not settings:
+            print(f"PASS interactive BAT displayed {provider} URL with required fields", action, flush=True)
         time.sleep(1)
         if codex:
             # Exercise Page Down / Insert in this disposable ConPTY only.
@@ -124,6 +135,8 @@ def console(root, action):
                   "Navigation cancelled or restarted the Codex login")
             print("PASS Codex manual wait survived console navigation", flush=True)
         yield writer, handle(process.process)
+        if settings:
+            check(restored.wait(15), "Google settings did not restore its original console")
     finally:
         if terminal.value:
             kernel.ClosePseudoConsole(terminal)
@@ -227,7 +240,7 @@ if __name__ == "__main__":
     root = Path(os.environ["AI_ROOT"])
     check(os.environ.get("GITHUB_ACTIONS") == "true" and root.is_relative_to(Path(os.environ["RUNNER_TEMP"]))
           and not (root / ".git").exists() and c.sizeof(handle) == 8, "disposable x64 runner only")
-    if sys.argv[1:] in (["--attached", "login"], ["--attached", "--continue"], ["--attached", "codex-login"]):
+    if sys.argv[1:] in (["--attached", "login"], ["--attached", "--continue"], ["--attached", "codex-login"], ["--attached", "settings"]):
         cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
         # Use native descriptors. WindowsConsoleIO rejects a bidirectional
         # file object even though Win32 console devices support both rights.
@@ -236,14 +249,33 @@ if __name__ == "__main__":
             os.write(display, b"CONSOLE_READY\r\n")
             keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
             try:
-                args = ["--codex", "login"] if sys.argv[2] == "codex-login" else ["--antigravity", sys.argv[2]]
+                action = sys.argv[2]
+                if action == "settings":
+                    # Legacy code page in a private ConPTY, not a host setting.
+                    check(kernel.SetConsoleCP(936) and kernel.SetConsoleOutputCP(936), "Fixture code page")
+                    args = ["--antigravity", "--antigravity-menu"]
+                else:
+                    args = ["--codex", "login"] if action == "codex-login" else ["--antigravity", action]
                 rc = subprocess.call([cmd, "/d", "/c", "启动AI.bat", *args],
                                      stdin=keyboard, stdout=display, stderr=display, cwd=root)
+                if action == "settings":
+                    check(not rc and kernel.GetConsoleCP() == 936 and kernel.GetConsoleOutputCP() == 936,
+                          "Wrong exit or parent terminal code page changed")
+                    os.write(display, b"CONSOLE_RESTORED\r\n")
             finally:
                 os.close(keyboard)
         finally:
             os.close(display)
         sys.exit(rc)
+    if sys.argv[1:] == ["--settings-only"]:
+        for _ in range(2):
+            with console(root, "settings") as (keys, proc):
+                os.write(keys, b"q\r")
+                check(kernel.WaitForSingleObject(proc, 20000) == 0, "Google settings exit timed out")
+                rc = c.c_uint32()
+                check(kernel.GetExitCodeProcess(proc, c.byref(rc)) and not rc.value, "Google settings exit failed")
+        print("PASS Google menu UTF-8 on two Windows ConPTY starts; original code page restored")
+        sys.exit(0)
     for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "GEMINI_HOME", "CODEX_HOME"):
         os.environ[key] = os.environ["PROBE_EMPTY_HOME"]
     os.environ.update(NO_PROXY="*", ALL_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")

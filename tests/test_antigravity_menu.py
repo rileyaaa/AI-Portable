@@ -33,6 +33,156 @@ class GoogleMenuTest(unittest.TestCase):
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
+    def test_interactive_start_twice_only_prompts_for_first_google_login(self):
+        events = []
+        authenticated = False
+
+        def native(args, **kw):
+            nonlocal authenticated
+            events.append(args)
+            if args == ["login", "--status"]:
+                self.assertEqual(kw, dict(quiet=True, timeout=menu.STATUS_SECONDS))
+                return 0 if authenticated else 1
+            if args == ["login", "--no-browser"]:
+                authenticated = True
+                return 0
+            self.assertEqual(args, ["--sandbox"])
+            return 0
+
+        with (patch("builtins.input", side_effect=AssertionError("no setup questionnaire")),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu, "hidden_input", contextlib.nullcontext),
+              patch.object(menu.Session, "prepare"),
+              patch.object(menu.Session, "native", side_effect=native)):
+            for _ in range(2):
+                self.assertEqual(menu.Session(self.root, self.home, self.work).guided(), 0)
+        self.assertEqual(events, [["login", "--status"], ["login", "--no-browser"],
+                                  ["login", "--status"], ["--sandbox"],
+                                  ["login", "--status"], ["--sandbox"]])
+        self.assertFalse(self.session.config.exists())
+        self.assertNotIn("[8]", self.output.getvalue())
+
+    def test_unknown_status_does_not_trigger_browser_logout_or_native_ui(self):
+        with (patch.object(self.session, "native", return_value=3) as call_cli,
+              patch("builtins.input", side_effect=["0"])):
+            self.assertEqual(self.session.guided(), menu.BACK)
+        call_cli.assert_called_once_with(["login", "--status"], quiet=True, timeout=menu.STATUS_SECONDS)
+
+    def test_google_list_is_live_private_and_follows_selected_proxy(self):
+        sample = b"demo-high    Demo (High)\r\ndemo-low    Demo (Low)\r\n"
+        with (patch.object(self.session, "prepare"),
+              patch.dict(os.environ, {"HTTP_PROXY": "bad", "OPENAI_API_KEY": "not-sent"}),
+              patch.object(menu.subprocess, "run", return_value=Mock(returncode=0, stdout=sample)) as run):
+            self.session.prefs = menu.Preferences(proxy="http://127.0.0.1:1080")
+            groups = self.session.available_models()
+            self.assertEqual(groups, {("demo", "Demo"): {"high": "demo-high", "low": "demo-low"}})
+            self.assertEqual(run.call_args.args[0], [str(self.session.exe), "models"])
+            opts = run.call_args.kwargs
+            self.assertEqual(opts["env"]["HTTP_PROXY"], self.session.prefs.proxy)
+            self.assertNotIn("OPENAI_API_KEY", opts["env"])
+            self.assertEqual(opts["cwd"], self.work)
+            self.assertEqual(opts["stdin"], opts["stderr"])
+            self.assertEqual(opts["stderr"], subprocess.DEVNULL)
+            self.assertEqual(opts["timeout"], menu.STATUS_SECONDS)
+            self.assertFalse(opts.get("shell"))
+
+    def test_select_proxy_model_and_tier_restart_without_manual_input(self):
+        listing = menu.model_groups("demo-high   Demo (High)\ndemo-low    Demo (Low)\nsingle    Single\n")
+        with (patch.object(self.session, "native", return_value=0),
+              patch.object(self.session, "available_models", return_value=listing),
+              patch("builtins.input", side_effect=["1", "2", "", "2", "2", "2", "3", "2", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        restored = menu.Session(self.root, self.home, self.work)
+        self.assertEqual(restored.prefs, menu.Preferences("demo-high", "", "plan", "http://127.0.0.1:1080"))
+        self.assertIn("较快 (low)", self.output.getvalue())
+        self.assertNotIn("xhigh", self.output.getvalue())
+        with (patch.object(restored, "native", return_value=0) as run,
+              patch.object(restored, "available_models", return_value=listing),
+              patch("builtins.input", side_effect=AssertionError)):
+            self.assertEqual(restored.guided(), 0)
+        run.assert_called_with(["--sandbox", "--model", "demo-high", "--mode", "plan"])
+
+    def test_model_choices_never_invent_variants_and_never_send_a_prompt(self):
+        listing = menu.model_groups("\x1b[32mdemo-max\x1b[0m    Demo (Max)\nsolo    Single\n"
+                                    "router-fast    Router (Fast)\nother-high     Other\n")
+        for number, expected in enumerate(("", "demo-max", "solo", "router-fast", "other-high"), 1):
+            with (self.subTest(slug=expected), patch("builtins.input", side_effect=[str(number)]),
+                  patch.object(self.session, "available_models", return_value=listing)):
+                self.assertEqual(self.session.model_choice(), expected)
+        self.assertFalse(menu.model_groups("--help Bad\nbad! Bad\nline Text\x1b[2J\nhttps://example.invalid login"))
+        self.assertFalse(menu.model_groups("x Title\nx Other\n"))
+        self.assertFalse(menu.model_groups("".join(f"x{i} Title\n" for i in range(257))))
+
+    def test_model_failure_or_legacy_conflict_never_replays_broken_arguments(self):
+        for reply in (Mock(returncode=1, stdout=b"private details"),
+                      Mock(returncode=0, stdout=b"invalid\xff"),
+                      Mock(returncode=0, stdout=b"x-high  X (High)"),
+                      subprocess.TimeoutExpired("models", 20), OSError("not available")):
+            with (self.subTest(reply=reply), patch.object(self.session, "prepare"),
+                  patch.object(self.session, "native", return_value=0) as run,
+                  patch.object(menu.subprocess, "run", side_effect=[reply]),
+                  patch("builtins.input", side_effect=AssertionError)):
+                self.session.prefs = menu.Preferences("x-high", "low")
+                self.assertEqual(self.session.guided(), 0)
+                run.assert_called_with(["--sandbox"])
+        self.assertNotIn("private details", self.output.getvalue())
+        self.assertEqual(menu.session_args(["--effort", "high"], menu.Preferences("demo-low")),
+                         ["--sandbox", "--effort", "high"])
+        self.assertEqual(menu.session_args(["--model=z"], menu.Preferences("demo", "high")),
+                         ["--sandbox", "--model=z"])
+
+    def test_proxy_custom_port_url_cancel_and_disable(self):
+        for inputs, expected in ((["2", "65536", "7890"], "http://127.0.0.1:7890"),
+                                 (["2", "socks5://127.0.0.1:1080"], "socks5://127.0.0.1:1080"),
+                                 (["2", "http://u:p@localhost:90", "localhost:9000"], "http://localhost:9000"),
+                                 (["1"], "")):
+            with self.subTest(expected=expected), patch("builtins.input", side_effect=inputs):
+                self.assertEqual(self.session.proxy_choice(), expected)
+        with patch("builtins.input", side_effect=["1", "2", "0", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertFalse(self.session.config.exists())
+        self.assertNotIn("u:p@", self.output.getvalue())
+
+    def test_failed_tui_returns_to_settings_without_restarting_or_forgetting_login(self):
+        with (patch.object(self.session, "native", side_effect=[0, 3]) as run,
+              patch("builtins.input", side_effect=["0"])):
+            self.assertEqual(self.session.guided(), menu.BACK)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("Google 设置", self.output.getvalue())
+
+    def test_invalid_preferences_are_distinct_from_unsafe_paths(self):
+        for contents in (b"{", b'{"effort": "wrong"}', b'{"model": 3}'):
+            self.session.config.write_bytes(contents)
+            with self.assertRaises(menu.InvalidPreferences):
+                menu.Session(self.root, self.home, self.work)
+            temp = menu.Session(self.root, self.home, self.work, temporary=True)
+            temp.save(menu.Preferences(proxy="http://localhost:1080"))
+            self.assertEqual(self.session.config.read_bytes(), contents)
+        self.session.config.unlink()
+        self.session.config.mkdir()
+        with self.assertRaises(menu.PortableError) as error:
+            menu.Session(self.root, self.home, self.work)
+        self.assertNotIsInstance(error.exception, menu.InvalidPreferences)
+
+    def test_unicode_vt_and_console_modes_restore_after_ctrl_c(self):
+        kernel = Mock()
+        kernel.GetConsoleCP.return_value = 936
+        kernel.GetConsoleOutputCP.return_value = 950
+        def get_mode(handle, ptr):
+            ptr._obj.value = {"in": 7, "out": 2, "err": 3}[handle]
+            return True
+        kernel.GetConsoleMode.side_effect = get_mode
+        with self.assertRaises(KeyboardInterrupt):
+            with menu.console_modes(kernel, ["in", "out", "err"]):
+                kernel.SetConsoleCP.assert_called_once_with(65001)
+                kernel.SetConsoleOutputCP.assert_called_once_with(65001)
+                self.assertEqual(kernel.SetConsoleMode.call_args_list, [call("out", 7), call("err", 7)])
+                raise KeyboardInterrupt
+        kernel.SetConsoleCP.assert_called_with(936)
+        kernel.SetConsoleOutputCP.assert_called_with(950)
+        self.assertEqual(kernel.SetConsoleMode.call_args_list[-3:], [call("err", 3), call("out", 2), call("in", 7)])
+
+
     def test_cold_menu_and_navigation_do_not_download(self):
         with patch.object(self.session, "prepare", side_effect=AssertionError), patch("builtins.input", return_value="0"):
             self.assertEqual(self.session.menu(), 80)

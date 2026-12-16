@@ -71,7 +71,7 @@ jobs:
           .\tool\python\python.exe -I -B -X utf8 tests/test_pdf_library.py -v @pdfCases
           if ($LASTEXITCODE) { throw 'PDF conversion and ZIP checks failed' }
           $offlineLoginCases = @(
-              'test_browser_login_flow','test_antigravity_core','test_auth_snapshot_type','test_auth_fresh_transition',
+              'test_browser_login_flow','test_antigravity_core','test_startup_model_picker','test_auth_snapshot_type','test_auth_fresh_transition',
               'test_login_json_containers','test_login_result_consistency','test_login_input_errors','test_login_refresh_quota',
               'test_login_cache_replay','test_auth_credential_structure','test_login_scan_state'
           )
@@ -176,7 +176,11 @@ jobs:
       - name: Verify packaged cleanup and opt-in isolation BATs
         if: always() && steps.native.outcome == 'success'
         timeout-minutes: 8
-        run: python -X utf8 ci/ai-windows/auxiliary.py
+        run: |
+          python -X utf8 ci/ai-windows/auxiliary.py
+          if ($LASTEXITCODE) { throw 'Package auxiliary checks failed' }
+          python -X utf8 ci/ai-windows/google-proxy.py --settings-only
+          if ($LASTEXITCODE) { throw 'Google terminal regression failed' }
       - name: Verify pinned native CLI model schema and feature compatibility
         if: always() && steps.smoke.outcome == 'success'
         timeout-minutes: 4

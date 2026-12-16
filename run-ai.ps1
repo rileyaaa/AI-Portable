@@ -9,11 +9,13 @@ if ($picker) {
         Write-Host "`n========== AI Portable =========="
         Write-Host '[1] OpenAI Codex'
         Write-Host '[2] Google Antigravity'
+        Write-Host '[G] Google 设置与历史会话'
         Write-Host '[0] 退出'
         $answer = Read-Host '请选择'
         if ($null -eq $answer -or $answer -eq '0') { exit 0 }
-    } until ($answer -in @('1','2'))
-    if ($answer -eq '2') { $provider = 'antigravity' }
+    } until ($answer -in @('1','2','G'))
+    if ($answer -in @('2','G')) { $provider = 'antigravity' }
+    if ($answer -eq 'G') { $forward = @('--antigravity-menu') }
 } elseif ($forward[0] -in @('--codex','--antigravity')) {
     $provider = $forward[0].Substring(2).ToLowerInvariant()
     $forward = @($forward | Select-Object -Skip 1)
@@ -24,5 +26,6 @@ if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileA
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
 $global:LASTEXITCODE = 0
 & $adapter @forward
-if ($LASTEXITCODE -eq 80 -and !$picker -and !$forward.Count) { exit 0 }
+$googleMenu = $provider -eq 'antigravity' -and $forward.Count -eq 1 -and $forward[0] -ceq '--antigravity-menu'
+if ($LASTEXITCODE -eq 80 -and !$picker -and (!$forward.Count -or $googleMenu)) { exit 0 }
 exit $LASTEXITCODE

@@ -25,6 +25,7 @@ class Dispatcher(unittest.TestCase):
                 "$record = @{provider='" + name + "'; argv=@($args)}\n"
                 "[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'seen.json'), "
                 "(ConvertTo-Json -InputObject $record -Compress))\n"
+                "if ($args.Count -eq 1 -and $args[0] -eq '--antigravity-menu') { exit 80 }; "
                 "if ($args.Count) { exit 17 }; exit 80\n", encoding="utf-8-sig")
 
     def invoke(self, *args, feed="", cwd=None, env=None):
@@ -88,6 +89,13 @@ if ($parts.Count -ne 2) { throw 'Unexpected PATH construction' }
         for name, key in (("codex", "1"), ("antigravity", "2")):
             self.assertEqual(self.invoke(feed="9\n" + key + "\n"), (80, dict(provider=name, argv=[])))
             self.assertEqual(self.invoke("--" + name), (0, dict(provider=name, argv=[])))
+
+    def test_google_quick_settings_leave_ordinary_start_and_codex_alone(self):
+        for key in ("G", "g"):
+            self.assertEqual(self.invoke(feed=key+"\n"),
+                             (80, dict(provider="antigravity", argv=["--antigravity-menu"])))
+        self.assertEqual(self.invoke("--antigravity", "--antigravity-menu"),
+                         (0, dict(provider="antigravity", argv=["--antigravity-menu"])))
 
     def test_only_the_first_selector_routes(self):
         for flags, provider in (([], "codex"), (["--codex"], "codex"), (["--antigravity"], "antigravity")):

@@ -26,7 +26,7 @@
 
 本分支生成 `AI-Portable-r1-windows-x64.zip` 开发工件。r1 是便携包修订号。下方历史 Release 只含 Codex，尚未发布双核心正式版。请解压到新的本地 NTFS 目录，保留完整目录结构。
 
-双击 **启动AI.bat**，按 **1** 使用原 Codex 菜单，按 **2** 进入 Google Antigravity，按 **0** 退出。两个二级菜单的首屏可按 0 返回。再双击一次即可用另一核心，各自保留一个实例。两个窗口共享 `work`，可分别打开不同项目。同时编辑同一文件请自行协调，历史会话不会跨核心复制。
+双击 **启动AI.bat**，按 **1** 使用原 Codex 菜单，按 **2** 直接进入 Google Antigravity，按 **G** 单独调整 Google 设置，按 **0** 退出。再双击一次即可用另一核心，各自保留一个实例。两个窗口共享 `work`，可分别打开不同项目。同时编辑同一文件请自行协调，历史会话不会跨核心复制。
 
 | 任务 | 命令 |
 | --- | --- |
@@ -44,7 +44,12 @@
 
 完整开发包已内置 `cores/antigravity/agy.exe`。启动只做[固定 SHA-512 校验](cores/antigravity/antigravity-core.json)，无需另行下载程序。缺失或损坏时停止，请重新解压完整包。官方账号登录及在线模型仍需联网。从源码构建需完整检出 Git LFS，详见 [开发说明](https://github.com/rileyaaa/Portable/blob/main/DEVELOPMENT.md)。
 
-菜单 1 开始，2 继续，3 列出会话，4 手动登录，5 查状态，6 切换账号，7 退出账号，8 设置模型、思考等级及运行模式，9 设置代理，W 选择或创建 work 下的项目目录，I 检查环境。已保存的工作目录失效时，检查和会话会先提示按 W 重选，不会自动切换到 work 根目录或要求重新授权。模型按 Google 账号可用名称填写，留空使用官方默认。启动请求官方 `--sandbox`，实际权限由 CLI 和 Windows 决定。Google 代理也传给授权的任务子进程，自动化浏览器支持 HTTP、HTTPS 和 SOCKS5；HTTPS 和 SOCKS5 代理地址不接受用户名或密码。代理与偏好写入 `antigravity/home/menu.json`。仅提供 Google 官方账号，未接入 API、第三方网关或导入账号。
+交互终端选 **2** 即按官方登录状态进入会话。未登录才手动授权；状态不明、启动失败时返回设置，不自动退出账号或无限重试。BAT 和 PowerShell 负责选择和隔离，包内 Python 直接启动 `agy.exe`，不是把提示词交给 cmd。终端临时启用 UTF-8 与虚拟终端控制，退出恢复；不支持这些能力时建议改用 Windows Terminal。
+
+- **G → 1**：关闭或开启本地代理，默认地址为 `http://127.0.0.1:1080`。可只填端口、主机:端口或完整 HTTP / HTTPS / SOCKS5 地址，不接受账号密码。若登录需要代理可在首次授权前设置。
+- **G → 2**：用官方 [agy models](https://antigravity.google/docs/cli/headless/) 查询当前账号可选项；按编号选择模型和实际列出的思考档位，不用查找或手填模型名称。独立型号直接选择，不虚构档位。模型有变或未能确认时，本次不套用旧选项。选「沿用官方设置」后也可在官方界面用 `/model` 或 `/effort`。
+- **G → 3**：执行模式。启动请求官方 `--sandbox`，实际权限由 CLI、账号和 Windows 决定。**G → 4**：继续上次、账号管理、工作目录和离线检查；可在官方界面用 `/resume` 选历史会话。已保存的工作目录失效时按 W 重选，不自动切换至 work 根目录。
+- G 中按回车开始，0 返回。设置保存于 `antigravity/home/menu.json`；文件内容异常时可明确选择仅本次临时默认值，不覆盖损坏文件。可用 `启动AI.bat --antigravity --antigravity-menu` 单独打开设置。仅 Google 官方账号，不接 API、第三方网关或导入账号。
 
 Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。`--add-dir` 使用当前工作项目下已存在的相对目录，`--settings` 和 `--log-file` 使用该项目内的相对文件名。`--settings` 也接受单次界面显示设置：将参数与 JSON 对象分开传递，避免 PowerShell 把冒号拆成参数。只允许 `colorScheme`、`altScreenMode`、`verbosity`、`runningLightSpeed`、`showTips`、`showFeedbackSurvey` 和 `usageIndicators`，不用于导入账号或修改权限。`--json-schema` 可以是内联 JSON Schema 或项目内已有的相对文件。启动时检查 Google 个人目录中的链接。工作目录、账号配置和日志请勿用联接或硬链接指向包外。代理仅用于 CLI 及支持该设置的子程序，手动授权网页使用你所选浏览器自己的网络设置。关闭代理会清除继承的代理变量。
 
@@ -79,7 +84,7 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 1. 解压到独立目录，例如 `D:\Codex` 或 `E:\Tools\Codex Portable`。不要从压缩包、网络盘或 symlink/junction 路径运行。
 2. 保留清单中的六个运行文件：`cores/codex/` 内的主客户端、Code Mode Host、两个沙箱助手、`codex-package.json` 和 `codex-path/rg.exe`，以及布局所需的 `codex-resources` 目录，不要只复制两个 EXE。
 3. 按下文配置认证方式。使用自定义 API 时，需要接口地址、Key 和上游实际支持的模型名；官方账号可在启动菜单选择账号 JSON 或手动网页授权。 有 Key 的自订端点必须走 HTTPS；HTTP 仅限 127.0.0.1 和 ::1 两个本机回环 IP。不要在 URL 中放入账号密码或查询参数。
-4. 双击 `启动AI.bat`，选择 1 后按菜单选择登录、思考等级、网络和代理。默认工作目录为包内 `work`。
+4. 双击 `启动AI.bat`，选择 1。API 与账号 JSON 登录沿用包内已配置的 `CODEX_MODEL`（`env.ps1`，可用 `env.local.ps1` 覆盖），不再问模型。官方账号及设备码可选择使用配置值，或从 Codex 内置目录按编号选择；未配置时直接读官方目录，目录不可用时走 Codex 自己的默认值。然后照常选择思考强度、联网和代理。默认工作目录为包内 `work`。
 
 日常启动、隔离检查和清理缓存都通过对应的 BAT 进入。BAT 会在创建运行目录前检查包根祖先，并在启动 PowerShell 前重定向用户目录与缓存；直接执行 `powershell -File ...` 可能在项目脚本接管前使用宿主缓存。
 
