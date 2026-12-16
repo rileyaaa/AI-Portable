@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "a190e38b6a4129728142b0b8f510da476fa08dd2403eb7961e961caf64486f01"
-CLEANER_SHA256 = "3c9cadc02cee747c10e4261685b00935541dd74f57c35468178f15ea081b8dde"
+TREE_SHA256 = "7c4e9f70fbdcb5d04e7d1650205e2d3db7ccc615807ac30aee80f6687f5bf094"
+CLEANER_SHA256 = "1d5453541e9a9b04c51655b7ff09e916a3a2bbc45952f30fe5ec4cf1022ddff5"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
@@ -32,12 +32,12 @@ CHUNK = 1 << 20
 OVERLAY = {
     "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
     "login-json.ps1": ("login-json.ps1", "f26c4c63297605049178b86b2172538fe1788c90"),
-    "run-ai.ps1": ("run-ai.ps1", "7ca1e0d223e2a71b3dbb89fc46a41f9ad3d8efbf"),
+    "run-ai.ps1": ("run-ai.ps1", "23fcf3ebb25b00935fbdf6a04240d827f270b107"),
     "run-antigravity.ps1": ("run-antigravity.ps1", "2ccf20621a1b1861d35b8a608aa4444789307115"),
     "run-codex.ps1": ("run-codex.ps1", "80f9c1c36d649de2f8b87ff8d624a35f5976cd59"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
-    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "a46b89cd68ebcb643e98835dcc742efa36aafc35"),
-    "tool/portable-reset.py": ("tool/portable-reset.py", "0da54b27b224e2e24aa784632108f25035e15faa"),
+    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "78138db51685787809b6026b4c98d431fdec168a"),
+    "tool/portable-reset.py": ("tool/portable-reset.py", "ca9dd2f887acfaa0674a9071e938f7400980a006"),
 }
 
 
@@ -207,10 +207,102 @@ def windows_test(root, host, files):
           flush=True)
 
 
+def windows_handoff(root, host, files):
+    # Current, complete package with both actual pinned cores. These are
+    # authorization-before-credentials tests only: never open a browser, retain
+    # raw URLs, feed a code, submit a prompt or simulate signed-in credentials.
+    import runpy
+    import tomllib
+
+    helpers = runpy.run_path(str(SOURCE / "ci/ai-windows/public-launchers.py"))
+    probes = runpy.run_path(str(SOURCE / "ci/ai-windows/login-probe.py"))
+    codex_helper = runpy.run_path(str(root / "tool/codex-manual-login.py"))
+    Console, held = helpers["Console"], helpers["held"]
+    env = helpers["fixture_environment"](host)
+    env.pop("OPENAI_API_KEY", None)
+    env.update(HTTPS_PROXY="http://127.0.0.1:1", ALL_PROXY="http://127.0.0.1:1")
+    gd = root / "antigravity/home"
+    gd.mkdir(parents=True, exist_ok=True)
+    settings = gd / "menu.json"
+    initial = b'{"model":"","effort":"","mode":"","proxy":"http://127.0.0.1:1","workspace":".","screen":"default"}'
+    settings.write_bytes(initial)
+    opaque = gd / ".gemini/antigravity-cli/antigravity-oauth-token"
+    opaque.parent.mkdir(parents=True)
+    malformed_fixture = b"[broken local state placeholder; no credential"
+    opaque.write_bytes(malformed_fixture)
+    codex_lock = root / ".codex-portable.instance.lock"
+    google_lock = root / ".antigravity.instance.lock"
+    with Console(root, env, columns=256, codepage=65001) as codex:
+        codex.need("AI Portable")
+        codex.send("1")
+        codex.need("请选择登录方式", timeout=90)
+        codex.send("3")
+        codex.need("是否使用設定檔模型")
+        codex.send("2")
+        codex.need("請選擇模型 (")
+        codex.send("0")  # True upstream default, not the old configured slug or effort.
+        codex.need("请选择联网")
+        codex.send("1")
+        codex.need("请选择是否走本地代理")
+        codex.send("1")
+        _, sign_in = codex.need_one(["等待官方本机回调"], timeout=90)
+        check(probes["has_codex_signin_url"](sign_in, codex_helper), "actual Codex manual URL missing")
+        log_config = tomllib.loads((root / "home/config.toml").read_text(encoding="utf-8"))
+        check("model" not in log_config and "model_reasoning_effort" not in log_config,
+              "official default was overwritten by the generated config")
+        check(held(codex_lock), "actual Codex lock not held")
+        with Console(root, env, columns=256, codepage=950) as google:
+            google.need("AI Portable")
+            google.send("2")
+            google.need("[AGY-AUTH-STATUS]")
+            google.need("Google 设置")
+            check(held(google_lock) and held(codex_lock), "different providers must not share an exclusive lock")
+            check(b"https://accounts.google.com/" not in google.text and opaque.read_bytes() == malformed_fixture and
+                  settings.read_bytes() == initial, "protected unknown Google state was changed or re-authorized")
+            google.send("0")
+            google.need("AI Portable")
+            google.send("0")
+            google.finish()
+        check(not held(google_lock) and held(codex_lock), "leaving Google settings affected Codex")
+        opaque.unlink()  # This test owns the inert placeholder; never touch a user's state.
+        print("PASS full Windows package: unknown Google state stays intact and does not block Codex; Codex official default omits model and effort", flush=True)
+
+        with Console(root, env, columns=512, codepage=950) as google:
+            google.need("AI Portable")
+            google.send("2")
+            google.need("复制下方完整网址")
+            google.need_google_link(probes["has_google_signin_url"])
+            check(held(google_lock) and held(codex_lock), "original programs not concurrently in pre-auth")
+            with codex.cv:
+                codex.mark = len(codex.text)
+            os.write(codex.keys, b"q")
+            codex.need("已取消官方账号登录")
+            codex.need("AI Portable")
+            check(not held(codex_lock) and held(google_lock), "cancelling Codex affected the waiting Google program")
+            codex.send("0")
+            codex.finish()
+            cancelled = google.interrupt_manual_login()
+            check(cancelled == "adapter cancel receipt", "Google did not report cancellation")
+        print("PASS full Windows package: original healthy Google and Codex reach manual authorization in independent windows; cancellation remains isolated", flush=True)
+
+    # The waiting Google process has been closed via its own disposable console.
+    until = time.monotonic() + 10
+    while held(google_lock) and time.monotonic() < until:
+        time.sleep(.1)
+    check(not held(google_lock) and not held(codex_lock) and settings.read_bytes() == initial,
+          "provider cleanup changed settings or retained a lock")
+    check(not list(gd.rglob("*oauth-token*")) and
+          not any((root / name).exists() for name in ("home/auth.json", "home/auth-browser.json", "home/auth-account-json.json")),
+          "pre-auth test produced actual credential files")
+    check(not list(host.iterdir()), "full package wrote outside to inherited synthetic host paths")
+    assert_unchanged(root, files)
+    print("PASS full Windows handoff: all 8723 shipped contents unchanged; no account state, no private input or model response", flush=True)
+
+
 def main():
     hosted = os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true"
     if hosted:
-        check(len(sys.argv) == 1, "hosted lane must use the pinned original public release")
+        check(sys.argv[1:] in ([], ["--handoff"]), "hosted lane must use the pinned original public release")
     else:
         check(os.name != "nt" and len(sys.argv) == 2, "local staging-only proof requires an existing public archive")
     with tempfile.TemporaryDirectory(prefix="portable-public-tree-", dir=os.environ.get("RUNNER_TEMP")) as owned:
@@ -224,7 +316,7 @@ def main():
             baseline = Path(sys.argv[1]).resolve()
         files = stage_tree(baseline, root)
         if hosted:
-            windows_test(root, host, files)
+            (windows_handoff if sys.argv[1:] == ["--handoff"] else windows_test)(root, host, files)
         else:
             assert_unchanged(root, files)
             print("PASS local staging tests only; no Windows programs invoked", flush=True)
