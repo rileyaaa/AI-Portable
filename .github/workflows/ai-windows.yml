@@ -261,6 +261,10 @@ jobs:
             /tool/package-release.py
             /ci/ai-release/inventory.sha256
             /ci/ai-windows/portable-shortcut-path.py
+            /ci/ai-windows/google-official-clipboard-input.py
+            /ci/ai-windows/google-native-window-close-reopen.py
+            /ci/ai-windows/google-manual-login-eof-cancel.py
+            /ci/ai-windows/google-native-preauth-key-repaint.py
             /ci/ai-windows/portable-cross-volume.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
@@ -476,6 +480,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-retry-rejected-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-retry-rejected.py
             if ($LASTEXITCODE) { throw 'Pinned Google manual retry or cancellation did not recover' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-official-clipboard-1250-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-official-clipboard-input.py
+            if ($LASTEXITCODE) { throw 'Owned native Google clipboard probe failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
