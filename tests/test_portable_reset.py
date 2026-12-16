@@ -243,6 +243,69 @@ class TestReset(unittest.TestCase):
             self.invoke(["RESET"])
         self.assertEqual(before, self.snapshot())
 
+    def old_agy_log(self):
+        profile = (self.root / AGY).parent
+        logs = profile / "log"
+        logs.mkdir(parents=True, exist_ok=True)
+        target = logs / "cli-20261008_121314.log"
+        return profile, target
+
+    def test_old_agy_log_in_preview_and_reset_never_needs_provider_start(self):
+        profile, log = self.old_agy_log()
+        log.write_bytes(b"an old Google CLI log")
+        live, expired = profile / "cli.log", profile / "cli.log.tmp"
+        live.symlink_to(Path("log") / log.name)
+        expired.symlink_to(Path("log/cli-20261007_010203.log"))
+        self.put(AGY, b"inert Google state; not a credential")
+        self.put("home/auth-browser.json", b"inert Codex state; not a credential")
+        self.put("env.ps1", b"# user settings")
+        for answer, opts in (((), {"--preview"}), (("",), ALL)):
+            preview = self.invoke(answer, opts)
+            self.assertIn("cli.log'", preview)
+            self.assertIn("cli.log.tmp'", preview)
+            self.assertTrue(live.is_symlink() and expired.is_symlink())
+            self.assertEqual(log.read_bytes(), b"an old Google CLI log")
+            self.assertTrue((self.root / "tmp/a").exists())
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"]))
+        self.assertFalse(live.is_symlink() or expired.is_symlink() or log.exists())
+        self.assertFalse((self.root / "tmp/a").exists())
+        self.assertEqual((self.root / AGY).read_bytes(), b"inert Google state; not a credential")
+        self.assertEqual((self.root / "home/auth-browser.json").read_bytes(), b"inert Codex state; not a credential")
+        self.assertEqual((self.root / "env.ps1").read_bytes(), b"# user settings")
+
+    def test_other_log_links_still_stop_before_cleanup(self):
+        profile, log = self.old_agy_log()
+        log.write_bytes(b"ordinary local log")
+        outside = self.outside / "guest.log"
+        outside.write_bytes(b"outside contents")
+        for leaf, destination in (("cli.log", Path("log/undated.log")),
+                                  ("cli.log", outside),
+                                  ("latest.log", Path("log") / log.name)):
+            with self.subTest(leaf=leaf, destination=destination):
+                link = profile / leaf
+                link.symlink_to(destination)
+                try:
+                    with self.assertRaises(clean.Stop):
+                        self.invoke(["RESET"])
+                    self.assertTrue(link.is_symlink())
+                    self.assertTrue((self.root / "tmp/a").exists())
+                    self.assertEqual(outside.read_bytes(), b"outside contents")
+                finally:
+                    link.unlink()
+
+    def test_changed_old_log_alias_is_not_deleted_after_preview(self):
+        profile, log = self.old_agy_log()
+        link = profile / "cli.log"
+        link.symlink_to(Path("log") / log.name)
+        def change_during_confirmation():
+            link.unlink()
+            link.symlink_to(Path("log/cli-20261007_010203.log"))
+            yield "RESET"
+        with self.assertRaisesRegex(clean.Stop, "预览后文件已变化"):
+            self.invoke(change_during_confirmation())
+        self.assertTrue(link.is_symlink())
+        self.assertTrue((self.root / "tmp/a").exists())
+
     def test_hardlink_rejected(self):
         source = self.outside / "external"
         source.write_bytes(b"outside")

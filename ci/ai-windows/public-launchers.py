@@ -395,6 +395,8 @@ def attached(codepage):
         argv = [str(CMD), "/d", "/v:off", "/c"]
         if os.environ.pop("AI_PUBLIC_MIXED_RESET", "") == "1":
             argv.extend(("清理缓存.bat", "-InteractiveMode", "-PreserveWork", "-CleanSkills"))
+        elif os.environ.pop("AI_PUBLIC_OLD_AGY_LOG_RESET", "") == "1":
+            argv.extend(("清理缓存.bat", "-PreserveWork", "-PreservePlugins", "-PreserveSkills"))
         else:
             argv.append("启动AI.bat")
             if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
@@ -822,10 +824,9 @@ def model_catalog_unavailable(root, host):
           "the model and thinking level; offline provider fixture", flush=True)
 
 
-def verify_mixed_reset(root, host):
+def stage_public_cleaner(root):
     # A disposable package, not the distributable archive: stage its real
     # BAT/PS/Python reset sources and a copy of the runner's Python runtime.
-    env = fixture_environment(host)
     files = {}
 
     def put(name, data):
@@ -869,7 +870,12 @@ def verify_mixed_reset(root, host):
     cleaner = cleaner.replace("# @@BOOTSTRAP@@", bootstrap)
     cleaner = cleaner.replace("@@FACTORY_DATA@@", base64.b64encode(raw).decode("ascii"))
     (root / "清理缓存.ps1").write_bytes(cleaner.replace("\n", "\r\n").encode("utf-8-sig"))
+    return put
 
+
+def verify_mixed_reset(root, host):
+    env = fixture_environment(host)
+    put = stage_public_cleaner(root)
     work = put("work/project/note.txt", b"work explicitly protected")
     plugin = put("home/plugins/sample.txt", b"keep via interactive response")
     custom = put("home/skills/user-made/SKILL.md", b"selected for cleaning")
@@ -901,6 +907,50 @@ def verify_mixed_reset(root, host):
     check(not list(host.iterdir()), "reset modified the synthetic host profile")
     print("PASS actual Windows cleanup BAT: mixed retention/clean flags select only undecided plugins; "
           "explicit RESET preserves work and credentials, removes cache and restores skills", flush=True)
+
+
+def verify_old_agy_log_reset(root, host):
+    put = stage_public_cleaner(root)
+    private = "antigravity/home/.gemini/antigravity-cli/"
+    dated = put(private + "log/cli-20261008_121314.log", b"old ordinary CLI log")
+    alias = dated.parent.parent / "cli.log"
+    dangling = dated.parent.parent / "cli.log.tmp"
+    alias.symlink_to(Path("log") / dated.name)
+    dangling.symlink_to(Path("log/cli-20261007_010203.log"))
+    check(alias.is_symlink() and alias.is_file() and dangling.is_symlink() and not dangling.exists(),
+          "NTFS fixtures must include live and dangling file symlinks")
+    google = put(private + "antigravity-oauth-token", b"not a credential: Google fixture")
+    codex = put("home/auth-browser.json", b"not a credential: Codex fixture")
+    user_script = put("tmp/user.ps1", b"# User-maintained PowerShell script")
+    tmp = put("tmp/new-cache.bin", b"ordinary temporary data")
+    outer = host / "untouched.txt"
+    outer.write_bytes(b"sibling disposable sentinel")
+    unrelated = alias.with_name("another.log")
+    unrelated.symlink_to(Path("log") / dated.name)
+    env = fixture_environment(host)
+    bad = subprocess.run([str(CMD), "/d", "/v:off", "/c", "清理缓存.bat", "-WhatIf"],
+                         cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+    check(bad.returncode != 0 and b"CLEANUP_STOPPED" in bad.stdout + bad.stderr and
+          unrelated.is_symlink() and tmp.is_file(),
+          "unrelated file symlink must still stop the full reset before deletion")
+    unrelated.unlink()
+    with Console(root, dict(env, AI_PUBLIC_OLD_AGY_LOG_RESET="1"), columns=110, codepage=936) as terminal:
+        terminal.need("CLEANUP_PREVIEW")
+        terminal.need("cli.log.tmp")
+        terminal.need("输入 RESET")
+        check(alias.is_symlink() and dangling.is_symlink() and dated.is_file() and tmp.is_file(),
+              "known log aliases or ordinary cache were mutated before confirmation")
+        terminal.send("RESET")
+        terminal.need("CLEANUP_RESET_OK")
+        terminal.finish()
+    check(not (alias.is_symlink() or dangling.is_symlink() or dated.exists() or tmp.exists()),
+          "confirmed NTFS reset left the known old log aliases or ordinary cache")
+    check(google.read_bytes() == b"not a credential: Google fixture" and
+          codex.read_bytes() == b"not a credential: Codex fixture" and
+          user_script.read_bytes() == b"# User-maintained PowerShell script" and
+          list(host.iterdir()) == [outer] and outer.read_bytes() == b"sibling disposable sentinel",
+          "reset modified protected files or sibling directory")
+    print("PASS Windows cleanup BAT: unrelated NTFS link still rejected; live/dangling known agy log links and cache removed only after RESET; login and PS1 files kept")
 
 
 def official_damaged_google_state(root, host):
@@ -1936,6 +1986,13 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             verify_mixed_reset(root, host)
+    elif sys.argv[1:] == ["--old-agy-log-reset"]:
+        with tempfile.TemporaryDirectory(prefix="portable-old-logs-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
+            folder = Path(sandbox).resolve()
+            root, host = folder / "AI 日誌驗收", folder / "untouched-host"
+            root.mkdir()
+            host.mkdir()
+            verify_old_agy_log_reset(root, host)
     elif sys.argv[1:] == ["--official-short-path-system-temp"]:
         check(os.environ.get("GITHUB_ACTIONS") == "true", "disposable hosted Windows only")
         system_temp = Path(os.environ["LOCALAPPDATA"]) / "Temp"

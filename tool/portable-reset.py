@@ -26,6 +26,8 @@ AUTH.update(GEMINI + stem + suffix
             for suffix in ("", "-unified", "-unified-session"))
 MARK = b"# AI_FACTORY_BASE64:"
 REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
+AGY_LOG_ALIASES = {GEMINI + "antigravity-cli/" + leaf for leaf in ("cli.log", "cli.log.tmp")}
 
 
 class Stop(Exception):
@@ -76,13 +78,27 @@ def check_name(name):
         raise Stop("不安全的路径或设备名。")
 
 
-def status(path):
+def status(path, *, legacy_log_alias=False):
     info = path.lstat()
     directory = stat.S_ISDIR(info.st_mode)
-    if (getattr(info, "st_file_attributes", 0) & REPARSE or
-            not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
+    attrs = getattr(info, "st_file_attributes", 0)
+    snapshot = (directory, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    if (legacy_log_alias and stat.S_ISLNK(info.st_mode) and not attrs & 16
+            and (os.name != "nt" or getattr(info, "st_reparse_tag", 0) == SYMLINK_TAG)):
+        # The old agy CLI created exactly this relative alias to a dated log.
+        # Read its link text only, never resolve it, read it or follow it.
+        raw = os.readlink(path)
+        reference = Path(raw)
+        if (re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", reference.name)
+                and reference == Path("log") / reference.name):
+            return (*snapshot, raw)
+    if (attrs & REPARSE or not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
         raise Stop("检测到链接、联接点、硬链接或特殊文件。")
-    return (directory, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return snapshot
+
+
+def is_legacy_log_snapshot(item):
+    return len(item) == 7
 
 
 def digest(data):
@@ -165,6 +181,7 @@ if os.name == "nt":
         directory = kind == "dir"
         inspect = kind == "verify"
         lock = kind == "lock"
+        log_alias = kind == "legacy-log-alias"
         # Deny rename/delete sharing. Open the link itself; never follow a junction.
         # A brand new exclusive lock is temporary from CreateFileW onward.
         # Never flag a pre-existing lock, even on preview, failure or cancellation.
@@ -180,11 +197,16 @@ if os.name == "nt":
             # BY_HANDLE_FILE_INFORMATION is 13 DWORDs, including the 64-bit NTFS ID.
             fields = (W.DWORD * 13)()
             if (not kernel.GetFileInformationByHandle(handle, C.byref(fields))
-                    or fields[0] & REPARSE or bool(fields[0] & 16) != directory
+                    or bool(fields[0] & REPARSE) != log_alias or bool(fields[0] & 16) != directory
                     or not directory and (fields[10] != 1 or (not inspect and fields[0] & 1))
                     or old and (not old[2] or file_index(handle, fields) != old[2])
                     or lock and (fields[8] or fields[9])):
                 raise Stop("文件已变化、只读、被链接或锁异常。")
+            if log_alias:
+                tag = (W.DWORD * 2)()
+                if (not kernel.GetFileInformationByHandleEx(handle, 9, C.byref(tag), C.sizeof(tag))
+                        or tag[1] != SYMLINK_TAG):
+                    raise Stop("旧日志链接类型已变化，未清理。")
             yield handle
         finally:
             kernel.CloseHandle(handle)
@@ -323,7 +345,7 @@ def walk(root, startup, verify, preserve):
                     raise Stop("大小写冲突或状态锁名称异常。")
                 folded.add(key)
                 path = parent / entry.name
-                item = snapshot[name] = status(path)
+                item = snapshot[name] = status(path, legacy_log_alias=key in AGY_LOG_ALIASES and key not in verify)
                 if item[0]:
                     # A retained group cannot enter the mutation plan. Validate
                     # its root, but do not inspect user-managed contents.
@@ -419,7 +441,7 @@ def parents(root, name, snapshot, create=False):
 
 def unchanged(path, old):
     try:
-        current = status(path)
+        current = status(path, legacy_log_alias=old is not None and is_legacy_log_snapshot(old))
     except FileNotFoundError:
         current = None
     if old != current:
@@ -432,8 +454,15 @@ def apply_plan(root, files, approved):
         # Preflight all affected files (read-only/busy/access denied) before the
         # first mutation. No recursive deletion and no forced unlocks.
         for name in remove + [n for n, _ in restore if n in snapshot]:
-            with parents(root, name, snapshot), win_handle(root / name, "file", snapshot[name]):
-                pass
+            old = snapshot[name]
+            if is_legacy_log_snapshot(old):
+                with parents(root, name, snapshot):
+                    unchanged(root / name, old)
+                    with win_handle(root / name, "legacy-log-alias", old):
+                        pass
+            else:
+                with parents(root, name, snapshot), win_handle(root / name, "file", old):
+                    pass
     for name, source in restore:
         path = root / name
         with parents(root, name, snapshot, create=True):
@@ -460,7 +489,9 @@ def apply_plan(root, files, approved):
             path = root / name
             unchanged(path, snapshot[name])
             if os.name == "nt":
-                with win_handle(path, "file", snapshot[name]) as handle:
+                old = snapshot[name]
+                kind = "legacy-log-alias" if is_legacy_log_snapshot(old) else "file"
+                with win_handle(path, kind, old) as handle:
                     dispose(handle)
             else:
                 path.unlink()
