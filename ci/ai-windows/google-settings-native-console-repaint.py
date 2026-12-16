@@ -15,6 +15,10 @@ HERE = Path(__file__).resolve()
 K = c.WinDLL("kernel32", use_last_error=True)
 H = wt.HANDLE
 K.WriteConsoleInputW.restype = wt.BOOL
+K.GetConsoleWindow.restype = H
+U = c.WinDLL("user32", use_last_error=True)
+U.ShowWindow.argtypes = (H, c.c_int)
+U.IsZoomed.argtypes = (H,)
 
 
 def check(ok, note):
@@ -52,6 +56,9 @@ def inside(root, cp):
     inp = H(msvcrt.get_osfhandle(infd))
     out = H(msvcrt.get_osfhandle(outfd))
     check(K.SetConsoleCP(cp) and K.SetConsoleOutputCP(cp), "initial console codepage")
+    hwnd = K.GetConsoleWindow()
+    check(hwnd, "fixture has no standalone window")
+    U.ShowWindow(hwnd, 5)
     helper["standalone_console_width"](out, 72)
     command = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
     child = subprocess.Popen([str(command), "/d", "/v:off", "/c", "启动AI.bat"], cwd=root,
@@ -60,13 +67,17 @@ def inside(root, cp):
     def press(seq):
         key_string(inp, screen, seq)
 
+    def cols():
+        info = helper["ConsoleInfo"]()
+        check(K.GetConsoleScreenBufferInfo(out, c.byref(info)), "fixture cannot read geometry")
+        return info.window.right - info.window.left + 1
+
     def wait(label, predicate):
         until = time.monotonic() + 22
         while time.monotonic() < until and child.poll() is None:
-            shot = screen["snapshot"](out, helper)
-            body = screen["text_of"](shot)
+            body = helper["visible_console"]().decode("utf-8")
             if predicate(body):
-                return shot, body
+                return cols(), body
             time.sleep(.15)
         raise AssertionError("fixture paint stage missing: " + label)
 
@@ -76,27 +87,35 @@ def inside(root, cp):
         wait("settings", lambda s: "Google 设置" in s and "回车=开始会话" in s)
         press("4\r")
         small, body = wait("small menu", lambda s: "终端显示" in s and "选择 [1] >" in s)
-        check(small[0] == 72 and "\ufffd" not in body, "narrow wrapper cells invalid")
+        check(small == 72 and "\ufffd" not in body, "narrow wrapper cells invalid")
         press("zzzz")
         wait("small literal", lambda s: s.count("zzzz") == 1)
         press("\b" * 4)
         wait("small erase", lambda s: "zzzz" not in s)
-        maxed, method, wide = screen["widen"](out, helper, small[0])
-        check(wide[0] > small[0], "dedicated console failed to widen")
+        U.ShowWindow(hwnd, 3)
+        until = time.monotonic() + 3
+        while cols() <= small and time.monotonic() < until:
+            time.sleep(.1)
+        maxed = bool(U.IsZoomed(hwnd))
+        method = "native-maximize" if cols() > small else "native-width-fallback"
+        if method != "native-maximize":
+            helper["standalone_console_width"](out, 120)
+        wide = cols()
+        check(wide > small, "dedicated console failed to widen")
         big, before = wait("large menu", lambda s: "选择 [1] >" in s)
-        check(big[0] == wide[0] and "\ufffd" not in before, "wide wrapper cells invalid")
+        check(big == wide and "\ufffd" not in before, "wide wrapper cells invalid")
         press("zzzz")
         after, s = wait("large literal", lambda s: "zzzz" in s)
-        check(after[0] == big[0] and s.count("zzzz") == 1, "duplicated or resized ordinary input")
+        check(after == big and s.count("zzzz") == 1, "duplicated or resized ordinary input")
         press("\b" * 4)
         _, clear = wait("large erase", lambda s: "zzzz" not in s)
         press("/")
         after, s = wait("large slash", lambda s: s.count("/") > clear.count("/"))
-        check(after[0] == big[0] and s.count("/") == clear.count("/") + 1 and "\ufffd" not in s,
+        check(after == big and s.count("/") == clear.count("/") + 1 and "\ufffd" not in s,
               "visible slash duplicated or Chinese degraded")
         press("\b")
         wait("large slash erased", lambda s: s.count("/") == clear.count("/"))
-        print(f"WRAPPER_NATIVE_PAINT cp={cp} width={small[0]}->{big[0]} "
+        print(f"WRAPPER_NATIVE_PAINT cp={cp} width={small}->{big} "
               f"action={method} maximized={maxed} ordinary=one slash=one", flush=True)
 
         press("T\r")
@@ -152,9 +171,15 @@ def main():
                         "grow isolated console buffer", "resize isolated console viewport",
                         "resize isolated console buffer", "bounded visible-only window",
                         "duplicated or resized ordinary input", "visible slash duplicated",
-                        "settings exit failed", "host codepage not restored") if tag in failure)
+                        "settings exit failed", "host codepage not restored", "confirm actual standalone width",
+                        "fixture has no standalone window", "fixture cannot read geometry",
+                        "read Windows console geometry", "bounded native screen", "read Windows console characters",
+                        "narrow wrapper cells invalid", "wide wrapper cells invalid") if tag in failure)
             steps = tuple(failure.split("fixture paint stage missing: ")[-1].splitlines()[:1]) if "fixture paint stage missing: " in failure else ()
-            check(proc.returncode == 0 and len(receipts) == 2, f"owned console failed cp={cp}; tags={tags}; phase={steps}")
+            frames = tuple((int(line), name) for line, name in __import__("re").findall(
+                r"line ([0-9]+), in ([a-zA-Z_]+)", failure)[-7:])
+            check(proc.returncode == 0 and len(receipts) == 2,
+                  f"owned console failed cp={cp}; tags={tags}; phase={steps}; frames={frames}")
             check(json.loads(pref.read_bytes()) == {**data, "screen": "default"},
                   "display setting did not persist on its own")
         check(not list(pref.parent.rglob("*oauth-token*")) and not helper["held"](root / ".antigravity.instance.lock"),

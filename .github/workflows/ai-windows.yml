@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-settings-native-console-repaint-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-settings-native-console-repaint-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-settings-native-console-repaint.py
             if ($LASTEXITCODE) { throw 'Physical Windows Google settings console check failed' }
             exit 0
