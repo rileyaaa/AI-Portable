@@ -120,6 +120,10 @@ def verify(root, host, helpers):
             print(f"PASS original native Codex /status reported the configured model; "
                   f"effort shown in field={EFFORT.encode() in actual[0].lower()}; no model turn", flush=True)
 
+            # Pinned Codex StatusView is modal (ListAction::Cancel closes it).
+            # Escape alone must return to the composer before the next slash.
+            os.write(terminal.keys, b"\x1b")
+            time.sleep(0.75)
             native_slash("/quit")
             if helpers["k"].WaitForSingleObject(terminal.proc.process, 22000) == 258:
                 with terminal.cv:
