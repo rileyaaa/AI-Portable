@@ -99,7 +99,9 @@ def attached(cp):
                     "parent_text_visible_at_next_prompt": PRIMARY in resumed,
                     "caller_alt_visible_at_next_prompt": OUTER in resumed,
                     "child_frame_visible_at_next_prompt": ALT in resumed}
-            (folder / "receipt.json").write_text(json.dumps(info, sort_keys=True), encoding="ascii")
+            scratch = folder / "receipt.pending"
+            scratch.write_text(json.dumps(info, sort_keys=True), encoding="ascii")
+            scratch.replace(folder / "receipt.json")
             # Retain the actual externally visible frame while the owner
             # reads the pipe, so an automatic exit sequence cannot mask it.
             until = time.monotonic() + 10

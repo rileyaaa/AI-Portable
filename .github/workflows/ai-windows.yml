@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'windows-conpty-alt-buffer-handoff-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'windows-conpty-alt-buffer-handoff-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-conpty-alternate-handoff.py
             if ($LASTEXITCODE) { throw 'Owned Windows pseudoconsole did not establish its handoff evidence' }
             exit 0
