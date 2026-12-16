@@ -218,8 +218,8 @@ def menu_key(raw):
     # Fold only the single-key menu alphabet and digits produced by Chinese
     # full-width input. Do not change free text, paths or authentication input.
     return raw.strip().translate(str.maketrans(
-        "０１２３４５６７８９ＤｄＩｉＱｑＲｒＴｔＷｗ",
-        "0123456789DdIiQqRrTtWw",
+        "０１２３４５６７８９ＤｄＩｉＭｍＱｑＲｒＴｔＷｗ",
+        "0123456789DdIiMmQqRrTtWw",
     )).lower()
 
 
@@ -1321,6 +1321,8 @@ class Session:
                 print("\nGoogle 设置")
                 print("  [1] 本地代理：" + (self.prefs.proxy or "关闭"))
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
+                if self.prefs.model or self.prefs.effort:
+                    print("  [M] 只恢复官方默认模型与思考强度（无需登录）")
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
                 print("  [4] 更多：历史、账号、终端显示、工作目录、离线检查")
                 if self.unavailable:
@@ -1338,6 +1340,8 @@ class Session:
                 elif action == "d":
                     self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace,
                                           screen=self.prefs.screen))
+                elif action == "m" and (self.prefs.model or self.prefs.effort):
+                    self.save(replace(self.prefs, model="", effort=""))
                 elif action == "1":
                     self.save(replace(self.prefs, proxy=self.proxy_choice()))
                 elif action == "2":

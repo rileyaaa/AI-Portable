@@ -467,6 +467,22 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(new.prefs, menu.Preferences())
         self.assertEqual(token.read_bytes(), b"simulated user state")
 
+    def test_g_can_reset_only_model_and_effort_without_authorizing(self):
+        prefs = menu.Preferences(model="saved-model", effort="high", mode="plan",
+                                 proxy="http://127.0.0.1:11180", screen="default")
+        self.session.save(prefs)
+        with (patch("builtins.input", side_effect=["Ｍ", "0"]),
+              patch.object(self.session, "authorized") as auth,
+              patch.object(self.session, "available_models") as models,
+              patch.object(self.session, "prepare") as core):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        auth.assert_not_called()
+        models.assert_not_called()
+        core.assert_not_called()
+        self.assertEqual(menu.Preferences.read(self.session.config),
+                         menu.replace(prefs, model="", effort=""))
+        self.assertEqual(self.output.getvalue().count("[M]"), 1)
+
     def test_g_save_defaults_after_setting_proxy_does_not_disable_it(self):
         with (patch("builtins.input", side_effect=["1", "2", "", "d", "0"]),
               patch.object(self.session, "native", side_effect=AssertionError("prefs must not require auth"))):
