@@ -18,7 +18,6 @@ import time
 
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[2]
-SSO = ("use advanced sso", "advanced sso", "sso endpoint")
 FIELD = ("sso endpoint:", "sso endpoint url:", "sso endpoint url", "enter the sso endpoint")
 SMALL = "qzxvis"
 WIDE = "mjkt"
@@ -60,12 +59,21 @@ def wait_native(native, win, proc, output, predicate, label):
     raise AssertionError(label)
 
 
-def signature(selector, output, native, win):
+def signature(selector, output, native, win, words):
     page = selector["frame"](output, native, win)
     bands = [(line.casefold(), attrs) for line, attrs in page["signature"] if
-             any(term in line.casefold() for term in SSO)]
-    check(len(bands) == 1, "could not isolate the exact SSO chooser row")
+             any(term in line.casefold() for term in words)]
+    check(len(bands) == 1, "could not isolate the exact named local chooser row")
     return bands[0][1]
+
+
+def down_to(selector, output, keyboard, native, win, words):
+    before = signature(selector, output, native, win, words)
+    selector["pressed"](0x28, keyboard, native)
+    time.sleep(.50)
+    after = signature(selector, output, native, win, words)
+    check(before != after, "named local selection was not positively identified")
+    key(native, keyboard, 0x0D, 0x0D)  # never called in the populated field
 
 
 def visible_count(body, value):
@@ -92,7 +100,8 @@ def owned(root, mode):
                ComSpec=str(system / "cmd.exe"), PATH=str(system), TERM="xterm-256color",
                HOMEDRIVE=paths["HOME"].drive, HOMEPATH=str(paths["HOME"])[2:],
                HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1", ALL_PROXY="http://127.0.0.1:1",
-               AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", AGY_CLI_DISABLE_AUTO_UPDATE="true")
+               AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", AGY_CLI_DISABLE_AUTO_UPDATE="true",
+               SSH_CONNECTION="127.0.0.1 49152 127.0.0.1 22")
     out_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     key_fd = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     output, keyboard = (c.c_void_p(msvcrt.get_osfhandle(fd)) for fd in (out_fd, key_fd))
@@ -107,17 +116,13 @@ def owned(root, mode):
                                      "--log-file", str(paths["TEMP"] / "owned-editor.log")],
                                     cwd=folder, env=env, stdin=key_fd, stdout=out_fd, stderr=out_fd)
             native["wait_prelogin"](proc, output, win)
-            initial = signature(selector, output, native, win)
-            selector["pressed"](0x28, keyboard, native)
-            time.sleep(.45)
-            second = signature(selector, output, native, win)
-            selector["pressed"](0x28, keyboard, native)
-            time.sleep(.45)
-            third = signature(selector, output, native, win)
-            # If the exact known local editor choice cannot be selected
-            # positively, do not press Enter on an unknown auth method.
-            check(initial == second and third != second, "SSO selection not positively identified")
-            key(native, keyboard, 0x0D, 0x0D)  # open an empty local SSO input; sole Enter
+            # In the pinned older CLI, Google documents the advanced SSO
+            # choice inside the Google Cloud sign-in submenu, not at root.
+            down_to(selector, output, keyboard, native, win, ("use a google cloud project",))
+            wait_native(native, win, proc, output,
+                        lambda _, body: "continue with google cloud" in body.casefold()
+                        and "advanced sso" in body.casefold(), "documented Cloud submenu did not appear")
+            down_to(selector, output, keyboard, native, win, ("advanced sso",))
             wait_native(native, win, proc, output, lambda _, body: any(s in body.casefold() for s in FIELD),
                         "native local SSO input was not presented")
             letters(native, keyboard, SMALL)
@@ -171,7 +176,7 @@ def main():
                      if line.startswith("AGY_REAL_PREAUTH_TEXT ")]
             error = run.stderr.decode("utf-8", "replace")
             known = tuple(x for x in (
-                "native keyboard", "exact SSO chooser", "SSO selection not positively",
+                "native keyboard", "exact named local chooser", "named local selection", "documented Cloud submenu",
                 "native local SSO input", "native field did not", "entered text not visible",
                 "must not start any authorization", "shrunk", "credential files", "did not reach its signed-out")
                           if x in error)
