@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-settings-error-before-account-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-settings-error-before-account-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-native-settings-error-visible.py
             if ($LASTEXITCODE) { throw 'Pinned native main settings-error screen observation failed' }
             exit 0

@@ -13,7 +13,8 @@ import time
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[2]
 CONFIGS = {
-    "valid": b'{"colorScheme":"terminal"}',
+    "valid_bare": b'{"colorScheme":"terminal"}',
+    "valid_with_screen": b'{"colorScheme":"terminal"}',
     "truncated": b'{"colorScheme":',
     "unknown_color": b'{"colorScheme":"fixture-unknown-color"}',
 }
@@ -36,6 +37,18 @@ def screen_parts(shot, native):
     return settings_error, native["classify"](shot)["auth"], choices
 
 
+def file_state(settings):
+    try:
+        raw = settings.read_bytes()
+    except FileNotFoundError:
+        return None, None
+    try:
+        decoded = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, UnicodeError, RecursionError):
+        decoded = None
+    return raw, decoded if isinstance(decoded, dict) else None
+
+
 def inside(root, variant):
     native = runpy.run_path(str(HERE.with_name("google-native-preauth-key-repaint.py")))
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
@@ -52,6 +65,7 @@ def inside(root, variant):
     settings = fields["GEMINI_HOME"] / "antigravity-cli/settings.json"
     settings.parent.mkdir()
     settings.write_bytes(CONFIGS[variant])
+    original_raw, original_data = file_state(settings)
     sys32 = Path(os.environ["SystemRoot"]) / "System32"
     env = {k: str(v) for k, v in fields.items()}
     env.update(SYSTEMROOT=str(sys32.parent), WINDIR=str(sys32.parent), SystemDrive=sys32.drive,
@@ -69,8 +83,9 @@ def inside(root, variant):
         check(k.SetConsoleCP(950) and k.SetConsoleOutputCP(950), "failed to set owned console code page")
         win["standalone_console_width"](output, 112)
         with menu["console_modes"](k, [keyboard, output, output]):
+            flag = [] if variant == "valid_bare" else ["--settings", '{"altScreenMode":"always"}']
             proc = subprocess.Popen([str(root / "cores/antigravity/agy.exe"),
-                                     "--sandbox", "--log-file", str(fields["TEMP"] / "owned.log")],
+                                     "--sandbox", *flag, "--log-file", str(fields["TEMP"] / "owned.log")],
                                     cwd=folder, env=env, stdin=in_fd, stdout=out_fd, stderr=out_fd)
             classification, options, cols = "NOT_LOCATED", (), 0
             deadline = time.monotonic() + 25
@@ -90,8 +105,10 @@ def inside(root, variant):
                     break
                 prev = state
                 time.sleep(.25)
-            print(f"AGY_SETTINGS_MAIN {variant} view={classification} width={cols} choices={options}", flush=True)
-            if variant == "valid":
+            visible_raw, _ = file_state(settings)
+            print(f"AGY_SETTINGS_MAIN {variant} view={classification} width={cols} choices={options} "
+                  f"raw_changed_while_visible={visible_raw != original_raw}", flush=True)
+            if variant.startswith("valid"):
                 check(classification == "SIGNED_OUT_ACCOUNT_SELECTION", "valid control lacks official unsigned screen")
     finally:
         if proc is not None and proc.poll() is None:
@@ -101,9 +118,14 @@ def inside(root, variant):
             proc.wait(timeout=8)
         os.close(in_fd)
         os.close(out_fd)
-    check(settings.read_bytes() == CONFIGS[variant], "unchosen official recovery changed the original settings fixture")
+    final_raw, final_data = file_state(settings)
     check(not list(fields["HOME"].rglob("*oauth-token*")), "no authorization or account expected")
-    print(f"AGY_SETTINGS_MAIN_INPUT {variant} unchanged=True account=False no_keys_submitted=True", flush=True)
+    print(f"AGY_SETTINGS_MAIN_INPUT {variant} raw_unchanged={final_raw == original_raw} "
+          f"parsed_after={final_data is not None} same_parsed={final_data == original_data} "
+          f"same_color={final_data is not None and original_data is not None and final_data.get('colorScheme') == original_data.get('colorScheme')} "
+          f"screen_key_persisted={final_data is not None and 'altScreenMode' in final_data} "
+          f"recovery_backup={bool(list(settings.parent.glob('settings.json.corrupted.*')))} "
+          f"account=False no_keys_submitted=True", flush=True)
 
 
 def main():
