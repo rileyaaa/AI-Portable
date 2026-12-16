@@ -123,7 +123,7 @@ def main():
         print("GOOGLE_SAVED_PROXY custom=SOCKS5_IPV6 selected_in=CP950 fresh_process=SOCKS5_GREETING", flush=True)
         with menu(root, env, harness, custom, 950) as t:
             select(t, None)
-        check(json.loads(pref.read_bytes()) == {**first, "proxy": ""}, "off did not preserve unrelated preferences")
+        check(json.loads(pref.read_bytes()) == {**first, "proxy": "", "proxy_last": custom}, "off did not preserve the dormant address and unrelated preferences")
         with menu(root, env, harness, "", 950) as t:
             t.need("回车=开始会话")
         print("GOOGLE_SAVED_PROXY off=VISIBLE_AFTER_REOPEN no_network_in_off_case=True", flush=True)

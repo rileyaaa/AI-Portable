@@ -81,6 +81,7 @@ class Preferences:
     proxy: str = ""
     workspace: str = "."
     screen: str = "always"
+    proxy_last: str = ""
 
     def validate(self):
         if not all(isinstance(value, str) for value in asdict(self).values()):
@@ -91,15 +92,21 @@ class Preferences:
             raise PortableError("执行模式或思考等级无效。")
         if self.screen not in SCREENS:
             raise PortableError("终端显示模式无效。")
-        if self.proxy:
+        for proxy in (self.proxy, self.proxy_last):
+            if not proxy:
+                continue
             try:
                 valid = re.fullmatch(r"(?:https?|socks5)://(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+):[0-9]+",
-                                     self.proxy) and urlsplit(self.proxy).port
+                                     proxy) and urlsplit(proxy).port
             except ValueError:
                 valid = False
             if not valid:
                 raise PortableError("代理应为 http、https 或 socks5 的 主机:端口。")
         return self
+
+    def with_proxy(self, value):
+        # An inactive address is only a menu convenience, never native routing.
+        return replace(self, proxy=value, proxy_last="" if value else self.proxy or self.proxy_last)
 
     @staticmethod
     def check_path(path):
@@ -116,7 +123,7 @@ class Preferences:
             prefs = cls(**content).validate()
             # Each successful menu save writes the complete snapshot. Keep old
             # complete profiles; a missing/partial file is not proof of setup.
-            return prefs, (set(asdict(prefs)) - {"screen"}) <= content.keys()
+            return prefs, (set(asdict(prefs)) - {"screen", "proxy_last"}) <= content.keys()
         except FileNotFoundError:
             return cls(), False
         except PermissionError:
@@ -135,7 +142,10 @@ class Preferences:
         handle, name = tempfile.mkstemp(dir=path.parent, prefix=".menu-", suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                json.dump(asdict(self), stream, ensure_ascii=False, indent=2)
+                fields = asdict(self)
+                if not self.proxy_last:
+                    fields.pop("proxy_last")
+                json.dump(fields, stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
             try:
                 os.replace(name, path)
@@ -1159,12 +1169,12 @@ class Session:
         return 0
 
     def proxy_choice(self):
-        old = self.prefs.proxy
+        old = self.prefs.proxy or self.prefs.proxy_last
         labels = ["关闭", "开启本机代理（默认 127.0.0.1:1080，可修改）"]
         if old:
             labels.append("使用上次的代理：" + old)
         choice = numbered("本地代理（仅 Google CLI 和支持代理的子进程）", labels,
-                          default=3 if old else 1)
+                          default=3 if self.prefs.proxy else 1)
         if choice != 1:
             return old if choice == 2 else ""
         while True:
@@ -1355,11 +1365,11 @@ class Session:
                         return result
                 elif action == "d":
                     self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace,
-                                          screen=self.prefs.screen))
+                                          screen=self.prefs.screen, proxy_last=self.prefs.proxy_last))
                 elif action == "m" and (self.prefs.model or self.prefs.effort):
                     self.save(replace(self.prefs, model="", effort=""))
                 elif action == "1":
-                    self.save(replace(self.prefs, proxy=self.proxy_choice()))
+                    self.save(self.prefs.with_proxy(self.proxy_choice()))
                 elif action == "2":
                     if self.authorized(True) == 0:
                         self.save(replace(self.prefs, model=self.model_choice(), effort=""))
@@ -1452,7 +1462,7 @@ class Session:
                     if self.authorized(True) == 0:
                         self.save(replace(prefs, model=self.model_choice(), effort=""))
                 elif action == "9":
-                    self.save(replace(prefs, proxy=self.proxy_choice()))
+                    self.save(prefs.with_proxy(self.proxy_choice()))
                 elif action == "w":
                     self.choose_workspace()
                 elif action == "i":
