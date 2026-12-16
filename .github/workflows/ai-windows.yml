@@ -276,7 +276,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-offline-npm-initialized-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-offline-npm-minimal-v1')) {
             python -I -B -X utf8 ci/ai-windows/portable-offline-npm.py
             if ($LASTEXITCODE) { throw 'Windows offline npm provider isolation failed' }
             exit 0

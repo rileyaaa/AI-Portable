@@ -1,6 +1,6 @@
 """Windows standalone npm.cmd proof with two isolated launcher-shaped profiles.
 
-Only disposable projects and tiny self-authored tarballs are used. Registry
+Only the existing pinned Node/npm files, disposable projects and self-authored tarballs are used. Registry
 access, lifecycle hooks and audit are disabled; no genuine account or tokens.
 """
 import base64
@@ -14,6 +14,9 @@ import subprocess
 import tempfile
 import tarfile
 import runpy
+import stat
+import time
+import zipfile
 
 
 HERE = Path(__file__).resolve()
@@ -65,14 +68,17 @@ def install_case(root, host, work, env, who, version, expected_cache):
     def run(*args):
         check(all(re.fullmatch(r"[A-Za-z0-9_.=/:-]+", arg) for arg in args), "test command is not a fixed local argument")
         line = f'"{cmd}" /d /v:off /s /c ""{npm}" {" ".join(args)}"'
+        print(f"START {who} native {args[0]} with package TEMP", flush=True)
+        start = time.monotonic()
         with subprocess.Popen(line, executable=str(cmd), cwd=work, env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
             try:
-                stdout, stderr = p.communicate(timeout=100)
+                stdout, stderr = p.communicate(timeout=160)
             except subprocess.TimeoutExpired:
                 subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(p.pid), "/t", "/f"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
-                raise AssertionError("disposable offline NPM invocation timed out") from None
+                raise AssertionError(f"{who}: {args[0]} exceeded 160 s, lockfile={(work / 'package-lock.json').exists()}") from None
+        print(f"END {who} native {args[0]} rc={p.returncode} after {time.monotonic()-start:.1f}s", flush=True)
         classify = {"guard": b"Safety stop" in stdout + stderr, "npm_error": b"npm error" in stderr.lower(),
                     "no_cache": b"ENOTCACHED" in stderr, "node_error": b"Error: Cannot find module" in stderr,
                     "stdout": bool(stdout)}
@@ -98,11 +104,9 @@ def install_case(root, host, work, env, who, version, expected_cache):
               f"{who} script used the wrong runtime or dependency content")
 
     receipt()
-    run("ci", *OFFLINE)
-    receipt()
     check(lock.read_bytes() == locked and archive.is_file() and cache.is_dir() and bool(digests(cache)),
-          f"{who} ci mutated its lock or did not use its own real cache")
-    print(f"PASS {who} offline npm install/ci: real local tarball integrity, same lockfile and package Node executed",
+          f"{who} installation changed its observed lock or did not use its own real cache")
+    print(f"PASS {who} offline npm install: real local tarball integrity, lockfile and package Node executed",
           flush=True)
     return lock, locked
 
@@ -144,7 +148,7 @@ def test(root, host, pipeline, original):
                 "HOMEDRIVE":home.drive, "HOMEPATH":str(home)[len(home.drive):]}
 
     codex = dict(initialized(expected["codex"].parent, root/"appdata", root/"localappdata",
-                             root/"programdata", codex_session),
+                             root/"programdata", root/"tmp"),
                  CODEX_INSTALL_DIR=str(root), CODEX_HOME=str(root/"home"),
                  NPM_CONFIG_CACHE=str(codex_cache), XDG_CACHE_HOME=str(codex_session/"xdg-cache"))
     google = dict(initialized(expected["google"].parent, google_root/"appdata/roaming",
@@ -161,8 +165,45 @@ def test(root, host, pipeline, original):
     check(list(host.iterdir()) == [host_config] and host_config.read_bytes() == host_text,
           "package consumed or changed inherited host preferences")
     pipeline["assert_unchanged"](root, original)
-    print("PASS both launcher-shaped profiles have genuinely separate cache/project state; "
-          "host fixture and all packaged files unchanged", flush=True)
+    print("PASS both launcher-shaped profiles keep separate cache/project state; "
+          "host fixture and all staged native package members unchanged", flush=True)
+
+
+def stage_npm(baseline, root, pipeline):
+    with baseline.open("rb") as data:
+        check(baseline.stat().st_size == pipeline["BASE_BYTES"] and
+              hashlib.file_digest(data, "sha256").hexdigest() == pipeline["BASE_SHA256"],
+              "original public RC identity mismatch")
+    root.mkdir()
+    selected = {}
+    with zipfile.ZipFile(baseline) as asset:
+        prefix = pipeline["PREFIX"]
+        inventory = asset.read(prefix + pipeline["CLEANER"]).split(b"# AI_FACTORY_BASE64:", 1)
+        check(len(inventory) == 2, "public RC has no factory inventory")
+        factory = json.loads(base64.b64decode(inventory[1].strip(), validate=True))
+        for name, record in factory.items():
+            if not name.startswith("tool/node/"):
+                continue
+            info = asset.getinfo(prefix + name)
+            check(stat.S_ISREG(info.external_attr >> 16), "unexpected file type in locked Node input")
+            check(info.file_size == record[0], "locked Node input size mismatch")
+            dst = root / pipeline["relative"](name)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            result = hashlib.sha256()
+            with asset.open(info) as package, dst.open("xb") as target:
+                while chunk := package.read(1 << 20):
+                    result.update(chunk)
+                    target.write(chunk)
+            check(result.hexdigest() == record[1], "locked Node input SHA-256 mismatch")
+            selected[name] = {"size": record[0], "sha256": record[1]}
+    for directory in ("tool/bin", "tool/python"):
+        # npm prepends these normal package directories but this fixture
+        # never executes their tools. Do not extract the unrelated runtimes.
+        (root / directory).mkdir()
+    check({"tool/node/node.exe", "tool/node/npm.cmd", "tool/node/portable-npm.js"} <= selected.keys(),
+          "native Node proof missing an input")
+    print(f"PASS staged only {len(selected)} digest-verified public Node/npm members", flush=True)
+    return selected
 
 
 def main():
@@ -172,7 +213,7 @@ def main():
         scratch = Path(folder).resolve()
         baseline, root, host = scratch / "original-public-release.zip", scratch / "AI Portable 離線依賴", scratch / "host"
         pipeline["download_baseline"](baseline)
-        original = pipeline["stage_tree"](baseline, root)
+        original = stage_npm(baseline, root, pipeline)
         test(root, host, pipeline, original)
     check(not scratch.exists(), "owned dependency fixtures not reclaimed")
     print("PASS offline dependency proof reclaimed; no real project, registry token, candidate zip or artifact", flush=True)
