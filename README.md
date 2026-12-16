@@ -137,6 +137,16 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 .\启动AI.bat --antigravity --version
 ```
 
+#### 用标准输入传入长提示，并保存 JSON
+
+在便携包根目录打开 CMD。把 UTF-8 提示与 JSON Schema 分别放在 `work\prompt.txt`、`work\schema.json`，然后运行：
+
+```bat
+启动AI.bat --codex exec --skip-git-repo-check --json --output-schema schema.json --output-last-message result.json < "work\prompt.txt"
+```
+
+不传位置提示时，Codex 会读取标准输入。便携入口使用 Windows PowerShell 5.1，尾部单写 `-` 会在启动 Codex 前被 PowerShell 误判，不要加。相对的 Schema 和输出路径以 `work` 为基准；上例最后一条回答在 `work\result.json`，`--json` 则在标准输出提供事件流。脚本应先检查退出码再使用结果。`--skip-git-repo-check` 是给非 Git 工作目录用的，已在 Git 项目中时可省略。
+
 带参数启动时，`CODEX_AUTH_MODE=menu` 默认使用 API；如需沿用上次选择，设为 `last`，或明确设为 `api`、`account_json`、`browser`。命令行显式 `--portable-auth <模式>`（或等号写法）即使不附加 Codex 子命令或提示词，也沿用原有非菜单认证路径；显式 `menu` 和普通无参数双击保留启动菜单。
 
 ## 目录与配置
