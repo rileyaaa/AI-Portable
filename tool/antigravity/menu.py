@@ -187,6 +187,11 @@ def read_only_cli_info(args):
                                ("logout", "--help"), ("logout", "-h")})
 
 
+def public_changelog(args):
+    # Published notes may refresh a cache, but are not workspace work.
+    return tuple(args) in {("changelog",), ("changelog", "--help"), ("changelog", "-h")}
+
+
 def read_only_history(args):
     """Keep the app-profile listing separate from workspace-scoped resumption."""
     if args[:1] != ["conversations"]:
@@ -931,7 +936,7 @@ class Session:
         # read-only list do not require a live project. A resume still does.
         independent = (args[:1] in (["login"], ["logout"]) or
                        (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args)
-                       or read_only_history(args))
+                       or read_only_history(args) or public_changelog(args))
         cwd = self.base if independent else self.work
         if independent:
             ordinary(cwd)

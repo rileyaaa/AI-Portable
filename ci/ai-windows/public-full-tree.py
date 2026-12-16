@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "0635660cbd94dcaa0364adf226bf53354a8a844d975827fe33e6d79c29c91e7d"
-CLEANER_SHA256 = "4cffd16439918d3482bf6b38aa9aa461623af76ba843e1cb573a6090603e6d2c"
+TREE_SHA256 = "66aec560c22fa332bd6831c88c213e56b6bcdbf1fc5a35aac9846044e71282e7"
+CLEANER_SHA256 = "22073297be5c87c705527cee9e47cdcb545c8dca6e0b90f3c708e971cd59286d"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
@@ -35,11 +35,11 @@ OVERLAY = {
     "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
     "login-json.ps1": ("login-json.ps1", "3ea5ce6fa6af1041ad0bf4afa070d6749f433608"),
     "run-ai.ps1": ("run-ai.ps1", "f5796bb520507b536d34da0c9308b333bcb0fc57"),
-    "run-antigravity.ps1": ("run-antigravity.ps1", "c30dc30d1480117da1e9d1f189a31c67467d1104"),
+    "run-antigravity.ps1": ("run-antigravity.ps1", "321c3c143ffef180181c4a37a17c9db94edbec70"),
     "run-codex.ps1": ("run-codex.ps1", "718534e5ff4380c3c3f2e7052485d27a9caa94d7"),
     "tool/codex-manual-login.py": ("tool/codex-manual-login.py", "5dcdccd87d1cf1cc3f5c565f278d16075aef76f6"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
-    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "ffce83088c99a4856637ce92954c8281b166027b"),
+    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "9b3ac9ba0b74c291821cb18a0d56b829e30d48f8"),
     "tool/antigravity-core.ps1": ("tool/antigravity-core.ps1", "9f03202d031a4f9e21d295711da5ef4915e3c547"),
     "tool/portable-reset.py": ("tool/portable-reset.py", "bda8b2e48f6e1c0ce7f4280f9d533804d0b7ed46"),
     "tool/automation/start-browser.ps1": ("tool/automation/start-browser.ps1", "a84097b3a64e35867bb0b30a92ed8aa7336b4fdc"),
