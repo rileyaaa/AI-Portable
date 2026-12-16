@@ -81,7 +81,14 @@ function Invoke-CodexOfficialAccountLogin {
     param([string]$Flow)
     if ((Get-CodexBrowserLoginFlow -Value $Flow) -eq 'device_auth') {
         Write-Host '请按终端提示，在你选择的设备或浏览器完成设备码授权。' -ForegroundColor Cyan
-        return (Invoke-CodexChildInteractive -LaunchArgs @('login', '--device-auth'))
+        $code = Invoke-CodexChildInteractive -LaunchArgs @('login', '--device-auth')
+        # The native device flow can propagate signed STATUS_CONTROL_C_EXIT on Windows.
+        # Reuse the manual flow's deliberate-cancel result, not the failure/pause route.
+        if ($code -in @(130, -1073741510)) {
+            Write-Host '已取消官方设备码登录。' -ForegroundColor Yellow
+            return 130
+        }
+        return $code
     }
     return (Invoke-CodexManualLogin)
 }
@@ -1809,28 +1816,36 @@ function Backup-LegacyAccountJsonAuthForBrowser {
     }
 }
 
-# 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
-# 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
-Repair-CodexAuthTransition
-$PreviousAuthMode = Read-CodexAuthMode
-if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
-    Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
-}
-# A syntactically valid API-key auth file is not an official account
-# credential. Preserve a mismatched active file instead of overwriting
-# a known account snapshot with it.
-if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
-    if ($PreviousAuthMode -eq "account_json") {
-        Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
-    } elseif ($PreviousAuthMode -eq "browser") {
-        Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
+# Strictly standalone native information needs no credential mode or recovery.
+# Never apply this shortcut to combined or positional arguments.
+$StandaloneCodexInfoArg = if ($args.Count -eq 1 -and [string]$args[0] -cin @('--version','-V','--help','-h')) {
+    [string]$args[0]
+} else { '' }
+$PreviousAuthMode = ''
+if (-not $StandaloneCodexInfoArg) {
+    # 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
+    # 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
+    Repair-CodexAuthTransition
+    $PreviousAuthMode = Read-CodexAuthMode
+    if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
+        Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
     }
-} elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
-    Move-InvalidCodexAuthFile $ActiveAuthPath
-}
-foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
-    if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
-        Move-InvalidCodexAuthFile $savedAuthPath
+    # A syntactically valid API-key auth file is not an official account
+    # credential. Preserve a mismatched active file instead of overwriting
+    # a known account snapshot with it.
+    if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
+        if ($PreviousAuthMode -eq "account_json") {
+            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
+        } elseif ($PreviousAuthMode -eq "browser") {
+            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
+        }
+    } elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
+        Move-InvalidCodexAuthFile $ActiveAuthPath
+    }
+    foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
+        if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
+            Move-InvalidCodexAuthFile $savedAuthPath
+        }
     }
 }
 
@@ -2350,12 +2365,10 @@ function Invoke-CodexChildInteractive {
     return (Invoke-PortableProcess -StartInfo $psi -PackageRoot $Root -TimeoutMs 0).ExitCode
 }
 
-# A plain version check on a clean package must not require an API key or
-# start a sign-in. Keep configured invocations on their usual path.
-if (-not $PortableAuthExplicit -and
-    $args.Count -eq 1 -and $args[0] -ceq '--version' -and
-    [string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) {
-    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @('--version')
+# The exact standalone flag runs the locked bundled command without building a
+# session configuration or starting a provider. Combined forms follow normal guards.
+if ($StandaloneCodexInfoArg) {
+    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @($StandaloneCodexInfoArg)
     exit $versionExit
 }
 
@@ -2697,23 +2710,25 @@ if ($ShowStartupMenu) {
         Backup-LegacyAccountJsonAuthForBrowser
         $HasBrowserAuth = -not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)
 
-        Start-CodexAuthTransition
         if ($HasBrowserAuth) {
+            Start-CodexAuthTransition
             Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
             Write-Host "已载入官方账号凭证，无需重新登录：$BrowserAuthPath" -ForegroundColor Green
         } else {
             $BrowserLoginRequired = $true
-            # 防止选项 2 留下的活动 auth.json 让 `codex login` 误判为已登录。
-            Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
+            # Keep the existing active account while the user chooses settings.
+            # Fresh auth will use the same isolated rollback as explicit login.
             Write-Host "未找到官方账号凭证，将使用 $BrowserLoginFlow 完成登录。" -ForegroundColor Yellow
         }
         Write-Host ""
     }
     $SelectedAuthMode = if ($UseAccountJsonLogin) { "account_json" } elseif ($UseBrowserLogin) { "browser" } else { "api" }
-    Write-CodexAuthMode $SelectedAuthMode
-    # Fresh official login is not committed until the child succeeds and
-    # its validated credential is durably saved to the browser snapshot.
-    if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
+    # Fresh official login may still be cancelled. Save its mode only
+    # after the validated browser snapshot was durably committed.
+    if (-not $BrowserLoginRequired) {
+        Write-CodexAuthMode $SelectedAuthMode
+        Complete-CodexAuthTransition
+    }
 
     # API/JSON use the package configuration; only the official browser or
     # device-code account mode offers the bundled Codex picker.
@@ -2851,19 +2866,18 @@ if (-not $ShowStartupMenu) {
             if ($ExplicitBrowserLogin) {
                 $BrowserLoginRequired = $true
             } else {
-                Start-CodexAuthTransition
                 if (-not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)) {
+                    Start-CodexAuthTransition
                     Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
                 } else {
                     $BrowserLoginRequired = $true
-                    Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
                 }
             }
         }
         "api" { }
     }
     # menu 在带参数时临时使用 API，但不覆盖用户上次明确选择的模式。
-    if ($ConfiguredAuthMode -ne "menu" -and -not $ExplicitBrowserLogin) { Write-CodexAuthMode $EffectiveAuthMode }
+    if ($ConfiguredAuthMode -ne "menu" -and -not $BrowserLoginRequired) { Write-CodexAuthMode $EffectiveAuthMode }
     if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
 }
 
@@ -3919,10 +3933,12 @@ if ($UseBrowserLogin -and $BrowserLoginRequired -and $script:CodexRootCommand -e
 }
 
 if ($UseBrowserLogin -and $BrowserLoginRequired) {
-    $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit:$ExplicitBrowserLogin
+    # Both menu-first and direct fresh login must preserve the previous
+    # mode and active file until a new official login is confirmed.
+    $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit
     if ($BrowserLoginExitCode -ne 0) {
-        Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
         if ($BrowserLoginExitCode -eq 130) { exit 130 }
+        Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
         Write-Host '重新运行 login 可重试；如需设备码，可显式运行 login --device-auth。' -ForegroundColor Yellow
         exit 1
     }

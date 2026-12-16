@@ -28,13 +28,26 @@ foreach ($name in @('Test-IsUnderDirectory','Assert-PortablePath','Assert-Portab
     if ($nodes.Count -ne 1) { throw ('Missing production function: '+$name) }
     . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
-# Execute the exact startup recovery statements, without running the launcher.
-$begin=$source.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
+# Execute the actual startup recovery body without running the whole launcher.
 $normalized=$source.Replace("`r`n","`n")
-$begin=$normalized.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
-$end=$normalized.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE',$begin)
-if ($begin -lt 0 -or $end -le $begin) { throw 'Startup recovery source not found.' }
-$recover=[scriptblock]::Create($normalized.Substring($begin,$end-$begin))
+$guard=$ast.Find({param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Clauses[0].Item1.Extent.Text -ceq '-not $StandaloneCodexInfoArg'
+},$true)
+if ($guard) {
+    $body = ($guard.Clauses[0].Item2.Statements | ForEach-Object { $_.Extent.Text }) -join "`n"
+} else {
+    # Historical control predates the standalone diagnostic guard.
+    $begin=$normalized.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
+    if ($begin -lt 0) { throw 'Startup recovery source not found.' }
+    $end=$normalized.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE',$begin)
+    if ($end -le $begin) { throw 'Startup recovery end not found.' }
+    $body=$normalized.Substring($begin,$end-$begin)
+}
+if (-not $body.Contains('Repair-CodexAuthTransition') -or -not $body.Contains('Read-CodexAuthMode')) {
+    throw 'Expected startup recovery statements.'
+}
+$recover=[scriptblock]::Create($body)
 function Assert-Case {param([bool]$Condition,[string]$Label) if (-not $Condition) {throw $Label}}
 $cursor=[IO.Path]::GetFullPath($repoRoot).TrimEnd('\')
 while ($cursor) {

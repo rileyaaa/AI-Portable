@@ -1405,6 +1405,50 @@ def held(path):
     return err in (32, 33)
 
 
+def official_codex_standalone_info(root, host):
+    env = fixture_environment(host)
+    portable_home = root / "home"
+    portable_home.mkdir(parents=True, exist_ok=True)
+    portable_env = root / "env.ps1"
+
+    def invoke(flag):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--codex", flag],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=55)
+
+    minimal = invoke("--help")
+    check(minimal.returncode == 0 and b"usage:" in (minimal.stdout + minimal.stderr).lower(),
+          "fresh unconfigured Codex did not show upstream help")
+    check(not (portable_home / "config.toml").exists(), "unconfigured help created a session config")
+
+    # An inert incomplete previous transaction stays byte-for-byte intact
+    # during help/version while the package is configured for an account.
+    pending = portable_home / "auth-transition.block"
+    active = portable_home / "auth.json"
+    used = portable_home / "mode"
+    before = {pending: b"inert pending marker", active: b"{not an actual credential",
+              used: b"account_json"}
+    for path,data in before.items():
+        path.write_bytes(data)
+    with portable_env.open("a", encoding="utf-8") as output:
+        output.write("\n$env:CODEX_AUTH_MODE = 'browser'\n$env:OPENAI_API_KEY = 'fixture-not-a-key'\n")
+    for flag, expected in (("--version", b"0.177.3"), ("-V", b"0.177.3"), ("-h", b"usage:")):
+        result = invoke(flag)
+        visible = result.stdout + result.stderr
+        check(result.returncode == 0 and expected in visible.lower(),
+              "configured standalone Codex information command failed: " + flag)
+        check(b"https://auth.openai.com/" not in visible
+              and "官方账号登录凭证已独立保存".encode() not in visible,
+              "standalone help/version unexpectedly started sign-in")
+        check(all(path.read_bytes() == data for path,data in before.items())
+              and not (portable_home / "config.toml").exists()
+              and not (portable_home / "auth-browser.json").exists()
+              and not list(portable_home.glob("*.invalid-transition-*")),
+              "standalone information command changed local auth/session state")
+    check(not list(host.iterdir()), "Codex diagnostics wrote outside the fixture")
+    print("PASS original Codex help on a fresh package and native help/version with browser mode configured: "
+          "no account login, generated config, credential recovery or host writes", flush=True)
+
+
 def official_pair(root, host):
     env = fixture_environment(host)
     prefs = root / "antigravity/home/menu.json"
@@ -1758,10 +1802,10 @@ if __name__ == "__main__":
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
-                          ["--official-maintenance-skills"], ["--official-busy-google-window"]):
+                          ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
-            "--execution-mode-selection")
+            "--execution-mode-selection", "--official-codex-info")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -1788,6 +1832,9 @@ if __name__ == "__main__":
                 direct_resume_display(root, host)
             elif sys.argv[1:] == ["--renderer-selector"]:
                 display_preference(root, host)
+            elif sys.argv[1:] == ["--official-codex-info"]:
+                stage_real_codex(root)
+                official_codex_standalone_info(root, host)
             elif sys.argv[1:] == ["--official-portable-pair"]:
                 stage_real_codex(root)
                 official_pair(root, host)

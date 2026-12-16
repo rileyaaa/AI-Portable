@@ -1816,28 +1816,36 @@ function Backup-LegacyAccountJsonAuthForBrowser {
     }
 }
 
-# 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
-# 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
-Repair-CodexAuthTransition
-$PreviousAuthMode = Read-CodexAuthMode
-if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
-    Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
-}
-# A syntactically valid API-key auth file is not an official account
-# credential. Preserve a mismatched active file instead of overwriting
-# a known account snapshot with it.
-if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
-    if ($PreviousAuthMode -eq "account_json") {
-        Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
-    } elseif ($PreviousAuthMode -eq "browser") {
-        Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
+# Strictly standalone native information needs no credential mode or recovery.
+# Never apply this shortcut to combined or positional arguments.
+$StandaloneCodexInfoArg = if ($args.Count -eq 1 -and [string]$args[0] -cin @('--version','-V','--help','-h')) {
+    [string]$args[0]
+} else { '' }
+$PreviousAuthMode = ''
+if (-not $StandaloneCodexInfoArg) {
+    # 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
+    # 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
+    Repair-CodexAuthTransition
+    $PreviousAuthMode = Read-CodexAuthMode
+    if ($PreviousAuthMode -in @('browser','account_json') -and (Test-CodexLogoutBlocked $PreviousAuthMode)) {
+        Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth from logged-out mode'
     }
-} elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
-    Move-InvalidCodexAuthFile $ActiveAuthPath
-}
-foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
-    if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
-        Move-InvalidCodexAuthFile $savedAuthPath
+    # A syntactically valid API-key auth file is not an official account
+    # credential. Preserve a mismatched active file instead of overwriting
+    # a known account snapshot with it.
+    if (Test-CodexAuthFile $ActiveAuthPath -RequireChatGpt:($PreviousAuthMode -in @("account_json", "browser"))) {
+        if ($PreviousAuthMode -eq "account_json") {
+            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath
+        } elseif ($PreviousAuthMode -eq "browser") {
+            Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $BrowserAuthPath
+        }
+    } elseif (Test-Path -LiteralPath $ActiveAuthPath -PathType Leaf) {
+        Move-InvalidCodexAuthFile $ActiveAuthPath
+    }
+    foreach ($savedAuthPath in @($AccountJsonAuthPath, $BrowserAuthPath)) {
+        if ((Test-Path -LiteralPath $savedAuthPath -PathType Leaf) -and -not (Test-CodexAuthFile $savedAuthPath -RequireChatGpt)) {
+            Move-InvalidCodexAuthFile $savedAuthPath
+        }
     }
 }
 
@@ -2357,12 +2365,10 @@ function Invoke-CodexChildInteractive {
     return (Invoke-PortableProcess -StartInfo $psi -PackageRoot $Root -TimeoutMs 0).ExitCode
 }
 
-# A plain version check on a clean package must not require an API key or
-# start a sign-in. Keep configured invocations on their usual path.
-if (-not $PortableAuthExplicit -and
-    $args.Count -eq 1 -and $args[0] -ceq '--version' -and
-    [string]::IsNullOrWhiteSpace($env:OPENAI_API_KEY)) {
-    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @('--version')
+# The exact standalone flag runs the locked bundled command without building a
+# session configuration or starting a provider. Combined forms follow normal guards.
+if ($StandaloneCodexInfoArg) {
+    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @($StandaloneCodexInfoArg)
     exit $versionExit
 }
 

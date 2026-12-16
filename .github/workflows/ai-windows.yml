@@ -254,10 +254,21 @@ jobs:
             /tool/portable-reset.py
             /tests/test_browser_login_flow.ps1
             /tests/test_auth_fresh_transition.ps1
+            /tests/test_auth_snapshot_type.ps1
             /tests/test_startup_model_picker.ps1
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-standalone-info-v1')) {
+            foreach ($test in 'test_auth_fresh_transition','test_auth_snapshot_type') {
+              powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
+              if ($LASTEXITCODE) { throw "Windows Codex auth recovery regression: $test" }
+            }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-codex-info
+            if ($LASTEXITCODE) { throw 'Original Codex help/version opened account/session state or did not print' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-mixed-reset-selection-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --mixed-reset-selection
