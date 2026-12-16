@@ -750,6 +750,15 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertIn("Release build cleanup also failed: PermissionError", diagnostic.getvalue())
         self.assertIn("Release build cleanup also failed: PermissionError", primary.__notes__)
 
+    def test_cherry_is_required_in_ai_portable_but_excluded_by_legacy_codex_policy(self):
+        cherry = release.CHERRY_LEGACY
+        self.assertIn(cherry, release.AI_REQUIRED)
+        for version in (None, release.AI_CODEX_VERSION):
+            with self.subTest(version=version):
+                self.assertEqual(release.customer_files([cherry], codex_version=version), ([cherry], {}))
+        self.assertEqual(release.customer_files([cherry], codex_version=release.CHERRY_EXCLUDED_CODEX_VERSION),
+                         ([], {cherry: release.CHERRY_EXCLUDED_REASON}))
+
     def test_customer_selection_keeps_actual_runtime_and_documentation(self):
         # Exercise the real AI selector; agy.exe is added only after verifying the LFS input.
         names = [name.decode("utf-8") for name in release.git(ROOT, "ls-files", "-z").split(b"\0") if name]
@@ -759,7 +768,8 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertNotIn(release.AGY_MEMBER, included)
         included.append(release.AGY_MEMBER)
         self.assertTrue(release.AI_SCAFFOLD <= excluded.keys())
-        self.assertIn(release.CHERRY_LEGACY, excluded)
+        self.assertIn(release.CHERRY_LEGACY, included)
+        self.assertNotIn(release.CHERRY_LEGACY, excluded)
         self.assertEqual(set(included) | set(excluded), set(names))
         self.assertTrue(set(included).isdisjoint(excluded))
         self.assertNotIn("codex-exec-server.exe", included)
@@ -767,7 +777,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertTrue((PROJECT_DOCS | (MODE_COPIES - release.AI_SOURCE_LAUNCHERS) | CONVERTER_RUNTIME | release.RUNTIME_FILES
                          | {"env.ps1", "run-codex.ps1", "cores/codex/runtime-manifest.json"})
                         .issubset(included))
-        self.assertTrue({name for name in names if name.endswith(".bat") and name != release.CHERRY_LEGACY}.issubset(included))
+        self.assertTrue({name for name in names if name.endswith(".bat")}.issubset(included))
         self.assertTrue({".gitignore", ".gitattributes", "tool/package-release.py",
                          "tests/test_release_package.py", "DEVELOPMENT.md",
                          "tool/httpx-build-inputs.json", "tool/release-httpx-inputs.py",
