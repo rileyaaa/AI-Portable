@@ -506,6 +506,16 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(target.getvalue(), "中\nfixed signed-out prompt")
         self.assertEqual(list(self.work.iterdir()), [])
 
+    def test_plain_manual_relay_aborts_when_the_prompt_cannot_be_displayed(self):
+        class ClosedDisplay(io.StringIO):
+            def write(self, text):
+                raise BrokenPipeError("test output closed")
+
+        source = "import time; print('test-only prompt', flush=True); time.sleep(16)"
+        with self.assertRaisesRegex(menu.PortableError, r"\[AGY-AUTH-DISPLAY\]"):
+            menu.relay_manual_console([sys.executable, "-I", "-c", source],
+                                      cwd=self.work, env=dict(os.environ), timeout=4, stream=ClosedDisplay())
+
     def test_plain_manual_relay_has_same_cancel_deadline(self):
         with self.assertRaises(subprocess.TimeoutExpired):
             menu.relay_manual_console([sys.executable, "-I", "-c", "import time; time.sleep(16)"],

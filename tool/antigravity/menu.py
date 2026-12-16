@@ -371,6 +371,11 @@ def relay_manual_console(command, *, cwd, env, timeout, stream=None):
                 write(decoder.decode(b"", final=True), final=True)
             except (OSError, ValueError):
                 broken.append(True)
+                # Authorization cannot finish safely when its prompt is not
+                # visible. Stop only this login child rather than holding the
+                # Google instance until its full input deadline.
+                with contextlib.suppress(OSError):
+                    proc.kill()
 
         pump = threading.Thread(target=relay, name="agy-manual-stdout", daemon=True)
         pump.start()
