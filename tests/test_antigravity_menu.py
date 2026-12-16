@@ -540,6 +540,25 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(kernel.SetConsoleMode.call_args_list[-3:], [call("err", 3), call("out", 2), call("in", 7)])
 
 
+    def test_console_restores_captured_cursor_before_prompt_or_skips_an_unsupported_console(self):
+        for supported in (True, False):
+            kernel = Mock()
+            kernel.GetConsoleCP.return_value = 936
+            kernel.GetConsoleOutputCP.return_value = 950
+            observed = []
+            def current_cursor(handle, target):
+                self.assertEqual(handle, "out")
+                target._obj.size = 47
+                target._obj.visible = 0
+                return supported
+            def restore_cursor(handle, target):
+                observed.append((handle, target._obj.size, target._obj.visible))
+            kernel.GetConsoleCursorInfo.side_effect = current_cursor
+            kernel.SetConsoleCursorInfo.side_effect = restore_cursor
+            with menu.console_modes(kernel, ("in", "out", "err")):
+                self.assertFalse(observed)
+            self.assertEqual(observed, [("out", 47, 0)] if supported else [])
+
     def test_interactive_error_restores_console_before_reprompt(self):
         self.session.save(menu.Preferences())
         state = {"codepage": 65001, "echo": True}

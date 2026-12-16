@@ -271,7 +271,6 @@ jobs:
             /ci/ai-windows/codex-native-archive.py
             /ci/ai-windows/codex-resume-local-name.py
             /ci/ai-windows/codex-local-title-qualification.py
-            /ci/ai-windows/google-console-cursor-qualification.py
             /ci/ai-windows/codex-native-ephemeral.py
             /ci/ai-windows/codex-native-stream-abort.py
             /ci/ai-windows/codex-native-images.py
@@ -543,12 +542,6 @@ jobs:
             if ($LASTEXITCODE) { throw 'Google workspace recovery unit regression' }
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --workspace-moved-during-settings
             if ($LASTEXITCODE) { throw 'Open Windows Google settings cannot reselect a moved project' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-console-cursor-recovery-qualification-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-console-cursor-qualification.py
-            if ($LASTEXITCODE) { throw 'Original Windows console caret recovery check failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and

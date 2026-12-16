@@ -276,6 +276,14 @@ def console_modes(kernel, handles):
     from ctypes import wintypes
     # The console is shared with the parent shell. Restore it even on interruption.
     with contextlib.ExitStack() as cleanup:
+        # A renderer can leave the shared input caret hidden or restyled if
+        # it exits abnormally. Restore what was there, not a global default.
+        class CursorInfo(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("visible", wintypes.BOOL)]
+
+        cursor = CursorInfo()
+        if kernel.GetConsoleCursorInfo(handles[1], ctypes.byref(cursor)):
+            cleanup.callback(kernel.SetConsoleCursorInfo, handles[1], ctypes.byref(cursor))
         vt = True
         for get_page, set_page in ((kernel.GetConsoleCP, kernel.SetConsoleCP),
                                    (kernel.GetConsoleOutputCP, kernel.SetConsoleOutputCP)):
