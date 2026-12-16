@@ -761,9 +761,18 @@ class Session:
         self.verified = True
 
     def require_workspace(self):
-        ordinary(self.work)
-        if self.unavailable or not self.work.is_dir():
-            raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
+        if not self.unavailable:
+            try:
+                ordinary(self.work)
+                if self.work.is_dir():
+                    return
+            except (PortableError, OSError):
+                self.unavailable = True
+                raise
+        # The directory can move while G is waiting for input. Offer W in
+        # that same menu rather than telling users to press a hidden shortcut.
+        self.unavailable = True
+        raise PortableError("保存的项目不可用，请在菜单按 W 重新选择。")
 
     def has_local_account_state(self):
         gemini = self.home / ".gemini"

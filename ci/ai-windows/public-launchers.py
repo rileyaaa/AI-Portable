@@ -664,6 +664,46 @@ def official_moved_work_file_options(root, host):
           "original Google version remains readable without an account", flush=True)
 
 
+def workspace_moved_during_settings(root, host):
+    env = fixture_environment(host)
+    home = root / "antigravity/home"
+    home.mkdir(parents=True)
+    work = root / "work"
+    before, after = work / "before", work / "after"
+    before.mkdir(parents=True)
+    kept = b"project contents are not a launcher setting"
+    (before / "keep.txt").write_bytes(kept)
+    prefs = home / "menu.json"
+    original = {"model": "", "effort": "", "mode": "plan", "proxy": "http://127.0.0.1:1080",
+                "workspace": before.name, "screen": "default"}
+    prefs.write_text(json.dumps(original), encoding="utf-8")
+    with Console(root, env, columns=92, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("回车=开始会话")
+        before.rename(after)
+        terminal.send("")
+        terminal.need("保存的项目不可用")
+        terminal.need("[W] 原工作目录已移动")
+        terminal.send("W")
+        terminal.need("work 下的项目目录")
+        terminal.send(after.name)
+        terminal.need("已保存设置。")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+        check(b"FIXTURE_MANUAL_AUTH_READY" not in terminal.text and b"FIXTURE_SESSION" not in terminal.text,
+              "workspace reselection must not start authorization or a session")
+    expected = dict(original, workspace=after.name)
+    check(json.loads(prefs.read_bytes()) == expected, "reselection changed more than the project")
+    check(not before.exists() and (after / "keep.txt").read_bytes() == kept,
+          "reselection recreated or modified project files")
+    check(not list(host.iterdir()) and not any((root / "antigravity/tmp").iterdir()),
+          "reselection left host data or session temp")
+    print("PASS real Windows BAT in CP936: project renamed with G open, same G offered W, no reauthorization or fallback project")
+
+
 def execution_mode_selection(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1916,10 +1956,12 @@ if __name__ == "__main__":
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
                           ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
-                          ["--official-damaged-google-state"], ["--console-after-failed-renderer"]):
+                          ["--official-damaged-google-state"], ["--console-after-failed-renderer"],
+                          ["--workspace-moved-during-settings"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
-            "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer")
+            "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer",
+            "--workspace-moved-during-settings")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -1928,6 +1970,8 @@ if __name__ == "__main__":
             fixture(root, host, official=official)
             if sys.argv[1:] == ["--official-moved-work-file-options"]:
                 official_moved_work_file_options(root, host)
+            elif sys.argv[1:] == ["--workspace-moved-during-settings"]:
+                workspace_moved_during_settings(root, host)
             elif sys.argv[1:] == ["--execution-mode-selection"]:
                 execution_mode_selection(root, host)
             elif sys.argv[1:] == ["--catalog-selection"]:

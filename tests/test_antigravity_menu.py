@@ -819,6 +819,35 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(stale.work, self.work / "new")
         self.assertEqual(menu.Preferences.read(stale.config), menu.Preferences(proxy=prefs.proxy, workspace="new"))
 
+    def test_g_reselects_workspace_moved_while_menu_is_open(self):
+        old = self.work / "before"
+        new = self.work / "after"
+        old.mkdir()
+        (old / "keep.txt").write_bytes(b"unchanged")
+        prefs = menu.Preferences(proxy="http://127.0.0.1:1080", mode="plan", workspace=old.name, screen="default")
+        prefs.save(self.session.config)
+        live = menu.Session(self.root, self.home, self.work)
+        keys = iter(["", "w", new.name, "0"])
+
+        def answer(prompt):
+            key = next(keys)
+            if key == "":
+                self.assertFalse(live.unavailable)
+                old.rename(new)  # A normal Explorer rename while the settings menu is waiting.
+            if key == new.name:
+                self.assertIn("项目目录", prompt)
+            return key
+
+        with (patch("builtins.input", side_effect=answer),
+              patch.object(live, "status", side_effect=AssertionError("account check in a vanished project"))):
+            self.assertEqual(live.guided(settings=True), menu.BACK)
+        self.assertIn("[W] 原工作目录已移动", self.output.getvalue())
+        self.assertEqual(menu.Preferences.read(live.config), menu.replace(prefs, workspace=new.name))
+        self.assertFalse(live.unavailable)
+        self.assertEqual(live.work, new)
+        self.assertFalse(old.exists())
+        self.assertEqual((new / "keep.txt").read_bytes(), b"unchanged")
+
     def test_g_more_never_turns_into_login_when_saved_project_has_moved(self):
         menu.Preferences(workspace="moved").save(self.session.config)
         before = self.session.config.read_bytes()
