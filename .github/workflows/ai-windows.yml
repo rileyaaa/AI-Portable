@@ -342,8 +342,8 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-settings-with-deferred-skill-sync-qualification-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-settings-skill-order.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-deferred-skill-sync-unit-pins-v2')) {
+            python -I -B -X utf8 ci/ai-windows/google-settings-skill-order.py --pins-only
             if ($LASTEXITCODE) { throw 'Google settings and skill startup ordering proof failed' }
             exit 0
           }

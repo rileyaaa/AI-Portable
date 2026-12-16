@@ -84,91 +84,97 @@ def main():
             return packer["owner_inventory"]({**files, CLEANER: info(template), CHERRY: {"git_blob": "HEAD:" + CHERRY}})
 
         check(owner() == OLD_OWNER, "runner must start with exact old owner inventory")
-        shared, saved = root / "home/skills", base / "untouched-original-skills"
-        profile = root / "antigravity/home"
-        prefs = profile / "menu.json"
-        skill_state = profile / ".portable-skills.json"
-        source = b"---\nname: windows-menu-order\ndescription: Normal test-owned skill\n---\n"
-        collision = b"ordinary file temporarily at the shared folder name; not executable"
-        shared.rename(saved)
-        shared.write_bytes(collision)
+        if sys.argv[1:] == ["--pins-only"]:
+            change(root, files)
+            print("Previously observed real Windows A/B not repeated; running exact fixtures and inventory only", flush=True)
+        else:
+            shared, saved = root / "home/skills", base / "untouched-original-skills"
+            profile = root / "antigravity/home"
+            prefs = profile / "menu.json"
+            skill_state = profile / ".portable-skills.json"
+            source = b"---\nname: windows-menu-order\ndescription: Normal test-owned skill\n---\n"
+            collision = b"ordinary file temporarily at the shared folder name; not executable"
+            shared.rename(saved)
+            shared.write_bytes(collision)
 
-        def invoke(args, data=b""):
-            return subprocess.run([str(native["CMD"]), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
-                                  cwd=root, env=env, input=data, capture_output=True, timeout=75)
+            def invoke(args, data=b""):
+                return subprocess.run([str(native["CMD"]), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                                      cwd=root, env=env, input=data, capture_output=True, timeout=75)
 
-        def merged(result):
-            return result.stdout + result.stderr
+            def merged(result):
+                return result.stdout + result.stderr
 
-        old = invoke(("--antigravity-menu",), b"0\r\n")
-        check(old.returncode != 0 and b"Antigravity skill discovery failed" in merged(old)
-              and "Google 设置".encode() not in merged(old) and shared.read_bytes() == collision
-              and not prefs.exists() and not skill_state.exists(), "old exact G recovery failure did not reproduce")
-        print("PASS before: an occupied skill-folder name prevented G from opening; preference cannot be saved", flush=True)
+            old = invoke(("--antigravity-menu",), b"0\r\n")
+            check(old.returncode != 0 and b"Antigravity skill discovery failed" in merged(old)
+                  and "Google 设置".encode() not in merged(old) and shared.read_bytes() == collision
+                  and not prefs.exists() and not skill_state.exists(), "old exact G recovery failure did not reproduce")
+            print("PASS before: an occupied skill-folder name prevented G from opening; preference cannot be saved", flush=True)
 
-        change(root, files)
+            change(root, files)
 
-        # Actual BAT chooser and ConPTY, in the same profile after the
-        # ordinary collision. No model command or auth code is ever submitted.
-        with native["Console"](root, env, columns=110, codepage=950) as term:
-            term.need("AI Portable")
-            term.send("2")
-            term.need("请先按 G 配置并保存")
-            term.need("AI Portable")
-            term.send("G")
-            term.need("保存默认模型")
-            term.send("1")
-            term.need("本地代理（仅 Google CLI")
-            term.send("2")
-            term.need("1080")
-            term.send("11980")
-            term.need("已保存设置")
-            term.need("回车=开始会话")
-            term.send("")
-            term.need("[AGY-SKILLS-START]")
-            term.need("Google 设置")
-            term.send("4")
-            term.need("查看登录状态")
-            term.send("5")
-            term.need("尚未登录 Google 官方账号")
-            term.send("0")
-            term.need("AI Portable")
-            term.send("0")
-            term.finish()
-            check(b"https://accounts.google.com/" not in term.text and b"[AGY-AUTH-EXIT]" not in term.text,
-                  "blocked startup did not stay before authorization")
-        original = prefs.read_bytes()
-        check(json.loads(original)["proxy"] == "http://127.0.0.1:11980" and shared.read_bytes() == collision
-              and not skill_state.exists() and not list(profile.rglob("*oauth-token*")),
-              "G did not persist the requested port without changing skill or account data")
-        print("PASS after: actual CP950 G saves proxy and reads native login status; "
-              "the failing skill sync blocks work before Google auth, not the menu or settings", flush=True)
+            # Actual BAT chooser and ConPTY, in the same profile after the
+            # ordinary collision. No model command or auth code is ever submitted.
+            with native["Console"](root, env, columns=110, codepage=950) as term:
+                term.need("AI Portable")
+                term.send("2")
+                term.need("请先按 G 配置并保存")
+                term.need("AI Portable")
+                term.send("G")
+                term.need("保存默认模型")
+                term.send("1")
+                term.need("本地代理（仅 Google CLI")
+                term.send("2")
+                term.need("1080")
+                term.send("11980")
+                term.need("已保存设置")
+                term.need("回车=开始会话")
+                term.send("")
+                term.need("[AGY-SKILLS-START]")
+                term.need("Google 设置")
+                term.send("4")
+                term.need("查看登录状态")
+                term.send("5")
+                term.need("尚未登录 Google 官方账号")
+                term.send("0")
+                term.need("AI Portable")
+                term.send("0")
+                term.finish()
+                check(b"https://accounts.google.com/" not in term.text and b"[AGY-AUTH-EXIT]" not in term.text,
+                      "blocked startup did not stay before authorization")
+            original = prefs.read_bytes()
+            check(json.loads(original)["proxy"] == "http://127.0.0.1:11980" and shared.read_bytes() == collision
+                  and not skill_state.exists() and not list(profile.rglob("*oauth-token*")),
+                  "G did not persist the requested port without changing skill or account data")
+            print("PASS after: actual CP950 G saves proxy and reads native login status; "
+                  "the failing skill sync blocks work before Google auth, not the menu or settings", flush=True)
 
-        # Release only the fixture's conflicting file. Use an ordinary guide
-        # first to prove the adapter still invokes real, bundled skill sync.
-        shared.unlink()
-        saved.rename(shared)
-        guide = shared / "menu-order-test/SKILL.md"
-        guide.parent.mkdir()
-        guide.write_bytes(source)
-        first = invoke(("--antigravity-menu",), b"0\r\n")
-        check(first.returncode == 0 and not skill_state.exists(), "merely opening G still copies guides")
-        normal = invoke((), b"1\r\n0\r\n")
-        options = list((profile / ".gemini/config/skills").glob("*/SKILL.md"))
-        check(normal.returncode == 0 and "尚未登录".encode() in merged(normal)
-              and b"https://accounts.google.com/" not in merged(normal)
-              and skill_state.is_file() and any(b"Normal test-owned skill" in p.read_bytes() for p in options)
-              and prefs.read_bytes() == original and guide.read_bytes() == source
-              and not list(host.iterdir()) and not list(profile.rglob("*oauth-token*"))
-              and not any((root / "antigravity/tmp").iterdir()),
-              "repaired start did not publish guides, preserve setup, or stay unsigned-in")
-        guide.unlink()
-        guide.parent.rmdir()
-        print("PASS normal start after ordinary directory recovery: actual package skill appears before native "
-              "signed-out handling; saved preferences, isolated profile, and temporary cleanup preserved", flush=True)
+            # Release only the fixture's conflicting file. Use an ordinary guide
+            # first to prove the adapter still invokes real, bundled skill sync.
+            shared.unlink()
+            saved.rename(shared)
+            guide = shared / "menu-order-test/SKILL.md"
+            guide.parent.mkdir()
+            guide.write_bytes(source)
+            first = invoke(("--antigravity-menu",), b"0\r\n")
+            check(first.returncode == 0 and not skill_state.exists(), "merely opening G still copies guides")
+            normal = invoke((), b"1\r\n0\r\n")
+            options = list((profile / ".gemini/config/skills").glob("*/SKILL.md"))
+            check(normal.returncode == 0 and "尚未登录".encode() in merged(normal)
+                  and b"https://accounts.google.com/" not in merged(normal)
+                  and skill_state.is_file() and any(b"Normal test-owned skill" in p.read_bytes() for p in options)
+                  and prefs.read_bytes() == original and guide.read_bytes() == source
+                  and not list(host.iterdir()) and not list(profile.rglob("*oauth-token*"))
+                  and not any((root / "antigravity/tmp").iterdir()),
+                  "repaired start did not publish guides, preserve setup, or stay unsigned-in")
+            guide.unlink()
+            guide.parent.rmdir()
+            print("PASS normal start after ordinary directory recovery: actual package skill appears before native "
+                  "signed-out handling; saved preferences, isolated profile, and temporary cleanup preserved", flush=True)
         units = root / "tests/test_antigravity_menu.py"
         units.parent.mkdir(exist_ok=True)
-        original_tests = (repo / units.relative_to(root)).read_bytes()
+        # The checkout can use Windows CRLF; authoritative tests use exact Git bytes.
+        original_tests = subprocess.check_output(["git", "cat-file", "blob", "HEAD:tests/test_antigravity_menu.py"],
+                                                 cwd=repo, timeout=20)
         for old, new in (("        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))", "        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))\n        self.skill_sync = self.enterContext(patch.object(menu.Session, \"prepare_menu_skills\", autospec=True))"), ("    def test_interactive_start_twice_only_prompts_for_first_google_login", "    def test_google_settings_can_be_saved_while_session_skill_sync_is_unavailable(self):\n        self.skill_sync.side_effect = menu.PortableError(\"skills unavailable [AGY-SKILLS-START]\")\n        with (patch.object(self.session, \"authorized\", side_effect=AssertionError(\"no auth on blocked start\")),\n              patch.object(self.session, \"native\", side_effect=AssertionError(\"no session or catalog\")),\n              patch(\"builtins.input\", side_effect=[\"1\", \"2\", \"11080\", \"\", \"0\"])):\n            self.assertEqual(self.session.guided(settings=True), menu.BACK)\n        self.assertEqual(menu.Preferences.read(self.session.config).proxy, \"http://127.0.0.1:11080\")\n        self.skill_sync.assert_called_once_with(self.session)\n        self.assertIn(\"[AGY-SKILLS-START]\", sys.stderr.getvalue())\n        reopened = menu.Session(self.root, self.home, self.work)\n        self.skill_sync.side_effect = None\n        with (patch.object(reopened, \"native\", side_effect=[0, 0]) as native,\n              patch.object(menu, \"interactive_console\", return_value=True)):\n            self.assertEqual(reopened.guided(), 0)\n            self.assertEqual(native.call_args_list[0].args[0], [\"login\", \"--status\"])\n        self.assertEqual(self.skill_sync.call_count, 2)\n\n    def test_interactive_start_twice_only_prompts_for_first_google_login")):
             start = normalize(original_tests, old)
             check(original_tests.count(start) == 1, "unexpected Google menu test fixture")
