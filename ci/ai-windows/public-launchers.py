@@ -412,6 +412,15 @@ def attached(codepage):
             rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
             os.write(display, f"FIXTURE_DIRECT_CODEX_TUI_RC={rc}\r\n".encode("ascii"))
             return
+        color_override = os.environ.pop("AI_PUBLIC_AGY_COLOR_FILE", "")
+        if color_override:
+            check(color_override == "theme", "unknown renderer fixture")
+            argv.extend(("--antigravity", "--settings", "theme.fixture.json"))
+            rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
+            check(rc == 0 and k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage,
+                  "color setting fixture did not return or restore codepage")
+            os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
+            return
         direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
         if direct_login:
             import signal

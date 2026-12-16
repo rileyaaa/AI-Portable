@@ -143,7 +143,17 @@ internal static class Fixture {
                 && Norm(args[1]) == Path.Combine(Norm(Env("TEMP")), "agy.log")
                 && args[2] == "--sandbox" && args[3] == "--settings"
                 && (args[4] == "{\"altScreenMode\":\"always\"}" ||
-                    args[4] == "{\"altScreenMode\":\"default\"}"), "arguments");
+                    args[4] == "{\"altScreenMode\":\"default\"}" ||
+                    (File.Exists(Path.Combine(home, "synthetic-color-override.fixture")) &&
+                        (args[4] == "{\"colorScheme\":\"terminal\"}" ||
+                         args[4] == "{\"colorScheme\":\"terminal\",\"altScreenMode\":\"always\"}" ||
+                         args[4] == "{\"colorScheme\":\"terminal\",\"altScreenMode\":\"default\"}"))), "arguments");
+            if (File.Exists(Path.Combine(home, "synthetic-color-override.fixture"))) {
+                Check(args[4].Contains("\"colorScheme\":\"terminal\""), "missing fixture color override");
+                Console.WriteLine("FIXTURE_COLOR_OVERRIDE renderer=" +
+                    (args[4].Contains("\"altScreenMode\":\"always\"") ? "always" :
+                     (args[4].Contains("\"altScreenMode\":\"default\"") ? "default" : "unset")));
+            }
             int option = 5;
             string model = "default", mode = "default";
             if (option + 1 < count && args[option] == "--model") {
