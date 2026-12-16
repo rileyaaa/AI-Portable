@@ -334,7 +334,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-preference-stale-write-unit-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-preference-stale-write-unit-inventory-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-preference-write-qualification.py --unit-only
             if ($LASTEXITCODE) { throw 'Exact Google stale preference write candidate failed Windows qualification' }
             exit 0

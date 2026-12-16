@@ -56,6 +56,7 @@ def main():
             dest = root / MEMBER
             dest.parent.mkdir(parents=True)
             dest.write_bytes(checked_candidate(original, check))
+            shutil.copyfile(repo / "tool/cli-versions.json", root / "tool/cli-versions.json")
             run_unit_fixture(root, repo)
         print("PASS corrected unit fixtures with the byte-identical Windows-qualified preference candidate", flush=True)
         return
