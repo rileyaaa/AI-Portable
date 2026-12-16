@@ -147,6 +147,16 @@ def verify(root, host, native, common):
                 "native_launch": "Codex Portable 严格便携模式已启动".encode() in visible,
             }
             print(f"STRUCTURED_DIAGNOSTICS {label} {indicators}", flush=True)
+            if child.returncode and (probe or valid):
+                # This fixture has no private account, only a loopback test
+                # marker. Never print URLs, token-shaped lines or prompt bytes.
+                scrubbed = visible.decode("utf-8", errors="replace")
+                for actual, name in ((str(root), "[fixture-package]"), (str(host), "[fixture-host]"),
+                                     (endpoint, "[fixture-endpoint]"), (common["MARKER"], "[test-only]")):
+                    scrubbed = scrubbed.replace(actual, name)
+                for line in scrubbed.splitlines()[-12:]:
+                    if "://" not in line and not any(word in line.lower() for word in ("bearer ", "token=", "password")):
+                        print("STRUCTURED_REASON " + line[:400], flush=True)
             if probe:
                 return child.returncode == 0 and done and len(replies) == 1 and replies[0][0]
             if valid:
@@ -159,20 +169,10 @@ def verify(root, host, native, common):
             check(not native["held"](root / ".codex-portable.instance.lock"), "native command retained the lock")
 
         schema.write_bytes(original)
-        original_bat = root / "启动AI.bat"
-        original_bat_bytes = original_bat.read_bytes()
-        parts = original_bat_bytes.splitlines(keepends=True)
-        indexes = [i for i, line in enumerate(parts) if b'-NonInteractive -ExecutionPolicy Bypass -Command "$env:PSModulePath=' in line]
-        check(len(indexes) == 1, "missing fixed bootstrap guard")
-        i = indexes[0]
-        before = launch("ordinary-launch", "\n", True, probe=True)
-        if not before:
-            content = parts[i].rstrip(b"\r\n")
-            parts[i] = content + b" <nul" + parts[i][len(content):]
-            staged = b"".join(parts)
-            check(len(staged) == len(original_bat_bytes) + len(b" <nul"), "unexpected staged bootstrap change")
-            original_bat.write_bytes(staged)
-        print(f"STRUCTURED_CONTROL bootstrap_no_consume_candidate={not before}", flush=True)
+        launch("space-in-schema-path", "\n", True, probe=True)
+        alternate = work / "input-schema.json"
+        schema.rename(alternate)
+        schema = alternate
         launch("lf", "\n", True)
         first = (work / "result-lf.json").read_bytes()
         schema.write_bytes(b'{"type":')
