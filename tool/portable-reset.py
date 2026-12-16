@@ -178,7 +178,7 @@ if os.name == "nt":
 
     @contextlib.contextmanager
     def win_handle(path, kind, old=None, create=False):
-        directory = kind == "dir"
+        directory = kind in ("dir", "preflight-rmdir")
         inspect = kind == "verify"
         lock = kind == "lock"
         log_alias = kind == "legacy-log-alias"
@@ -188,7 +188,8 @@ if os.name == "nt":
         if create and not lock:
             raise Stop("临时锁类型异常。")
         flags = 0x00200000 | 0x02000000 | (0x04000000 if create else 0)
-        handle = open_handle(str(path), 0x80 | (0 if directory or inspect else 0x10000),
+        delete_access = kind == "preflight-rmdir" or not directory and not inspect
+        handle = open_handle(str(path), 0x80 | (0x10000 if delete_access else 0),
                              0 if lock else (3 if directory else 1), None,
                              1 if create else 3, flags, None)
         if handle == W.HANDLE(-1).value:
@@ -463,6 +464,18 @@ def apply_plan(root, files, approved):
             else:
                 with parents(root, name, snapshot), win_handle(root / name, "file", old):
                     pass
+        # An open directory may allow inspection while refusing deletion.
+        # Check that before clearing any earlier cache file.
+        for name in dirs:
+            try:
+                with parents(root, name, snapshot):
+                    unchanged(root / name, snapshot[name])
+                    with win_handle(root / name, "preflight-rmdir", snapshot[name]):
+                        pass
+            except OSError as exc:
+                if getattr(exc, "winerror", None) in (5, 32, 33):
+                    raise Stop("清理目录被占用或没有删除权限，尚未修改任何文件。") from None
+                raise
     for name, source in restore:
         path = root / name
         with parents(root, name, snapshot, create=True):
