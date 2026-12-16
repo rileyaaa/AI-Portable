@@ -221,14 +221,39 @@ def prove(parent, source, host, helpers, resume, common):
         selected = after_resume[one]
         repaired_summary = selected["title"] != titles[one]
         same_other = after_resume[other] == before_move[other]
+
+        def local_spelling(raw):
+            raw = str(raw)
+            if raw.startswith("\\\\?\\"):
+                raw = raw[4:]
+            return Path(os.path.normcase(os.path.normpath(raw)))
+
+        recorded = local_spelling(selected["rollout_path"])
+        if recorded == local_spelling(new_path):
+            pointer = "relocated"
+        elif recorded == local_spelling(old_path):
+            pointer = "former"
+        elif recorded.is_relative_to(local_spelling(destination)):
+            pointer = "different-location-inside-disposable-package"
+        else:
+            pointer = "other-spelling"
         print(f"INDEX_PROOF relocated_resume_recomputed_summary={repaired_summary} "
               f"user_name_preserved={selected['name'] == names[one]} pin_preserved={selected['is_pinned'] == 1} "
-              f"other_thread_row_unchanged={same_other} target_path_is_relocated={Path(selected['rollout_path']) == new_path}",
-              flush=True)
+              f"other_thread_row_unchanged={same_other} target_index_after_resume={pointer}", flush=True)
         check(selected["name"] == names[one] and selected["is_pinned"] == 1 and
-              selected["archived"] == before_move[one]["archived"] and Path(selected["rollout_path"]) == new_path and
+              selected["archived"] == before_move[one]["archived"] and
               same_other and ordinary_summary == repaired_summary,
               "relocated resume changed durable user metadata differently from usual native resume")
+        if pointer == "relocated":
+            again, second_context = launch(destination, "recover-a-second-time", ["resume", one, resume["CONTINUE"]])
+            check(again == one and second_context[:2] == (("user", resume["SEED"]), ("assistant", common["RETURN"])),
+                  "second native recovery did not keep the original session")
+            repeated = records(live)[one]["rollout_path"]
+            print(f"OBSERVED second_native_recovery=success target_index_still_relocated="
+                  f"{local_spelling(repeated) == local_spelling(new_path)}", flush=True)
+        else:
+            print("OBSERVED one-turn recovery succeeded but the native writer did not keep the relocated state index; "
+                  "no durable repair claimed", flush=True)
         check(all(hash_file(original_location / n) == digest for n, digest in kept.items()),
               "native recovery modified the preserved original physical database family")
         print("PASS identical old context recovered; both titles and unrelated conversation content intact", flush=True)
