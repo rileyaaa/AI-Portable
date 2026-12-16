@@ -9,7 +9,7 @@ import tempfile
 HERE = Path(__file__).resolve()
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
-PRODUCTS = json.loads(r'''["run-codex.ps1","Version_History/YOLO mode专用包-run-codex.ps1","Version_History/常用模式专用包-run-codex.ps1"]''')
+PRODUCTS = ["run-codex.ps1"]
 OLD = "6a2ed9ce5b2d1f5dd9cebbf10b1efffb01b5fbb9"
 NEW = "692d219083d696a777d8bd291b6cf5a0a7d176cf"
 EDITS = json.loads(r'''[["        Start-CodexAuthTransition\r\n        if (Test-CodexLogoutBlocked 'account_json') {\r\n            Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'old active auth before fresh JSON selection'\r\n        }\r\n        if (-not (Test-CodexLogoutBlocked 'account_json') -and (Test-Path -LiteralPath $AccountJsonAuthPath -PathType Leaf) -and ((Get-Item -LiteralPath $AccountJsonAuthPath).Length -gt 0)) {\r\n            Copy-CodexAuthAtomic -Source $AccountJsonAuthPath -Destination $ActiveAuthPath\r\n            Write-Host \"已切回账号 JSON 登录凭证：$AccountJsonAuthPath\" -ForegroundColor Green\r\n        }","        # The importer opens the authentication transition only once it has a\r\n        # selected credential to write. A scan or cancellation changes neither\r\n        # active auth nor the snapshot from the previously used login method."],["        Write-Host \"  1) 关闭(直连/TUN)   2) 开启(本地代理)   [回车=默认: $JsonProxyDefault]\" -ForegroundColor Cyan\r\n        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host \"请选择是否走本地代理 (1/2, 回车=默认: $JsonProxyDefault)\"))","        Write-Host \"  1) 关闭(直连/TUN)   2) 开启(本地代理)   0) 返回 AI 选择菜单   [回车=默认: $JsonProxyDefault]\" -ForegroundColor Cyan\r\n        $JsonProxyInput = Read-Host \"请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)\"\r\n        if ($null -eq $JsonProxyInput) { exit 80 }\r\n        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput $JsonProxyInput\r\n        if ($JsonProxyChoice.Trim() -eq \"0\") { exit 80 }"],["        $loginParentEnvironment = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)\r\n        [Environment]::SetEnvironmentVariable($loginMutexTokenName","        $loginParentEnvironment = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)\r\n        if (Test-CodexAuthTransitionPending) { throw 'An unfinished auth transition must be recovered before switching modes.' }\r\n        [Environment]::SetEnvironmentVariable($loginMutexTokenName"]]''')
@@ -140,7 +140,7 @@ def main():
         for name in PRODUCTS:
             path = new_root / name
             raw = path.read_bytes()
-            check(blob(raw) == OLD, "old root and historical mode launchers differ")
+            check(blob(raw) == OLD, "old shipped root launcher differs")
             for old, new in EDITS:
                 a, b = old.encode(), new.encode()
                 check(raw.count(a) == 1, "candidate launcher anchor missing or duplicated")
@@ -164,7 +164,7 @@ def main():
         files[CLEANER] = item(rendered)
         tree = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         stage["assert_unchanged"](new_root, files)
-        print(f"CANDIDATE member=run-codex.ps1 git={NEW} sha256={files['run-codex.ps1']['sha256']} copies={len(PRODUCTS)}",
+        print(f"CANDIDATE member=run-codex.ps1 git={NEW} sha256={files['run-codex.ps1']['sha256']} shipped_launchers={len(PRODUCTS)}",
               flush=True)
         print(f"PINS owner={owner} tree={tree} cleaner={item(rendered)['sha256']}", flush=True)
     print("RESULT=CODEX_JSON_CANCEL_AND_EMPTY_SCAN; real Windows launcher; no credentials or network auth", flush=True)

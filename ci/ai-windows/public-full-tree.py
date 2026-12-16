@@ -39,7 +39,7 @@ OVERLAY = {
     "run-codex.ps1": ("run-codex.ps1", "6a2ed9ce5b2d1f5dd9cebbf10b1efffb01b5fbb9"),
     "tool/codex-manual-login.py": ("tool/codex-manual-login.py", "5dcdccd87d1cf1cc3f5c565f278d16075aef76f6"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
-    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "2f812ad727dd725a1414ac660a5124a2758a4519"),
+    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "d3ec910f93981d3dec281b40265977c543290f9f"),
     "tool/antigravity-core.ps1": ("tool/antigravity-core.ps1", "9f03202d031a4f9e21d295711da5ef4915e3c547"),
     "tool/portable-reset.py": ("tool/portable-reset.py", "bda8b2e48f6e1c0ce7f4280f9d533804d0b7ed46"),
     "tool/automation/start-browser.ps1": ("tool/automation/start-browser.ps1", "a84097b3a64e35867bb0b30a92ed8aa7336b4fdc"),

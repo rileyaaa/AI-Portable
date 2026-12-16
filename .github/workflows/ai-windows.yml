@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-proxy-cancel-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-proxy-cancel-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-json-proxy-cancel.py
             if ($LASTEXITCODE) { throw 'Native Windows Codex JSON branch changed auth before a valid selection' }
             exit 0
