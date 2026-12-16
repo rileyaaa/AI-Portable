@@ -1,4 +1,5 @@
 """Verify that normal Codex menu typos are not explicit consent to use defaults."""
+import json
 import os
 from pathlib import Path
 import runpy

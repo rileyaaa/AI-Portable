@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-normal-startup-binary-choice-candidate-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-normal-startup-binary-choice-candidate-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-startup-binary-choice-candidate.py
             if ($LASTEXITCODE) { throw 'Actual original Codex startup choice did not demonstrate the intended control' }
             exit 0
