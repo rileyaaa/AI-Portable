@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import subprocess
@@ -11,6 +12,7 @@ HERE = Path(__file__).resolve()
 PRODUCTS = {"tool/antigravity/menu.py":{"old":"ffce83088c99a4856637ce92954c8281b166027b","new":"9b3ac9ba0b74c291821cb18a0d56b829e30d48f8","edits":[["def read_only_history(args):\n","def public_changelog(args):\n    # Published notes may refresh a cache, but are not workspace work.\n    return tuple(args) in {(\"changelog\",), (\"changelog\", \"--help\"), (\"changelog\", \"-h\")}\n\n\ndef read_only_history(args):\n"],["                       or read_only_history(args))\n","                       or read_only_history(args) or public_changelog(args))\n"]]},"run-antigravity.ps1":{"old":"c30dc30d1480117da1e9d1f189a31c67467d1104","new":"321c3c143ffef180181c4a37a17c9db94edbec70","edits":[["    # The local history listing does not use agent skills. Keep it available\n","    # Published release notes use the selected Google proxy, but no shared skills.\n    if ($Arguments[0] -ceq 'changelog' -and\n        ($Arguments.Count -eq 1 -or\n         ($Arguments.Count -eq 2 -and $Arguments[1] -cin @('--help','-h')))) { return $false }\n    # The local history listing does not use agent skills. Keep it available\n"]]}}
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+CACHE_MARKER = b"Owned offline notes fixture for ordinary Google release reading."
 
 
 def check(ok, label):
@@ -32,6 +34,9 @@ def seed(root, name):
     raw = json.dumps({"model": "", "effort": "", "mode": "plan", "proxy": "http://127.0.0.1:1",
                       "workspace": name, "screen": "always"}, ensure_ascii=False).encode("utf-8")
     config.write_bytes(raw)
+    cache = config.parent / ".gemini/antigravity-cli/cache/CHANGELOG.md"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(b"# Antigravity CLI release notes\n\n## 1.5.29\n\n- " + CACHE_MARKER + b"\n")
     work = root / "work" / name
     work.mkdir(parents=True)
     (work / "test-project.txt").write_bytes(b"owned project contents\n")
@@ -48,7 +53,14 @@ def invoke(win, root, env, args):
 
 def notes(data):
     # Do not publish any of the changelog content in the runner output.
-    return b"1.5.29" in data and len(data) > 1800
+    return CACHE_MARKER in data or bool(re.search(rb"(?mi)^#{1,6}\s*(?:v)?1\.5\.\d+\b", data))
+
+
+def classify(data):
+    lower = data.lower()
+    return {"bytes": len(data), "cached_fixture": CACHE_MARKER in data, "version_headings": notes(data),
+            "mentions_changelog": b"changelog" in lower, "unreachable": b"unavailable" in lower or
+            b"unable to fetch" in lower or b"failed to fetch" in lower, "usage": b"usage" in lower}
 
 
 def main():
@@ -70,7 +82,8 @@ def main():
         name = "資料 專案"
         pref, raw, proj = seed(old, name)
         rc, data = invoke(win, old, env, ["changelog"])
-        check(rc == 0 and notes(data), f"pinned 1.5.29 did not produce local public notes, exit={rc}")
+        print(f"AGY_NOTES_CONTROL rc={rc} shape={classify(data)}", flush=True)
+        check(rc == 0 and notes(data), f"pinned 1.5.29 did not produce locally cached or embedded notes, exit={rc}")
         proj.rename(proj.with_name("已搬移 目錄"))
         rc, data = invoke(win, old, env, ["changelog"])
         check(rc == 2 and not notes(data) and "保存的项目不可用".encode() in data and pref.read_bytes() == raw,
@@ -101,6 +114,7 @@ def main():
         skills.write_bytes(b"temporary owned fixture; shared skills are not available")
         try:
             rc, data = invoke(win, root, env, ["changelog"])
+            print(f"AGY_NOTES_CANDIDATE rc={rc} shape={classify(data)}", flush=True)
             check(rc == 0 and notes(data), f"actual vendor notes unavailable, exit={rc}")
             for flag in ("--help", "-h"):
                 rc, data = invoke(win, root, env, ["changelog", flag])

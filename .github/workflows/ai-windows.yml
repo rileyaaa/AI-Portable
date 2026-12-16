@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-changelog-no-project-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-changelog-no-project-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-changelog-no-project.py
             if ($LASTEXITCODE) { throw 'Native Google changelog incorrectly depended on a working project or skills' }
             exit 0
