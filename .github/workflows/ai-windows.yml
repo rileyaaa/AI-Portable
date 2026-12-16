@@ -249,6 +249,7 @@ jobs:
             /ci/ai-windows/public-launchers.py
             /ci/ai-windows/codex-interactive-api.py
             /ci/ai-windows/google-retry-rejected.py
+            /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/portable-shortcut-path.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
@@ -283,6 +284,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
             if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-logout-recovery-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-logout-recovery.py
+            if ($LASTEXITCODE) { throw 'Windows original Google logout recovery failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
