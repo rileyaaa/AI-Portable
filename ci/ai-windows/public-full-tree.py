@@ -1,0 +1,232 @@
+"""Windows smoke of a disposable byte-equivalent tree using only public inputs.
+
+No candidate archive is uploaded, downloaded or created by this test. The only
+archive input is the already published, hash-pinned original public RC.
+"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+
+SOURCE = Path(__file__).resolve().parents[2]
+PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
+             "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
+BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
+BASE_BYTES = 619033067
+TREE_SHA256 = "a190e38b6a4129728142b0b8f510da476fa08dd2403eb7961e961caf64486f01"
+CLEANER_SHA256 = "3c9cadc02cee747c10e4261685b00935541dd74f57c35468178f15ea081b8dde"
+TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
+PREFIX = "AI-Portable/"
+CLEANER = "清理缓存.ps1"
+CHUNK = 1 << 20
+OVERLAY = {
+    "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
+    "login-json.ps1": ("login-json.ps1", "f26c4c63297605049178b86b2172538fe1788c90"),
+    "run-ai.ps1": ("run-ai.ps1", "7ca1e0d223e2a71b3dbb89fc46a41f9ad3d8efbf"),
+    "run-antigravity.ps1": ("run-antigravity.ps1", "2ccf20621a1b1861d35b8a608aa4444789307115"),
+    "run-codex.ps1": ("run-codex.ps1", "80f9c1c36d649de2f8b87ff8d624a35f5976cd59"),
+    "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
+    "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "a46b89cd68ebcb643e98835dcc742efa36aafc35"),
+    "tool/portable-reset.py": ("tool/portable-reset.py", "0da54b27b224e2e24aa784632108f25035e15faa"),
+}
+
+
+def check(ok, label):
+    if not ok:
+        raise AssertionError(label)
+
+
+def public_source(name, blob):
+    data = (SOURCE / name).read_bytes()
+    observed = hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
+    check(observed == blob, f"changed public source: {name}")
+    return data
+
+
+class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        from urllib.parse import urlsplit
+        end = urlsplit(newurl)
+        check(end.scheme == "https" and end.netloc in
+              {"release-assets.githubusercontent.com", "objects.githubusercontent.com"},
+              "unexpected public GitHub asset redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_baseline(path):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), ReleaseRedirect())
+    count, end = 0, time.monotonic() + 200
+    with opener.open(PUBLIC_RC, timeout=25) as source, path.open("xb") as dst:
+        check(source.status == 200, "original public RC HTTP status")
+        while chunk := source.read(CHUNK):
+            count += len(chunk)
+            check(count <= BASE_BYTES and time.monotonic() <= end, "public RC transfer budget")
+            dst.write(chunk)
+
+
+def relative(name):
+    parts = name.split("/")
+    unsafe = re.compile(r'^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\..*)?$', re.I)
+    check(all(part and part not in (".", "..") and not part.endswith((" ", ".")) and
+              not re.search(r'[<>:"\\|?*\x00-\x1f]', part) and not unsafe.fullmatch(part) for part in parts),
+          "invalid member name in pinned public RC")
+    return Path(*parts)
+
+
+def stage_tree(baseline, root):
+    with baseline.open("rb") as stream:
+        check(baseline.stat().st_size == BASE_BYTES and hashlib.file_digest(stream, "sha256").hexdigest() == BASE_SHA256,
+              "original public RC size or SHA-256 mismatch")
+    root.mkdir()
+    with zipfile.ZipFile(baseline) as source:
+        original = source.infolist()
+        names = [i.filename.removeprefix(PREFIX) for i in original]
+        check(len(names) == 8723 and len(set(n.casefold() for n in names)) == len(names) and names[-1] == CLEANER,
+              "public RC archive tree changed")
+        marker = b"# AI_FACTORY_BASE64:"
+        clean_old = source.read(PREFIX + CLEANER)
+        check(clean_old.count(marker) == 1, "public RC embedded factory inventory missing")
+        manifest = json.loads(base64.b64decode(clean_old.split(marker, 1)[1].strip(), validate=True))
+        check(set(manifest) == set(names[:-1]) and set(OVERLAY) <= manifest.keys(), "public factory inventory coverage")
+        for info, name in zip(original, names):
+            check(info.filename.startswith(PREFIX) and stat.S_ISREG(info.external_attr >> 16), "non-file in pinned public RC")
+            target = root / relative(name)
+            if name == CLEANER:
+                continue
+            length, sha = manifest[name][:2]
+            check(info.file_size == length, "public RC member size drift")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            hashed = hashlib.sha256()
+            with source.open(info) as member, target.open("xb") as dst:
+                while chunk := member.read(CHUNK):
+                    hashed.update(chunk)
+                    dst.write(chunk)
+            check(hashed.hexdigest() == sha, "public RC member digest drift")
+
+    for name, (source_name, blob) in OVERLAY.items():
+        data = public_source(source_name, blob)
+        record = [len(data), hashlib.sha256(data).hexdigest()]
+        if len(manifest[name]) == 3:
+            record.append(base64.b64encode(data).decode("ascii"))
+        manifest[name] = record
+        (root / relative(name)).write_bytes(data)
+
+    payload = json.dumps(manifest, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    bootstrap = "\n".join(f"    '{name}' = '{item[1]}'" for name, item in sorted(manifest.items())
+                          if name.casefold() in {"tool/portable-reset.py", "tool/python/lib/site-packages/distutils-precedence.pth"}
+                          or name.casefold().startswith("tool/python/") and name.count("/") == 2)
+    text = public_source(CLEANER, TEMPLATE_BLOB).decode("utf-8-sig")
+    for marker, value in (("@@FACTORY_SHA@@", hashlib.sha256(payload).hexdigest()),
+                          ("# @@BOOTSTRAP@@", bootstrap),
+                          ("@@FACTORY_DATA@@", base64.b64encode(payload).decode("ascii"))):
+        check(text.count(marker) == 1, "public cleaner template changed")
+        text = text.replace(marker, value)
+    data = text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8-sig")
+    check(hashlib.sha256(data).hexdigest() == CLEANER_SHA256, "cleaner differs from locally verified offline candidate")
+    (root / CLEANER).write_bytes(data)
+
+    files = {name: {"size": item[0], "sha256": item[1]} for name, item in manifest.items()}
+    files[CLEANER] = {"size": len(data), "sha256": CLEANER_SHA256}
+    seal = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    check(seal == TREE_SHA256, "runner-local tree differs from previously verified offline candidate")
+    print("PASS all 8723 runner-local members match the offline candidate identity; original public RC and exact public source only",
+          flush=True)
+    return files
+
+
+def assert_unchanged(root, files):
+    for name, value in files.items():
+        path = root / relative(name)
+        with path.open("rb") as body:
+            check(path.stat().st_size == value["size"] and hashlib.file_digest(body, "sha256").hexdigest() == value["sha256"],
+                  "an originally shipped file changed after offline smoke")
+
+
+def windows_test(root, host, files):
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    cmd = system / "cmd.exe"
+    safe_names = {
+        "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "WINDIR", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "COMPUTERNAME", "USERNAME",
+        "OS", "PATH", "PATHEXT",
+    }
+    env = {key: value for key, value in os.environ.items() if key.upper() in safe_names}
+    env.update({key: str(host) for key in ("HOME","USERPROFILE","APPDATA","LOCALAPPDATA","PROGRAMDATA",
+                "ALLUSERSPROFILE","TEMP","TMP","TMPDIR","CODEX_HOME","CODEX_SQLITE_HOME","GEMINI_HOME",
+                "XDG_CACHE_HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_STATE_HOME","ANTIGRAVITY_PORTABLE_HOME")})
+    env.update(HOMEDRIVE=host.drive,HOMEPATH=str(host)[len(host.drive):])
+
+    def run(label, entry, arguments, *markers):
+        with subprocess.Popen([str(cmd), "/d", "/v:off", "/c", entry, *arguments], cwd=root, env=env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+            try:
+                data = child.communicate(timeout=110)[0]
+            except subprocess.TimeoutExpired:
+                subprocess.run([str(system/"taskkill.exe"), "/pid", str(child.pid), "/t", "/f"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,timeout=12,check=False)
+                raise AssertionError(label + ": Windows timeout") from None
+        seen = [marker for marker in markers if marker.encode("utf-8") in data]
+        codes = re.findall(rb"\[AGY-[A-Z0-9-]+\]|CLEANUP_STOPPED stage=[A-Z_]+ code=[A-Za-z0-9]+",
+                           data)
+        check(child.returncode == 0 and len(seen) == len(markers),
+              f"{label}: rc={child.returncode}; fixed markers={seen!r}; safe codes={codes[:6]!r}")
+        print("PASS " + label, flush=True)
+
+    run("factory preview through shipped BAT", "清理缓存.bat", ("-WhatIf",),
+        "CLEANUP_PREVIEW", "共 0 项变更")
+    run("full package isolation check through shipped BAT", "检查隔离.bat", ("-PackageOnly",),
+        "CODEX_CORE=VERIFIED", "ANTIGRAVITY_CORE=VERIFIED", "SHARED_RUNTIME=OK", "PACKAGE_CHECK=OK",
+        "HOST_RESIDUE_SCOPE=NOT_SCANNED")
+    run("Antigravity Python/Node/core/shared tools offline check through shipped BAT", "启动AI.bat",
+        ("--antigravity", "--antigravity-check"), "ANTIGRAVITY_OFFLINE_CHECK=OK", "ADB_GUARD=", "native=NOT_RUN",
+        "PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED")
+
+    assert_unchanged(root, files)
+    state = ("home/auth.json","home/auth-browser.json","home/auth-account-json.json",
+             "antigravity/home/.gemini/antigravity-cli/antigravity-oauth-token",
+             "antigravity/home/.gemini/jetski-standalone-oauth-token")
+    check(not any((root / (path + suffix)).exists() for path in state for suffix in ("","-unified","-unified-session")),
+          "offline commands created a credential slot")
+    check(not list(host.iterdir()), "offline commands wrote to inherited synthetic host paths")
+    print("PASS after Windows smoke: all 8723 shipped bytes unchanged, fake host untouched, no login",
+          flush=True)
+
+
+def main():
+    hosted = os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true"
+    if hosted:
+        check(len(sys.argv) == 1, "hosted lane must use the pinned original public release")
+    else:
+        check(os.name != "nt" and len(sys.argv) == 2, "local staging-only proof requires an existing public archive")
+    with tempfile.TemporaryDirectory(prefix="portable-public-tree-", dir=os.environ.get("RUNNER_TEMP")) as owned:
+        scratch = Path(owned).resolve()
+        root, host = scratch / "AI Portable 全包驗收", scratch / "inherited-host"
+        host.mkdir()
+        if hosted:
+            baseline = scratch / "published-base.zip"
+            download_baseline(baseline)
+        else:
+            baseline = Path(sys.argv[1]).resolve()
+        files = stage_tree(baseline, root)
+        if hosted:
+            windows_test(root, host, files)
+        else:
+            assert_unchanged(root, files)
+            print("PASS local staging tests only; no Windows programs invoked", flush=True)
+    check(not scratch.exists(), "owned temporary files not reclaimed")
+    print("PASS runner-local full-tree working files reclaimed; no artifact or release", flush=True)
+
+
+if __name__ == "__main__":
+    main()
+

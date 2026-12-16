@@ -245,6 +245,8 @@ jobs:
             /tool/automation/portable-automation.ps1
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
+            /ci/ai-windows/public-full-tree.py
+            /ci/ai-release/README.md
             /ci/ai-windows/fixture-agy.cs
             /tests/test_antigravity_menu.py
             /tests/test_ai_dispatcher.py
@@ -259,6 +261,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-public-full-tree-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-full-tree.py
+            if ($LASTEXITCODE) { throw 'Offline Windows smoke of equivalent public-input package tree failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-standalone-info-v1')) {
             foreach ($test in 'test_auth_fresh_transition','test_auth_snapshot_type') {
