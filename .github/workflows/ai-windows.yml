@@ -245,6 +245,7 @@ jobs:
             /tool/automation/portable-automation.ps1
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
+            /ci/ai-windows/google-retry-rejected.py
             /ci/ai-windows/portable-shortcut-path.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
@@ -265,6 +266,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-retry-rejected-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-retry-rejected.py
+            if ($LASTEXITCODE) { throw 'Pinned Google manual retry or cancellation did not recover' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-shortcut-path-v1')) {
             python -I -B -X utf8 ci/ai-windows/portable-shortcut-path.py
