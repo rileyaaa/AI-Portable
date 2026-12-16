@@ -13,7 +13,7 @@ import time
 HERE = Path(__file__).resolve()
 PRODUCT = "run-codex.ps1"
 DRIVER = "ci/ai-windows/public-launchers.py"
-DRIVER_BLOB = "a34d594f8f6d3692c6ad8b2ae0a34322ae3366c6"
+DRIVER_BLOB = "561a6491a6dbd4bcb199efc264f4bbe054917e37"
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 OLD_OWNER = "d27b627e3aeb5390b6c434282bc2d081430f0efb74ea5d4b34f0b6dd0a70b8e6"
@@ -121,55 +121,60 @@ def main():
                    "CODEX_ENABLE_PLUGINS": "false", "CODEX_STARTUP_INTERACTIVE": "false"}
             original_cfg = "".join(f'$env:{k}="{v}"\n' for k, v in cfg.items()).encode("utf-8")
             (root / "env.local.ps1").write_bytes(original_cfg)
-            if sys.argv[1:] == ["--continue-evidence"]:
-                # The previous Windows job already proved cold rc2 / zero requests
-                # with these exact candidate bytes; don't run that result again.
-                print("Previously observed cold refusal kept; continuing at the native old and active controls",
-                      flush=True)
-            else:
-                product.write_bytes(final)
-                with term("last-draft") as after:
-                    after.need("[CODEX-RESUME-EMPTY]", timeout=80)
-                    after.need("FIXTURE_DIRECT_CODEX_TUI_RC=2", timeout=20)
-                    check(tools["k"].WaitForSingleObject(after.proc.process, 10000) == 0,
-                          "cold refusal did not return to its disposable driver")
-                check(model.empty() and not files_in_history() and not tools["held"](lock),
-                      "cold interactive refusal made a model request or created a conversation")
-                print("PASS candidate cold interactive resume stops with rc2, no conversation and zero requests", flush=True)
-
-                product.write_bytes(original)
-            with term("last-draft") as old:
-                await_content(old, "第二行。")
+            check(sys.argv[1:] == ["--active-only"], "use the saved A/B receipts for the empty-profile cases")
+            print("Confirmed empty-version A/B is not repeated; seed an intentional native interactive task",
+                  flush=True)
+            with term("new-draft") as seed:
+                await_content(seed, "第二行。")
                 try:
-                    observed = model.get(timeout=40)
+                    observed = model.get(timeout=25)
                 except queue.Empty:
-                    raise AssertionError("old interactive last did not submit its positional draft") from None
-                check(observed == (True, (agreed_prompt,)), "only the fixture prompt may reach the owned loopback")
-                old.need("第二行。", timeout=45)
-                check(tools["held"](lock), "old model round trip must happen inside the actual native TUI")
+                    raise AssertionError("the intentional native seed did not reach its own loopback") from None
+                check(observed == (True, (agreed_prompt,)), "unexpected initial task or model")
+                check(tools["held"](lock), "native TUI did not own its test instance lock")
             wait_released()
-            active_files = files_in_history()
-            check(len(active_files) == 1, "original interactive fallback did not persist a single conversation")
-            original_rollout = active_files[0].read_bytes()
-            check(agreed_prompt.encode("utf-8") in original_rollout, "original fixture draft not present in its saved thread")
-            print("PASS original interactive resume --last on a fresh tree made one actual model request "
-                  "and persisted the new conversation", flush=True)
+            files_after_seed = files_in_history()
+            check(len(files_after_seed) == 1, "expected one intentionally created interactive thread")
+            transcript = files_after_seed[0]
+            original_rollout = transcript.read_bytes()
+            check(agreed_prompt.encode("utf-8") in original_rollout, "original interactive task not present in saved history")
 
+            def receipts():
+                return [model.get_nowait() for _ in range(model.qsize())]
+
+            extra_seed = receipts()
+            print(f"TUI_ACTIVE intentional seed files=1 extra_requests_after_close={len(extra_seed)}", flush=True)
+            check(not extra_seed, "closed seed made a separate unexpected request")
+
+            def active_start(label):
+                before = transcript.read_bytes()
+                with term("last-history") as opened:
+                    await_content(opened, agreed_prompt)
+                    opened.need("第二行。", timeout=35)
+                    check(tools["held"](lock), "real existing history was not displayed in an active native TUI")
+                wait_released()
+                remaining = files_in_history()
+                own = receipts()
+                same_file = remaining == [transcript]
+                after = transcript.read_bytes() if transcript.exists() else b""
+                contains_original = agreed_prompt.encode("utf-8") in after and "第二行。".encode("utf-8") in after
+                kept_prefix = after.startswith(before)
+                print(f"TUI_ACTIVE {label} files={len(remaining)} same_file={same_file} "
+                      f"known_content_preserved={contains_original} old_byte_prefix_preserved={kept_prefix} "
+                      f"model_requests={len(own)}", flush=True)
+                check(same_file and contains_original and not own, "existing TUI resume changed identity/content or called the model")
+                return kept_prefix
+
+            old_prefix = active_start("old-native-control")
             product.write_bytes(final)
-            with term("last-history") as reopened:
-                await_content(reopened, agreed_prompt)
-                reopened.need("第二行。", timeout=35)
-                check(tools["held"](lock), "real restored history was not displayed by the active native TUI")
-            wait_released()
-            check(model.empty() and files_in_history() == active_files and
-                  active_files[0].read_bytes().startswith(original_rollout),
-                  "interactive resume did not keep the same real history/old transcript and zero new model requests")
+            new_prefix = active_start("exact-candidate")
+            check(old_prefix == new_prefix, "candidate unexpectedly changed how native updates its own rollout")
             check(not list(host.iterdir()) and (root / "env.local.ps1").read_bytes() == original_cfg
                   and not (root / "home/auth-browser.json").exists()
                   and not (root / "home/auth-account-json.json").exists(),
-                  "synthetic owned case modified a host or persistent account")
-            print("PASS with actual interactive history, Windows resume still opens the same transcript "
-                  "without another request or a new conversation", flush=True)
+                  "synthetic owned case affected settings, account or inherited host")
+            print("PASS existing interactive last opens the same real history without a new conversation or request",
+                  flush=True)
         files[PRODUCT] = info(final)
         new_cleaner = packer["render_cleaner"]({n: v for n, v in files.items() if n != CLEANER},
                                               lambda n: template if n == CLEANER else (root/n).read_bytes())

@@ -403,9 +403,11 @@ def attached(codepage):
                 argv.extend(("--antigravity", "--continue"))
         resume_test = os.environ.pop("AI_PUBLIC_CODEX_TUI_RESUME", "")
         if resume_test:
-            check(resume_test in ("last-draft", "last-history"), "owned TUI resume fixture mode")
-            argv.extend(("--codex", "resume", "--last"))
-            if resume_test == "last-draft":
+            check(resume_test in ("last-draft", "last-history", "new-draft"), "owned TUI resume fixture mode")
+            argv.append("--codex")
+            if resume_test != "new-draft":
+                argv.extend(("resume", "--last"))
+            if resume_test in ("last-draft", "new-draft"):
                 argv.append("Active fixture conversation: A19.")
             rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
             os.write(display, f"FIXTURE_DIRECT_CODEX_TUI_RC={rc}\r\n".encode("ascii"))
