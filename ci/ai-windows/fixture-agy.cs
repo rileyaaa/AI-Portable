@@ -108,8 +108,10 @@ internal static class Fixture {
                 Console.WriteLine("FIXTURE_MANUAL_AUTH_DONE");
                 return 0;
             }
+            bool printFixture = File.Exists(Path.Combine(home, "synthetic-print-selector.fixture"));
             if (args.Length == 1 && args[0] == "models") {
                 Check(File.Exists(state), "models before auth");
+                if (printFixture) File.AppendAllText(Path.Combine(home, "synthetic-print-catalog.fixture"), "1", Encoding.ASCII);
                 if (File.Exists(Path.Combine(home, "synthetic-catalog-unavailable.fixture"))) return 61;
                 Console.WriteLine("fixture-low    Fixture Model (Low)");
                 Console.WriteLine("fixture-high   Fixture Model (High)");
@@ -117,6 +119,23 @@ internal static class Fixture {
                 return 0;
             }
             Check(File.Exists(state), "session before auth");
+            if (printFixture) {
+                Check(args.Length >= 5 && args[0] == "--log-file"
+                    && Norm(args[1]) == Path.Combine(Norm(Env("TEMP")), "agy.log")
+                    && args[2] == "--sandbox", "headless initial options");
+                string printModel = "", printEffort = "";
+                int index = 3;
+                if (args[index] == "--model") { printModel = args[index + 1]; index += 2; }
+                if (args[index] == "--effort") { printEffort = args[index + 1]; index += 2; }
+                Check(index + 2 == args.Length && args[index] == "--print" && args[index + 1] == "fixture-text",
+                      "headless prompt and scope");
+                Check(printModel == "" || printModel == "fixture" || printModel == "fixture-high" ||
+                      printModel == "fixture-explicit", "unexpected fixture model");
+                Check(printEffort == "" || printEffort == "high" || printEffort == "low", "unexpected fixture effort");
+                Check(Console.ReadLine() == "fixture-stdin", "a preparation process consumed redirected input");
+                Console.WriteLine("{\"model\":\"" + printModel + "\",\"effort\":\"" + printEffort + "\"}");
+                return 0;
+            }
             Check(GetConsoleCP() == 65001 && GetConsoleOutputCP() == 65001, "UTF-8 not applied before launch");
             bool resume = args.Length > 0 && args[args.Length - 1] == "--continue";
             int count = args.Length - (resume ? 1 : 0);
