@@ -421,6 +421,19 @@ def attached(codepage):
                   "color setting fixture did not return or restore codepage")
             os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
             return
+        manual_codex = os.environ.pop("AI_PUBLIC_CODEX_CTRL_C_LOGIN", "")
+        if manual_codex:
+            import signal
+            check(manual_codex == "manual", "explicit owned Codex authorization fixture")
+            argv.extend(("--codex", "login"))
+            with subprocess.Popen(argv, stdin=keyboard, stdout=display, stderr=display) as owned:
+                previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+                try:
+                    rc = owned.wait()
+                finally:
+                    signal.signal(signal.SIGINT, previous)
+            os.write(display, f"FIXTURE_CODEX_LOGIN_CTRL_C_RC={rc}\r\n".encode("ascii"))
+            return
         direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
         if direct_login:
             import signal
