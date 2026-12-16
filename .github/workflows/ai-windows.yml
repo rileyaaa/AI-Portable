@@ -262,7 +262,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-damaged-google-state-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-damaged-google-state-v3')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_official_status_exit_one_does_not_mean_every_profile_is_signed_out
             if ($LASTEXITCODE) { throw 'Google exit-1 handling or private diagnostic regression' }
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-damaged-google-state

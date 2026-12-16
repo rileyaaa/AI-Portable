@@ -102,6 +102,8 @@ class GoogleMenuTest(unittest.TestCase):
     def test_official_status_exit_one_does_not_mean_every_profile_is_signed_out(self):
         signed_out = b"You are not logged into Antigravity.\r\n"
         cases = ((1, signed_out, b"", 1), (1, b"", signed_out, 1),
+                 (1, b"You are currently not signed in.\r\n", b"", 1),
+                 (1, b"", b"Welcome back! You are currently not signed in.\r\n", 1),
                  (1, b"", b"Failed to read token store: synthetic diagnostics must stay private", 2),
                  (1, signed_out, b"Failed to read token store", 2),
                  (1, b"", b"", 2), (27, signed_out, b"", 2),
