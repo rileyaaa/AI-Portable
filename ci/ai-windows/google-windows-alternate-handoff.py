@@ -54,6 +54,19 @@ def wait_view(native, w, out, predicate, label):
     raise AssertionError(label)
 
 
+
+def geometry(win, native):
+    fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+    try:
+        info = win["ConsoleInfo"]()
+        handle = c.c_void_p(msvcrt.get_osfhandle(fd))
+        check(native["K"].GetConsoleScreenBufferInfo(handle, c.byref(info)), "active buffer geometry unavailable")
+        w = info.window
+        return info.size.x, info.size.y, w.right - w.left + 1, w.bottom - w.top + 1
+    finally:
+        os.close(fd)
+
+
 def owned(folder, case):
     native = runpy.run_path(str(HERE.with_name("google-native-preauth-key-repaint.py")))
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
@@ -67,6 +80,12 @@ def owned(folder, case):
     try:
         check(dll.SetConsoleCP(950) and dll.SetConsoleOutputCP(950), "owned CP950 console unavailable")
         win["standalone_console_width"](out, 90)
+        if case == "abrupt-no-scrollback":
+            config = win["ConsoleInfo"]()
+            check(dll.GetConsoleScreenBufferInfo(out, c.byref(config)), "owned fixture shape unavailable")
+            pane = config.window
+            check(dll.SetConsoleScreenBufferSize(out, win["Coord"](config.size.x, pane.bottom - pane.top + 1)),
+                  "could not set the owned zero-scrollback control")
         with menu["console_modes"](dll, [key, out, out]):
             os.write(out_fd, PRIMARY.encode("ascii") + b"\r\n")
             wait_view(native, win, out, lambda b: PRIMARY in b, "ordinary caller text never appeared")
@@ -76,10 +95,12 @@ def owned(folder, case):
                           "pre-existing caller alternate screen not established")
 
             start = native["text_of"](native["snapshot"](out, win))
-            previous_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
-            previous = c.c_void_p(msvcrt.get_osfhandle(previous_fd))
-            dll.SetConsoleActiveScreenBuffer.argtypes = (c.c_void_p,)
-            dll.SetConsoleActiveScreenBuffer.restype = wt.BOOL
+            before = geometry(win, native)
+            dll.GetConsoleWindow.restype = c.c_void_p
+            hwnd = dll.GetConsoleWindow()
+            native["U"].IsWindowVisible.argtypes = (c.c_void_p,)
+            native["U"].IsWindowVisible.restype = wt.BOOL
+            visible_classic = bool(hwnd and native["U"].IsWindowVisible(hwnd))
             with menu["console_modes"](dll, [key, out, out]):
                 child = subprocess.Popen([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--render",
                                           str(signal), case], cwd=folder, stdin=subprocess.DEVNULL,
@@ -90,8 +111,12 @@ def owned(folder, case):
                 exit_status = child.wait(timeout=13)
             time.sleep(.25)
             before_recovery = native["text_of"](native["snapshot"](out, win))
-            activation = bool(dll.SetConsoleActiveScreenBuffer(previous)) if exit_status else None
-            os.close(previous_fd)
+            after = geometry(win, native)
+            # Only a visible classic console with demonstrable caller
+            # scrollback and a now-window-sized buffer establishes a change.
+            activated = bool(exit_status and visible_classic and before[1] > before[3] and after[:2] == after[2:])
+            if activated:
+                os.write(out_fd, LEAVE_ALT)
             time.sleep(.25)
             recovered = native["text_of"](native["snapshot"](out, win))
             os.write(out_fd, RETURNED.encode("ascii") + b"\r\n")
@@ -107,7 +132,9 @@ def owned(folder, case):
                 "child_alt_visible": ALT in inside and PRIMARY not in inside,
                 "original_primary_returns": PRIMARY in recovered,
                 "primary_before_prototype": PRIMARY in before_recovery,
-                "win32_activate_captured_buffer": activation,
+                "visible_classic": visible_classic,
+                "caller_geom": before, "after_exit_geom": after,
+                "only_proven_alt_restored": activated,
                 "original_alternate_stays": OUTER in recovered,
                 "old_child_frame_stays": ALT in recovered,
                 "next_prompt_visible": RETURNED in visible,
@@ -126,7 +153,7 @@ def owned(folder, case):
 
 def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "owned Windows only")
-    cases = ("cooperative-control", "abrupt-in-new-alt", "caller-alt-still-active")
+    cases = ("cooperative-control", "abrupt-in-new-alt", "caller-alt-still-active", "abrupt-no-scrollback")
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
     with tempfile.TemporaryDirectory(prefix="owned-alt-handoff-", dir=os.environ["RUNNER_TEMP"]) as d:
         base = Path(d)
@@ -142,7 +169,7 @@ def main():
             raw = proc.stderr.decode("utf-8", "replace")
             guard = [q for q in ("caller text", "alternate screen not established", "child text never appeared",
                                  "cooperative leave", "inherited alternate state", "released its renderer",
-                                 "CP950", "console geometry") if q in raw]
+                                 "CP950", "console geometry", "zero-scrollback", "buffer geometry") if q in raw]
             types = re.findall(r"(?m)^([A-Za-z]+(?:Error|Exception)):", raw)
             check(proc.returncode == 0 and len(output) == 1,
                   f"bounded Windows alternate-buffer case {name}: rc={proc.returncode} guards={guard} types={types[-3:]}")
