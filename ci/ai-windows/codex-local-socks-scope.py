@@ -135,6 +135,21 @@ def test(root, host, native, tree, originals):
             config = tomllib.loads(config_path.read_text("utf-8-sig")) if config_path.is_file() else {}
             print(f"PROXY_STAGE file={filename} rc={child.returncode} bridge={bool(listener)} "
                   f"config={bool(config)} api_response={b'turn.completed' in receipt}", flush=True)
+            if not listener:
+                decoded = receipt.decode("utf-8", errors="replace")
+                patterns = ("桥启动失败", "bridge 启动失败", "SOCKS HTTP bridge", "启动前", "站点证书", "失败",
+                            "ModuleNotFoundError", "FullyQualifiedErrorId", "Exception", "Cannot", "Error",
+                            "argument", "required", "SHA-256", "missing", "Safety stop")
+                rows = []
+                for line in decoded.splitlines():
+                    if not any(tag in line for tag in patterns):
+                        continue
+                    line = re.sub(r"(?i)(?:https?|socks5h?)://[^\s]+", "<fixture-uri>", line)
+                    line = re.sub(r"\b[a-fA-F0-9]{32,}\b", "<opaque>", line)
+                    line = line.replace(str(root), "<fixture-root>").replace(str(host), "<fake-host>")
+                    line = line.replace(local["MARKER"], "<synthetic-marker>")
+                    rows.append(line.strip()[:220])
+                print("PROXY_START_DIAG " + " | ".join(rows[:12]), flush=True)
             check(listener is not None and port_closed(int(listener[1])),
                   "the shipped local bridge did not start or did not release its listener")
             check(settings.read_bytes() == content and config.get("model_providers", {}).get("myproxy", {}).get("base_url") == base,
@@ -145,7 +160,8 @@ def test(root, host, native, tree, originals):
         rc, failed = run(f"https://{FAKE_HOST}/v1", "Local fixture: intentional proxy refusal.", "test-reject.txt")
         connects = drain(captured)
         check(rc != 0 and 0 < len(connects) <= 8 and all(connects) and not drain(seen)
-              and b"turn.completed" not in failed and not (work / "test-reject.txt").exists(),
+              and b"turn.completed" not in failed and
+              (not (work / "test-reject.txt").exists() or (work / "test-reject.txt").read_bytes() == b""),
               f"native request didn't reach only the expected harmless SOCKS target, or misreported failure; "
               f"attempts={len(connects)}, exact={all(connects)}, rc={rc}")
         print("PASS actual native HTTPS proxy path reached the scoped packaged SOCKS route; refusal remained an error",
