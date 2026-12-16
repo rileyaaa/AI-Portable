@@ -281,7 +281,6 @@ jobs:
             /ci/ai-windows/codex-resume-cwd-guard.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
-            /ci/ai-windows/codex-official-confirm-settings.py
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
             /ci/ai-windows/browser-incomplete-payload.py
@@ -304,12 +303,6 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-official-confirm-settings-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-official-confirm-settings.py
-            if ($LASTEXITCODE) { throw 'Windows official settings pre-spawn commit did not hold' }
-            exit 0
-          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
             python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
