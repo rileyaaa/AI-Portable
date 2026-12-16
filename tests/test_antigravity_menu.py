@@ -307,6 +307,19 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertFalse(self.session.config.exists())
         self.assertNotIn("u:p@", self.output.getvalue())
 
+    def test_proxy_ime_port_preserves_url_validation_and_cancel_semantics(self):
+        prefs = menu.Preferences(proxy="http://127.0.0.1:11880")
+        self.session.save(prefs)
+        before = self.session.config.read_bytes()
+        with patch("builtins.input", side_effect=["1", "2", "０", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(self.session.config.read_bytes(), before)
+        with patch("builtins.input", side_effect=["1", "2", "６５５３６",
+                                                  "http://localhost:１０８０", "１２3４５", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        updated = menu.Preferences.read(self.session.config)
+        self.assertEqual(updated, menu.replace(prefs, proxy="http://127.0.0.1:12345"))
+
     def test_failed_tui_returns_to_settings_without_restarting_or_forgetting_login(self):
         self.session.save(menu.Preferences())
         with (patch.object(self.session, "native", side_effect=[0, 3]) as run,

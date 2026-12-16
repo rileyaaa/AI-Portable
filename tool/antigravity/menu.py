@@ -1062,6 +1062,9 @@ class Session:
             return old if choice == 2 else ""
         while True:
             value = input("端口或完整代理地址（回车=http://127.0.0.1:1080，0=返回）> ").strip() or "1080"
+            # Fold only a bare IME-entered port (or the cancel key), not URLs.
+            if re.fullmatch(r"[0-9０-９]{1,5}", value):
+                value = menu_key(value)
             if value == "0":
                 raise BackToMenu
             if re.fullmatch("[0-9]{1,5}", value):
