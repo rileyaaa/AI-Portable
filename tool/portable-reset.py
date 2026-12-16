@@ -307,7 +307,7 @@ def import_source(root, name, snapshot):
     return False
 
 
-def walk(root, startup, verify):
+def walk(root, startup, verify, preserve):
     snapshot = {}
     folded = set()
 
@@ -325,6 +325,10 @@ def walk(root, startup, verify):
                 path = parent / entry.name
                 item = snapshot[name] = status(path)
                 if item[0]:
+                    # A retained group cannot enter the mutation plan. Validate
+                    # its root, but do not inspect user-managed contents.
+                    if in_group(key, preserve):
+                        continue
                     with pinned(path, item):
                         visit(path, name + "/")
                 elif key in verify:
@@ -346,7 +350,7 @@ def sha_file(path):
 def plan(root, files, preserve, startup):
     verify = {n.casefold(): None for n in files
               if not n.casefold().endswith(".ps1") and not in_group(n.casefold(), preserve)}
-    snapshot = walk(root, startup, verify)
+    snapshot = walk(root, startup, verify, preserve)
     required_dirs = set()
     restore = []
     remove = []

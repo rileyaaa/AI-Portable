@@ -245,11 +245,19 @@ jobs:
             /ci/ai-windows/fixture-agy.cs
             /tests/test_antigravity_menu.py
             /tests/test_ai_dispatcher.py
+            /ci/ai-windows/kept-workspace.py
+            /tool/portable-reset.py
             /tests/test_browser_login_flow.ps1
             /tests/test_startup_model_picker.ps1
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-reset-kept-v1')) {
+            python -I -B -X utf8 ci/ai-windows/kept-workspace.py
+            if ($LASTEXITCODE) { throw 'Portable cache reset isolation regression' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-pair-v2')) {
             $cases = @(

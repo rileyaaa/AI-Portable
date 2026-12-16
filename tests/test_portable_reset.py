@@ -226,6 +226,46 @@ class TestReset(unittest.TestCase):
             self.invoke(["RESET"])
         self.assertEqual((target / "external").read_bytes(), b"outside")
 
+    def test_preserved_project_is_opaque_during_cache_reset(self):
+        # An ordinary vendored dependency junction inside a kept project.
+        target = self.root / "work/vendor/ordinary"
+        target.mkdir(parents=True)
+        payload = target / "workspace.txt"
+        payload.write_bytes(b"workspace data")
+        link = self.root / "work/dependency"
+        if os.name == "nt":
+            import subprocess
+            subprocess.run([os.environ["ComSpec"], "/d", "/c", "mklink", "/j", str(link), str(target)],
+                           check=True, stdout=subprocess.DEVNULL)
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+
+        scan = os.scandir
+        def avoid_kept_project(path):
+            if Path(path).is_relative_to(self.root / "work"):
+                self.fail("must not enumerate user-retained project contents")
+            return scan(path)
+
+        with mock.patch.object(clean.os, "scandir", avoid_kept_project):
+            out = self.invoke(["RESET"], ALL - {"--work"})
+        self.assertIn("CLEANUP_RESET_OK", out)
+        self.assertNotIn("dependency", out)
+        self.assertTrue(link.exists())
+        self.assertEqual(payload.read_bytes(), b"workspace data")
+        for n in ("tmp/a", "logs/a", "home/plugins/custom/one", "home/skills/custom/one"):
+            self.assertFalse((self.root / n).exists(), n)
+        self.assertEqual((self.root / "work/a.txt").read_bytes(), b"fixture")
+
+    def test_selected_project_still_rejects_nonordinary_entries_before_any_cleanup(self):
+        local = self.root / "work/a.txt"
+        link = self.root / "work/linked-file"
+        os.link(local, link)
+        with self.assertRaises(clean.Stop):
+            self.invoke(["RESET"], ALL)
+        self.assertEqual(local.read_bytes(), b"fixture")
+        self.assertTrue((self.root / "tmp/a").is_file())
+
     def test_short_and_long_root_names(self):
         long = PureWindowsPath(r"C:\Users\runneradmin\AppData\Local\Temp\rc1-123456\AI-Portable")
         short = PureWindowsPath(r"C:\Users\RUNNER~1\AppData\Local\Temp\RC1-12~1\AI-POR~1")
