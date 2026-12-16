@@ -261,7 +261,6 @@ jobs:
             /tool/package-release.py
             /ci/ai-release/inventory.sha256
             /ci/ai-windows/portable-shortcut-path.py
-            /ci/ai-windows/google-conversation-required-id.py
             /ci/ai-windows/portable-cross-volume.py
             /ci/ai-windows/codex-exit-label.py
             /ci/ai-windows/google-history-local.py
@@ -477,13 +476,6 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-retry-rejected-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-retry-rejected.py
             if ($LASTEXITCODE) { throw 'Pinned Google manual retry or cancellation did not recover' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-empty-explicit-resume-id-pack-receipt-v2')) {
-            $env:AI_PORTABLE_PACK_ONLY = '1'
-            python -I -B -X utf8 ci/ai-windows/google-conversation-required-id.py
-            if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and

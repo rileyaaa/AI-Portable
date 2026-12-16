@@ -863,6 +863,32 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(menu.check_file_options(["--mode=plan", "--effort", "high"], self.work),
                          ["--mode=plan", "--effort", "high"])
 
+    def test_explicit_resume_requires_an_id_without_misattributing_prompt_text(self):
+        invalid = (["--conversation="], ["--conversation= \t"], ["--conversation", ""],
+                   ["--conversation", "-c"], ["--conversation", "--continue"])
+        for argv in invalid:
+            with (self.subTest(argv=argv),
+                  patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(self.session, "authorized") as auth,
+                  patch.object(self.session, "native") as native):
+                with self.assertRaisesRegex(menu.PortableError, r"\[AGY-OPTION-VALUE\]"):
+                    self.session.dispatch(argv)
+                auth.assert_not_called()
+                native.assert_not_called()
+        for forms, expected in ((["--conversation= opaque-id "], ["--conversation=opaque-id"]),
+                                (["--conversation", " opaque-id "], ["--conversation", "opaque-id"]),
+                                (["--print", "--conversation="], ["--print", "--conversation="])):
+            self.assertEqual(menu.check_file_options(forms, self.work), expected)
+
+    def test_history_menu_cannot_authorize_after_a_flag_is_entered_as_an_id(self):
+        self.session.save(menu.Preferences())
+        with (patch.object(self.session, "authorized") as auth,
+              patch.object(self.session, "native") as native,
+              self.assertRaisesRegex(menu.PortableError, r"\[AGY-OPTION-VALUE\]")):
+            self.session.start(["--conversation", "-c"])
+        auth.assert_not_called()
+        native.assert_not_called()
+
     def test_google_project_is_a_name_not_the_local_working_directory(self):
         self.session.native = Mock(side_effect=[0, 11, 0, 12])
         for expected, argv in enumerate((["--project", "项目 A"], ["--project=team-42"]), 11):

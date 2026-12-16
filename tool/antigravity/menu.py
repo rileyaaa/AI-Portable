@@ -678,6 +678,12 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
                 raise PortableError(f"{name} 缺少参数。")
             value = args[i]
             i += 1
+        if name == "--conversation":
+            identifier = value.strip()
+            if not identifier or identifier.startswith("-"):
+                # An empty ID or the next flag is not a request to start/sign in.
+                raise PortableError("--conversation 缺少会话 ID。请从本机历史列表复制完整 ID。[AGY-OPTION-VALUE]")
+            normalized[option_index if sep else option_index + 1] = name + "=" + identifier if sep else identifier
         if name not in MANAGED_FLAGS:
             continue
         if name == "--project":
@@ -1453,6 +1459,7 @@ class Session:
         if not self.confirm_start_settings():
             return None
         self.require_workspace()
+        args = check_file_options(args, self.work, check_workspace=self.require_workspace)
         if self.stop_empty_resume(args):
             return None
         self.prepare_menu_skills()
