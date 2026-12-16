@@ -12,6 +12,7 @@ import socket
 import tempfile
 import threading
 import time
+import tomllib
 
 
 HERE = Path(__file__).resolve()
@@ -123,6 +124,33 @@ def typed(terminal, content):
     os.write(terminal.keys, b"\r")
 
 
+def finish_owned_workspace_trust(terminal, root):
+    work = root / "work"
+    check(work.is_dir() and not any(work.iterdir()), "will only consent to the fixture's empty owned work directory")
+    terminal.need("Trust this folder?", timeout=35)
+    terminal.need("Trust and continue")
+    terminal.need(str(work))
+    with terminal.cv:
+        guard = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", terminal.text)
+    check(b"continue and create sandbox" not in guard, "unexpected system setup request in test workspace")
+    terminal.send("")
+    cfg = root / "home/config.toml"
+    deadline = time.monotonic() + 20
+    good = False
+    while time.monotonic() < deadline:
+        try:
+            projects = tomllib.loads(cfg.read_text(encoding="utf-8-sig")).get("projects", {})
+            good = any(Path(name).resolve() == work.resolve() and data.get("trust_level") == "trusted"
+                       for name, data in projects.items())
+        except (OSError, ValueError):
+            pass
+        if good:
+            break
+        time.sleep(.2)
+    check(good, "official trust did not persist for the fixture workspace")
+    print("KEY_CANCEL confirmed only the originally empty disposable work directory in the native trust prompt", flush=True)
+
+
 def verify(root, host, helpers, chooser, common):
     env = helpers["fixture_environment"](host)
     marker = host / "unrelated.txt"
@@ -140,6 +168,7 @@ def verify(root, host, helpers, chooser, common):
         with helpers["Console"](root, env, columns=150, codepage=65001) as terminal:
             chooser["choose"](terminal)
             terminal.need("0.177.3", timeout=30)
+            finish_owned_workspace_trust(terminal, root)
             typed(terminal, FIRST)
             if not first_chunk.wait(25):
                 with terminal.cv:
@@ -149,7 +178,7 @@ def verify(root, host, helpers, chooser, common):
                     transcript = transcript.replace(value, substitute)
                 # All prompts and credentials here are generated fixture data.
                 # Print a bounded transcript tail, excluding every URL and header.
-                excerpt = transcript.splitlines()[-14:]
+                excerpt = [line for line in transcript.splitlines() if line.strip()][-14:]
                 for line in excerpt:
                     if "://" not in line and not any(word in line.lower() for word in ("token=", "bearer ", "password")):
                         print("KEY_CANCEL_TERMINAL " + line[-350:].encode("unicode_escape").decode(), flush=True)
