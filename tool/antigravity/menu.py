@@ -137,7 +137,13 @@ class Preferences:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
                 json.dump(asdict(self), stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
-            os.replace(name, path)
+            try:
+                os.replace(name, path)
+            except OSError as exc:
+                if isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in (5, 32, 33):
+                    raise PortableError("Google 设置暂时无法保存：menu.json 可能正被占用或没有写入权限。"
+                                        "原设置未替换；释放文件或检查权限后可在此菜单重试。[AGY-PREFS-SAVE]") from None
+                raise
         finally:
             Path(name).unlink(missing_ok=True)
 
