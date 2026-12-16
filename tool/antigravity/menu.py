@@ -1132,9 +1132,30 @@ class Session:
             prefs = replace(prefs, model=prefs.model if confirmed else "", effort="")
         return prefs
 
+    def prepare_menu_skills(self):
+        """Use the same packaged helper, only when a menu is about to start work."""
+        helper = self.root / "tool/antigravity-skills.py"
+        python = self.root / "tool/python/python.exe"
+        ordinary(helper)
+        ordinary(python)
+        if not helper.is_file() or not python.is_file():
+            raise PortableError("缺少便携技能组件，请重新解压完整便携包。[AGY-SKILLS-START]")
+        # The helper receives the original, already isolated adapter environment,
+        # not model/proxy overrides. Do not let it read menu or login input.
+        try:
+            result = subprocess.run([str(python), "-I", "-B", "-X", "utf8", str(helper), str(self.home)],
+                                    cwd=self.root, stdin=subprocess.DEVNULL, timeout=VERIFY_SECONDS,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            raise PortableError("同步共享技能超时，Google 会话未启动；处理后可在此菜单重试。[AGY-SKILLS-START]") from None
+        if result.returncode:
+            raise PortableError("无法同步共享技能，Google 会话未启动；处理后可在此菜单重试。[AGY-SKILLS-START]")
+
     def start(self, args):
         if not self.confirm_start_settings():
             return None
+        self.require_workspace()
+        self.prepare_menu_skills()
         status = self.authorized(True)
         if status != 0:
             if status not in (2, 130):
@@ -1243,8 +1264,11 @@ class Session:
                 if action in ("", "1", "2"):
                     argv = ["--continue"] if action == "2" else []
                     if not interactive_console():
-                        if self.confirm_start_settings() and self.authorized(False) == 0:
-                            return self.native(session_args(argv, prefs))
+                        if self.confirm_start_settings():
+                            self.require_workspace()
+                            self.prepare_menu_skills()
+                            if self.authorized(False) == 0:
+                                return self.native(session_args(argv, prefs))
                     else:
                         result = self.start(argv)
                         if result is not None:

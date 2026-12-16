@@ -28,6 +28,13 @@ def launcher_versions():
     end = b"    if ($Arguments.Count -eq 1) {"
     check(now.count(start) == 1 and now.count(end) == 1, "review baseline/candidate mapping changed")
     before = now[:now.index(start)] + now[now.index(end):]
+    # Preserve the original published baseline when verifying this historical
+    # maintenance regression after G was decoupled from skill synchronization.
+    later = b"    # G, the unconfigured chooser, and account/status menu entries do not"
+    maintained = b"    # Use the same exact, case-sensitive maintenance forms as the Python adapter."
+    if later in before:
+        check(before.count(later) == 1 and before.count(maintained) == 1, "launcher menu guard mapping changed")
+        before = before[:before.index(later)] + before[before.index(maintained):]
     check(hashlib.sha1(f"blob {len(before)}\0".encode() + before).hexdigest() == PREVIOUS,
           "history baseline is not the original launcher")
     return before, now
@@ -116,11 +123,15 @@ def test(root, host, helpers):
         term.need("AI Portable")
         term.send("0")
         term.finish()
-    check((profile / ".gemini/config/skills/antigravity-history-test/SKILL.md").is_file(),
-          "regular Google settings no longer sync healthy skills")
+    destination = profile / ".gemini/config/skills/antigravity-history-test/SKILL.md"
+    check(not destination.exists(), "viewing G settings synchronizes guides before a task")
+    task = subprocess.run([str(helpers["CMD"]), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity"],
+                          cwd=root, env=env, input=b"1\r\n0\r\n", capture_output=True, timeout=60)
+    check(task.returncode == 0 and "尚未登录".encode() in task.stdout + task.stderr and destination.is_file(),
+          "ordinary session should publish guides and then report actual sign-out")
     check(config.read_bytes() == settings and not list(host.iterdir()),
           "normal settings check modified saved preferences or inherited host")
-    print("PASS ordinary Google settings keep existing skill publication, display and exit", flush=True)
+    print("PASS settings leave guides alone; regular session startup still publishes healthy shared guides", flush=True)
 
 
 def main():

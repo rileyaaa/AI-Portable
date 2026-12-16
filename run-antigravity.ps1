@@ -5,6 +5,11 @@ $Root = $PSScriptRoot
 $nativeArgs = @($args)
 function Test-AntigravityNeedsSkillSync {
     param([string[]]$Arguments)
+    # G, the unconfigured chooser, and account/status menu entries do not
+    # use shared skills. The adapter still requires a successful sync before
+    # launching an actual session from either menu.
+    if ($Arguments.Count -eq 0 -or
+        ($Arguments.Count -eq 1 -and $Arguments[0] -ceq '--antigravity-menu')) { return $false }
     # Use the same exact, case-sensitive maintenance forms as the Python adapter.
     # An option's value that happens to say --help or login is not maintenance.
     # The local history listing does not use agent skills. Keep it available

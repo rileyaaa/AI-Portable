@@ -1317,10 +1317,18 @@ def official_maintenance_skills(root, host):
         terminal.need("AI Portable")
         terminal.send("G")
         terminal.need("请先保存设置")
+        terminal.send("D")
+        terminal.need("已保存设置")
+        terminal.need("回车=开始会话")
         terminal.send("0")
         terminal.need("AI Portable")
         terminal.send("0")
         terminal.finish()
+    check(not generated.exists() and not state.exists(), "opening or saving G published guides before any session")
+    task = subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity"],
+                          cwd=root, env=env, input=b"1\r\n0\r\n", capture_output=True, timeout=60)
+    check(task.returncode == 0 and "尚未登录".encode() in task.stdout + task.stderr,
+          "after G save the real task route should reach native signed-out handling")
     check(b"Harmless fixture guide" in generated.read_bytes() and state.is_file() and source.read_bytes() == raw,
           "real interactive startup did not publish the otherwise valid portable skill")
     check(not list(host.iterdir()), "maintenance or interactive fixture wrote into the host")

@@ -32,6 +32,24 @@ class GoogleMenuTest(unittest.TestCase):
         self.session = menu.Session(self.root, self.home, self.work)
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.skill_sync = self.enterContext(patch.object(menu.Session, "prepare_menu_skills", autospec=True))
+
+    def test_google_settings_can_be_saved_while_session_skill_sync_is_unavailable(self):
+        self.skill_sync.side_effect = menu.PortableError("skills unavailable [AGY-SKILLS-START]")
+        with (patch.object(self.session, "authorized", side_effect=AssertionError("no auth on blocked start")),
+              patch.object(self.session, "native", side_effect=AssertionError("no session or catalog")),
+              patch("builtins.input", side_effect=["1", "2", "11080", "", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(menu.Preferences.read(self.session.config).proxy, "http://127.0.0.1:11080")
+        self.skill_sync.assert_called_once_with(self.session)
+        self.assertIn("[AGY-SKILLS-START]", sys.stderr.getvalue())
+        reopened = menu.Session(self.root, self.home, self.work)
+        self.skill_sync.side_effect = None
+        with (patch.object(reopened, "native", side_effect=[0, 0]) as native,
+              patch.object(menu, "interactive_console", return_value=True)):
+            self.assertEqual(reopened.guided(), 0)
+            self.assertEqual(native.call_args_list[0].args[0], ["login", "--status"])
+        self.assertEqual(self.skill_sync.call_count, 2)
 
     def test_interactive_start_twice_only_prompts_for_first_google_login(self):
         self.session.save(menu.Preferences())
