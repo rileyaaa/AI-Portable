@@ -1221,6 +1221,17 @@ class GoogleMenuTest(unittest.TestCase):
             with self.subTest(path=unsafe), self.assertRaises(menu.PortableError):
                 menu.project(self.work, unsafe, create=True)
 
+    def test_fullwidth_menu_choices_do_not_fold_project_text_or_use_an_account(self):
+        with (patch("builtins.input", side_effect=["Ｄ", "４", "Ｗ", "版本２", "Ｔ", "２", "０"]),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(self.session, "native", side_effect=AssertionError("settings should not use account or core"))):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        prefs = menu.Preferences.read(self.session.config)
+        self.assertEqual(prefs.screen, "default")
+        self.assertEqual(prefs.workspace, "版本２")
+        self.assertTrue((self.work / "版本２").is_dir())
+        self.assertFalse((self.work / "版本2").exists())
+
     def test_cancel_returns_without_running_a_session(self):
         self.session.native = Mock(side_effect=KeyboardInterrupt)
         with (patch.object(self.session, "prepare"), patch.object(menu, "hidden_input", contextlib.nullcontext),

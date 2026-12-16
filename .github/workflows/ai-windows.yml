@@ -262,6 +262,14 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-fullwidth-menu-input-v1')) {
+            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_fullwidth_menu_choices_do_not_fold_project_text_or_use_an_account
+            if ($LASTEXITCODE) { throw 'Full-width Google menu key unit test failed' }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --fullwidth-menu-input
+            if ($LASTEXITCODE) { throw 'Windows console failed a full-width menu choice or changed literal workspace text' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-extra-effort-v1')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_google_extra_label_matches_only_explicit_xhigh_variant
             if ($LASTEXITCODE) { throw 'Google explicit Extra variant unit test failed' }

@@ -12,7 +12,10 @@ if ($picker) {
         Write-Host '[G] Google 设置与历史会话'
         Write-Host '[0] 退出'
         $answer = Read-Host '请选择'
-        if ($null -eq $answer -or $answer -eq '0') { exit 0 }
+        if ($null -eq $answer) { exit 0 }
+        # Accept the Chinese IME's full-width versions of these picker keys only.
+        $answer = $answer.Trim().Replace('０','0').Replace('１','1').Replace('２','2').Replace('Ｇ','G').Replace('ｇ','g')
+        if ($answer -eq '0') { exit 0 }
     } until ($answer -in @('1','2','G'))
     if ($answer -in @('2','G')) { $provider = 'antigravity' }
     if ($answer -eq 'G') { $forward = @('--antigravity-menu') }

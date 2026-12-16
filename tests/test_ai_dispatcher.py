@@ -97,6 +97,17 @@ if ($parts.Count -ne 2) { throw 'Unexpected PATH construction' }
         self.assertEqual(self.invoke("--antigravity", "--antigravity-menu"),
                          (0, dict(provider="antigravity", argv=["--antigravity-menu"])))
 
+    @unittest.skipIf(os.name == "nt", "Windows full-width input is exercised via a real ConPTY, not redirected bytes")
+    def test_fullwidth_keys_select_the_same_launcher_in_chinese_ime(self):
+        self.assertEqual(self.invoke(feed="０\n"), (0, None))
+        for key, name, argv in (("１","codex",[]), ("２","antigravity",[]),
+                                ("Ｇ","antigravity",["--antigravity-menu"]),
+                                ("ｇ","antigravity",["--antigravity-menu"])):
+            with self.subTest(key=key):
+                self.assertEqual(self.invoke(feed=key+"\n"), (80, {"provider":name,"argv":argv}))
+        self.assertEqual(self.invoke("--antigravity", "版本２"),
+                         (17, {"provider":"antigravity","argv":["版本２"]}))
+
     def test_only_the_first_selector_routes(self):
         for flags, provider in (([], "codex"), (["--codex"], "codex"), (["--antigravity"], "antigravity")):
             args = ["exec", "一 二", "--antigravity", "--codex", "a&b", "x=y"]

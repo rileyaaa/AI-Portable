@@ -361,7 +361,7 @@ class Console:
     def send(self, text):
         with self.cv:
             self.mark = len(self.text)
-        os.write(self.keys, text.encode("ascii") + b"\r")
+        os.write(self.keys, text.encode("utf-8") + b"\r")
 
     def finish(self):
         self.need("FIXTURE_PARENT_CP_RESTORED")
@@ -704,6 +704,44 @@ def workspace_moved_during_settings(root, host):
     check(not list(host.iterdir()) and not any((root / "antigravity/tmp").iterdir()),
           "reselection left host data or session temp")
     print("PASS real Windows BAT in CP936: project renamed with G open, same G offered W, no reauthorization or fallback project")
+
+
+def fullwidth_menu_input(root, host):
+    env = fixture_environment(host)
+    home = root / "antigravity/home"
+    with Console(root, env, columns=105, codepage=950) as term:
+        term.need("AI Portable")
+        term.send("２")
+        term.need("请先按 G 配置")
+        term.need("AI Portable")
+        term.send("Ｇ")
+        term.need("请先保存设置")
+        term.send("Ｄ")
+        term.need("已保存设置")
+        term.send("４")
+        term.need("查看登录状态")
+        term.send("Ｗ")
+        term.need("work 下的项目目录")
+        term.send("版本２")
+        term.need("已保存设置")
+        term.send("Ｔ")
+        term.need("Google 官方终端显示方式")
+        term.send("２")
+        term.need("已保存设置")
+        term.send("０")
+        term.need("AI Portable")
+        term.send("１")
+        term.need("FIXTURE_CODEX_READY")
+        term.send("finish")
+        term.finish()
+    saved = json.loads((home / "menu.json").read_bytes())
+    check(saved["screen"] == "default" and saved["workspace"] == "版本２"
+          and (root / "work/版本２").is_dir() and not (root / "work/版本2").exists(),
+          "menu key normalisation changed a user project name or missed terminal preference")
+    check(not any((root / "antigravity/tmp").iterdir()) and not list(host.iterdir()) and
+          not (root / "home/auth.json").exists() and not list(home.rglob("*oauth-token*")),
+          "full-width settings opened an account or left scratch/host state")
+    print("PASS Windows WinPS/CMD with CP950 ConPTY: full-width selector and Google settings keys work; full-width workspace text stayed exact",flush=True)
 
 
 def google_extra_effort(root, host):
@@ -2075,11 +2113,12 @@ if __name__ == "__main__":
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
                           ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
                           ["--official-damaged-google-state"], ["--console-after-failed-renderer"],
-                          ["--workspace-moved-during-settings"], ["--google-extra-effort"]):
+                          ["--workspace-moved-during-settings"], ["--google-extra-effort"],
+                          ["--fullwidth-menu-input"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer",
-            "--workspace-moved-during-settings", "--google-extra-effort")
+            "--workspace-moved-during-settings", "--google-extra-effort", "--fullwidth-menu-input")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
@@ -2088,6 +2127,8 @@ if __name__ == "__main__":
             fixture(root, host, official=official)
             if sys.argv[1:] == ["--official-moved-work-file-options"]:
                 official_moved_work_file_options(root, host)
+            elif sys.argv[1:] == ["--fullwidth-menu-input"]:
+                fullwidth_menu_input(root, host)
             elif sys.argv[1:] == ["--google-extra-effort"]:
                 google_extra_effort(root, host)
             elif sys.argv[1:] == ["--workspace-moved-during-settings"]:

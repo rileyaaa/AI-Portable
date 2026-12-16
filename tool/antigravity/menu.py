@@ -183,12 +183,21 @@ class BackToMenu(Exception):
     """User cancelled a wizard step, never an instruction to sign out."""
 
 
+def menu_key(raw):
+    # Fold only the single-key menu alphabet and digits produced by Chinese
+    # full-width input. Do not change free text, paths or authentication input.
+    return raw.strip().translate(str.maketrans(
+        "０１２３４５６７８９ＤｄＩｉＱｑＴｔＷｗ",
+        "0123456789DdIiQqTtWw",
+    )).lower()
+
+
 def numbered(title, choices, *, default=1):
     print("\n" + title)
     for i, label in enumerate(choices, 1):
         print(f"  {i}) {label}")
     while True:
-        key = input(f"请选择（回车={default}，0=返回）> ").strip() or str(default)
+        key = menu_key(input(f"请选择（回车={default}，0=返回）> ")) or str(default)
         if key == "0":
             raise BackToMenu
         if re.fullmatch(r"[1-9][0-9]{0,2}", key) and int(key) <= len(choices):
@@ -1165,7 +1174,7 @@ class Session:
                 print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
                 print("  [0] 返回 AI 选择菜单")
                 prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
-                action = input(prompt).strip().lower()
+                action = menu_key(input(prompt))
             settings = True
             try:
                 if not action:
@@ -1222,7 +1231,7 @@ class Session:
             print("  [Q] 退出")
             if self.unavailable:
                 say("原工作目录已移动或不可用，请按 W 重新选择。")
-            action = input("选择 [1] > ").strip().lower()
+            action = menu_key(input("选择 [1] > "))
             # Reuse one core check within an action, not across time spent at the menu.
             self.verified = False
             try:
