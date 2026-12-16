@@ -272,7 +272,6 @@ jobs:
             /ci/ai-windows/codex-resume-local-name.py
             /ci/ai-windows/codex-local-title-qualification.py
             /ci/ai-windows/codex-native-ephemeral.py
-            /ci/ai-windows/codex-tui-empty-resume-qualification.py
             /ci/ai-windows/codex-native-stream-abort.py
             /ci/ai-windows/codex-native-images.py
             /ci/ai-windows/codex-native-structured.py
@@ -311,12 +310,6 @@ jobs:
             exit 0
           }
 
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-tui-compare-existing-after-draining-setup-v4')) {
-            python -I -B -X utf8 ci/ai-windows/codex-tui-empty-resume-qualification.py --active-only
-            if ($LASTEXITCODE) { throw 'Original Windows Codex TUI last-session guard qualification failed' }
-            exit 0
-          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py

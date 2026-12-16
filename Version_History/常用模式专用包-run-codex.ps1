@@ -2030,18 +2030,24 @@ function Resolve-PortableCliPath {
     return $candidate
 }
 
-# The official non-interactive resume can silently create a new conversation
-# when --last finds no session. Keep the user's explicit scope, but don't treat
-# positively empty active history as permission to start a new task.
-function Get-PortableExecLastResumeScope {
+# The official resume can silently create a new conversation when --last
+# finds no session. Keep each entry's scope, but don't treat positively
+# empty active history as permission to start a new task.
+function Get-PortableLastResumeScope {
     param([string[]]$Arguments)
-    if ($Arguments.Count -lt 3 -or $Arguments[0] -cnotin @('exec','e')) { return '' }
-    $resume = $false
+    if ($Arguments.Count -lt 2) { return '' }
+    $tui = $Arguments[0] -ceq 'resume'
+    if (!$tui -and $Arguments[0] -cnotin @('exec','e')) { return '' }
+    $resume = $tui
     $last = $false
     $all = $false
+    $positionals = 0
     for ($i = 1; $i -lt $Arguments.Count; $i++) {
         $arg = $Arguments[$i]
-        if ($arg -ceq '--') { break }
+        if ($arg -ceq '--') {
+            $positionals += $Arguments.Count - $i - 1
+            break
+        }
         if ($arg -cin @('-h','--help','-V','--version')) { return '' }
         if ($arg -cin @('-m','--model','-o','--output-last-message','--output-schema',
                        '-i','--image','--color','--thread-source','--cloud-env','--cyber-access-program')) {
@@ -2053,10 +2059,14 @@ function Get-PortableExecLastResumeScope {
             $resume = $true
         } elseif ($resume) {
             if ($arg -ceq '--all') { $all = $true }
-            if ($arg -ceq '--last') { $last = $true }
+            elseif ($arg -ceq '--last') { $last = $true }
+            elseif (-not $arg.StartsWith('-')) { $positionals++ }
         }
     }
-    if (!($resume -and $last)) { return '' }
+    # Interactive last with both an explicit identifier and a prompt goes
+    # through native explicit-ID lookup, not the default latest fallback.
+    if (!($resume -and $last) -or ($tui -and $positionals -gt 1)) { return '' }
+    if ($tui) { return 'interactive' }
     if ($all) { return 'all' }
     return 'workspace'
 }
@@ -2330,7 +2340,7 @@ function Test-AndNormalizeCodexCliArgs {
 Remove-Item Env:CODEX_PORTABLE_MAINTENANCE_LAUNCHER -ErrorAction SilentlyContinue
 $CodexLaunchArgs = Test-AndNormalizeCodexCliArgs -InputArgs $CodexLaunchArgs
 
-$lastResumeScope = Get-PortableExecLastResumeScope -Arguments @($CodexLaunchArgs)
+$lastResumeScope = Get-PortableLastResumeScope -Arguments @($CodexLaunchArgs)
 if ($lastResumeScope) {
     $witness = Get-PortableResumeWorkspaceWitness -SessionHome $env:CODEX_HOME -Workspace $PortableWork
     if ($witness -eq 'empty') {
