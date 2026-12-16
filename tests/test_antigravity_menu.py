@@ -394,6 +394,39 @@ class GoogleMenuTest(unittest.TestCase):
                 self.session.dispatch(["--settings", value, "--version"])
         self.session.native.assert_not_called()
 
+    def test_display_file_is_checked_and_passed_as_a_fixed_snapshot(self):
+        settings = self.work / "presentation.json"
+        settings.write_bytes(b'\xef\xbb\xbf { "altScreenMode":"always", "showTips":false }\r\n')
+        approved = '{"altScreenMode":"always","showTips":false}'
+        for args, vetted in (
+                (["--settings", "presentation.json"], ["--settings", approved]),
+                (["--settings=presentation.json"], ["--settings=" + approved])):
+            self.session.native = Mock(side_effect=[0, 0])
+            self.assertEqual(self.session.dispatch([*args, "-p", "synthetic"]), 0)
+            self.session.native.assert_called_with(["--sandbox", *vetted, "-p", "synthetic"])
+        for invalid in (b'{"showTips":true,"showTips":false}', b'["dark"]', b'{"unknown":true}',
+                        b'{' + b' ' * menu.DISPLAY_SETTINGS_LIMIT + b'}', b'\xff'):
+            with self.subTest(size=len(invalid)):
+                settings.write_bytes(invalid)
+                self.session.native = Mock()
+                with self.assertRaises(menu.PortableError):
+                    self.session.dispatch(["--settings", "presentation.json"])
+                self.session.native.assert_not_called()
+
+    def test_unsafe_security_options_rejected_before_auth_or_process(self):
+        self.session.native = Mock()
+        for flag in ("--no-sandbox", "--dangerously-skip-permissions", "--sandbox=false", "--sandbox=invalid"):
+            with self.subTest(flag=flag), self.assertRaisesRegex(menu.PortableError, "AGY-PERMISSION"):
+                self.session.dispatch([flag])
+        self.session.native.assert_not_called()
+        self.session.native = Mock(side_effect=[0, 0])
+        self.assertEqual(self.session.dispatch(["--sandbox=true", "-p", "synthetic"]), 0)
+        self.session.native.assert_called_with(["--sandbox=true", "-p", "synthetic"])
+        # Literal prompt contents stay opaque and are not parsed as options.
+        self.session.native = Mock(side_effect=[0, 0])
+        self.assertEqual(self.session.dispatch(["-p", "--sandbox=false"]), 0)
+        self.session.native.assert_called_with(["--sandbox", "-p", "--sandbox=false"])
+
     def test_inline_or_local_schema_with_opaque_prompt_values(self):
         (self.work / "schema file.json").write_text("{}")
         for value in ('{"type":"object"}', ' {"properties":{"name":{"type":"string"}}} ',

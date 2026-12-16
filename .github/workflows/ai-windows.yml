@@ -248,6 +248,18 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-authorization-guards-v1')) {
+            $cases = @(
+              'GoogleMenuTest.test_display_file_is_checked_and_passed_as_a_fixed_snapshot',
+              'GoogleMenuTest.test_unsafe_security_options_rejected_before_auth_or_process',
+              'GoogleMenuTest.test_settings_accept_session_appearance_without_reading_or_writing_files',
+              'GoogleMenuTest.test_managed_file_arguments_cannot_escape_project'
+            )
+            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
+            if ($LASTEXITCODE) { throw 'Google settings/permissions guard regression' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-login-origin-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy-login-origin
             if ($LASTEXITCODE) { throw 'Pinned Google login origin/display probe failed' }

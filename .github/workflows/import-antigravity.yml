@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       authorized:
-        description: 确认有权将官方原文件存入当前可见范围的 main（公开仓库可公开下载）
+        description: 确认有权将官方原文件存入私有仓库的 main
         type: boolean
         required: true
         default: false
@@ -17,7 +17,10 @@ jobs:
   import:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.authorized &&
-      github.repository == 'rileyaaa/Portable' && github.ref == 'refs/heads/main' &&
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.event.repository.private == true &&
+      github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     permissions:
       contents: write
@@ -38,14 +41,15 @@ jobs:
           url=$(jq -er '.url' "$pin")
           digest=$(jq -er '.sha512' "$pin")
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $digest =~ ^[a-f0-9]{128}$ ]]
-          [[ $url == "https://storage.googleapis.com/antigravity-public/antigravity-cli/$version-"*"/windows-x64/cli_windows_x64.exe" ]]
+          [[ $url =~ ^https://storage\.googleapis\.com/antigravity-public/antigravity-cli/([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+/windows-x64/cli_windows_x64\.exe$ ]]
+          [[ ${BASH_REMATCH[1]} == "$version" ]]
           [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
           [[ $(git ls-remote origin refs/heads/main | cut -f1) == "$GITHUB_SHA" ]]
           [[ $(git check-attr filter -- "$file") == "$file: filter: lfs" ]]
           git lfs install --local
           temp=$(mktemp -d "$RUNNER_TEMP/agy.XXXXXXXX")
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 3 --max-time 360 --output "$temp/cli" "$url"
+          curl --fail --silent --show-error --proto '=https' --max-redirs 0 \
+            --retry 3 --max-time 360 --max-filesize 402653184 --output "$temp/cli" "$url"
           echo "$digest  $temp/cli" | sha512sum --check -
           oid=$(sha256sum "$temp/cli" | cut -d' ' -f1)
           git lfs pointer --file="$temp/cli" > "$temp/expected"

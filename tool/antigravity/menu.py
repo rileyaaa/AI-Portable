@@ -21,6 +21,7 @@ BACK = 80
 LOGIN_SECONDS = 600
 STATUS_SECONDS = 20
 VERIFY_SECONDS = 120
+DISPLAY_SETTINGS_LIMIT = 16 * 1024
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
 # The pinned CLI treats prompt and option values as opaque.
@@ -356,7 +357,7 @@ def inline_schema(value):
 
 
 def inline_settings(value):
-    """Keep the CLI's one-session display overrides out of the file-path parser."""
+    """Validate the official session's display-only overrides."""
     if not value.startswith("{"):
         return False
 
@@ -388,19 +389,48 @@ def inline_settings(value):
             continue
         if key in choices and setting in choices[key]:
             continue
-        raise PortableError("--settings 内联对象仅支持当前版本的界面显示选项。")
+        raise PortableError("--settings 仅支持当前版本的界面显示选项。")
     return True
 
 
+def display_settings_file(path):
+    # Compare endpoint metadata before reading. Pass the validated snapshot
+    # inline so the native program never reopens an editable settings file.
+    def stamp(info):
+        return (info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    try:
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > DISPLAY_SETTINGS_LIMIT:
+            raise PortableError("--settings 须使用不超过 16 KiB 的普通 JSON 文件。")
+        with path.open("rb") as source:
+            if stamp(os.fstat(source.fileno())) != stamp(before):
+                raise PortableError("--settings 文件已变更，请重新选择。")
+            data = source.read(DISPLAY_SETTINGS_LIMIT + 1)
+            if len(data) > DISPLAY_SETTINGS_LIMIT or stamp(os.fstat(source.fileno())) != stamp(before):
+                raise PortableError("--settings 文件已变更或过大。")
+        value = data.decode("utf-8-sig").strip()
+    except (OSError, UnicodeError):
+        raise PortableError("--settings 文件不可读，须使用 UTF-8 JSON。") from None
+    if not inline_settings(value):
+        raise PortableError("--settings 文件的顶层须为 JSON 对象。")
+    return json.dumps(json.loads(value), ensure_ascii=True, separators=(",", ":"))
+
+
 def check_file_options(args, work):
-    """Keep explicit CLI files and additional workspaces in the selected project."""
+    """Return approved argv with a fixed snapshot of any display override file."""
+    normalized = list(args)
     i = 0
     while i < len(args):
+        option_index = i
         arg = args[i]
         i += 1
         if arg == "--":
             break
         name, sep, value = arg.partition("=")
+        if (name in ("--no-sandbox", "--dangerously-skip-permissions")
+                or (name == "--sandbox" and sep and value.casefold() != "true")):
+            raise PortableError("Google 便携入口不允许关闭请求的沙箱或跳过权限确认。[AGY-PERMISSION]")
         if name not in VALUE_FLAGS:
             continue
         if not sep:
@@ -433,6 +463,13 @@ def check_file_options(args, work):
                     raise PortableError("指定的文件不存在。")
         except PortableError:
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
+        if name == "--settings":
+            snapshot = display_settings_file(path)
+            if sep:
+                normalized[option_index] = name + "=" + snapshot
+            else:
+                normalized[option_index + 1] = snapshot
+    return normalized
 
 
 # Public package-manager commands and their mandatory local adapters.
@@ -816,7 +853,7 @@ class Session:
             return self.check()
         if args[0].startswith(("--antigravity-", "--gp-")):
             raise PortableError("未知 Antigravity 启动选项。")
-        check_file_options(args, self.work)
+        args = check_file_options(args, self.work)
         flags, position = flags_and_command(args)
         cmd = args[position] if position is not None else ""
         if cmd in ("install", "update"):
