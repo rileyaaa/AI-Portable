@@ -279,7 +279,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-browser-state-reset-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-browser-state-reset-v2')) {
             python -I -B -X utf8 ci/ai-windows/browser-state-reset.py
             if ($LASTEXITCODE) { throw 'Native browser persistence and factory-reset check failed' }
             exit 0

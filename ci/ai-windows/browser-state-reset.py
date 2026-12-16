@@ -55,7 +55,7 @@ def collect(child, taskkill, wait=120):
 
 def perform(root, env, originals, pipeline):
     launch = runpy.run_path(str(HERE.with_name("public-launchers.py")))
-    system = Path(env["SystemRoot"]) / "System32"
+    system = Path(os.environ["SystemRoot"]) / "System32"
     ps = system / "WindowsPowerShell/v1.0/powershell.exe"
     cmd = system / "cmd.exe"
     taskkill = system / "taskkill.exe"
