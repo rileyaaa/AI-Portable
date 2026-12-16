@@ -2970,9 +2970,9 @@ if ($ShowStartupMenu) {
         Write-Host ""
     }
     $SelectedAuthMode = if ($UseAccountJsonLogin) { "account_json" } elseif ($UseBrowserLogin) { "browser" } else { "api" }
-    # The official account branch stays provisional until settings decisions
-    # finish. A fresh sign-in keeps its existing later transaction/rollback.
-    if (-not $UseBrowserLogin) {
+    # The JSON importer has already selected and saved its account. API has
+    # no account transaction here; do not change "last" until it will launch.
+    if ($UseAccountJsonLogin) {
         Write-CodexAuthMode $SelectedAuthMode
         Complete-CodexAuthTransition
     }
@@ -4188,6 +4188,10 @@ if (-not $AllowUserMcp -and -not [string]::IsNullOrWhiteSpace($PreservedExtensio
 
 $ConfigPath = $GeneratedConfigPath
 Write-Utf8TextAtomic -Path $ConfigPath -Text $Builder.ToString()
+
+# An abandoned or invalid API startup must not redirect --portable-auth last.
+# Here confirmation, validation and generation of the launch config are complete.
+if ($ShowStartupMenu -and $SelectedAuthMode -eq 'api') { Write-CodexAuthMode 'api' }
 
 if ($UseBrowserLogin -and $BrowserLoginRequired -and $script:CodexRootCommand -eq 'logout') {
     Write-Host "没有可退出的官方账号便携凭证：$BrowserAuthPath" -ForegroundColor Yellow
