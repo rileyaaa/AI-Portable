@@ -248,7 +248,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-preauth-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-preauth-v2')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy
             if ($LASTEXITCODE) { throw 'Pinned official Google pre-auth smoke failed' }
             exit 0

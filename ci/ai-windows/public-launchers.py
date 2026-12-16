@@ -359,11 +359,19 @@ def official_test(root, host):
         return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
                               cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=35)
 
+    def assert_signed_out(result, label):
+        # The production adapter emits account status via say(), to stderr.
+        signed_out = "尚未登录".encode() in result.stderr
+        unknown = "无法确认 Google 登录状态".encode() in result.stderr
+        check(result.returncode == 1 and signed_out,
+              f"Pinned native {label}: rc={result.returncode}, signed_out={signed_out}, unknown={unknown}")
+
+    probed = command("--version")
+    check(probed.returncode == 0 and version in probed.stdout + probed.stderr,
+          "Pinned native version through actual BAT")
+    print("PASS version of the pinned original Google executable through the current launcher", flush=True)
+    assert_signed_out(command("login", "--status"), "fresh login status")
     for i in range(2):
-        probed = command("--version")
-        check(probed.returncode == 0 and version in probed.stdout, "Pinned native version through actual BAT")
-        signed_out = command("login", "--status")
-        check(signed_out.returncode == 1 and "尚未登录".encode() in signed_out.stdout, "Pinned native fresh login status")
         with Console(root, env, columns=512) as agy:
             agy.need("AI Portable")
             agy.send("2")
@@ -374,9 +382,8 @@ def official_test(root, host):
               flush=True)
 
     catalog = command("models", "--help")
-    check(catalog.returncode == 0 and b"models" in catalog.stdout.lower(), "Pinned native models subcommand help")
-    final = command("login", "--status")
-    check(final.returncode == 1 and "尚未登录".encode() in final.stdout, "Cancelled auth must not persist login")
+    check(catalog.returncode == 0 and b"models" in (catalog.stdout + catalog.stderr).lower(), "Pinned native models subcommand help")
+    assert_signed_out(command("login", "--status"), "status after cancellation")
     check(not list(host.iterdir()), "Host sentinel directory modified by the official run")
     print("PASS official models help and auth remains signed out; live model catalog/unlocked TUI not tested", flush=True)
 
