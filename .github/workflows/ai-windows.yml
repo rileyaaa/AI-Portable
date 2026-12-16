@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-manual-callback-input-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-manual-callback-input-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-manual-callback-input.py
             if ($LASTEXITCODE) { throw 'Native Google manual callback-shaped input observation failed' }
             exit 0
