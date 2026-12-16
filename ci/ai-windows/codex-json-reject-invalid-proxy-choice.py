@@ -31,11 +31,14 @@ def blob(raw):
 
 def unchanged(root, win, seed, prior):
     home = root / "home"
-    check(seed["verify_state"](home, prior) and not (home / "auth-transition.block").exists()
-          and not (root / "tmp/login-json-selection.json").exists()
-          and not list((root / "login_json").glob("*.json"))
-          and not win["held"](root / ".codex-portable.instance.lock"),
-          "an empty or cancelled operation changed current auth, account sources or lock state")
+    flags = {
+        "auth_unchanged": seed["verify_state"](home, prior),
+        "no_transition": not (home / "auth-transition.block").exists(),
+        "no_result": not (root / "tmp/login-json-selection.json").exists(),
+        "no_sources": not list((root / "login_json").glob("*.json")),
+        "lock_released": not win["held"](root / ".codex-portable.instance.lock"),
+    }
+    check(all(flags.values()), f"empty or cancelled operation state classification: {flags}")
 
 
 def main():
@@ -62,6 +65,7 @@ def main():
             ui.need("账号 JSON 登录网络模式：direct")
             ui.need("No JSON files found")
             ui.need("No valid account with a usable model list")
+            ui.need("Session ended with exit code")
         unchanged(root, win, seed, prior)
         print("CODEX_JSON_CHOICE baseline=CP936 typo_used_direct_default_and_started_empty_import", flush=True)
 
@@ -104,6 +108,7 @@ def main():
             ui.need("账号 JSON 登录网络模式：proxy")
             ui.need("No JSON files found")
             ui.need("No valid account with a usable model list")
+            ui.need("Session ended with exit code")
         unchanged(root, win, seed, prior)
         check(not list(host.iterdir()), "common launcher wrote to unrelated host state")
         print("CODEX_JSON_CHOICE candidate=CP936 blank_enter_still_uses_configured_proxy_empty_local_import", flush=True)

@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-json-reject-invalid-proxy-choice-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-json-reject-invalid-proxy-choice-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-json-reject-invalid-proxy-choice.py
             if ($LASTEXITCODE) { throw 'Invalid Codex JSON proxy choice unexpectedly proceeded' }
             exit 0
