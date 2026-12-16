@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 
@@ -845,6 +846,23 @@ class GoogleMenuTest(unittest.TestCase):
                 with self.assertRaises(menu.PortableError):
                     self.session.dispatch(["--settings", "presentation.json"])
                 self.session.native.assert_not_called()
+
+    def test_display_file_compares_change_time_only_within_one_stat_api(self):
+        settings = self.work / "presentation-ctime.json"
+        settings.write_bytes(b'{"showTips":false}')
+        named = settings.lstat()
+        fields = {key: getattr(named, key) for key in (
+            "st_mode", "st_dev", "st_ino", "st_nlink", "st_size", "st_mtime_ns", "st_ctime_ns")}
+        # The Windows descriptor API may report metadata change time when
+        # path stats retain the file's creation time for compatibility.
+        opened = SimpleNamespace(**{**fields, "st_ctime_ns": named.st_ctime_ns + 1000})
+        changed = SimpleNamespace(**{**fields, "st_ctime_ns": named.st_ctime_ns + 2000})
+        with patch.object(menu.os, "fstat", side_effect=[opened, opened]):
+            self.assertEqual(menu.display_settings_file(settings), '{"showTips":false}')
+        # A revision change within the same open descriptor must still stop.
+        with patch.object(menu.os, "fstat", side_effect=[opened, changed]):
+            with self.assertRaisesRegex(menu.PortableError, "已变更"):
+                menu.display_settings_file(settings)
 
     def test_unsafe_security_options_rejected_before_auth_or_process(self):
         self.session.native = Mock()

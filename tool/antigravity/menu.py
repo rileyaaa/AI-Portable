@@ -513,18 +513,25 @@ def inline_settings(value):
 def display_settings_file(path):
     # Compare endpoint metadata before reading. Pass the validated snapshot
     # inline so the native program never reopens an editable settings file.
-    def stamp(info):
-        return (info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns)
+
+    def revision(info):
+        return (identity(info), info.st_ctime_ns)
 
     try:
         before = path.lstat()
         if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > DISPLAY_SETTINGS_LIMIT:
             raise PortableError("--settings 须使用不超过 16 KiB 的普通 JSON 文件。")
         with path.open("rb") as source:
-            if stamp(os.fstat(source.fileno())) != stamp(before):
+            opened = os.fstat(source.fileno())
+            # Windows path and descriptor stats can assign different meanings
+            # to st_ctime. Compare that timestamp only within the same API.
+            if not stat.S_ISREG(opened.st_mode) or identity(opened) != identity(before):
                 raise PortableError("--settings 文件已变更，请重新选择。")
             data = source.read(DISPLAY_SETTINGS_LIMIT + 1)
-            if len(data) > DISPLAY_SETTINGS_LIMIT or stamp(os.fstat(source.fileno())) != stamp(before):
+            if (len(data) > DISPLAY_SETTINGS_LIMIT or revision(os.fstat(source.fileno())) != revision(opened)
+                    or revision(path.lstat()) != revision(before)):
                 raise PortableError("--settings 文件已变更或过大。")
         value = data.decode("utf-8-sig").strip()
     except (OSError, UnicodeError):
