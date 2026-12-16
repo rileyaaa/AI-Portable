@@ -195,7 +195,15 @@ def discover(source):
         if not check(original, missing=True):
             continue
         try:
-            with original.open("rb") as stream:
+            stream = original.open("rb")
+        except (PermissionError, FileNotFoundError):
+            # An editor may be saving or holding this one guide. Keep its last
+            # published adapter without treating the guide as deleted.
+            print(f"Antigravity skill deferred (not readable): {name}", file=sys.stderr)
+            result[name] = None
+            continue
+        try:
+            with stream:
                 # Read front matter only. The maintained body may be long and is
                 # read by the client only after the user selects the skill.
                 if stream.readline(16).decode("utf-8-sig").strip() != "---":

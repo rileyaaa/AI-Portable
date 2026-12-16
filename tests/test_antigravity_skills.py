@@ -93,6 +93,44 @@ class Discovery(unittest.TestCase):
         self.sync()
         self.assertEqual(adapter.read_bytes(), skills.guide("editing", "Repaired"))
 
+    def test_reader_lock_keeps_existing_guide_and_refreshes_others(self):
+        source = self.source("locked", "Last known good")
+        self.source("updated", "Old unrelated description")
+        self.sync()
+        before = self.output("locked").read_bytes()
+        source.write_text("---\nname: locked\ndescription: New pending description\n---\n", encoding="utf-8")
+        self.source("updated", "New unrelated description")
+        open_file = Path.open
+        for error in (PermissionError(13, "read temporarily denied"),
+                      FileNotFoundError(2, "editor is replacing the file")):
+            with self.subTest(error=type(error).__name__):
+                def temporarily_unavailable(path, *args, **kwargs):
+                    if path == source:
+                        raise error
+                    return open_file(path, *args, **kwargs)
+
+                with patch.object(Path, "open", temporarily_unavailable):
+                    self.sync()
+                self.assertEqual(self.output("locked").read_bytes(), before)
+                self.assertEqual(self.output("updated").read_bytes(),
+                                 skills.guide("updated", "New unrelated description"))
+        self.sync()
+        self.assertEqual(self.output("locked").read_bytes(),
+                         skills.guide("locked", "New pending description"))
+
+    def test_unexpected_io_failure_does_not_mask_a_broken_disk(self):
+        source = self.source("unreadable")
+        open_file = Path.open
+
+        def offline_disk(path, *args, **kwargs):
+            if path == source:
+                raise OSError(5, "disk error")
+            return open_file(path, *args, **kwargs)
+
+        with patch.object(Path, "open", offline_disk), self.assertRaises(OSError):
+            self.sync()
+        self.assertFalse(self.output("unreadable").exists())
+
     def test_long_real_world_names_keep_the_skill_id_valid(self):
         for length in range(1, 65):
             for index in range(1, length - 1):
