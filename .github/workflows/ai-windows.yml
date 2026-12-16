@@ -257,6 +257,12 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-busy-window-return-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-busy-google-window
+            if ($LASTEXITCODE) { throw 'Second Google window did not return to the AI selector or recognize the real lock' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-maintenance-without-skills-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-maintenance-skills
             if ($LASTEXITCODE) { throw 'Official Google diagnostic/account entry point depends on skill publication' }

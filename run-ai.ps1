@@ -29,6 +29,8 @@ $global:LASTEXITCODE = 0
 # Ctrl+C or an explicit provider cancellation is Back in the menu, not a failure.
 # Explicit CLI invocations still return the real cancellation status to scripts.
 if ($picker -and $LASTEXITCODE -eq 130) { exit 80 }
+# A busy Google window is not a failed startup; the same picker can open Codex.
+if ($picker -and $provider -eq 'antigravity' -and $LASTEXITCODE -eq 81) { exit 80 }
 $googleMenu = $provider -eq 'antigravity' -and $forward.Count -eq 1 -and $forward[0] -ceq '--antigravity-menu'
 if ($LASTEXITCODE -eq 80 -and !$picker -and (!$forward.Count -or $googleMenu)) { exit 0 }
 exit $LASTEXITCODE

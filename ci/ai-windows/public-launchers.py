@@ -776,6 +776,53 @@ def model_catalog_unavailable(root, host):
           "the model and thinking level; offline provider fixture", flush=True)
 
 
+def official_busy_google_window(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    prefs = profile / "menu.json"
+    raw = b'{"model":"","effort":"","mode":"","proxy":"","workspace":".","screen":"default"}'
+    prefs.write_bytes(raw)
+    signin = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+
+    def status():
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", "login", "--status"],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+
+    # The first process is the company executable itself, waiting for manual
+    # Google authorization in a separate console. Never provide an auth code.
+    with Console(root, env, columns=512, codepage=950) as original:
+        original.need("AI Portable")
+        original.send("2")
+        original.need_google_link(signin)
+        blocked = status()
+        check(blocked.returncode == 81 and b"[AGY-BUSY]" in blocked.stdout + blocked.stderr,
+              "direct commands must distinguish contention from ordinary startup failure")
+        with Console(root, env, columns=110, codepage=936) as second:
+            second.need("AI Portable")
+            for duplicate in ("2", "G"):
+                second.send(duplicate)
+                second.need("[AGY-BUSY]")
+                second.need("AI Portable")
+            check(b"Failed to start" not in second.text, "busy message was rendered as a crash")
+            second.send("1")
+            second.need("FIXTURE_CODEX_READY")
+            check(k.WaitForSingleObject(original.proc.process, 0) == 258,
+                  "contention or opening the other provider interrupted native Google")
+            second.send("finish")
+            second.finish()
+        check(k.WaitForSingleObject(original.proc.process, 0) == 258,
+              "exiting the other selector interrupted native Google")
+        original.interrupt_manual_login()
+    idle = status()
+    check(idle.returncode == 1 and "尚未登录".encode() in idle.stderr,
+          "Google lock did not release to the native status command")
+    check(prefs.read_bytes() == raw and not list(host.iterdir()), "busy route changed user preferences or host")
+    print("PASS original agy holds the real Win32 instance lock; duplicate 2/G returns to the same BAT picker, "
+          "the Codex fixture can open there, direct status sees busy until release, and no authorization code was sent",
+          flush=True)
+
+
 def official_maintenance_skills(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1617,7 +1664,7 @@ if __name__ == "__main__":
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
-                          ["--official-maintenance-skills"]):
+                          ["--official-maintenance-skills"], ["--official-busy-google-window"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection")
@@ -1635,6 +1682,8 @@ if __name__ == "__main__":
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--official-busy-google-window"]:
+                official_busy_google_window(root, host)
             elif sys.argv[1:] == ["--official-maintenance-skills"]:
                 official_maintenance_skills(root, host)
             elif sys.argv[1:] == ["--official-busy-preferences"]:

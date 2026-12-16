@@ -30,7 +30,16 @@ for ($p = $automation; $p; $p = [IO.Path]::GetDirectoryName($p)) {
 . $automation
 $lockPath = Assert-AutomationPath $Root (Join-Path $Root '.antigravity.instance.lock') -MayNotExist
 try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
-catch { Write-Host 'Antigravity 已启动或正在维护。'; exit 2 }
+catch {
+    $cause = $_.Exception
+    while ($cause.InnerException) { $cause = $cause.InnerException }
+    if ($cause -is [IO.IOException] -and (($cause.HResult -band 0xffff) -in @(32,33))) {
+        Write-Host 'Antigravity 已在另一个窗口运行，或便携包正在维护。请等它退出后再试。[AGY-BUSY]'
+        exit 81 # The interactive AI picker maps this to Back; direct commands stay nonzero.
+    }
+    [Console]::Error.WriteLine('无法打开 Antigravity 的便携状态锁，请检查目录的写入权限。[AGY-LOCK-OPEN]')
+    exit 2
+}
 
 $session = $null
 try {
