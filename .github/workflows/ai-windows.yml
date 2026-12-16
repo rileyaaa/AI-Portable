@@ -251,6 +251,7 @@ jobs:
             /ci/ai-windows/google-history-local.py
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/public-full-tree.py
+            /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/portable-offline-npm.py
             /ci/ai-windows/portable-npm-bootstrap-boundary.py
             /ci/ai-windows/portable-pdf-native.py
@@ -269,6 +270,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-deep-path-v1')) {
+            python -I -B -X utf8 ci/ai-windows/portable-deep-path.py
+            if ($LASTEXITCODE) { throw 'Windows portable deep-path or recovery evidence failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-npm-boundary-v1')) {
             python -I -B -X utf8 ci/ai-windows/portable-npm-bootstrap-boundary.py
