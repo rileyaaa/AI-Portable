@@ -30,6 +30,7 @@ function Read-SourceAst {
 $LauncherAst = Read-SourceAst (Join-Path $Root 'run-codex.ps1')
 $EnvAst = Read-SourceAst (Join-Path $Root 'env.ps1')
 foreach ($Pair in @(
+    @($LauncherAst, 'ConvertTo-CodexNumericMenuInput'),
     @($LauncherAst, 'Read-CodexLoginChoice'),
     @($LauncherAst, 'Get-CodexBrowserLoginFlow'),
     @($LauncherAst, 'Invoke-CodexOfficialAccountLogin'),
@@ -66,7 +67,11 @@ try {
         foreach ($answer in @('', ' ', '0', '1', '2', '3', '4', ' 3 ')) {
             Assert-Equal ($answer.Trim()) (Read-CodexLoginChoice) 'Valid selection changed'
         }
-        foreach ($answer in @($null, '5', '33', '04', 'q', 'api', '3 4', [string][char]0xff13)) {
+        for ($digit = 0; $digit -le 4; $digit++) {
+            $answer = [string][char](0xff10 + $digit)
+            Assert-Equal ([string]$digit) (Read-CodexLoginChoice) 'Valid full-width selection changed'
+        }
+        foreach ($answer in @($null, '5', '33', '04', 'q', 'api', '3 4', [string][char]0xff15)) {
             Assert-Equal '0' (Read-CodexLoginChoice) 'Invalid selection could overwrite saved mode'
         }
     }
