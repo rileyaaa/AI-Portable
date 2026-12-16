@@ -307,7 +307,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'windows-terminal-alt-buffer-product-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'windows-terminal-alt-buffer-product-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-windows-alternate-handoff-candidate.py
             if ($LASTEXITCODE) { throw 'Windows alternate-buffer control could not qualify its actual console' }
             exit 0
