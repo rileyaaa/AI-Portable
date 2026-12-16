@@ -698,6 +698,21 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.dispatch(["-p", "prompt"]), expected)
             self.session.native.assert_called_with(["login", "--status"], quiet=True, timeout=menu.STATUS_SECONDS)
 
+    def test_missing_start_value_stops_before_any_sign_in(self):
+        for flag in ("--conversation", "--model", "--effort", "--mode"):
+            with (self.subTest(flag=flag),
+                  patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(self.session, "authorized") as auth,
+                  patch.object(self.session, "native") as native):
+                with self.assertRaisesRegex(menu.PortableError, r"\[AGY-OPTION-VALUE\]"):
+                    self.session.dispatch([flag])
+                auth.assert_not_called()
+                native.assert_not_called()
+        self.assertEqual(menu.check_file_options(["--prompt-interactive", "--model"], self.work),
+                         ["--prompt-interactive", "--model"])
+        self.assertEqual(menu.check_file_options(["--mode=plan", "--effort", "high"], self.work),
+                         ["--mode=plan", "--effort", "high"])
+
     def test_google_project_is_a_name_not_the_local_working_directory(self):
         self.session.native = Mock(side_effect=[0, 11, 0, 12])
         for expected, argv in enumerate((["--project", "项目 A"], ["--project=team-42"]), 11):

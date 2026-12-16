@@ -40,6 +40,9 @@ VALUE_FLAGS = set("""
 HELP_FLAGS = {"-h", "--help", "--version", "-v"}
 PRINT_FLAGS = {"-p", "--print", "--prompt"}
 MANAGED_FLAGS = {"--project", "--log-file", "--settings", "--add-dir", "--json-schema"}
+# These documented launch selections have mandatory values. Diagnose a
+# trailing bare option before offering Google sign-in, not after it.
+REQUIRED_START_VALUES = {"--conversation", "--model", "--effort", "--mode"}
 
 
 class PortableError(Exception):
@@ -538,6 +541,8 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
             continue
         if not sep:
             if i == len(args):
+                if name in REQUIRED_START_VALUES:
+                    raise PortableError(f"{name} 缺少参数。请先补齐再启动 Google CLI。[AGY-OPTION-VALUE]")
                 if name not in MANAGED_FLAGS:
                     break
                 raise PortableError(f"{name} 缺少参数。")
