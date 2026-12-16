@@ -35,7 +35,9 @@ def check(ok, note):
 
 @contextmanager
 def fixture():
-    events = {"metadata_gets": 0, "blocked_proxy_connects": 0, "blocked_generation_requests": 0, "other_requests": 0}
+    events = {"metadata_gets": 0, "blocked_proxy_connects": 0, "blocked_generation_requests": 0, "other_requests": 0,
+              "denied_oauth_hosts": 0, "denied_model_hosts": 0, "denied_cloud_assist_hosts": 0,
+              "denied_google_storage_hosts": 0, "denied_other_hosts": 0}
     handlers = threading.Lock()
 
     class Local(http.server.BaseHTTPRequestHandler):
@@ -60,6 +62,13 @@ def fixture():
 
         def do_CONNECT(self):
             self.record("blocked_proxy_connects")
+            host = self.path.rsplit(":", 1)[0].casefold()
+            category = ("denied_oauth_hosts" if host in ("accounts.google.com", "oauth2.googleapis.com")
+                        else "denied_model_hosts" if host == "generativelanguage.googleapis.com"
+                        else "denied_cloud_assist_hosts" if host in ("cloudcode-pa.googleapis.com", "daily-cloudcode-pa.sandbox.googleapis.com")
+                        else "denied_google_storage_hosts" if host == "storage.googleapis.com"
+                        else "denied_other_hosts")
+            self.record(category)
             self.respond(403, {"error": "diagnostic does not forward connections"})
 
         def do_GET(self):
@@ -128,7 +137,13 @@ def own_console(root, mode, port):
     local_cli = paths["GEMINI_HOME"] / "antigravity-cli"
     local_cli.mkdir()
     settings = {"modelProvider": "gemini", "colorScheme": "terminal", "altScreenMode": mode,
-                "model": "Gemini 2.5 Flash", "showTips": False, "toolPermission": "strict"}
+                "model": "Portable local editor fixture", "showTips": False, "toolPermission": "strict",
+                # Only an officially documented custom model entry in a
+                # scratch profile; the portable launcher stays unchanged.
+                "customModelsConfig": {"customModels": [{
+                    "modelName": f"gemini-api://127.0.0.1:{port}/v1beta/models/gemini-2.5-flash",
+                    "label": "Portable local editor fixture",
+                }]}}
     (local_cli / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     system = Path(os.environ["SystemRoot"]) / "System32"
     local = f"http://127.0.0.1:{port}"
@@ -140,7 +155,8 @@ def own_console(root, mode, port):
                GEMINI_API_KEY="PORTABLE-LOOPBACK-ONLY-FIXTURE-NOT-A-CREDENTIAL", GOOGLE_GEMINI_BASE_URL=local,
                AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", AGY_CLI_DISABLE_AUTO_UPDATE="true")
     data = {"launch_context_seen": False, "signed_out_picker_seen": False, "workspace_prompt_seen": False,
-            "expected_editor_hint_seen": False, "slash_canary_seen": False}
+            "expected_editor_hint_seen": False, "slash_canary_seen": False, "provider_header_seen": False,
+            "configuration_error_seen": False, "network_diagnostic_seen": False, "max_nonempty_rows": 0}
     out_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     key_fd = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     output, keyboard = (c.c_void_p(msvcrt.get_osfhandle(fd)) for fd in (out_fd, key_fd))
@@ -156,8 +172,14 @@ def own_console(root, mode, port):
 
             def ready(_, body):
                 lower = body.casefold()
+                data["max_nonempty_rows"] = max(data["max_nonempty_rows"], sum(bool(x.strip()) for x in body.splitlines()))
+                data["provider_header_seen"] |= "gemini api key" in lower
+                data["configuration_error_seen"] |= any(q in lower for q in (
+                    "settings error", "invalid setting", "missing api key", "gemini_api_key is not set"))
+                data["network_diagnostic_seen"] |= any(q in lower for q in (
+                    "network", "connect", "fetching", "loading", "proxy"))
                 data["launch_context_seen"] |= any(q in lower for q in (
-                    "gemini api key", "gemini 2.5 flash", "gemini-2.5-flash"))
+                    "gemini api key", "gemini 2.5 flash", "gemini-2.5-flash", "portable local editor fixture"))
                 data["signed_out_picker_seen"] |= any(q in lower for q in (
                     "google oauth", "continue with google", "choose your authentication"))
                 data["workspace_prompt_seen"] |= "trust this workspace" in lower or "do you trust" in lower
@@ -187,9 +209,11 @@ def own_console(root, mode, port):
                 # These full commands were not typed. Their appearances,
                 # distinct from the pre-slash viewport, prove a real palette.
                 base = native["text_of"](cleared).casefold()
-                return sum(1 for phrase in ("/agents", "/config", "/model", "/resume", "/clear", "/copy",
+                seen = sum(1 for phrase in ("/agents", "/config", "/model", "/resume", "/clear", "/copy",
                                             "/help", "/context", "/diff", "/changelog", "/add-dir")
                            if phrase in lower and phrase not in base) >= 2
+                data["slash_canary_seen"] |= seen
+                return seen
 
             commands = read_when(native, win, proc, output, palette,
                                  "native slash palette did not visibly open without a submission")
