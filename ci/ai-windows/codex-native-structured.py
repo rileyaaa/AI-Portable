@@ -119,7 +119,7 @@ def verify(root, host, native, common):
         payload = "".join(f'$env:{key} = "{value}"\n' for key, value in values.items()).encode()
         settings.write_bytes(payload)
 
-        def launch(label, separator, valid):
+        def launch(label, separator, valid, probe=False):
             filename = f"result-{label}.json"
             call = [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex",
                     "exec", "--skip-git-repo-check", "--json", "--output-schema", schema.name,
@@ -138,6 +138,17 @@ def verify(root, host, native, common):
             output = work / filename
             print(f"STRUCTURED_FLOW {label} rc={child.returncode} requests={num} completed={done} "
                   f"validated_request={replies}", flush=True)
+            indicators = {
+                "missing_stdin": b"no prompt provided" in visible.lower(),
+                "stdin_read": b"failed to read prompt from stdin" in visible.lower(),
+                "invalid_handle": b"handle is invalid" in visible.lower(),
+                "bad_schema": b"output schema file" in visible.lower(),
+                "clap_failure": b"unexpected argument" in visible.lower(),
+                "native_launch": "Codex Portable 严格便携模式已启动".encode() in visible,
+            }
+            print(f"STRUCTURED_DIAGNOSTICS {label} {indicators}", flush=True)
+            if probe:
+                return child.returncode == 0 and done and len(replies) == 1 and replies[0][0]
             if valid:
                 check(child.returncode == 0 and done and len(replies) == 1 and replies[0][0]
                       and json.loads(output.read_text(encoding="utf-8")) == OUTPUT, f"{label}: pipeline or structured output failed")
@@ -148,6 +159,20 @@ def verify(root, host, native, common):
             check(not native["held"](root / ".codex-portable.instance.lock"), "native command retained the lock")
 
         schema.write_bytes(original)
+        original_bat = root / "启动AI.bat"
+        original_bat_bytes = original_bat.read_bytes()
+        parts = original_bat_bytes.splitlines(keepends=True)
+        indexes = [i for i, line in enumerate(parts) if b'-NonInteractive -ExecutionPolicy Bypass -Command "$env:PSModulePath=' in line]
+        check(len(indexes) == 1, "missing fixed bootstrap guard")
+        i = indexes[0]
+        before = launch("ordinary-launch", "\n", True, probe=True)
+        if not before:
+            content = parts[i].rstrip(b"\r\n")
+            parts[i] = content + b" <nul" + parts[i][len(content):]
+            staged = b"".join(parts)
+            check(len(staged) == len(original_bat_bytes) + len(b" <nul"), "unexpected staged bootstrap change")
+            original_bat.write_bytes(staged)
+        print(f"STRUCTURED_CONTROL bootstrap_no_consume_candidate={not before}", flush=True)
         launch("lf", "\n", True)
         first = (work / "result-lf.json").read_bytes()
         schema.write_bytes(b'{"type":')
