@@ -307,7 +307,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-local-composer-control-v3')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-local-composer-control-v4')) {
             python -I -B -X utf8 ci/ai-windows/google-native-local-composer-control.py
             if ($LASTEXITCODE) { throw 'Original Windows Google composer diagnostic did not establish its evidence' }
             exit 0

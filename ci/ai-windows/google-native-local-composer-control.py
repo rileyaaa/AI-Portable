@@ -172,7 +172,9 @@ def own_console(root, mode, port):
                                      "--log-file", str(paths["TEMP"] / "owned-editor.log")],
                                     cwd=folder, env=env, stdin=key_fd, stdout=out_fd, stderr=out_fd)
 
-            def ready(_, body):
+            stable = [None]
+
+            def ready(shot, body):
                 lower = body.casefold()
                 data["max_nonempty_rows"] = max(data["max_nonempty_rows"], sum(bool(x.strip()) for x in body.splitlines()))
                 data["provider_header_seen"] |= "gemini api key" in lower
@@ -187,19 +189,27 @@ def own_console(root, mode, port):
                 data["workspace_prompt_seen"] |= "trust this workspace" in lower or "do you trust" in lower
                 data["expected_editor_hint_seen"] |= any(q in lower for q in (
                     "type a message", "type your prompt", "ask anything", "shift+tab", "ctrl+g", "ctrl+c"))
-                return (data["launch_context_seen"] and data["expected_editor_hint_seen"] and
-                        not data["signed_out_picker_seen"] and not data["workspace_prompt_seen"])
+                locally_configured = ("portable local editor fixture" in lower and
+                                      data["max_nonempty_rows"] >= 10 and not data["configuration_error_seen"] and
+                                      not data["signed_out_picker_seen"] and not data["workspace_prompt_seen"])
+                settled = shot == stable[0]
+                stable[0] = shot
+                # Do not require guessed English placeholder prose: the
+                # active field is proven only by visible unsubmitted typing.
+                return locally_configured and settled
 
             read_when(native, win, proc, output, ready, "native local-provider composer was not established", timeout=33)
             text_keys(native, physical, keyboard, FIRST)
             narrow = read_when(native, win, proc, output, lambda _, body: FIRST in body,
                                "native composer did not render typed text in the small window")
+            print(f"AGY_OFFLINE_EDITOR_STAGE mode={mode} stage=real_small_window_edit columns={narrow[0]}", flush=True)
             maxed, action, _ = native["widen"](output, win, narrow[0])
             wide = read_when(native, win, proc, output, lambda shot, body: shot[0] > narrow[0] and FIRST in body,
                              "native composer did not retain input throughout the maximize")
             text_keys(native, physical, keyboard, EXTRA)
             typed = read_when(native, win, proc, output, lambda _, body: FIRST + EXTRA in body,
                               "native composer did not append ordinary text while maximized")
+            print(f"AGY_OFFLINE_EDITOR_STAGE mode={mode} stage=real_maximized_edit columns={typed[0]}", flush=True)
             for _ in FIRST + EXTRA:
                 physical["key"](native, keyboard, 0x08, 0x08)
             cleared = read_when(native, win, proc, output, lambda _, body: FIRST not in body and EXTRA not in body,
@@ -259,7 +269,7 @@ def main():
                                      cwd=root, env=win["fixture_environment"](root), stdin=subprocess.DEVNULL,
                                      capture_output=True, creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=115)
                 output = [line for line in run.stdout.decode("utf-8", "replace").splitlines()
-                          if line.startswith(("AGY_ORIGINAL_LOCAL_COMPOSER ", "AGY_LOCAL_BOUNDARY "))]
+                          if line.startswith(("AGY_ORIGINAL_LOCAL_COMPOSER ", "AGY_LOCAL_BOUNDARY ", "AGY_OFFLINE_EDITOR_STAGE "))]
                 for line in output:
                     print(line, flush=True)
                 fixed = ("fallback was not allowed", "composer was not established", "did not render typed text",
@@ -269,7 +279,7 @@ def main():
                 types = re.findall(r"(?m)^([A-Za-z]+(?:Error|Exception)):", errors)
                 guards = tuple(label for label in fixed if label in errors)
                 print("AGY_OWNED_LOOPBACK_COUNTS " + json.dumps(events, sort_keys=True), flush=True)
-                check(run.returncode == 0 and len(output) == 2,
+                check(run.returncode == 0 and sum(x.startswith("AGY_ORIGINAL_LOCAL_COMPOSER ") for x in output) == 1,
                       f"bounded composer observation unavailable mode={mode} guards={guards} types={types[-2:]}")
             check(events["blocked_generation_requests"] == 0, "nothing should be sent to a model")
     print("RESULT=ORIGINAL_NATIVE_COMPOSER_ONLY; local fixture; no Google sign-in, response or release", flush=True)
