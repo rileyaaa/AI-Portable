@@ -1243,22 +1243,12 @@ def drop_legacy_log_alias(home):
                 target = Path(raw[4:])
             if not re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", target.name):
                 continue
+            if target not in (Path("log") / target.name, logs / target.name):
+                continue
             real = logs / target.name
-            same_home = target in (Path("log") / target.name, real)
-            if not same_home:
-                # An absolute shortcut may still name the old folder after a
-                # move. Check only its text and the local copy of the dated
-                # log; never inspect the old path, even when it still exists.
-                tail = Path("antigravity/home/.gemini/antigravity-cli/log") / target.name
-                if (not target.is_absolute() or ".." in target.parts
-                        or Path(*target.parts[-len(tail.parts):]) != tail
-                        or (os.name == "nt" and not re.fullmatch(r"[A-Za-z]:", target.drive))):
-                    continue
             try:
                 dated = real.lstat()
             except FileNotFoundError:
-                if not same_home:
-                    continue  # Moving a package must bring the dated log, not just a link.
                 # A previous cleanup may have left this exact
                 # log shortcut dangling. There is no target data to preserve.
                 dated = None

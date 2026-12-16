@@ -807,54 +807,6 @@ class GoogleMenuTest(unittest.TestCase):
                     menu.check_profile(self.home)
                 alias.unlink()
 
-    def test_legacy_absolute_log_shortcut_after_move_preserves_local_dated_log(self):
-        relative = Path(".gemini/antigravity-cli/log/cli-20261216_070809.log")
-        old_home = self.root / "old package/antigravity/home"
-        old_file = old_home / relative
-        old_file.parent.mkdir(parents=True)
-        old_file.write_bytes(b"older diagnostic")
-        old_alias = old_file.parent.parent / "cli.log"
-        try:
-            old_alias.symlink_to(old_file)
-        except (NotImplementedError, OSError) as exc:
-            self.skipTest("File symlinks not available: " + type(exc).__name__)
-        move = self.root / "new package"
-        (self.root / "old package").rename(move)
-        home = move / "antigravity/home"
-        file = home / relative
-        alias = file.parent.parent / "cli.log"
-        self.assertFalse(old_file.exists())
-        self.assertTrue(alias.is_symlink())
-        with self.assertRaisesRegex(menu.PortableError, "AGY-PROFILE-LINK"):
-            menu.check_profile(home)
-        menu.drop_legacy_log_alias(home)
-        menu.check_profile(home)
-        self.assertFalse(alias.is_symlink())
-        self.assertEqual(file.read_bytes(), b"older diagnostic")
-
-    def test_foreign_log_alias_requires_the_matching_local_log(self):
-        cli = self.home / ".gemini/antigravity-cli"
-        logs = cli / "log"
-        logs.mkdir(parents=True)
-        leaf = "cli-20261216_070809.log"
-        alias = cli / "cli.log"
-        unrelated = self.root / "somewhere" / leaf
-        local = logs / leaf
-        local.write_bytes(b"same-name normal log")
-        try:
-            alias.symlink_to(unrelated)
-        except (NotImplementedError, OSError) as exc:
-            self.skipTest("File symlinks not available: " + type(exc).__name__)
-        try:
-            menu.drop_legacy_log_alias(self.home)
-            self.assertTrue(alias.is_symlink())
-        finally:
-            alias.unlink()
-        local.unlink()
-        alias.symlink_to(self.root / "old package/antigravity/home/.gemini/antigravity-cli/log" / leaf)
-        menu.drop_legacy_log_alias(self.home)
-        self.assertTrue(alias.is_symlink())
-
     def test_unknown_or_external_hardlinks_never_migrate(self):
         cli = self.home / ".gemini/antigravity-cli"
         logs = cli / "log"
