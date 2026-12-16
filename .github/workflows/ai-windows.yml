@@ -245,6 +245,7 @@ jobs:
             /tool/automation/portable-automation.ps1
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
+            /ci/ai-windows/google-history-local.py
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/public-full-tree.py
             /ci/ai-release/README.md
@@ -262,6 +263,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-history-local-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-history-local.py
+            if ($LASTEXITCODE) { throw 'Pinned Antigravity local history isolation failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-loopback-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-responses-loopback.py

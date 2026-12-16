@@ -7,6 +7,25 @@ function Test-AntigravityNeedsSkillSync {
     param([string[]]$Arguments)
     # Use the same exact, case-sensitive maintenance forms as the Python adapter.
     # An option's value that happens to say --help or login is not maintenance.
+    # The local history listing does not use agent skills. Keep it available
+    # even when the unrelated shared guides cannot be read or published.
+    if ($Arguments.Count -ge 2 -and $Arguments[0] -ceq 'conversations') {
+        if ($Arguments.Count -eq 2 -and $Arguments[1] -cin @('--help','-h')) { return $false }
+        if ($Arguments[1] -ceq 'list') {
+            if ($Arguments.Count -eq 3 -and $Arguments[2] -cin @('--help','-h')) { return $false }
+            for ($i = 2; $i -lt $Arguments.Count; $i++) {
+                $item = $Arguments[$i]
+                if ($item -cmatch '^--(?:sort=(?:size|age)|limit=[0-9]+)$') { continue }
+                if ($item -ceq '--sort' -and $i + 1 -lt $Arguments.Count -and
+                    $Arguments[$i + 1] -cin @('size','age')) { $i++; continue }
+                if ($item -ceq '--limit' -and $i + 1 -lt $Arguments.Count -and
+                    $Arguments[$i + 1] -cmatch '^[0-9]+$') { $i++; continue }
+                return $true
+            }
+            return $false
+        }
+    }
+
     if ($Arguments.Count -eq 1) {
         return ($Arguments[0] -cnotin @('--antigravity-check','--version','-v','--help','-h','login','logout'))
     }
