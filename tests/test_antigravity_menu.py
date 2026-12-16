@@ -1075,6 +1075,29 @@ class GoogleMenuTest(unittest.TestCase):
                 self.assertEqual(listing.call_count, queries)
             self.assertEqual(self.session.config.read_bytes(), before)
 
+    def test_color_only_settings_preserve_saved_screen_only_for_interactive_sessions(self):
+        self.session.save(menu.Preferences(screen="always"))
+        pref = self.session.config.read_bytes()
+        theme = self.work / "theme.json"
+        raw = b'\xef\xbb\xbf { "colorScheme": "terminal" }\n'
+        theme.write_bytes(raw)
+        color = '{"colorScheme":"terminal"}'
+        both = '{"colorScheme":"terminal","altScreenMode":"always"}'
+        explicit = '{"colorScheme":"terminal","altScreenMode":"never"}'
+        for tty, argv, expected in (
+                (True, ["--settings", theme.name], ["--sandbox", "--settings", both]),
+                (True, ["--settings=" + color], ["--sandbox", "--settings=" + both]),
+                (True, ["--settings", explicit], ["--sandbox", "--settings", explicit]),
+                (True, ["--print", "fixture", "--settings", color], ["--sandbox", "--print", "fixture", "--settings", color]),
+                (False, ["--settings", color], ["--sandbox", "--settings", color])):
+            with (self.subTest(tty=tty, argv=argv),
+                  patch.object(menu, "interactive_console", return_value=tty),
+                  patch.object(self.session, "native", side_effect=[0, 17]) as native):
+                self.assertEqual(self.session.dispatch(argv), 17)
+                native.assert_called_with(expected)
+        self.assertEqual(self.session.config.read_bytes(), pref)
+        self.assertEqual(theme.read_bytes(), raw)
+
     def test_direct_resume_override_and_cancel_do_not_query_catalog(self):
         self.session.save(menu.Preferences("demo-high", "", "plan"))
         argv = ["--continue", "--model", "manual"]

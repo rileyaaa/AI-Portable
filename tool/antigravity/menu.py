@@ -510,7 +510,17 @@ def display_settings_file(path):
     return json.dumps(json.loads(value), ensure_ascii=True, separators=(",", ":"))
 
 
-def check_file_options(args, work, *, check_workspace=None):
+def display_with_saved_screen(snapshot, saved_screen):
+    if saved_screen is None:
+        return snapshot
+    settings = json.loads(snapshot)  # This is already a validated display-only object.
+    if "altScreenMode" in settings:
+        return snapshot
+    settings["altScreenMode"] = saved_screen
+    return json.dumps(settings, ensure_ascii=True, separators=(",", ":"))
+
+
+def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
     """Return approved argv with a fixed snapshot of any display override file."""
     normalized = list(args)
     i = 0
@@ -541,6 +551,8 @@ def check_file_options(args, work, *, check_workspace=None):
                 raise PortableError("--project 请填写 Google 项目名称或 ID，不是本地路径。")
             continue
         if name == "--settings" and inline_settings(value):
+            snapshot = display_with_saved_screen(value, saved_screen)
+            normalized[option_index if sep else option_index + 1] = name + "=" + snapshot if sep else snapshot
             continue
         if name == "--json-schema" and inline_schema(value):
             continue
@@ -561,7 +573,7 @@ def check_file_options(args, work, *, check_workspace=None):
         except PortableError:
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
         if name == "--settings":
-            snapshot = display_settings_file(path)
+            snapshot = display_with_saved_screen(display_settings_file(path), saved_screen)
             if sep:
                 normalized[option_index] = name + "=" + snapshot
             else:
@@ -993,8 +1005,12 @@ class Session:
             return self.check()
         if args[0].startswith(("--antigravity-", "--gp-")):
             raise PortableError("未知 Antigravity 启动选项。")
-        args = check_file_options(args, self.work, check_workspace=self.require_workspace)
         flags, position = flags_and_command(args)
+        # A prompt value of "-h" is not help. Print and redirected commands
+        # never request automatic sign-in or the saved terminal renderer.
+        interactive = position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
+        saved_screen = self.prefs.screen if interactive and self.saved else None
+        args = check_file_options(args, self.work, check_workspace=self.require_workspace, saved_screen=saved_screen)
         cmd = args[position] if position is not None else ""
         if cmd in ("install", "update"):
             raise PortableError("此便携包使用固定版本，请通过便携包更新程序。")
@@ -1014,11 +1030,7 @@ class Session:
         local = cmd in ("help", "changelog", "conversations")
         command_help = position == 0 and args[1:] in (["--help"], ["-h"])
         prefs = self.prefs
-        interactive = False
         if not local and not flags & HELP_FLAGS and not command_help:
-            # A prompt whose value is "-h" is not help. Never turn a print task
-            # or a redirected invocation into a blocking sign-in.
-            interactive = position is None and not flags & PRINT_FLAGS and interactive_console()
             rc = self.authorized(interactive)
             if rc:
                 return rc
