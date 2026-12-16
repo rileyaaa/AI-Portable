@@ -312,7 +312,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-tui-active-history-controls-v3')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-tui-compare-existing-after-draining-setup-v4')) {
             python -I -B -X utf8 ci/ai-windows/codex-tui-empty-resume-qualification.py --active-only
             if ($LASTEXITCODE) { throw 'Original Windows Codex TUI last-session guard qualification failed' }
             exit 0
