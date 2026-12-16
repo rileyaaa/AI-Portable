@@ -180,6 +180,13 @@ def read_only_model_help(args):
     return tuple(args) in {("help",), ("help", "models"), ("models", "--help"), ("models", "-h")}
 
 
+def read_only_cli_info(args):
+    # Exact help forms need neither saved preferences nor a live account.
+    return ((len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args)
+            or tuple(args) in {("login", "--help"), ("login", "-h"),
+                               ("logout", "--help"), ("logout", "-h")})
+
+
 def read_only_history(args):
     """Keep the app-profile listing separate from workspace-scoped resumption."""
     if args[:1] != ["conversations"]:
@@ -1640,7 +1647,7 @@ def main(args):
         if args == ["--antigravity-check"]:
             say(str(exc) + " 本次仅检查便携组件。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args):
+        if read_only_cli_info(args):
             say(str(exc) + " 本次只查询版本或帮助。")
             session = Session(root, home, work, recover=True)
         elif settings or not args:
@@ -1652,7 +1659,7 @@ def main(args):
         if args == ["--antigravity-check"]:
             say("Google 设置无法读取，请按 G 重新选择并保存。本次仅检查便携组件，不修改设置或账号。")
             return Session(root, home, work, recover=True).check(settings_available=False)
-        if (len(args) == 1 and args[0] in HELP_FLAGS) or read_only_model_help(args):
+        if read_only_cli_info(args):
             # Version/help are needed to diagnose a broken launcher profile.
             # Do not use fallback preferences for auth, account status or tasks.
             say("Google 设置无法读取。这里只查询版本或帮助，不修改设置；启动会话前请按 G 重新保存。")
