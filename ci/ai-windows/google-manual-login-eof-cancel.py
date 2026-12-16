@@ -6,6 +6,7 @@ import json
 import msvcrt
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -81,7 +82,7 @@ def classic(root):
     enter = (0x0D, 0x1C, 13, 0)
     try:
         check(dll.SetConsoleCP(950) and dll.SetConsoleOutputCP(950), "owned CP950 unavailable")
-        win["standalone_console_width"](c.c_void_p(msvcrt.get_osfhandle(out_fd)), 118)
+        # EOF recovery does not require changing the user's window geometry.
         app = subprocess.Popen([str(cmd), "/d", "/v:off", "/c", "启动AI.bat"], cwd=root,
                                stdin=in_fd, stdout=out_fd, stderr=out_fd)
         wait("AI picker", lambda v: "AI Portable" in v)
@@ -173,8 +174,11 @@ def main():
                                       "Google settings back", "parent picker without old provider lock",
                                       "ordinary EOF activated CMD's global interrupt flow", "classic BAT did not exit normally")
                           if s in proc.stderr.decode("utf-8", "replace"))
+            safe_errors = re.findall(r"(?m)^([A-Za-z][A-Za-z0-9_]*(?:Error|Exception)):", proc.stderr.decode("utf-8", "replace"))
+            safe_frames = re.findall(r"(?m)line \d+, in ([A-Za-z_][A-Za-z0-9_]*)$", proc.stderr.decode("utf-8", "replace"))
             check(proc.returncode == 0 and "AGY_EOF_MANUAL classic=" in stdout and not hit.is_set(),
-                  f"classic EOF return not verified, rc={proc.returncode}, known={known}")
+                  f"classic EOF return not verified, rc={proc.returncode}, known={known}, "
+                  f"error_types={safe_errors[-2:]}, frames={safe_frames[-4:]}")
         check(prefs.read_bytes() == raw and not list(host.iterdir()) and not list(prefs.parent.rglob("*oauth-token*"))
               and not win["held"](root / ".antigravity.instance.lock"), "unexpected account, settings, host or lock update")
         owner = pack["owner_inventory"]({**files, CLEANER: item(template), CHERRY: {"git_blob": "HEAD:" + CHERRY}})

@@ -308,7 +308,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-manual-login-eof-cancel-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-manual-login-eof-cancel-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-manual-login-eof-cancel.py
             if ($LASTEXITCODE) { throw 'Official Windows Google manual-login EOF cancellation not supported' }
             exit 0
