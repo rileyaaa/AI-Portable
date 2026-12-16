@@ -1,0 +1,197 @@
+"""Discover whether a native Windows EOF can cancel login without interrupting CMD."""
+import ctypes as c
+from ctypes import wintypes as wt
+import hashlib
+import json
+import msvcrt
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve()
+PRODUCT = "tool/antigravity/menu.py"
+OLD = "9b3ac9ba0b74c291821cb18a0d56b829e30d48f8"
+NEW = "41d819d790ab1c5b4a1bffba7c2ba344f5648b25"
+BEFORE = "                        \"10 分钟后超时，按 Ctrl+C 取消。\")\n                    rc = self.native([\"login\", \"--no-browser\"], timeout=LOGIN_SECONDS)\n"
+AFTER = "                        \"10 分钟后超时，按 Ctrl+C 取消。\")\n                    say(\"在 Windows 终端也可按 Ctrl+Z、Enter 结束输入，再在重试提示按 Enter 返回。\")\n                    rc = self.native([\"login\", \"--no-browser\"], timeout=LOGIN_SECONDS)\n"
+CLEANER = "清理缓存.ps1"
+CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+HINT = "Ctrl+Z、Enter 结束输入"
+EXIT = "[AGY-AUTH-EXIT]"
+RETURN = "重新获取授权网址"
+SETTINGS = "Google 设置"
+
+
+def check(ok, note):
+    if not ok:
+        raise AssertionError(note)
+
+
+def item(data):
+    return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def blob(data):
+    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
+
+
+def modules():
+    return (runpy.run_path(str(HERE.with_name("public-launchers.py"))),
+            runpy.run_path(str(HERE.with_name("google-native-preauth-key-repaint.py"))),
+            runpy.run_path(str(HERE.with_name("google-native-window-close-reopen.py"))))
+
+
+def send_ordinary_keys(physical, fd, keys):
+    dll = physical["K"]
+    record, key = physical["Record"], physical["Key"]
+    dll.WriteConsoleInputW.argtypes = (c.c_void_p, c.POINTER(record), wt.DWORD, c.POINTER(wt.DWORD))
+    dll.WriteConsoleInputW.restype = wt.BOOL
+    events = []
+    for vk, scan, character, controls in keys:
+        events.extend((record(1, key(True, 1, vk, scan, character, controls)),
+                       record(1, key(False, 1, vk, scan, character, controls))))
+    array = (record * len(events))(*events)
+    n = wt.DWORD()
+    hwnd = c.c_void_p(msvcrt.get_osfhandle(fd))
+    check(dll.WriteConsoleInputW(hwnd, array, len(events), c.byref(n)) and n.value == len(events),
+          "could not send standard EOF keys to the owned console")
+
+
+def classic(root):
+    win, physical, hostutil = modules()
+    dll = physical["K"]
+    in_fd = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
+    out_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+    cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
+    app = None
+    def wait(label, predicate, timeout=35):
+        until = time.monotonic() + timeout
+        while time.monotonic() < until and app.poll() is None:
+            view = physical["text_of"](physical["snapshot"](None, win))
+            if predicate(view):
+                return view
+            time.sleep(.20)
+        raise AssertionError("missing owned classic console state: " + label)
+    def keys(*sequence):
+        send_ordinary_keys(physical, in_fd, sequence)
+    enter = (0x0D, 0x1C, 13, 0)
+    try:
+        check(dll.SetConsoleCP(950) and dll.SetConsoleOutputCP(950), "owned CP950 unavailable")
+        win["standalone_console_width"](c.c_void_p(msvcrt.get_osfhandle(out_fd)), 118)
+        app = subprocess.Popen([str(cmd), "/d", "/v:off", "/c", "启动AI.bat"], cwd=root,
+                               stdin=in_fd, stdout=out_fd, stderr=out_fd)
+        wait("AI picker", lambda v: "AI Portable" in v)
+        keys((0x32, 3, ord("2"), 0), enter)
+        wait("actual official manual challenge and new hint",
+             lambda v: HINT in v and "https://accounts.google.com/" in v and len(hostutil["current_core"]()) == 1)
+        keys((0x5A, 0x2C, 0x1A, 0x0008), enter)  # Ctrl+Z followed by Enter
+        stage = wait("ended EOF and retry decision",
+                     lambda v: EXIT in v and RETURN in v and not hostutil["current_core"](), timeout=27)
+        check("Terminate batch job" not in stage and "終止批次" not in stage and "终止批处理" not in stage,
+              "ordinary EOF activated CMD's global interrupt flow")
+        keys(enter)
+        wait("Google settings back", lambda v: SETTINGS in v and "回车=开始会话" in v)
+        keys((0x30, 0x0B, ord("0"), 0), enter)
+        wait("parent picker without old provider lock",
+             lambda v: "AI Portable" in v and not win["held"](root / ".antigravity.instance.lock"))
+        keys((0x30, 0x0B, ord("0"), 0), enter)
+        check(app.wait(timeout=12) == 0, "classic BAT did not exit normally")
+        print("AGY_EOF_MANUAL classic=CP950 process_cancelled_without_cmd_interrupt_and_choices_recovered", flush=True)
+    finally:
+        if app is not None and app.poll() is None:
+            subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(app.pid), "/t", "/f"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+            app.wait(timeout=8)
+        os.close(in_fd)
+        os.close(out_fd)
+
+
+def main():
+    win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
+    retry = runpy.run_path(str(HERE.with_name("google-retry-rejected.py")))
+    native = runpy.run_path(str(HERE.with_name("login-probe.py")))
+    stage = runpy.run_path(str(HERE.with_name("public-full-tree.py")))
+    pack = runpy.run_path(str(HERE.parents[2] / "tool/package-release.py"))
+    template = stage["public_source"](CLEANER, stage["TEMPLATE_BLOB"])
+    with tempfile.TemporaryDirectory(prefix="agy-owned-eof-recovery-", dir=os.environ["RUNNER_TEMP"]) as d:
+        base = Path(d).resolve()
+        root, archive, host = base / "候選", base / "existing-public.zip", base / "unrelated"
+        host.mkdir()
+        env = win["fixture_environment"](host)
+        env.pop("OPENAI_API_KEY", None)
+        stage["download_baseline"](archive)
+        files = stage["stage_tree"](archive, root)
+        archive.unlink()
+        product = root / PRODUCT
+        data = product.read_bytes()
+        check(blob(data) == OLD and data.count(BEFORE.encode()) == 1, "wrong product baseline")
+        data = data.replace(BEFORE.encode(), AFTER.encode(), 1)
+        check(blob(data) == NEW, "wrong tested helper")
+        compile(data, PRODUCT, "exec")
+        product.write_bytes(data)
+        files[PRODUCT] = item(data)
+
+        with retry["rejecting_proxy"]() as (proxy, sent, hit):
+            prefs = root / "antigravity/home/menu.json"
+            prefs.parent.mkdir(parents=True, exist_ok=True)
+            raw = json.dumps({"model": "", "effort": "", "mode": "", "proxy": proxy,
+                              "workspace": ".", "screen": "default"}).encode()
+            prefs.write_bytes(raw)
+            with win["Console"](root, env, columns=512, codepage=936) as ui:
+                for _ in range(2):
+                    ui.need("AI Portable")
+                    ui.send("2")
+                    ui.need(HINT)
+                    retry["wait_current_attempt"](ui, win, native)
+                    sent.set()
+                    ui.send("\x1a")
+                    ui.need(EXIT, timeout=22)
+                    ui.need(RETURN)
+                    check(not hit.is_set(), "EOF attempted to submit a code even though none was entered")
+                    ui.send("")
+                    ui.need(SETTINGS)
+                    ui.send("0")
+                    ui.need("AI Portable")
+                    check(not win["held"](root / ".antigravity.instance.lock"), "returned picker retains Google lock")
+                ui.send("0")
+                ui.finish()
+            check(prefs.read_bytes() == raw, "settings changed during a cancelled prompt")
+            print("AGY_EOF_MANUAL conpty=CP936 two_signed_out_attempts_return_same_picker_without_cmd_interrupt", flush=True)
+            proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--classic", str(root)],
+                                  cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                  creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=125)
+            stdout = proc.stdout.decode("utf-8", "replace")
+            for line in stdout.splitlines():
+                if line.startswith("AGY_EOF_MANUAL classic="):
+                    print(line, flush=True)
+            known = tuple(s for s in ("owned CP950 unavailable", "could not send standard EOF keys",
+                                      "actual official manual challenge and new hint", "ended EOF and retry decision",
+                                      "Google settings back", "parent picker without old provider lock",
+                                      "ordinary EOF activated CMD's global interrupt flow", "classic BAT did not exit normally")
+                          if s in proc.stderr.decode("utf-8", "replace"))
+            check(proc.returncode == 0 and "AGY_EOF_MANUAL classic=" in stdout and not hit.is_set(),
+                  f"classic EOF return not verified, rc={proc.returncode}, known={known}")
+        check(prefs.read_bytes() == raw and not list(host.iterdir()) and not list(prefs.parent.rglob("*oauth-token*"))
+              and not win["held"](root / ".antigravity.instance.lock"), "unexpected account, settings, host or lock update")
+        owner = pack["owner_inventory"]({**files, CLEANER: item(template), CHERRY: {"git_blob": "HEAD:" + CHERRY}})
+        rendered = pack["render_cleaner"]({k: v for k, v in files.items() if k != CLEANER},
+                                          lambda k: template if k == CLEANER else (root / k).read_bytes())
+        (root / CLEANER).write_bytes(rendered)
+        files[CLEANER] = item(rendered)
+        tree = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        stage["assert_unchanged"](root, files)
+        print(f"CANDIDATE member={PRODUCT} git={NEW} sha256={files[PRODUCT]['sha256']}", flush=True)
+        print(f"PINS owner={owner} tree={tree} cleaner={item(rendered)['sha256']}", flush=True)
+    print("RESULT=AGY_MANUAL_EOF_CANCEL; actual pinned Windows preauthorization only", flush=True)
+
+
+if __name__ == "__main__":
+    check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "owned Windows only")
+    if len(sys.argv) == 3 and sys.argv[1] == "--classic":
+        classic(Path(sys.argv[2]))
+    else:
+        main()
