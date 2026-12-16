@@ -99,6 +99,27 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.guided(settings=True), menu.BACK)
         self.assertEqual(menu.Preferences.inspect(self.session.config), (menu.Preferences(), True))
 
+    def test_official_status_exit_one_does_not_mean_every_profile_is_signed_out(self):
+        signed_out = b"You are not logged into Antigravity.\r\n"
+        cases = ((1, signed_out, b"", 1), (1, b"", signed_out, 1),
+                 (1, b"", b"Failed to read token store: synthetic diagnostics must stay private", 2),
+                 (1, signed_out, b"Failed to read token store", 2),
+                 (1, b"", b"", 2), (27, signed_out, b"", 2),
+                 (0, b"synthetic account owner should not be printed", b"", 0))
+        for code, out, err, expected in cases:
+            with self.subTest(code=code, expected=expected):
+                result = subprocess.CompletedProcess([], code, out, err)
+                with (patch.object(self.session, "prepare"), patch.object(menu.subprocess, "run", return_value=result) as run,
+                      patch.object(self.session, "login", return_value=19) as login,
+                      contextlib.redirect_stderr(io.StringIO()) as messages):
+                    self.assertEqual(self.session.authorized(True), 19 if expected == 1 else expected)
+                    self.assertEqual(login.call_count, int(expected == 1))
+                    self.assertEqual(run.call_args.kwargs.get("stdout"), subprocess.PIPE)
+                    self.assertEqual(run.call_args.kwargs.get("stderr"), subprocess.PIPE)
+                    self.assertNotIn("synthetic", messages.getvalue())
+                    if expected == 2:
+                        self.assertIn("[AGY-AUTH-STATUS]", messages.getvalue())
+
     def test_google_list_is_live_private_and_follows_selected_proxy(self):
         sample = b"demo-high    Demo (High)\r\ndemo-low    Demo (Low)\r\n"
         with (patch.object(self.session, "prepare"),

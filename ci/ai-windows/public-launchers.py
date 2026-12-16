@@ -919,13 +919,26 @@ def official_damaged_google_state(root, host):
         path.write_bytes(damaged)
         verify[path] = hashlib.sha256(damaged).digest()
     malformed = observe("six ordinary malformed native account-file candidates")
+    check(blank[0] == 1 and blank[2] == 1 and malformed[0] == 1 and malformed[2] == 2 and blank[1] != malformed[1],
+          "wrapper did not distinguish original signed-out reply from native local read failure")
+    with Console(root, env, columns=110, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("2")
+        terminal.need("[AGY-AUTH-STATUS]")
+        terminal.need("Google 设置")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+        check("复制下方完整网址".encode() not in terminal.text and b"https://accounts.google.com/" not in terminal.text,
+              "a local native credential error triggered automatic authorization")
     preserved = sum(path.is_file() and hashlib.sha256(path.read_bytes()).digest() == checksum
                     for path,checksum in verify.items())
     check(preserved == len(verify) and setup.read_bytes() == prefs,
           "signed-out detection modified or removed existing local files")
     check(not list(host.iterdir()), "native state probe touched synthetic host")
-    print(f"PASS no false login state, no account-file writes across {preserved} malformed candidates; "
-          f"native observations identical={blank == malformed}; no true credential reuse or successful login tested", flush=True)
+    print(f"PASS same native exit 1 but BAT distinguishes missing login vs unreadable state; interactive 2 does not "
+          f"request authorization for a native read error; {preserved} test files unchanged; no true login tested", flush=True)
 
 
 def official_busy_google_window(root, host):

@@ -21,6 +21,9 @@ BACK = 80
 LOGIN_SECONDS = 600
 STATUS_SECONDS = 20
 VERIFY_SECONDS = 120
+SIGNED_OUT_REPLY = b"You are not logged into Antigravity."
+AUTH_STATUS_UNKNOWN = ("无法确认 Google 登录状态，不会自动重新登录。"
+                       "请检查便携目录或网络，必要时从菜单手动登录。[AGY-AUTH-STATUS]")
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
@@ -769,15 +772,29 @@ class Session:
         else:
             self.require_workspace()
         self.prepare()
-        kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
-                  "stderr": subprocess.DEVNULL} if quiet else {}
+        status_probe = quiet and args == ["login", "--status"]
+        quiet_output = subprocess.PIPE if status_probe else subprocess.DEVNULL
+        kwargs = {"stdin": subprocess.DEVNULL, "stdout": quiet_output,
+                  "stderr": quiet_output} if quiet else {}
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
+        if status_probe:
+            env.update(NO_COLOR="1", TERM="dumb")
         args = isolated_log_args(args, self.root / "antigravity", env)
         if args == ["login", "--no-browser"] and not quiet and interactive_console():
             return relay_manual_console([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout)
-        return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
-                              shell=False, **kwargs).returncode
+        child = subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
+                               shell=False, **kwargs)
+        if status_probe and child.returncode == 1:
+            # Pinned agy reports both missing login and a credential-store
+            # read error with code 1. Only the explicit signed-out reply can
+            # offer automatic login. Do not print or parse any account data.
+            out, err = child.stdout, child.stderr
+            if not isinstance(out, bytes) or not isinstance(err, bytes) or len(out) + len(err) > 8192:
+                return 2
+            reply = re.sub(rb"\x1b\[[0-9;]*m", b"", out + b"\n" + err).strip()
+            return 1 if reply == SIGNED_OUT_REPLY else 2
+        return child.returncode
 
     def status(self):
         try:
@@ -788,8 +805,7 @@ class Session:
 
     def show_status(self):
         rc = self.status()
-        say(("Google 官方账号已登录。", "尚未登录 Google 官方账号。",
-             "无法确认 Google 登录状态，请检查网络或代理后重试。")[rc])
+        say(("Google 官方账号已登录。", "尚未登录 Google 官方账号。", AUTH_STATUS_UNKNOWN)[rc])
         return rc
 
     def login(self, *, switch=False):
@@ -858,8 +874,7 @@ class Session:
         if status == 1 and interactive:
             return self.login()
         if status:
-            say("尚未登录，请在 Antigravity 菜单中登录 Google。" if status == 1 else
-                "无法确认 Google 登录状态，请检查网络或代理后重试。")
+            say("尚未登录，请在 Antigravity 菜单中登录 Google。" if status == 1 else AUTH_STATUS_UNKNOWN)
         return status
 
     def dispatch(self, args):
@@ -1074,7 +1089,7 @@ class Session:
             return None
         status = self.authorized(True)
         if status != 0:
-            if status != 130:
+            if status not in (2, 130):
                 say("需要代理才能登录？请先在主菜单 G → 1 设置代理。")
             return None
         prefs = self.confirmed_model_preferences()
