@@ -324,7 +324,11 @@ def attached_stream_fixture(display, keyboard):
             for n in range(6):
                 stream("\r\x1b[2K" + ("進度：测试" * (n + 1)) + f"{n + 1}/6\r\n")
                 time.sleep(0.04)
-            stream("\r\x1b[2KFIXTURE_STREAM_END_" + str(seq) + "\r\n\x1b[?1049l")
+            stream("\r\x1b[2KFIXTURE_STREAM_END_" + str(seq) + "\r\n")
+            # ConPTY batches presents. Keep the alternate screen visible
+            # until the consumer has observed its final status frame.
+            check(keys.readline().strip() == "seen", "synthetic final frame synchronization")
+            stream("\x1b[?1049lFIXTURE_STREAM_BACK_" + str(seq) + "\r\n")
         stream("FIXTURE_RESIZE_STREAM_CLEAN_EXIT\r\n")
 
 
@@ -336,6 +340,8 @@ def test_resized_console_transport(root, env):
             con.send(str(width))
             con.need("生成第" + str(seq) + "段（简体／繁體）")
             con.need("FIXTURE_STREAM_END_" + str(seq))
+            con.send("seen")
+            con.need("FIXTURE_STREAM_BACK_" + str(seq))
         con.need("FIXTURE_RESIZE_STREAM_CLEAN_EXIT")
         check(k.WaitForSingleObject(con.proc.process, 15000) == 0 and b"\xef\xbf\xbd" not in con.text,
               "synthetic UTF-8 stream or cleanup")
@@ -715,6 +721,16 @@ def official_test(root, host):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] in ("--fixture-console", "--host-console") and sys.argv[2] in ("936", "950", "65001"):
         (attached if sys.argv[1] == "--fixture-console" else native_console_host)(int(sys.argv[2]))
+    elif sys.argv[1:] == ["--resize-stream-only"]:
+        with tempfile.TemporaryDirectory(prefix="ai-resize-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
+            root = Path(sandbox)
+            target = root / "tool/antigravity/menu.py"
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / "tool/antigravity/menu.py", target)
+            host = root / "no-host-state"
+            host.mkdir()
+            test_resized_console_transport(root, fixture_environment(host))
+            check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
