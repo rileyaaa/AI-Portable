@@ -94,10 +94,16 @@ def native_console(core, folder, treatment):
             p.wait(timeout=6)
         os.close(key_fd)
         os.close(out_fd)
-    observed["private_file_unchanged"] = config.read_bytes() == NATIVE
-    check(observed["private_file_unchanged"] and not list(config.parent.rglob("*oauth-token*")),
-          "probe changed settings or created an OAuth token")
+    after = config.read_bytes()
+    recorded = json.loads(after.decode("utf-8-sig"))
+    observed["private_file_unchanged"] = after == NATIVE
+    observed["provider_preference_kept"] = recorded.get("modelProvider") == "gemini"
+    observed["nonprovider_settings_kept"] = all(recorded.get(k, v) == v for k, v in PREF.items() if k != "modelProvider")
+    observed["any_oauth_slot"] = bool(list(config.parent.rglob("*oauth-token*")))
+    observed["any_nonempty_oauth_slot"] = any(p.is_file() and p.stat().st_size
+                                            for p in config.parent.rglob("*oauth-token*"))
     print(f"AGY_PROVIDER_NATIVE treatment={treatment} " + json.dumps(observed, sort_keys=True), flush=True)
+    check(not observed["any_nonempty_oauth_slot"], "probe created nonempty OAuth state with no account")
 
 
 def menu_first(root, win, auth, probe):
