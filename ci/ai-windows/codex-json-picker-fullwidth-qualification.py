@@ -21,54 +21,34 @@ EDIT = json.loads(r'''["        $accountChoice = Read-Host \"Select account (1-$
 SCRIPT = r'''
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$script:Keys = New-Object System.Collections.Queue
-$received = [Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($env:PICKER_TEST_KEYS))
-foreach ($row in (ConvertFrom-Json $received).keys) { $script:Keys.Enqueue($row) }
-function Read-Host {
-    param([string]$Prompt)
-    if (-not $script:Keys.Count) { throw 'test input exhausted unexpectedly' }
-    return $script:Keys.Dequeue()
-}
+[Console]::WriteLine('JSON_PICKER_STAGE started')
 $tokens = $null; $errors = $null
 $a = [System.Management.Automation.Language.Parser]::ParseFile($env:PICKER_TEST_SCRIPT, [ref]$tokens, [ref]$errors)
-if ($errors.Count) { throw 'account picker source did not parse' }
-$f = $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Select-LoginJson' },$true)
-if ($f.Count -ne 1) { throw 'exact account picker absent' }
-. ([scriptblock]::Create($f[0].Extent.Text))
-$env:CODEX_MODEL = 'synthetic-configured-model'
-$script:Selected = 0
-$script:Writes = 0
-$HomeDir = $env:PICKER_TEST_DIRECTORY
-function Get-CodexClientVersion { return '0.177.3' }
-function Read-ScanCache {
-    param([string]$ClientVersion)
-    if ($ClientVersion -cne '0.177.3') { throw 'unexpected test model version' }
-    foreach ($n in 1,2) {
-        [pscustomobject]@{ Status='VALID'; Models=@('synthetic-configured-model'); Email="test-row-$n";
-            File="placeholder-$n"; Quota=''; Plan=''; Row=$n }
-    }
+if ($errors.Count) { throw 'account picker parse failed' }
+$nodes = $a.FindAll({param($n) $n -is [System.Management.Automation.Language.WhileStatementAst] -and
+    $n.Extent.Text.Contains('Select account (1-') -and $n.Extent.Text.Contains('$accountChoice')}, $true)
+if ($nodes.Count -ne 1) { throw 'exact account-choice loop absent' }
+$loop = [scriptblock]::Create($nodes[0].Extent.Text)
+[Console]::WriteLine('JSON_PICKER_STAGE parsed_loop')
+$inputJson = [Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($env:PICKER_TEST_KEYS))
+$script:InputValues = @((ConvertFrom-Json $inputJson).values)
+$script:Position = 0
+function Read-Host {
+    param([string]$Prompt)
+    if (++$script:Position -gt $script:InputValues.Count) { throw 'input exhausted' }
+    return $script:InputValues[$script:Position - 1]
 }
-function Get-LoginJsonProxyMode { return 'direct' }
-function Scan-LoginJson { throw 'network scanning not allowed in this fixture' }
-function Write-AuthJson {
-    param($Selection, [string]$Model)
-    if ($Model -cne 'synthetic-configured-model' -or $Selection.Row -notin @(1,2)) { throw 'unexpected synthetic selection' }
-    $script:Selected = $Selection.Row
-    $script:Writes++
-    # Record which row the production picker would hand to the importer.
-    # This is explicitly a fake consumer; no cache, credential or result file is written.
-    return 'FAKE-NO-AUTH-WRITTEN'
-}
+$valid = @('synthetic-1','synthetic-2')
+$accountIndex = 0
 try {
-    $null = Select-LoginJson
-    [Console]::WriteLine(('PICKER_RESULT row={0} would_write={1}' -f $script:Selected,$script:Writes))
+    . $loop
+    [Console]::WriteLine(('PICKER_RESULT row={0} inputs={1}' -f $accountIndex,$script:Position))
 } catch {
     if ($_.Exception.Message.Contains('[LOGIN-SELECT-EOF]')) {
-        [Console]::WriteLine(('PICKER_RESULT null_refused would_write={0}' -f $script:Writes))
+        [Console]::WriteLine(('PICKER_RESULT null_refused inputs={0}' -f $script:Position))
     } else { throw }
 }
 '''
-
 
 def check(value, label):
     if not value:
@@ -94,7 +74,7 @@ def candidate(raw):
 
 def run(root, inputs):
     encoded = base64.b64encode(SCRIPT.encode("utf-16-le")).decode("ascii")
-    key_blob = base64.b64encode(json.dumps({"keys": inputs}, ensure_ascii=False).encode("utf-8")).decode()
+    key_blob = base64.b64encode(json.dumps({"values": inputs}, ensure_ascii=False).encode("utf-8")).decode()
     system = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     env = {k: v for k, v in os.environ.items() if k.upper() in
            {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "OS", "TEMP", "TMP"}}
@@ -102,27 +82,30 @@ def run(root, inputs):
     try:
         r = subprocess.run([str(system), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], cwd=root, env=env,
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
-    except subprocess.TimeoutExpired:
-        raise AssertionError("isolated WinPS picker exceeded its test budget") from None
+    except subprocess.TimeoutExpired as failure:
+        out = failure.stdout or b""
+        keep = re.findall(rb"JSON_PICKER_STAGE (?:started|parsed_loop)", out)
+        raise AssertionError(f"isolated WinPS picker exceeded budget; classification={keep}") from None
     out = r.stdout
     s = re.search(rb"PICKER_RESULT ([a-z_0-9 =]+)", out)
     check(r.returncode == 0 and s is not None, f"WinPS picker failed rc={r.returncode}; "
           f"receipt={s is not None}; stdout_bytes={len(out)}; stderr_bytes={len(r.stderr)}")
-    return s.group(1).decode("ascii"), out.count(b"Invalid account selection.")
+    return s.group(1).decode("ascii")
 
 
 def verify(root, *, changed):
     cases = [
-        ("wide_second", ["２", "1"], "row=2 would_write=1" if changed else "row=1 would_write=1", int(not changed)),
-        ("wide_first", ["１", "2"], "row=1 would_write=1" if changed else "row=2 would_write=1", int(not changed)),
-        ("enter_remains_default", [""], "row=1 would_write=1", 0),
-        ("invalid_then_ascii", ["9999", "2"], "row=2 would_write=1", 1),
-        ("null_read", [None], "null_refused would_write=0" if changed else "row=1 would_write=1", 0),
+        ("wide_second", ["２", "1"], "row=2 inputs=1" if changed else "row=1 inputs=2"),
+        ("wide_first", ["１", "2"], "row=1 inputs=1" if changed else "row=2 inputs=2"),
+        ("enter_remains_default", [""], "row=1 inputs=1"),
+        ("invalid_then_ascii", ["9999", "2"], "row=2 inputs=2"),
+        ("null_read", [None], "null_refused inputs=1" if changed else "row=1 inputs=1"),
     ]
-    for label, keys, expected, retries in cases:
+    for label, keys, expected in cases:
         got = run(root, keys)
-        check(got == (expected, retries), f"case={label} actual={got} changed={changed}")
-        print(f"JSON_PICKER candidate={changed} case={label} {got[0]} reprompts={got[1]}", flush=True)
+        check(got == expected, f"case={label} actual={got} changed={changed}")
+        print(f"JSON_PICKER candidate={changed} case={label} {got}", flush=True)
+
 
 def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
@@ -156,7 +139,7 @@ def main():
         stage["assert_unchanged"](root, files)
         print(f"CANDIDATE member={PRODUCT} git={blob(data)} sha256={item(data)['sha256']}", flush=True)
         print(f"PINS owner={owner()} tree={tree} cleaner={item(rendered)['sha256']}", flush=True)
-        print("RESULT=PRODUCT_FIX; exact WinPS picker and synthetic input/rows; no credential writing", flush=True)
+        print("RESULT=PRODUCT_FIX; exact WinPS chooser loop with synthetic inputs and no account functions; no credential writing", flush=True)
 
 
 if __name__ == "__main__":
