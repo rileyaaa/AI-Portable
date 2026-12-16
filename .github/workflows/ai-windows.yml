@@ -248,6 +248,12 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-login-origin-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy-login-origin
+            if ($LASTEXITCODE) { throw 'Pinned Google login origin/display probe failed' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-manual-plain-v2')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py
             if ($LASTEXITCODE) { throw 'Google menu regression' }

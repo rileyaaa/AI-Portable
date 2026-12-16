@@ -707,13 +707,29 @@ def visible_console():
         os.close(handle)
 
 
-def native_console_host(codepage):
+def standalone_console_width(handle, columns):
+    k.SetConsoleWindowInfo.argtypes = (Handle, c.c_int, c.POINTER(Rect))
+    k.SetConsoleScreenBufferSize.argtypes = (Handle, Coord)
+    info = ConsoleInfo()
+    check(k.GetConsoleScreenBufferInfo(handle, c.byref(info)), "stand-alone initial size")
+    if info.size.x < columns:
+        check(k.SetConsoleScreenBufferSize(handle, Coord(columns, info.size.y)), "grow isolated console buffer")
+    pane = Rect(0, 0, columns - 1, min(info.window.bottom - info.window.top, 25))
+    check(k.SetConsoleWindowInfo(handle, True, c.byref(pane)), "resize isolated console viewport")
+    check(k.SetConsoleScreenBufferSize(handle, Coord(columns, info.size.y)), "resize isolated console buffer")
+    check(k.GetConsoleScreenBufferInfo(handle, c.byref(info)) and info.size.x == columns and
+          info.window.right - info.window.left + 1 == columns, "confirm actual standalone width")
+
+
+def native_console_host(codepage, columns=None):
     check(k.SetConsoleCP(codepage) and k.SetConsoleOutputCP(codepage), "stand-alone console code page")
     decode = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
     display = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     proc = None
     try:
+        if columns is not None:
+            standalone_console_width(Handle(msvcrt.get_osfhandle(display)), columns)
         # Explicit portable login command, without an account or a code. This
         # helper itself is started in its own console by the disposable suite.
         proc = subprocess.Popen([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", "login", "--no-browser"],
@@ -725,9 +741,18 @@ def native_console_host(codepage):
             if "复制下方完整网址".encode() in view and decode(view, streaming=True):
                 check(k.GetConsoleCP() == 65001 and k.GetConsoleOutputCP() == 65001,
                       "UTF-8 not scoped to live stand-alone console")
-                print(f"PASS console-host CP{codepage}: correct wrapper text and native Google manual link in screen buffer",
-                      flush=True)
+                if columns is not None:
+                    print(f"PASS standalone CP{codepage} {columns} columns: full native URL in the screen buffer", flush=True)
+                else:
+                    print(f"PASS console-host CP{codepage}: correct wrapper text and native Google manual link in screen buffer",
+                          flush=True)
                 return
+        if columns is not None:
+            flat = re.sub(rb"\s+", b"", visible_console()).lower()
+            word = lambda x: x in flat
+            print(f"Standalone CP{codepage} {columns} columns: authority={word(b'accounts.google.com/')}; "
+                  f"client_id={word(b'client_id=')}; redirect={word(b'redirect_uri=')}; "
+                  f"scope={word(b'scope=')}; code_prompt={word(b'authorizationcode')}", flush=True)
         raise AssertionError(f"Stand-alone console CP{codepage} did not show expected pre-auth text/link")
     finally:
         os.close(keyboard)
@@ -740,6 +765,40 @@ def native_console_host(codepage):
                                      timeout=15)
             check(stopped.returncode == 0, "Terminate fixture console tree")
             proc.wait(timeout=10)
+
+
+def official_login_output_origin(root, host):
+    # Compare the pinned CLI before the terminal renders anything with a real
+    # isolated Console Host screen buffer. Never log or follow either URL.
+    probe = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))
+    raw_home = root / "source-auth-output"
+    raw_home.mkdir()
+    env = fixture_environment(host)
+    raw_env = {**env, "HOME": str(raw_home), "USERPROFILE": str(raw_home), "TEMP": str(raw_home),
+               "TMP": str(raw_home), "LOCALAPPDATA": str(raw_home), "APPDATA": str(raw_home),
+               "GEMINI_HOME": str(raw_home / ".gemini"), "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+               "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "TERM": "dumb", "NO_COLOR": "1"}
+    ready, stop = threading.Event(), threading.Event()
+    # Existing pre-auth observer reads only stdout and never sends stdin.
+    with __import__("concurrent.futures").futures.ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(probe["google"], root, ready, stop, raw_env)
+        try:
+            check(ready.wait(30), "pinned CLI did not produce complete OAuth link before rendering")
+        finally:
+            stop.set()
+        future.result(timeout=8)
+    print("PASS original Google CLI emits complete OAuth fields before terminal display; no code or callback sent", flush=True)
+    for columns in (72, 120):
+        con = subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--host-console-sized", str(columns)],
+                             cwd=root, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=85,
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
+        # Pass through only fixed non-sensitive diagnostic lines from our helper.
+        for line in con.stdout.decode("utf-8", errors="replace").splitlines():
+            if line.startswith(("PASS standalone CP950", "Standalone CP950")):
+                print(line, flush=True)
+        if con.returncode:
+            raise AssertionError(f"Standalone CP950 {columns}: original manual URL was not complete in screen buffer")
+    check(not list(host.iterdir()), "native display tests touched the fake host profile")
 
 
 def official_manual_cancel(root, host):
@@ -866,7 +925,9 @@ def official_test(root, host):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] in ("--fixture-console", "--host-console") and sys.argv[2] in ("936", "950", "65001"):
+    if len(sys.argv) == 3 and sys.argv[1] == "--host-console-sized" and sys.argv[2] in ("72", "120"):
+        native_console_host(950, int(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] in ("--fixture-console", "--host-console") and sys.argv[2] in ("936", "950", "65001"):
         (attached if sys.argv[1] == "--fixture-console" else native_console_host)(int(sys.argv[2]))
     elif sys.argv[1:] == ["--resize-stream-only"]:
         with tempfile.TemporaryDirectory(prefix="ai-resize-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
@@ -878,7 +939,8 @@ if __name__ == "__main__":
             host.mkdir()
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
-    elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"]):
+    elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
+                          ["--official-agy-login-origin"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -886,7 +948,9 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--official-agy-manual-cancel"]:
+            if sys.argv[1:] == ["--official-agy-login-origin"]:
+                official_login_output_origin(root, host)
+            elif sys.argv[1:] == ["--official-agy-manual-cancel"]:
                 official_manual_cancel(root, host)
             elif sys.argv[1:] == ["--official-agy-resize"]:
                 env = fixture_environment(host)
