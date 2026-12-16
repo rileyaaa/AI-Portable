@@ -300,8 +300,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-owned-console-ctrl-c-v5')) {
-            python -I -B -X utf8 ci/ai-windows/codex-console-ctrl-c.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-powershell-ctrl-c-control-v6')) {
+            python -I -B -X utf8 ci/ai-windows/codex-console-ctrl-c.py --ps-host-control
             if ($LASTEXITCODE) { throw 'Original Windows Codex dedicated console cancellation failed' }
             exit 0
           }

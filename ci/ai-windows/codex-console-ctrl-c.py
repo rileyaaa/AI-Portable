@@ -53,6 +53,72 @@ def signal_fixture(pid):
         win.FreeConsole()
 
 
+def ps_host_control():
+    check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = r'''
+param([string]$Mode)
+$ErrorActionPreference = 'Stop'
+$completed = $false
+$normalFailure = $false
+try {
+    [Console]::WriteLine('OWNED_HOST_PROBE_READY')
+    if ($Mode -eq 'normal') { $completed = $true }
+    elseif ($Mode -eq 'ordinary-error') { throw 'fixed synthetic ordinary script failure' }
+    else { while ($true) { Start-Sleep -Milliseconds 150 } }
+} catch [System.Management.Automation.PipelineStoppedException] {
+    [Console]::WriteLine('OWNED_HOST_PROBE_TYPED_CATCH')
+    if ($Mode -eq 'typed') { [Environment]::Exit(130) }
+    throw
+} catch {
+    $normalFailure = $true
+    [Console]::WriteLine('OWNED_HOST_PROBE_ORDINARY_CATCH')
+    throw
+} finally {
+    [Console]::WriteLine('OWNED_HOST_PROBE_FINALLY')
+    if ($Mode -eq 'finally' -and -not $completed -and -not $normalFailure) {
+        [Environment]::Exit(130)
+    }
+}
+exit 7
+'''
+    with tempfile.TemporaryDirectory(prefix="ai-owned-ps-host-control-", dir=os.environ["RUNNER_TEMP"]) as tmp:
+        root = Path(tmp).resolve()
+        probe = root / "host-probe.ps1"
+        probe.write_text(script, encoding="utf-8-sig")
+        for mode in ("bare", "typed", "finally", "normal", "ordinary-error"):
+            with subprocess.Popen([str(shell), "-NoLogo", "-NoProfile", "-NonInteractive",
+                                   "-ExecutionPolicy", "Bypass", "-File", str(probe), mode],
+                                  cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NEW_CONSOLE) as child:
+                if mode in ("bare", "typed", "finally"):
+                    check(b"OWNED_HOST_PROBE_READY" in child.stdout.readline(), "bare PowerShell process not ready")
+                    nonce = uuid.uuid4().hex
+                    (root / ".test-owned-console.json").write_text(
+                        json.dumps({"target_pid": child.pid, "nonce": nonce}), encoding="utf-8")
+                    signal = subprocess.run([sys.executable, "-I", "-B", str(HERE), "--send-owned-ctrl-c", str(child.pid)],
+                                            cwd=root, env=dict(os.environ, AI_PORTABLE_FIXTURE_CONSOLE_NONCE=nonce),
+                                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            creationflags=subprocess.CREATE_NO_WINDOW, timeout=8, check=False)
+                    check(signal.returncode == 0, "failed to send the isolated PowerShell Ctrl+C probe")
+                try:
+                    raw = child.communicate(timeout=12)[0]
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    raise AssertionError("isolated PowerShell did not exit after control signal") from None
+                ctrl = b"OWNED_HOST_PROBE_TYPED_CATCH" in raw
+                final = b"OWNED_HOST_PROBE_FINALLY" in raw
+                error = b"OWNED_HOST_PROBE_ORDINARY_CATCH" in raw
+                print(f"PS_CTRL_C_HOST mode={mode} rc={child.returncode} typed_catch={ctrl} finally={final} ordinary_catch={error}",
+                      flush=True)
+                if mode == "bare":
+                    check(child.returncode == 0, "did not reproduce documented Windows PowerShell -File cancellation")
+                if mode == "normal":
+                    check(child.returncode == 7 and final and not error, "ordinary explicit status did not survive")
+                if mode == "ordinary-error":
+                    check(child.returncode == 1 and error, "ordinary script exception status changed")
+
+
 def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
     native = runpy.run_path(str(HERE.with_name("public-launchers.py")))
@@ -147,5 +213,7 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--send-owned-ctrl-c":
         signal_fixture(int(sys.argv[2]))
+    elif sys.argv[1:] == ["--ps-host-control"]:
+        ps_host_control()
     else:
         main()
