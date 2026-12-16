@@ -96,7 +96,9 @@ def console_key():
                 if msvcrt.kbhit():  # do not block on a lone Unicode character
                     msvcrt.getwch()
                 return ""
-            return char.lower()
+            # The Chinese IME may emit full-width letters at this prompt.
+            # Only this two-key menu is normalized, never URL or auth data.
+            return char.translate(str.maketrans("ＱｑＲｒ", "QqRr")).lower()
     return ""
 
 

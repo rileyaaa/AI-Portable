@@ -235,7 +235,7 @@ $env:CODEX_TUI_FULLSCREEN_TRANSCRIPT = "true"
 
 `home\auth.json` 是当前活动槽位，`home\mode` 记录其认证模式。启动器从对应快照恢复活动槽位，并在正常退出或后续启动时将刷新后的凭据回收到正确快照；两种账号模式的长期快照分开保存。
 
-Codex 登录菜单按回车选择 API，输入 0 返回；输入无效选项不会改写上次选择。官方账号默认采用 `manual_url`。启动器通过官方 app-server 显示完整网址，用户自行复制到同一台电脑的浏览器，保持终端开启并允许访问本机回调。按 R 重试，Q 或 Esc 取消。菜单 4 或显式设置 `CODEX_BROWSER_LOGIN_FLOW=device_auth` 可选用官方设备码，失败不会自动切换。旧版明确保存的设备码偏好仍生效，删除该项可恢复网页授权默认值。普通启动沿用已保存的账号。需重新授权时直接在交互终端运行 `启动AI.bat --codex login`，或 `启动AI.bat --codex login --device-auth`，不用先退出旧账号。取消或授权失败保留原有账号选择与快照。重定向或关闭交互启动时不强制重新授权。`login status` 只检查本地配置，不判断账号是否已过期。
+Codex 登录菜单按回车选择 API，输入 0 返回；输入无效选项不会改写上次选择。官方账号默认采用 `manual_url`。启动器通过官方 app-server 显示完整网址，用户自行复制到同一台电脑的浏览器，保持终端开启并允许访问本机回调。按 R 重试，Q 或 Esc 取消，也接受输入法的全角 Ｒ、Ｑ。菜单 4 或显式设置 `CODEX_BROWSER_LOGIN_FLOW=device_auth` 可选用官方设备码，失败不会自动切换。旧版明确保存的设备码偏好仍生效，删除该项可恢复网页授权默认值。普通启动沿用已保存的账号。需重新授权时直接在交互终端运行 `启动AI.bat --codex login`，或 `启动AI.bat --codex login --device-auth`，不用先退出旧账号。取消或授权失败保留原有账号选择与快照。重定向或关闭交互启动时不强制重新授权。`login status` 只检查本地配置，不判断账号是否已过期。
 
 显式退出登录会删除对应快照并设置 `logout-*.block`，阻止旧快照复活；成功重新登录后才清除。`auth-transition.block` 表示认证切换未完成，`auth.json.invalid-transition-*` 是归属不明的恢复材料，都不能当普通迁移文件处理。
 

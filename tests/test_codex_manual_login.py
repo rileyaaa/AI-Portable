@@ -95,12 +95,13 @@ class ManualLoginTests(unittest.TestCase):
         for prefix in ("\0", "\xe0"):
             for code in ("\x51", "\x52"):
                 with self.subTest(prefix=ord(prefix), code=ord(code)):
-                    keys = deque([prefix, code, "Q", "r", "\x1b"])
+                    keys = deque([prefix, code, "Q", "r", "Ｑ", "ｑ", "Ｒ", "ｒ", "Ｗ", "\x1b"])
                     crt = SimpleNamespace(kbhit=lambda: bool(keys), getwch=keys.popleft)
                     with (patch.object(login, "os", SimpleNamespace(name="nt")),
                           patch.object(sys.stdin, "isatty", return_value=True),
                           patch.dict(sys.modules, msvcrt=crt)):
-                        self.assertEqual([login.console_key() for _ in range(5)], ["", "q", "r", "\x1b", ""])
+                        self.assertEqual([login.console_key() for _ in range(10)],
+                                         ["", "q", "r", "q", "q", "r", "r", "ｗ", "\x1b", ""])
                         keys.append("\xe0")
                         self.assertEqual(login.console_key(), "")  # lone Unicode character, no blocking read
 
