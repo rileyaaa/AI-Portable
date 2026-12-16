@@ -102,17 +102,21 @@ def check_workflows(root: Path) -> None:
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    # Frozen: no autonomous events. The manual owner release is the sole
-    # in-repository caller of the Windows preflight. Keep this check stdlib-only.
+    # The Windows doorbell is an explicit test request, not a normal push
+    # trigger. Its permissions and the manual owner release stay separate.
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
         events = ["workflow_dispatch"]
         if name == "ai-windows.yml":
-            events.insert(0, "workflow_call")
+            events = ["workflow_call", "workflow_dispatch", "push"]
         check(sep and header.count("\non:\n") == 1
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)
+        if name == "ai-windows.yml":
+            check(header.partition("\n  push:\n")[2] ==
+                  "    branches:\n      - main\n    paths:\n      - .ac-trigger",
+                  "Unexpected Windows doorbell filter")
         callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
         check(callers == (["./.github/workflows/ai-windows.yml"] if name == "owner-preview.yml" else []),
               "Unexpected reusable workflow reference: " + name)
@@ -122,6 +126,8 @@ def check_workflows(root: Path) -> None:
                                       "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
           "Unexpected manual CLI import workflow")
     workflow = sources["ai-windows.yml"]
+    doorbell_job = "jobs:\n  windows:\n    if: >-\n      github.event_name != 'push' ||\n      (github.repository == 'rileyaaa/AI-Portable' &&\n       github.repository_id == '1426337408' &&\n       github.event.repository.private &&\n       github.ref == 'refs/heads/main')\n    outputs:\n"
+    check(workflow.count(doorbell_job) == 1, "Unexpected Windows doorbell job boundary")
     check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
           and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
           "Expected reusable read-only development workflow")

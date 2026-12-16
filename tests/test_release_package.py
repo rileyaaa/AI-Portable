@@ -244,6 +244,9 @@ class ReleasePackageTests(unittest.TestCase):
         for before, after, error in (
             (b"contents: read", b"contents: write", "Expected reusable read-only"),
             (b"workflow_call:", b"workflow_run:", "Unexpected workflow trigger"),
+            (b"      - .ac-trigger", b"      - .ac-trigger*", "Unexpected Windows doorbell filter"),
+            (b"      - main", b"      - main\n      - other", "Unexpected Windows doorbell filter"),
+            (b"github.event.repository.private", b"true", "Unexpected Windows doorbell job boundary"),
             (b"workflow_dispatch:", b"workflow_dispatch:\n  push:", "Unexpected workflow trigger"),
             (b"workflow_dispatch:", b"schedule:", "Unexpected workflow trigger"),
             (b"  windows:\n", b"  windows:\n    uses: ./.github/workflows/other.yml\n",
@@ -258,7 +261,7 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
 
-    def test_frozen_manual_triggers_and_only_local_release_caller(self):
+    def test_explicit_windows_doorbell_and_only_local_release_caller(self):
         import yaml
         manual = {"owner-preview.yml", "owner-history.yml", "import-antigravity.yml", "update-cherry-models.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
@@ -266,11 +269,17 @@ class ReleasePackageTests(unittest.TestCase):
         callers = []
         for name, path in paths.items():
             wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
-            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call"}
+            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call", "push"}
             self.assertEqual(set(wf["on"]), events, name)
+            if name == "ai-windows.yml":
+                self.assertEqual(wf["on"]["push"], {"branches": ["main"], "paths": [".ac-trigger"]})
+                self.assertEqual(wf["permissions"], {"contents": "read"})
             for job, spec in wf["jobs"].items():
                 if "uses" in spec:
                     callers.append((name, job, spec["uses"]))
+        included, excluded = release.customer_files([".ac-trigger"])
+        self.assertFalse(included)
+        self.assertIn(".ac-trigger", excluded)
         self.assertEqual(callers, [("owner-preview.yml", "preflight", "./.github/workflows/ai-windows.yml")])
 
     def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
