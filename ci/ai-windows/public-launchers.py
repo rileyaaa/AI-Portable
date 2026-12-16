@@ -30,6 +30,8 @@ k.WaitForSingleObject.argtypes = (Handle, c.c_uint32)
 k.GetExitCodeProcess.argtypes = (Handle, c.POINTER(c.c_uint32))
 k.CloseHandle.argtypes = (Handle,)
 k.ClosePseudoConsole.argtypes = (Handle,)
+k.ResizePseudoConsole.argtypes = (Handle, c.c_uint32)
+k.ResizePseudoConsole.restype = c.c_long
 WIN = Path(os.environ["SystemRoot"])
 CMD = WIN / "System32/cmd.exe"
 PS = WIN / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -245,6 +247,20 @@ class Console:
                 self.cv.wait(min(0.5, max(0, until - time.monotonic())))
         raise AssertionError("Pinned official executable did not render a complete manual Google link")
 
+    def resize(self, width):
+        with self.cv:
+            self.mark = len(self.text)
+        check(k.ResizePseudoConsole(self.pty, (35 << 16) | width) == 0, "ResizePseudoConsole")
+
+    def repaint_metrics(self, seconds=1):
+        until = time.monotonic() + seconds
+        with self.cv:
+            while time.monotonic() < until and not self.closed:
+                self.cv.wait(max(0, until - time.monotonic()))
+            chunk = bytes(self.text[self.mark:])
+        return (len(chunk), len(re.findall(rb"\x1b\[[0-?]*[ -/]*[JKHf]", chunk)),
+                b"\x1b[?1049h" in chunk, b"\xef\xbf\xbd" in chunk)
+
     def send(self, text):
         with self.cv:
             self.mark = len(self.text)
@@ -275,6 +291,8 @@ def attached(codepage):
     keyboard = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     try:
         bootstrap = os.environ.pop("AI_PUBLIC_AGY_BOOTSTRAP", "")
+        if bootstrap == "stream":
+            return attached_stream_fixture(display, keyboard)
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
         rc = subprocess.call([str(CMD), "/d", "/v:off", "/c", "启动AI.bat"],
@@ -284,6 +302,45 @@ def attached(codepage):
     finally:
         os.close(keyboard)
         os.close(display)
+
+
+def attached_stream_fixture(display, keyboard):
+    # Controlled stream of mixed-width text. This exercises the console
+    # transport under resize; it is not output from Antigravity or a model.
+    sys.path.insert(0, str(Path.cwd() / "tool/antigravity"))
+    import menu
+    native = Handle(msvcrt.get_osfhandle(display))
+    with (menu.console_modes(k, [Handle(msvcrt.get_osfhandle(keyboard)), native, native]),
+          os.fdopen(os.dup(keyboard), "r", encoding="utf-8") as keys):
+        def stream(value):
+            os.write(display, value.encode("utf-8"))
+        stream("FIXTURE_STREAM_READY\r\n")
+        for seq, width in enumerate((54, 128, 54), 1):
+            check(keys.readline().strip() == str(width), "synthetic resize synchronization")
+            info = ConsoleInfo()
+            check(k.GetConsoleScreenBufferInfo(native, c.byref(info)) and info.size.x == width,
+                  "synthetic child did not observe resized console")
+            stream("\x1b[?1049h\x1b[2J\x1b[H生成第" + str(seq) + "段（简体／繁體）\r\n")
+            for n in range(6):
+                stream("\r\x1b[2K" + ("進度：测试" * (n + 1)) + f"{n + 1}/6\r\n")
+                time.sleep(0.04)
+            stream("\r\x1b[2KFIXTURE_STREAM_END_" + str(seq) + "\r\n\x1b[?1049l")
+        stream("FIXTURE_RESIZE_STREAM_CLEAN_EXIT\r\n")
+
+
+def test_resized_console_transport(root, env):
+    with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP="stream"), columns=110, codepage=950) as con:
+        con.need("FIXTURE_STREAM_READY")
+        for seq, width in enumerate((54, 128, 54), 1):
+            con.resize(width)
+            con.send(str(width))
+            con.need("生成第" + str(seq) + "段（简体／繁體）")
+            con.need("FIXTURE_STREAM_END_" + str(seq))
+        con.need("FIXTURE_RESIZE_STREAM_CLEAN_EXIT")
+        check(k.WaitForSingleObject(con.proc.process, 15000) == 0 and b"\xef\xbf\xbd" not in con.text,
+              "synthetic UTF-8 stream or cleanup")
+    print("PASS synthetic Chinese stream 54→128→54 cols: begin/end after each resize, ANSI alternate buffer, clean exit; not native model output",
+          flush=True)
 
 
 def attached_native_bootstrap(display, keyboard, mode):
@@ -319,7 +376,7 @@ def attached_native_bootstrap(display, keyboard, mode):
         # Give the signed-out UI time to render. Reap the original process
         # tree while the console is still open before Windows removes files.
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=11)
         except subprocess.TimeoutExpired:
             stopped = subprocess.run([str(WIN / "System32/taskkill.exe"), "/pid", str(proc.pid), "/t", "/f"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -332,7 +389,15 @@ def test_original_bootstrap(root, env):
     for mode in ("inline", "alt"):
         with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP=mode), codepage=936) as console:
             auth, alt, valid = console.bootstrap_observation()
-            check(k.WaitForSingleObject(console.proc.process, 22000) == 0, "native test process tree still running")
+            trace = []
+            if auth:
+                for width in (54, 128, 54):
+                    console.resize(width)
+                    # Move among the original sign-in choices only; no Enter,
+                    # prompt, auth request, or real credentials.
+                    os.write(console.keys, b"\x1b[B\x1b[A")
+                    trace.append((width, *console.repaint_metrics()))
+            check(k.WaitForSingleObject(console.proc.process, 25000) == 0, "native test process tree still running")
             returncode = c.c_uint32()
             check(k.GetExitCodeProcess(console.proc.process, c.byref(returncode)) and returncode.value == 0,
                   "native bootstrap helper failed")
@@ -354,6 +419,10 @@ def test_original_bootstrap(root, env):
                     dirs.append(entry)
         print(f"Official signed-out bootstrap {mode}: signin_screen={auth}; alternate_buffer={alt}; "
               f"no_utf8_replacement={valid}; entries={count}; link_metadata={links}", flush=True)
+        print(f"Native signed-out resize {mode} (columns, bytes, cursor/erase, switched buffer, replacement): {trace}",
+              flush=True)
+        check(auth and len(trace) == 3 and all(not item[-1] for item in trace), "native pre-auth resize trace incomplete")
+
         sys.path.insert(0, str(root / "tool/antigravity"))
         import menu
         if mode == "inline":
@@ -646,7 +715,7 @@ def official_test(root, host):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] in ("--fixture-console", "--host-console") and sys.argv[2] in ("936", "950", "65001"):
         (attached if sys.argv[1] == "--fixture-console" else native_console_host)(int(sys.argv[2]))
-    elif sys.argv[1:] in ([], ["--official-agy"]):
+    elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -654,7 +723,13 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            (official_test if official else test)(root, host)
+            if sys.argv[1:] == ["--official-agy-resize"]:
+                env = fixture_environment(host)
+                test_original_bootstrap(root, env)
+                test_resized_console_transport(root, env)
+                check(not list(host.iterdir()), "resize tests wrote into the fake host profile")
+            else:
+                (official_test if official else test)(root, host)
     else:
         raise SystemExit("Unsupported fixture arguments")
 
