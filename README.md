@@ -233,6 +233,14 @@ Codex 登录菜单按回车选择 API，输入 0 返回；输入无效选项不�
 
 如果搬移后，`启动AI.bat --codex exec resume --last` 提示 `[CODEX-RESUME-CWD]`，表示当前工作目录没有匹配的旧会话，本次没有另开对话。保留原会话文件和 SQLite 索引，启动器不会重写或清除它们。若本来就是要开始新会话，请明确运行 `启动AI.bat --codex exec`。
 
+同一台 Windows 电脑搬移整个便携目录后，如已知旧会话 ID，先完全退出 Codex，再明确选择修复该笔索引：
+
+1. `启动AI.bat --codex --repair-moved-session preview <会话ID>`：核对包内原会话，生成两份索引副本并给出修复 ID；现用索引不变。
+2. `启动AI.bat --codex --repair-moved-session apply <修复ID>`：只在索引仍与预览一致时启用副本。然后用 `启动AI.bat --codex exec resume <会话ID>` 续聊。
+3. 如果还没有继续使用、索引未变化，`启动AI.bat --codex --repair-moved-session undo <修复ID>` 可逐字节还原原索引；有了更新记录就会拒绝，避免覆盖它们。
+
+备份保留在包内 `sqlite/resume-repair-backups`。需要备份时先不要运行 `清理缓存.bat` 的确认还原；不要为了续聊删除 SQLite 或把备份发给别人。该命令不会自动运行，也不更改其他会话的索引。
+
 不要把个人指令保存在自动生成的 `home/codex-runtime-instructions.generated.md`。旧设置如指向此文件，启动器会停止，避免覆盖或重复追加。请先把个人指令另存为其他文件，再更新 `CODEX_MODEL_INSTRUCTIONS_FILE`。
 
 ### 迁移到另一台电脑

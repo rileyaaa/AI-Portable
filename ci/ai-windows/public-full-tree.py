@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "8e3822b3fbde90ecbf1dd876dd47e7fecc74e0704f32d52b6ebda4759bb720be"
-CLEANER_SHA256 = "d6fa2297abc7ea82600bc00aa2b9ce1af541fb47c4a8df4484e1e3ab9c99d022"
+TREE_SHA256 = "e5ffc20cd4de9a0e9285e62dba653b8887f9be958edd4dace9e208d7c95988fd"
+CLEANER_SHA256 = "8ec69db823d4d045a4c22882ea6ddb41b63e8e2dfa7423614920e9422e42cda4"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
@@ -35,13 +35,15 @@ OVERLAY = {
     "login-json.ps1": ("login-json.ps1", "f26c4c63297605049178b86b2172538fe1788c90"),
     "run-ai.ps1": ("run-ai.ps1", "23fcf3ebb25b00935fbdf6a04240d827f270b107"),
     "run-antigravity.ps1": ("run-antigravity.ps1", "3b0484a5122d4097403681c47d333dc5343ce083"),
-    "run-codex.ps1": ("run-codex.ps1", "ffd29cd52ddc2404aab183056c912751f03682ac"),
+    "run-codex.ps1": ("run-codex.ps1", "475b2d200013264b39e29ec89664da3cf5312e3d"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
     "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "78138db51685787809b6026b4c98d431fdec168a"),
     "tool/portable-reset.py": ("tool/portable-reset.py", "ca9dd2f887acfaa0674a9071e938f7400980a006"),
     "tool/automation/start-browser.ps1": ("tool/automation/start-browser.ps1", "a84097b3a64e35867bb0b30a92ed8aa7336b4fdc"),
     "home/skills/browser-debug/SKILL.md": ("home/skills/browser-debug/SKILL.md", "32f234f1c5a38f529c8339ad54f19bbc265a2ea0"),
 }
+# Source-authored members added after the original, older public RC.
+NEW_OVERLAY = {"tool/codex-repair-resume.py": ("tool/codex-repair-resume.py", "1ab861d21f1fab1889a6e72401f837189f6bd0d6")}
 
 
 def check(ok, label):
@@ -105,7 +107,8 @@ def stage_tree(baseline, root):
         clean_old = source.read(PREFIX + CLEANER)
         check(clean_old.count(marker) == 1, "public RC embedded factory inventory missing")
         manifest = json.loads(base64.b64decode(clean_old.split(marker, 1)[1].strip(), validate=True))
-        check(set(manifest) == set(names[:-1]) and set(OVERLAY) <= manifest.keys(), "public factory inventory coverage")
+        check(set(manifest) == set(names[:-1]) and set(OVERLAY) <= manifest.keys()
+              and not set(NEW_OVERLAY) & manifest.keys(), "public factory inventory coverage")
         for info, name in zip(original, names):
             check(info.filename.startswith(PREFIX) and stat.S_ISREG(info.external_attr >> 16), "non-file in pinned public RC")
             target = root / relative(name)
@@ -121,10 +124,10 @@ def stage_tree(baseline, root):
                     dst.write(chunk)
             check(hashed.hexdigest() == sha, "public RC member digest drift")
 
-    for name, (source_name, blob) in OVERLAY.items():
+    for name, (source_name, blob) in (OVERLAY | NEW_OVERLAY).items():
         data = public_source(source_name, blob)
         record = [len(data), hashlib.sha256(data).hexdigest()]
-        if len(manifest[name]) == 3:
+        if name in manifest and len(manifest[name]) == 3:
             record.append(base64.b64encode(data).decode("ascii"))
         manifest[name] = record
         (root / relative(name)).write_bytes(data)
@@ -147,7 +150,7 @@ def stage_tree(baseline, root):
     files[CLEANER] = {"size": len(data), "sha256": CLEANER_SHA256}
     seal = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     check(seal == TREE_SHA256, "runner-local tree differs from previously verified offline candidate")
-    print("PASS all 8723 runner-local members match the offline candidate identity; original public RC and exact public source only",
+    print(f"PASS all {len(files)} runner-local members match the offline candidate identity; original public RC and exact public source only",
           flush=True)
     return files
 

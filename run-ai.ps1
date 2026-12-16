@@ -23,6 +23,32 @@ if ($picker) {
     $provider = $forward[0].Substring(2).ToLowerInvariant()
     $forward = @($forward | Select-Object -Skip 1)
 }
+
+if (!$picker -and $provider -eq 'codex' -and $forward.Count -ge 1 -and $forward[0] -ceq '--repair-moved-session') {
+    $id = [Guid]::Empty
+    if ($forward.Count -ne 3 -or $forward[1] -cnotin @('preview','apply','undo') -or
+        -not [Guid]::TryParseExact($forward[2], 'D', [ref]$id)) {
+        Write-Host '用法：启动AI.bat --codex --repair-moved-session preview|apply|undo <ID>' -ForegroundColor Yellow
+        exit 2
+    }
+    $repair = Join-Path $PSScriptRoot 'tool/codex-repair-resume.py'
+    $python = Join-Path $PSScriptRoot 'tool/python/python.exe'
+    foreach ($entry in @($repair, $python)) {
+        $leaf = Get-Item -LiteralPath $entry -Force
+        if ($leaf.PSIsContainer -or $leaf.LinkType -or ([string]$leaf.Mode).Contains('l')) {
+            throw 'Unsafe package repair entry.'
+        }
+        for ($check = $entry; $check; $check = [IO.Path]::GetDirectoryName($check)) {
+            $node = Get-Item -LiteralPath $check -Force
+            if (($node.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Unsafe repair bootstrap path.' }
+        }
+    }
+    if ((Get-FileHash -LiteralPath $repair -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'c818bc960d2bc31f152eb6e5ed6d6864b2b203ad554f7667b05531cb95faa8a8') {
+        throw 'Portable index repair failed its source digest check.'
+    }
+    & $python -I -B -S -X utf8 $repair $forward[1] ($id.ToString('D'))
+    exit $LASTEXITCODE
+}
 $adapter = Join-Path $PSScriptRoot "run-$provider.ps1"
 $item = Get-Item -LiteralPath $adapter -Force
 if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or

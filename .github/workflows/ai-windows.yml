@@ -244,6 +244,7 @@ jobs:
             /tool/antigravity/menu.py
             /tool/automation/portable-automation.ps1
             /tool/automation/start-browser.ps1
+            /tool/codex-repair-resume.py
             /home/skills/browser-debug/SKILL.md
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
