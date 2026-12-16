@@ -45,7 +45,7 @@ def google_before_cleanup(root, env, harness, auth, probe, data):
         auth["wait_current_attempt"](t, harness, probe)
         check(harness["held"](root / LOCKS[1]) and not harness["held"](root / LOCKS[0]),
               "the sole real running provider must be Google")
-        rc = subprocess.run([str(harness["CMD"]), "/d", "/v:off", "/c", "清理缓存.bat", "-PreserveWork",
+        rc = subprocess.run([str(harness["CMD"]), "/d", "/v:off", "/c", "清理缓存.bat", "-WhatIf", "-PreserveWork",
                              "-PreservePlugins", "-PreserveSkills"],
                             cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=55)
@@ -53,7 +53,7 @@ def google_before_cleanup(root, env, harness, auth, probe, data):
         stages = tuple(x.decode("ascii") for x in re.findall(rb"CLEANUP_STOPPED stage=([A-Z_]+) code=[A-Za-z0-9_]+", out))
         notes = tuple(x.decode("ascii") for x in (b"CLEANUP_BAD_RUNTIME", b"CLEANUP_UNSAFE_RUNTIME",
                       b"Safety stop:", b"StartupCleanupFailed", b"Get-FileHash", b"being used by another process",
-                      b"CLEANUP_PREVIEW", b"Exception", b"Process cannot access", b"CLEANUP_STOPPED")
+                      b"CLEANUP_PREVIEW", b"CLEANUP_CANCELLED", b"Exception", b"Process cannot access", b"CLEANUP_STOPPED")
                       if x in out)
         check(rc.returncode == 2 and stages == ("LOCK_GOOGLE",) and b"CLEANUP_PREVIEW" not in out,
               f"cleanup return did not match the positive lock: rc={rc.returncode}; stages={stages}; notes={notes}")

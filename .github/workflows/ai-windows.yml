@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-cleaner-live-provider-locks-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-cleaner-live-provider-locks-v3')) {
             python -I -B -X utf8 ci/ai-windows/portable-cleaner-live-provider-locks.py
             if ($LASTEXITCODE) { throw 'Windows real-runtime cleanup locking failed' }
             exit 0
