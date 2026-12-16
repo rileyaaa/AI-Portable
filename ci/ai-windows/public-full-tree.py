@@ -47,7 +47,12 @@ def check(ok, label):
 
 
 def public_source(name, blob):
-    data = (SOURCE / name).read_bytes()
+    # Git checkout may change line endings on Windows. The candidate identity
+    # is defined by the exact public committed bytes, not checkout formatting.
+    read = subprocess.run(["git", "cat-file", "blob", "HEAD:" + name], cwd=SOURCE,
+                          stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    check(read.returncode == 0 and len(read.stdout) <= 1 << 20, f"public source object unavailable: {name}")
+    data = read.stdout
     observed = hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
     check(observed == blob, f"changed public source: {name}")
     return data
