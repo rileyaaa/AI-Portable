@@ -69,10 +69,11 @@ def classic(root):
     out_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
     app = None
+    expected_eof_marker = "".join(HINT.split())
     def wait(label, predicate, timeout=35):
         until = time.monotonic() + timeout
         while time.monotonic() < until and app.poll() is None:
-            view = physical["text_of"](physical["snapshot"](None, win))
+            view = win["visible_console"]().decode("utf-8", "replace")
             if predicate(view):
                 return view
             time.sleep(.20)
@@ -88,7 +89,8 @@ def classic(root):
         wait("AI picker", lambda v: "AI Portable" in v)
         keys((0x32, 3, ord("2"), 0), enter)
         wait("actual official manual challenge and new hint",
-             lambda v: HINT in v and "https://accounts.google.com/" in v and len(hostutil["current_core"]()) == 1)
+             lambda v: expected_eof_marker in "".join(v.split()) and "https://accounts.google.com/" in v
+             and len(hostutil["current_core"]()) == 1)
         keys((0x5A, 0x2C, 0x1A, 0x0008), enter)  # Ctrl+Z followed by Enter
         stage = wait("ended EOF and retry decision",
                      lambda v: EXIT in v and RETURN in v and not hostutil["current_core"](), timeout=27)
@@ -111,7 +113,7 @@ def classic(root):
         os.close(out_fd)
 
 
-def main():
+def main(*, classic_only=False):
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
     retry = runpy.run_path(str(HERE.with_name("google-retry-rejected.py")))
     native = runpy.run_path(str(HERE.with_name("login-probe.py")))
@@ -142,26 +144,28 @@ def main():
             raw = json.dumps({"model": "", "effort": "", "mode": "", "proxy": proxy,
                               "workspace": ".", "screen": "default"}).encode()
             prefs.write_bytes(raw)
-            with win["Console"](root, env, columns=512, codepage=936) as ui:
-                for _ in range(2):
-                    ui.need("AI Portable")
-                    ui.send("2")
-                    ui.need(HINT)
-                    retry["wait_current_attempt"](ui, win, native)
-                    sent.set()
-                    ui.send("\x1a")
-                    ui.need(EXIT, timeout=22)
-                    ui.need(RETURN)
-                    check(not hit.is_set(), "EOF attempted to submit a code even though none was entered")
-                    ui.send("")
-                    ui.need(SETTINGS)
+            if not classic_only:
+                with win["Console"](root, env, columns=512, codepage=936) as ui:
+                    for _ in range(2):
+                        ui.need("AI Portable")
+                        ui.send("2")
+                        ui.need(HINT)
+                        retry["wait_current_attempt"](ui, win, native)
+                        sent.set()
+                        ui.send("\x1a")
+                        ui.need(EXIT, timeout=22)
+                        ui.need(RETURN)
+                        check(not hit.is_set(), "EOF attempted to submit a code even though none was entered")
+                        ui.send("")
+                        ui.need(SETTINGS)
+                        ui.send("0")
+                        ui.need("AI Portable")
+                        check(not win["held"](root / ".antigravity.instance.lock"), "returned picker retains Google lock")
                     ui.send("0")
-                    ui.need("AI Portable")
-                    check(not win["held"](root / ".antigravity.instance.lock"), "returned picker retains Google lock")
-                ui.send("0")
-                ui.finish()
-            check(prefs.read_bytes() == raw, "settings changed during a cancelled prompt")
-            print("AGY_EOF_MANUAL conpty=CP936 two_signed_out_attempts_return_same_picker_without_cmd_interrupt", flush=True)
+                    ui.finish()
+                check(prefs.read_bytes() == raw, "settings changed during a cancelled prompt")
+                print("AGY_EOF_MANUAL conpty=CP936 two_signed_out_attempts_return_same_picker_without_cmd_interrupt", flush=True)
+            sent.set()
             proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--classic", str(root)],
                                   cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                   creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=125)
@@ -172,10 +176,13 @@ def main():
             known = tuple(s for s in ("owned CP950 unavailable", "could not send standard EOF keys",
                                       "actual official manual challenge and new hint", "ended EOF and retry decision",
                                       "Google settings back", "parent picker without old provider lock",
-                                      "ordinary EOF activated CMD's global interrupt flow", "classic BAT did not exit normally")
+                                      "ordinary EOF activated CMD's global interrupt flow", "classic BAT did not exit normally",
+                                      "AI picker", "read Windows console geometry", "bounded native screen",
+                                      "read Windows console characters", "dedicated Console Host process list")
                           if s in proc.stderr.decode("utf-8", "replace"))
-            safe_errors = re.findall(r"(?m)^([A-Za-z][A-Za-z0-9_]*(?:Error|Exception)):", proc.stderr.decode("utf-8", "replace"))
-            safe_frames = re.findall(r"(?m)line \d+, in ([A-Za-z_][A-Za-z0-9_]*)$", proc.stderr.decode("utf-8", "replace"))
+            safe_stderr = proc.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
+            safe_errors = re.findall(r"(?m)^([A-Za-z][A-Za-z0-9_]*(?:Error|Exception)):", safe_stderr)
+            safe_frames = re.findall(r"(?m)line \d+, in ([A-Za-z_][A-Za-z0-9_]*)$", safe_stderr)
             check(proc.returncode == 0 and "AGY_EOF_MANUAL classic=" in stdout and not hit.is_set(),
                   f"classic EOF return not verified, rc={proc.returncode}, known={known}, "
                   f"error_types={safe_errors[-2:]}, frames={safe_frames[-4:]}")
@@ -198,4 +205,4 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--classic":
         classic(Path(sys.argv[2]))
     else:
-        main()
+        main(classic_only=sys.argv[1:] == ["--classic-only"])
