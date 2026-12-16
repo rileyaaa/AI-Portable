@@ -506,10 +506,13 @@ def apply_plan(root, files, approved):
 def choose(text):
     while True:
         answer = input(text + "：还原为发布状态？[y/N] ").strip().casefold()
-        if answer in ("y", "yes"):
+        # Match the launcher's IME shortcuts for choosing a preview only.
+        # The separate destructive RESET confirmation still requires ASCII.
+        if answer in ("y", "yes", "ｙ"):
             return True
-        if answer in ("n", "no", ""):
+        if answer in ("n", "no", "ｎ", ""):
             return False
+        print("请输入 Y 或 N（也接受全角），回车保留。")
 
 
 def run(root, expected, options, startup=""):
