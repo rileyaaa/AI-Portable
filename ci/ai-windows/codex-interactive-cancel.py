@@ -124,31 +124,25 @@ def typed(terminal, content):
     os.write(terminal.keys, b"\r")
 
 
-def finish_owned_workspace_trust(terminal, root):
-    work = root / "work"
-    check(work.is_dir() and not any(work.iterdir()), "will only consent to the fixture's empty owned work directory")
-    terminal.need("Trust this folder?", timeout=35)
-    terminal.need("Trust and continue")
-    terminal.need(str(work))
-    with terminal.cv:
-        guard = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", terminal.text)
-    check(b"continue and create sandbox" not in guard, "unexpected system setup request in test workspace")
+def check_restricted_workspace(root):
+    cfg = tomllib.loads((root / "home/config.toml").read_text(encoding="utf-8-sig"))
+    work = (root / "work").resolve()
+    check(work.is_dir(), "missing fixture workspace")
+    require = [(Path(name).resolve(), data.get("trust_level")) for name, data in cfg.get("projects", {}).items()]
+    check((work, "untrusted") in require and all(level != "trusted" for _, level in require),
+          "fixture must keep Native Codex's normal untrusted portable settings")
+
+
+def open_restricted(terminal, root):
+    check_restricted_workspace(root)
+    terminal.need("Open restricted", timeout=35)
+    # Accept the displayed restricted option for the disposable workspace.
+    # Never trust it, change its policy, or approve any system setup.
+    terminal.send("1")
     terminal.send("")
-    cfg = root / "home/config.toml"
-    deadline = time.monotonic() + 20
-    good = False
-    while time.monotonic() < deadline:
-        try:
-            projects = tomllib.loads(cfg.read_text(encoding="utf-8-sig")).get("projects", {})
-            good = any(Path(name).resolve() == work.resolve() and data.get("trust_level") == "trusted"
-                       for name, data in projects.items())
-        except (OSError, ValueError):
-            pass
-        if good:
-            break
-        time.sleep(.2)
-    check(good, "official trust did not persist for the fixture workspace")
-    print("KEY_CANCEL confirmed only the originally empty disposable work directory in the native trust prompt", flush=True)
+    time.sleep(.8)
+    check_restricted_workspace(root)
+    print("KEY_CANCEL selected only the official Open restricted option; no new workspace trust", flush=True)
 
 
 def verify(root, host, helpers, chooser, common):
@@ -168,7 +162,7 @@ def verify(root, host, helpers, chooser, common):
         with helpers["Console"](root, env, columns=150, codepage=65001) as terminal:
             chooser["choose"](terminal)
             terminal.need("0.177.3", timeout=30)
-            finish_owned_workspace_trust(terminal, root)
+            open_restricted(terminal, root)
             typed(terminal, FIRST)
             if not first_chunk.wait(25):
                 with terminal.cv:
