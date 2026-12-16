@@ -164,7 +164,15 @@ def test(root, host, helpers):
             check(cancel == "adapter cancel receipt", "second manual authorization did not cancel in the adapter")
             terminal.need("Google 设置")
             terminal.send("0")
-            terminal.need("AI Portable")
+            choices = ("AI Portable", "Terminate batch job", "终止批处理", "終止批次")
+            choice, _ = terminal.need_one(choices, timeout=15)
+            if choice != choices[0]:
+                print("Observed Windows CMD's own pending Ctrl+C confirmation after the Google menu returned", flush=True)
+                terminal.send("N")
+                terminal.need("AI Portable", timeout=25)
+                print("PASS answering N kept the current launcher and returned to the same AI picker", flush=True)
+            else:
+                print("PASS this console returned straight to the AI picker without a separate CMD prompt", flush=True)
             terminal.send("0")
             terminal.finish()
 
