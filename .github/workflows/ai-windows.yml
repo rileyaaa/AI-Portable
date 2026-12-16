@@ -281,8 +281,10 @@ jobs:
             /ci/ai-windows/codex-resume-cwd-guard.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
-            /ci/ai-windows/google-manual-input-error-classifier.py
+            /ci/ai-windows/google-manual-eof-classified.py
             /ci/ai-windows/google-retry-rejected.py
+            /ci/ai-windows/google-native-window-close-reopen.py
+            /ci/ai-windows/google-native-preauth-key-repaint.py
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
             /ci/ai-windows/browser-incomplete-payload.py
@@ -306,9 +308,9 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-manual-input-error-classifier-v2')) {
-            python -I -B -X utf8 ci/ai-windows/google-manual-input-error-classifier.py
-            if ($LASTEXITCODE) { throw 'Pinned native Google manual input diagnostic comparison failed' }
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-manual-eof-classified-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-manual-eof-classified.py
+            if ($LASTEXITCODE) { throw 'Native Windows EOF or real exchange rejection classification failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
