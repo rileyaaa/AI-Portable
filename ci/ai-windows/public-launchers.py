@@ -596,6 +596,39 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     check(prefs.is_file(), "Explicit defaults weren't saved")
 
 
+def native_short_directory_probe(root, host):
+    # Ask Windows for its real alias of this owned directory; do not create a
+    # link or change NTFS policy when no short name was generated.
+    short = k.GetShortPathNameW
+    short.argtypes = (c.c_wchar_p, c.c_wchar_p, c.c_uint32)
+    short.restype = c.c_uint32
+    path = root.resolve()
+    text = c.create_unicode_buffer(1024)
+    written = short(str(path), text, len(text))
+    check(0 < written < len(text), "read native short spelling of fixture")
+    alias = Path(text.value)
+    if alias == path:
+        print("LIMIT no short filename generated for this disposable root; not a compatibility pass", flush=True)
+        return
+    check(alias.resolve() == path and not alias.is_symlink(), "expected the same regular Windows directory")
+    env = fixture_environment(host)
+    version = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+    command = subprocess.list2cmdline([str(CMD), "/d", "/v:off", "/s", "/c"])
+    command += f' "call "{alias / "启动AI.bat"}" --antigravity --version"'
+    result = subprocess.run(command, executable=str(CMD), cwd=alias, env=env,
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+    output = result.stdout + result.stderr
+    denied = "请从便携包客户端选择入口启动 Antigravity".encode() in output
+    if result.returncode == 0 and version in output:
+        print("PASS original Google version through real Windows BAT with an OS-issued short alias", flush=True)
+    elif result.returncode == 2 and denied:
+        print("REPRODUCED ordinary short alias rejected by the Google adapter before original version", flush=True)
+    else:
+        check(False, f"Native short launch unresolved: exit={result.returncode}, version={version in output}, "
+              f"adapter_gate={denied}, bootstrap_stop={b'Safety stop:' in output}")
+    check(not list(host.iterdir()), "short path test wrote to the synthetic host")
+
+
 def model_catalog_unavailable(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1336,7 +1369,7 @@ if __name__ == "__main__":
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
-                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"]):
+                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--official-short-path-probe"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
@@ -1345,7 +1378,9 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--catalog-unavailable"]:
+            if sys.argv[1:] == ["--official-short-path-probe"]:
+                native_short_directory_probe(root, host)
+            elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
             elif sys.argv[1:] == ["--official-diagnostics-recovery"]:
                 official_diagnostics_recovery(root, host)
