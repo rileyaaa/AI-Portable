@@ -291,7 +291,7 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-repair-moved-session-product-qualification-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-repair-moved-session-product-atomic-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-repair-moved-session-product.py
             if ($LASTEXITCODE) { throw 'Opt-in Codex DB repair candidate failed Windows qualification' }
             exit 0
