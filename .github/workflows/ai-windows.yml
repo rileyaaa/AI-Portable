@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-loopback-during-google-wait-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-loopback-during-google-wait-v3')) {
             python -I -B -X utf8 ci/ai-windows/codex-loopback-during-google-wait.py
             if ($LASTEXITCODE) { throw 'Windows concurrent Google wait and Codex local Unicode stream failed' }
             exit 0

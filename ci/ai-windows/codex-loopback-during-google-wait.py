@@ -97,6 +97,12 @@ def main():
         work = root / "work"
         work.mkdir(exist_ok=True)
         output = "concurrent-utf8.txt"
+        response_file = work / output
+
+        def response_still_empty():
+            # The pinned binary is allowed to create an empty file at turn start.
+            return not response_file.exists() or response_file.stat().st_size == 0
+
         g_lock = root / ".antigravity.instance.lock"
         c_lock = root / ".codex-portable.instance.lock"
         cmd = tools["CMD"]
