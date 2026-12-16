@@ -768,6 +768,9 @@ class Session:
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=VERIFY_SECONDS)
         except subprocess.TimeoutExpired:
             raise PortableError("Google CLI 离线校验超时，请检查磁盘后重试。") from None
+        if result.returncode == 4:
+            raise PortableError("Google CLI 校验文件暂时被占用，无法确认完整性。"
+                                "请关闭占用程序或稍后重试。[AGY-VERIFY-BUSY]")
         if result.returncode:
             raise PortableError("内置 Google CLI 缺失或校验失败，请重新解压完整便携包。[AGY-VERIFY]")
         ordinary(self.exe)

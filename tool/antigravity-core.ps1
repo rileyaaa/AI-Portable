@@ -67,5 +67,16 @@ function Resolve-AntigravityCore {
 if ($MyInvocation.InvocationName -ne '.') {
     $ErrorActionPreference = 'Stop'
     if (-not $Offline) { throw 'Use -Offline for the bundled core check.' }
-    [void](Resolve-AntigravityCore -Root (Split-Path -Parent $PSScriptRoot))
+    try {
+        [void](Resolve-AntigravityCore -Root (Split-Path -Parent $PSScriptRoot))
+    } catch {
+        $cause = $_.Exception
+        while ($cause.InnerException) { $cause = $cause.InnerException }
+        # Win32 sharing/lock violations are temporary, not proof of damaged bytes.
+        if ($cause -is [IO.IOException] -and (($cause.HResult -band 0xffff) -in @(32,33))) {
+            [Console]::Error.WriteLine('Pinned Google CLI verification is temporarily blocked by a file lock.')
+            exit 4
+        }
+        throw
+    }
 }
