@@ -143,10 +143,11 @@ if not "%ERRORLEVEL%"=="0" exit /b 3
 "%_CODEX_BOOTSTRAP_PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0run-ai.ps1" %*
 set "CODEX_EXIT_CODE=%ERRORLEVEL%"
 if "%CODEX_EXIT_CODE%"=="80" if "%~1"=="" goto ChooseAI
-if not "%CODEX_EXIT_CODE%"=="0" (
+rem Preserve the native status and diagnostics for commands with explicit arguments.
+if not "%CODEX_EXIT_CODE%"=="0" if "%~1"=="" (
   echo.
-  echo [AI Portable] Failed to start. Check the selected runtime and settings.
-  if "%~1"=="" pause
+  echo [AI Portable] Session ended with exit code %CODEX_EXIT_CODE%. See the message above.
+  pause
 )
 exit /b %CODEX_EXIT_CODE%
 :InvalidSystemEngine

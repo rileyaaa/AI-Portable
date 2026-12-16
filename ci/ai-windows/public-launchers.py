@@ -223,7 +223,7 @@ class Console:
                     break
                 self.cv.wait(min(1.0, max(0, until - time.monotonic())))
         tags = re.findall(rb"FIXTURE_FAILURE [A-Za-z0-9_ -]{1,50}|\[AGY-[A-Z0-9-]{1,25}\]|"
-                          rb"Safety stop:|Failed to start", self.text)
+                          rb"Safety stop:|Failed to start|Session ended with exit code -?[0-9]+", self.text)
         raise AssertionError(f"Missing console marker {marker!r}; fixed diagnostics={tags[:8]}")
 
     def bootstrap_observation(self):
@@ -1245,7 +1245,7 @@ def official_busy_google_window(root, host):
                 second.send(duplicate)
                 second.need("[AGY-BUSY]")
                 second.need("AI Portable")
-            check(b"Failed to start" not in second.text, "busy message was rendered as a crash")
+            check(b"Failed to start" not in second.text and b"Session ended with exit code" not in second.text, "busy message was rendered as a crash")
             second.send("1")
             second.need("FIXTURE_CODEX_READY")
             check(k.WaitForSingleObject(original.proc.process, 0) == 258,
@@ -1359,7 +1359,7 @@ def official_busy_preferences(root, host):
                     terminal.need("AI Portable")
                 terminal.send("0")
                 terminal.finish()
-                check(b"Failed to start" not in terminal.text and
+                check(b"Failed to start" not in terminal.text and b"Session ended with exit code" not in terminal.text and
                       "复制下方完整网址".encode() not in terminal.text,
                       "busy preferences triggered a launcher failure or unnecessary login")
             diagnostic = invoke("--version")
@@ -1892,6 +1892,7 @@ def official_pair(root, host):
             codex.need("已取消官方账号登录")
             codex.need("AI Portable")
             check(b"Failed to start." not in codex.text[codex.mark:]
+                  and b"Session ended with exit code" not in codex.text[codex.mark:]
                   and not held(codex_lock) and held(google_lock)
                   and k.WaitForSingleObject(agy.proc.process, 0) == 258,
                   "Provider cancellation did not return cleanly or affected the other live provider")

@@ -23,13 +23,14 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "b7c0d2ad645a797b4551995f154ad685daac38532a46c46c68ee36d278ac043f"
-CLEANER_SHA256 = "6cc6099c5af6464b9d72a5ac1eac9df6367b5659f132a4a8805721920335d38d"
+TREE_SHA256 = "93d19cf4dc8a1994dda1babf5f9c08a4f1900972d64a688de20370d9217d66f9"
+CLEANER_SHA256 = "933e5f7f1672afa27faa74c2132e117ba1ee0b400cf26ce1135bb1e370745fa6"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
 CHUNK = 1 << 20
 OVERLAY = {
+    "启动AI.bat": ("启动AI.bat", "74a2115046f343d30487d6b7e16c56e78b523964"),
     "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
     "login-json.ps1": ("login-json.ps1", "f26c4c63297605049178b86b2172538fe1788c90"),
     "run-ai.ps1": ("run-ai.ps1", "23fcf3ebb25b00935fbdf6a04240d827f270b107"),
