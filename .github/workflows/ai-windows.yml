@@ -384,7 +384,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-ephemeral-isolation-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-ephemeral-snapshot-wal-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-native-ephemeral.py
             if ($LASTEXITCODE) { throw 'Original Windows Codex ephemeral request isolation failed' }
             exit 0

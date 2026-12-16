@@ -1,4 +1,5 @@
 """Verify official Windows Codex exec --ephemeral does not displace an ordinary saved task."""
+from contextlib import closing
 import os
 from pathlib import Path
 import runpy
@@ -19,8 +20,22 @@ def check(ok, message):
 def index_ids(root):
     paths = list((root / "sqlite").glob("state_*.sqlite"))
     check(len(paths) == 1 and paths[0].is_file(), "expected one isolated native state index")
-    with sqlite3.connect(paths[0].as_uri() + "?mode=ro&immutable=1", uri=True) as db:
-        return {row[0] for row in db.execute("SELECT id FROM threads")}
+    # Native Windows Codex may leave the initial schema and recent rows in
+    # the WAL even after this short command exits. Immutable on the primary
+    # file alone intentionally ignored those pages on the first test.
+    source = paths[0]
+    wal = source.with_name(source.name + "-wal")
+    payloads = {source.name: source.read_bytes()}
+    if wal.is_file():
+        payloads[wal.name] = wal.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="test-index-snapshot-", dir=root / "tmp") as scratch:
+        copy = Path(scratch) / source.name
+        for name, raw in payloads.items():
+            (copy.parent / name).write_bytes(raw)
+        check(all((source.parent / name).read_bytes() == raw for name, raw in payloads.items()),
+              "test-owned index changed while making the offline snapshot")
+        with closing(sqlite3.connect(copy)) as db:
+            return {row[0] for row in db.execute("SELECT id FROM threads")}
 
 
 def verify(root, host, native, wire, timeline, cases):
