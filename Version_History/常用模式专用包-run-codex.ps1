@@ -56,6 +56,18 @@ function ConvertTo-CodexNumericMenuInput {
     return $number
 }
 
+function Read-CodexStartupToggle {
+    param([string]$Prompt)
+    while ($true) {
+        $reply = Read-Host $Prompt
+        if ($null -eq $reply) { exit 80 }
+        if ($reply -ceq '') { return '' }
+        $choice = ConvertTo-CodexNumericMenuInput $reply
+        if ($choice -in @('1', '2')) { return $choice }
+        Write-Host '请输入 1 或 2；只有直接按回车才使用默认值。' -ForegroundColor Yellow
+    }
+}
+
 function Read-CodexLoginChoice {
     $choice = Read-Host "请选择登录方式 (0/1/2/3/4, 回车=API)"
     if ($null -eq $choice) { return '0' }
@@ -3015,25 +3027,25 @@ if ($ShowStartupMenu) {
     Write-Host ""
     Write-Host "联网（仅影响 Codex 调用的本地命令，不影响访问 API）:" -ForegroundColor Cyan
     Write-Host "  1) 关闭(更安全)   2) 开启(可下依赖)   [回车=默认: $DefNet]" -ForegroundColor Cyan
-    $NetChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择联网 (1/2, 回车=默认: $DefNet)"))
-    switch ($NetChoice.Trim()) {
+    $NetChoice = Read-CodexStartupToggle -Prompt "请选择联网 (1/2, 回车=默认: $DefNet)"
+    switch ($NetChoice) {
         "1" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "false" }
         "2" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "true" }
-        default { }  # 回车或其它输入 = 沿用 env.ps1 的默认值
+        default { }  # 只有直接回车才沿用 env.ps1 的默认值
     }
 
     if (-not $UseAccountJsonLogin) {
         Write-Host ""
         Write-Host "本地代理（让 Codex 访问模型 API 时走 v2ray/Clash 等本机代理，与上面联网无关）:" -ForegroundColor Cyan
         Write-Host "  1) 关闭   2) 开启   [回车=默认: $DefProxy]" -ForegroundColor Cyan
-        $ProxyChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $DefProxy)"))
-        switch ($ProxyChoice.Trim()) {
+        $ProxyChoice = Read-CodexStartupToggle -Prompt "请选择是否走本地代理 (1/2, 回车=默认: $DefProxy)"
+        switch ($ProxyChoice) {
             "1" { $env:CODEX_PROXY_ENABLED = "false" }
             "2" {
                 $env:CODEX_PROXY_ENABLED = "true"
                 $env:CODEX_PROXY_BYPASS_MODEL = "false"
             }
-            default { }  # 回车或其它输入 = 沿用 env.ps1 的默认值
+            default { }  # 只有直接回车才沿用 env.ps1 的默认值
         }
     } else {
         Write-Host ""
@@ -3047,11 +3059,11 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "联网时本机命令是否也走代理（npm/pip 下依赖时走 v2ray）:" -ForegroundColor Cyan
         Write-Host "  1) 否(只代理 API)   2) 是(下依赖也走代理)   [回车=默认: $DefProxySub]" -ForegroundColor Cyan
-        $ProxyNetChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择联网命令是否走代理 (1/2, 回车=默认: $DefProxySub)"))
-        switch ($ProxyNetChoice.Trim()) {
+        $ProxyNetChoice = Read-CodexStartupToggle -Prompt "请选择联网命令是否走代理 (1/2, 回车=默认: $DefProxySub)"
+        switch ($ProxyNetChoice) {
             "1" { $env:CODEX_PROXY_FOR_SUBPROCESS = "false" }
             "2" { $env:CODEX_PROXY_FOR_SUBPROCESS = "true" }
-            default { }  # 回车或其它输入 = 沿用 env.ps1 的默认值
+            default { }  # 只有直接回车才沿用 env.ps1 的默认值
         }
     }
     if ($UseBrowserLogin) {

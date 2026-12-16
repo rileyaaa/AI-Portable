@@ -249,8 +249,6 @@ jobs:
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
             /ci/ai-windows/codex-interactive-api.py
-            /ci/ai-windows/codex-startup-binary-choice.py
-            /ci/ai-windows/codex-startup-binary-choice-candidate.py
             /ci/ai-windows/codex-interactive-cancel.py
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
@@ -305,12 +303,6 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-normal-startup-binary-choice-candidate-v2')) {
-            python -I -B -X utf8 ci/ai-windows/codex-startup-binary-choice-candidate.py
-            if ($LASTEXITCODE) { throw 'Actual original Codex startup choice did not demonstrate the intended control' }
-            exit 0
-          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
             python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
