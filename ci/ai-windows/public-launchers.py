@@ -1052,6 +1052,93 @@ def verify_old_agy_log_reset(root, host):
     print("PASS Windows cleanup BAT: unrelated NTFS link still rejected; live/dangling known agy log links and cache removed only after RESET; login and PS1 files kept")
 
 
+def official_single_google_state_slots(root, host):
+    # Unlike the earlier six-at-once check, change exactly one inert local
+    # file at a time and compare the original signed-out classification.
+    # Neither the publisher executable nor the wrapper starts an OAuth flow.
+    profile = root / "antigravity/home"
+    gemini = profile / ".gemini"
+    profile.mkdir(parents=True)
+    prefs = profile / "menu.json"
+    original = b'{"model":"","effort":"","mode":"","proxy":"http://127.0.0.1:1","workspace":".","screen":"default"}'
+    prefs.write_bytes(original)
+    wrapped_env = fixture_environment(host)
+    wrapped_env["GEMINI_HOME"] = str(host / ".gemini")
+    probe_root = root / "private-native-probe"
+    probe_root.mkdir()
+    closed = "http://127.0.0.1:1"
+    native_env = dict(wrapped_env, HOME=str(profile), USERPROFILE=str(profile), GEMINI_HOME=str(gemini),
+                      AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", AGY_CLI_DISABLE_AUTO_UPDATE="true",
+                      HTTP_PROXY=closed, HTTPS_PROXY=closed, ALL_PROXY=closed,
+                      NO_COLOR="1", TERM="dumb")
+    native_env.pop("OPENAI_API_KEY", None)
+    for key in ("APPDATA","LOCALAPPDATA","PROGRAMDATA","TEMP","TMP","XDG_CACHE_HOME",
+                "XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_STATE_HOME"):
+        path = probe_root / key
+        path.mkdir()
+        native_env[key] = str(path)
+    agy = root / "cores/antigravity/agy.exe"
+    blob = b"{synthetic truncated local marker; does not contain credential fields"
+    relatives = tuple(Path(stem + ending)
+                      for stem in ("antigravity-cli/antigravity-oauth-token","jetski-standalone-oauth-token")
+                      for ending in ("","-unified","-unified-session"))
+
+    def view(program, env):
+        result = subprocess.run(program, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=40)
+        visible = result.stdout + result.stderr
+        check(result.returncode != 0 and b"accounts.google.com/" not in visible.lower(),
+              "inert state must not become an authenticated session or trigger OAuth")
+        return result.returncode, visible
+
+    def native():
+        rc, raw = view([str(agy), "login", "--status"], native_env)
+        raw = raw.lower()
+        signed_out = any(word in raw for word in
+                         (b"not logged in", b"not signed in", b"no credentials", b"not authenticated", b"logged out"))
+        local_error = any(word in raw for word in
+                          (b"invalid", b"malformed", b"unexpected end", b"error", b"could not", b"failed", b"parse"))
+        return rc, signed_out, local_error
+
+    def wrapped():
+        rc, raw = view([str(CMD), "/d", "/v:off", "/c", "启动AI.bat",
+                        "--antigravity", "login", "--status"], wrapped_env)
+        return rc, "尚未登录".encode() in raw, b"[AGY-AUTH-STATUS]" in raw
+
+    baseline = native()
+    check(baseline[:2] == (1, True) and wrapped() == (1, True, False), "fresh profile must be signed out")
+    classifications = []
+    for rel in relatives:
+        portable = gemini / rel
+        portable.parent.mkdir(parents=True, exist_ok=True)
+        with portable.open("xb") as stream:
+            stream.write(blob)
+        try:
+            abi = native()
+            portable_status = wrapped()
+            check(portable_status == (2, False, True) and portable.read_bytes() == blob,
+                  "portable wrapper did not retain an ambiguous file safely")
+            classifications.append((rel.as_posix(), abi))
+        finally:
+            portable.unlink()
+    check(native() == baseline and wrapped() == (1, True, False),
+          "disposing of test files did not restore empty-profile baseline")
+    expected_host = {}
+    for rel in relatives:
+        inert = host / ".gemini" / rel
+        inert.parent.mkdir(parents=True, exist_ok=True)
+        inert.write_bytes(blob)
+        expected_host[inert] = blob
+    check(wrapped() == (1, True, False) and all(p.read_bytes() == v for p,v in expected_host.items()),
+          "inherited external profile changed the portable status or was modified")
+    check({p for p in host.rglob("*") if p.is_file()} == set(expected_host) and
+          not list(gemini.rglob("*oauth-token*")) and prefs.read_bytes() == original,
+          "status created unplanned state in portable/host profiles")
+    for name, (rc, signed_out, local_error) in classifications:
+        print(f"Native single-file classification: {name}; rc={rc}; signed-out={signed_out}; local-error={local_error}; wrapper=unknown",flush=True)
+    print("PASS six separate inert portable slot cases and inherited-profile control: no OAuth, no credential, no host changes", flush=True)
+
+
 def official_damaged_google_state(root, host):
     # Only structurally invalid local files: no token, account, fake exchange,
     # remote callback or secret to process. Other hosts are unavailable by proxy.
@@ -2114,7 +2201,7 @@ if __name__ == "__main__":
                           ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
                           ["--official-damaged-google-state"], ["--console-after-failed-renderer"],
                           ["--workspace-moved-during-settings"], ["--google-extra-effort"],
-                          ["--fullwidth-menu-input"]):
+                          ["--fullwidth-menu-input"], ["--official-single-google-slots"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection", "--official-codex-info", "--console-after-failed-renderer",
@@ -2141,6 +2228,8 @@ if __name__ == "__main__":
                 model_catalog_unavailable(root, host)
             elif sys.argv[1:] == ["--console-after-failed-renderer"]:
                 interactive_console_after_failure(root, host)
+            elif sys.argv[1:] == ["--official-single-google-slots"]:
+                official_single_google_state_slots(root, host)
             elif sys.argv[1:] == ["--official-damaged-google-state"]:
                 official_damaged_google_state(root, host)
             elif sys.argv[1:] == ["--official-busy-google-window"]:

@@ -262,6 +262,12 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-single-google-slots-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-single-google-slots
+            if ($LASTEXITCODE) { throw 'Windows individual Google account slot or inherited-profile isolation failed' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-current-full-handoff-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-full-tree.py --handoff
             if ($LASTEXITCODE) { throw 'Current complete public-input Windows provider handoff failed' }
