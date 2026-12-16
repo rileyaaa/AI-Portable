@@ -17,7 +17,7 @@ if ($errors.Count) { throw 'Login source failed to parse.' }
 $definitions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true))
 $names = @('Invoke-JsonHttp','Test-AutoDirectHttpSuccess','Add-HttpNetworkTag',
     'Test-PermanentRefreshFailure','Test-TransientHttpBlock','Select-LoginJson','Get-ModelSlug','Get-StringProperty','Get-ObjectProperty')
-if (-not $BaselineCommit) { $names += @('Test-RefreshDeliveryUncertain','Get-StructuredAuthErrorCode') }
+if (-not $BaselineCommit) { $names += @('Test-RefreshDeliveryUncertain','Get-StructuredAuthErrorCode','Test-ResultHasModel') }
 foreach ($name in $names) {
     $nodes = @($definitions | Where-Object { $_.Name -eq $name })
     if ($nodes.Count -ne 1) { throw ('Expected exactly one production function: ' + $name) }
@@ -74,7 +74,7 @@ function Read-ScanCache { param([string]$ClientVersion) return $script:JsonCache
 function New-SelectionRecord {
     param([string]$Source)
     return [pscustomobject]@{
-        Status='VALID'; Quota='HAS_QUOTA'; Network='direct'; Models=@([pscustomobject]@{slug='synthetic-model'})
+        Status='VALID'; Quota='HAS_QUOTA'; Network='direct'; Models=@([pscustomobject]@{slug='synthetic-configured'})
         Email='synthetic'; Plan='synthetic'; File=$Source
     }
 }
@@ -126,12 +126,12 @@ Assert-Case ($selected -ceq 'verified-json' -and $script:CsvCalls -eq 0 -and $sc
 $script:JsonCache=$null
 $script:CacheExists=$false
 $selected=Select-LoginJson
-Assert-Case ($selected -ceq 'legacy-csv' -and $script:CsvCalls -eq 1 -and $script:ScanCalls -eq 1) 'Legacy CSV compatibility lost.'
+Assert-Case ($selected -ceq 'new-scan' -and $script:CsvCalls -eq 0 -and $script:ScanCalls -eq 2) 'A legacy model count was used as model availability.'
 $script:FileLimit=1
 $selected=Select-LoginJson
-Assert-Case ($selected -ceq 'new-scan' -and $script:CsvCalls -eq 1 -and $script:ScanCalls -eq 2) 'Explicit file limit bypassed.'
+Assert-Case ($selected -ceq 'new-scan' -and $script:CsvCalls -eq 0 -and $script:ScanCalls -eq 3) 'Explicit file limit bypassed.'
 $script:FileLimit=0
 $script:CredentialLimit=1
 $selected=Select-LoginJson
-Assert-Case ($selected -ceq 'new-scan' -and $script:CsvCalls -eq 1 -and $script:ScanCalls -eq 3) 'Explicit credential limit bypassed.'
-Write-Output 'PASS authoritative cache validation, valid cache reuse, legacy CSV compatibility and explicit scan limits'
+Assert-Case ($selected -ceq 'new-scan' -and $script:CsvCalls -eq 0 -and $script:ScanCalls -eq 4) 'Explicit credential limit bypassed.'
+Write-Output 'PASS authoritative cache validation, valid cache reuse, legacy CSV refresh and explicit scan limits'

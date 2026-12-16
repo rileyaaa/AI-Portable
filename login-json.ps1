@@ -2530,88 +2530,6 @@ function Read-ScanCache {
     }
 }
 
-function Read-CsvReportCache {
-    $csvPath = Join-Path $LoginDir "login_json_report.csv"
-    if (Test-Path -LiteralPath ($csvPath + '.partial') -ErrorAction Stop) { return $null }
-    if (-not (Test-IsPortableSingleLinkRegularFile -Path $csvPath -Directory $LoginDir)) { return $null }
-    $modelSlug = $env:CODEX_MODEL
-    if ([string]::IsNullOrWhiteSpace($modelSlug)) { return $null }
-
-    try {
-        $csvItem = Get-Item -LiteralPath $csvPath
-        $credentialFiles = @(Get-LoginCredentialFiles)
-        foreach ($file in $credentialFiles) {
-            if ($file.LastWriteTimeUtc -gt $csvItem.LastWriteTimeUtc.AddSeconds(2)) {
-                return $null
-            }
-        }
-
-        $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
-        $expected = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($file in $credentialFiles) {
-            foreach ($entry in @(Get-CredentialEntriesForFile -Path $file.FullName)) {
-                if ($entry.LoadError -or -not $expected.Add($file.Name + '#' + [string]$entry.CredentialIndex)) { return $null }
-            }
-        }
-        foreach ($row in $rows) {
-            $fileName = ([string]$row.'文件名') -replace '(?i)(\.json)#\d+$', '$1'
-            $index = -1
-            if (-not [int]::TryParse([string]$row.'凭证序号',[ref]$index) -or -not $expected.Remove($fileName + '#' + [string]$index)) { return $null }
-        }
-        if ($expected.Count -ne 0) { return $null }
-        # Legacy CSV has no authoritative generated_at or file revision.
-        # If it contains a retained error, force a fresh scan instead.
-        if (@($rows | Where-Object { $_.'状态' -eq 'ERROR_KEPT' }).Count -gt 0) { return $null }
-        $records = New-Object System.Collections.ArrayList
-        foreach ($row in $rows) {
-            if (([string]$row.'状态') -ne "VALID") { continue }
-            $fileName = ([string]$row.'文件名')
-            if ([string]::IsNullOrWhiteSpace($fileName) -or (Test-IsInternalLoginJsonFile $fileName)) { continue }
-            # 多账号 CSV 的显示名形如 file.json#2，实际文件名不包含序号后缀。
-            $diskFileName = $fileName -replace '(?i)(\.json)#\d+$', '$1'
-            $credentialPath = Join-Path $LoginDir $diskFileName
-            if (-not (Test-IsUnderDirectory -Path $credentialPath -Directory $LoginDir)) { continue }
-            if (-not (Test-Path -LiteralPath $credentialPath)) { continue }
-
-            $modelCount = 0
-            if (-not [int]::TryParse(([string]$row.'模型数量'), [ref]$modelCount) -or $modelCount -le 0) { continue }
-
-            $credentialIndex = 0
-            [void][int]::TryParse(([string]$row.'凭证序号'), [ref]$credentialIndex)
-
-            $quota = ([string]$row.'额度')
-            $message = ([string]$row.'说明')
-            if (-not (Test-IsUnderDirectory -Path $credentialPath -Directory $LoginDir)) { continue }
-            if ($quota -eq "NO_QUOTA" -and $message -match "usage indicates exhausted/no credits") {
-                $quota = "UNKNOWN"
-                $message = "$message; cached CSV quota treated as ambiguous"
-            }
-
-            [void]$records.Add([pscustomobject][ordered]@{
-                File = $fileName
-                Path = $credentialPath
-                RelativePath = (Get-RelativePathUnderRoot $credentialPath)
-                CredentialIndex = $credentialIndex
-                Source = ([string]$row.'来源')
-                Network = ([string]$row.'网络')
-                Email = ([string]$row.'邮箱')
-                AccountId = ([string]$row.'账号ID')
-                Plan = ([string]$row.'套餐')
-                Status = ([string]$row.'状态')
-                Quota = $quota
-                Reset = ([string]$row.'UTC刷新')
-                Models = @([pscustomobject][ordered]@{ slug = $modelSlug; display_name = $modelSlug })
-                Message = $message
-                Deleted = $false
-            })
-        }
-        if ($records.Count -eq 0) { return $null }
-        return @($records)
-    } catch {
-        return $null
-    }
-}
-
 function Resolve-ThrottleLimit {
     if ($ThrottleLimit -gt 0) { return [Math]::Min($ThrottleLimit, 20) }
     $fromEnv = 0
@@ -2923,7 +2841,7 @@ function Test-ResultHasModel {
     param($Result, [string]$Model)
     if ([string]::IsNullOrWhiteSpace($Model)) { return $true }
     foreach ($modelEntry in @($Result.Models)) {
-        if ((Get-ModelSlug $modelEntry) -eq $Model) { return $true }
+        if ((Get-ModelSlug $modelEntry) -ceq $Model) { return $true }
     }
     return $false
 }
@@ -3096,38 +3014,31 @@ function Select-LoginJson {
 
     $clientVersion = Get-CodexClientVersion
     $cachedResults = Read-ScanCache -ClientVersion $clientVersion
-    $usedCsvReportCache = $false
-    # CSV is a legacy fallback, not a way around a failed authoritative
-    # cache validation. CSV also cannot prove either explicit scan limit.
-    if ($null -eq $cachedResults -and -not (Test-Path -LiteralPath $ScanCachePath) -and
-        (Resolve-MaxFiles) -eq 0 -and (Resolve-MaxCredentials) -eq 0) {
-        $cachedResults = Read-CsvReportCache
-        if ($null -ne $cachedResults) { $usedCsvReportCache = $true }
-    }
+    # Legacy CSV only has a model count. It cannot prove that the configured
+    # model was advertised for an account. Reuse the full JSON cache or scan.
     if ($null -ne $cachedResults -and (Get-LoginJsonProxyMode) -eq "auto") {
         $cachedValid = @($cachedResults | Where-Object { $_.Status -eq "VALID" })
         $missingNetwork = @($cachedValid | Where-Object { -not $_.PSObject.Properties["Network"] -or [string]::IsNullOrWhiteSpace([string]$_.Network) }).Count
         if ($missingNetwork -gt 0) {
             Write-Host "Cached login_json result has no network mode; rescanning for auto TUN/proxy detection." -ForegroundColor Cyan
             $cachedResults = $null
-            $usedCsvReportCache = $false
         }
     }
     if ($null -eq $cachedResults) {
         $results = Scan-LoginJson
     } else {
         $results = @($cachedResults)
-        if ($usedCsvReportCache) {
-            Write-Host "Using cached login_json CSV report for account selection." -ForegroundColor Cyan
-        } else {
-            Write-Host "Using cached login_json scan: $ScanCachePath" -ForegroundColor Cyan
-        }
+        Write-Host "Using cached login_json scan: $ScanCachePath" -ForegroundColor Cyan
     }
     $validWithModels = @($results | Where-Object { $_.Status -eq "VALID" -and @($_.Models).Count -gt 0 })
+    $eligible = @($validWithModels | Where-Object { Test-ResultHasModel -Result $_ -Model $selectedModel })
+    if ($validWithModels.Count -gt 0 -and $eligible.Count -eq 0) {
+        throw '已检查的账号都没有列出設定檔里的 CODEX_MODEL。请检查模型名称，或重新检查账号权限；不会自动换模型。[LOGIN-JSON-MODEL]'
+    }
     $valid = @()
     $skippedNoQuota = 0
     $resetDueNoQuota = 0
-    foreach ($result in $validWithModels) {
+    foreach ($result in $eligible) {
         $quota = ""
         if ($result.PSObject.Properties["Quota"]) { $quota = ([string]$result.Quota).Trim().ToUpperInvariant() }
         if ($quota -ne "NO_QUOTA") {
@@ -3145,7 +3056,7 @@ function Select-LoginJson {
         $valid += $result
     }
     if ($valid.Count -eq 0) {
-        if ($validWithModels.Count -gt 0) {
+        if ($eligible.Count -gt 0) {
             throw "No valid account with remaining quota was found in $LoginDir. See login_json_report.csv."
         }
         throw "No valid account with a usable model list was found in $LoginDir. See login_json_report.csv."
