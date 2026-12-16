@@ -223,6 +223,9 @@ jobs:
           sparse-checkout: |
             /.ac-trigger
             /cores/antigravity/antigravity-core.json
+            /cores/codex/runtime-manifest.json
+            /cores/codex/codex-package.json
+            /tool/portable-extension-toml.py
             /ci/ai-windows/login-probe.py
             /启动AI.bat
             /run-ai.ps1
@@ -247,6 +250,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-pair-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-portable-pair
+            if ($LASTEXITCODE) { throw 'Pinned official pre-auth pair failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-authorization-guards-v1')) {
             $cases = @(

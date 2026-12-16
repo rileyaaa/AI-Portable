@@ -10,7 +10,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tarfile
 import threading
+import tomllib
 import time
 import runpy
 import urllib.request
@@ -316,6 +318,19 @@ class Console:
                 self.cv.wait(.25)
         return "not observed (diagnostic cutoff)"
 
+    def need_one(self, markers, timeout=55):
+        until = time.monotonic() + timeout
+        with self.cv:
+            while len(self.text) <= 131072:
+                body = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", self.text[self.mark:])
+                for marker in markers:
+                    if marker.encode("utf-8") in body:
+                        return marker, body
+                if self.closed or k.WaitForSingleObject(self.proc.process, 0) != 258 or time.monotonic() >= until:
+                    break
+                self.cv.wait(min(0.5, max(0, until - time.monotonic())))
+        raise AssertionError("Expected native launcher choice not shown: " + ", ".join(markers))
+
     def need_google_link(self, is_complete):
         until = time.monotonic() + 30
         with self.cv:
@@ -375,9 +390,14 @@ def attached(codepage):
             return attached_stream_fixture(display, keyboard)
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
+        expect_cancel = os.environ.pop("AI_PUBLIC_CODEX_CANCEL", "") == "1"
         rc = subprocess.call([str(CMD), "/d", "/v:off", "/c", "启动AI.bat"],
                              stdin=keyboard, stdout=display, stderr=display)
-        check(rc == 0 and k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
+        if expect_cancel:
+            check(rc == 130, f"Expected clean manual Codex cancellation, got rc={rc}")
+        else:
+            check(rc == 0, f"Launcher exit rc={rc}")
+        check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
     finally:
         os.close(keyboard)
@@ -767,6 +787,169 @@ def native_console_host(codepage, columns=None):
             proc.wait(timeout=10)
 
 
+class OfficialCodexAssetRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, dest = urlsplit(req.full_url), urlsplit(newurl)
+        check(old.netloc == "github.com" and dest.scheme == "https" and
+              dest.netloc in {"release-assets.githubusercontent.com", "objects.githubusercontent.com"} and
+              dest.username is None and dest.password is None,
+              "Unexpected Codex release asset redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def stage_real_codex(root):
+    for name in ("run-codex.ps1", "env.ps1", "login-json.ps1",
+                 "tool/codex-instruct.py", "tool/codex-manual-login.py", "tool/portable-extension-toml.py",
+                 "cores/codex/runtime-manifest.json", "cores/codex/codex-package.json"):
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, dest)
+    pin = root / "cores/codex/runtime-manifest.json"
+    digest = hashlib.sha256(pin.read_bytes()).hexdigest()
+    check(digest == "6e75e2c41a09d81eae6f4c693fd94aebdce57ee0c73127a884766e8791da278a",
+          "Exact source-pinned Codex bundle manifest")
+    meta = json.loads(pin.read_bytes())
+    url = meta["archive"]
+    check(meta["version"] == "0.177.3" and url ==
+          "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-x86_64-pc-windows-msvc.tar.gz",
+          "Official Codex release archive")
+    needs = {entry["upstream_path"]: (name, entry["sha256"]) for name, entry in meta["files"].items()
+             if "adaptation" not in entry}
+    metadata = meta["files"]["cores/codex/codex-package.json"]
+    check(hashlib.sha256((root / "cores/codex/codex-package.json").read_bytes()).hexdigest() == metadata["sha256"],
+          "Exact repo-compatible Codex package metadata")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), OfficialCodexAssetRedirect())
+    asset = root.parent / "official-codex.tgz"
+    received = 0
+    budget = 512 * (1 << 20)
+    expires = time.monotonic() + 130
+    hashed = hashlib.sha256()
+    try:
+        with opener.open(url, timeout=25) as response, asset.open("xb") as output:
+            check(response.status == 200, "Official Codex download HTTP status")
+            while part := response.read(1 << 20):
+                received += len(part)
+                check(received <= budget and time.monotonic() <= expires, "Official Codex download budget")
+                hashed.update(part)
+                output.write(part)
+        check(hashed.hexdigest() == meta["archive_sha256"], "Official Codex bundle SHA-256 mismatch")
+        found = set()
+        with tarfile.open(asset, "r|gz") as archive:
+            for member in archive:
+                if not member.isfile():
+                    continue
+                name = member.name.removeprefix("./")
+                selected = [path for path in needs if name == path or name.endswith("/" + path)]
+                if not selected:
+                    continue
+                check(len(selected) == 1 and selected[0] not in found and member.size <= budget,
+                      "Ambiguous Codex bundle member")
+                relative, expected = needs[selected[0]]
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(member) as src, path.open("xb") as output:
+                    actual = hashlib.sha256()
+                    while chunk := src.read(1 << 20):
+                        actual.update(chunk)
+                        output.write(chunk)
+                check(actual.hexdigest() == expected, "Pinned original Codex runtime member")
+                found.add(selected[0])
+        check(found == needs.keys(), "Original Codex runtime bundle incomplete")
+    finally:
+        asset.unlink(missing_ok=True)
+    print("PASS official Codex 0.177.3 archive and all runtime digests; core not redistributed", flush=True)
+
+
+def held(path):
+    # Check the OS sharing contract for a disposable lock; do not take
+    # ownership or alter an existing file.
+    native_open = k.CreateFileW
+    native_open.argtypes = (c.c_wchar_p, c.c_uint32, c.c_uint32, Handle, c.c_uint32, c.c_uint32, Handle)
+    native_open.restype = Handle
+    result = Handle(native_open(str(path), 0x80000000, 7, None, 3, 0, None))
+    if result.value != Handle(-1).value:
+        k.CloseHandle(result)
+        return False
+    err = c.get_last_error()
+    check(err in (2, 3, 32, 33), f"Read lock status: Win32 {err}")
+    return err in (32, 33)
+
+
+def official_pair(root, host):
+    env = fixture_environment(host)
+    prefs = root / "antigravity/home/menu.json"
+    probe = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))
+    codex_helper = runpy.run_path(str(root / "tool/codex-manual-login.py"))
+    codex_lock = root / ".codex-portable.instance.lock"
+    google_lock = root / ".antigravity.instance.lock"
+    with Console(root, env, columns=512, codepage=936) as agy:
+        save_default_google_settings(agy, prefs, verify_cancel=True)
+        preference_bytes = prefs.read_bytes()
+        agy.send("2")
+        agy.need("复制下方完整网址")
+        agy.need_google_link(probe["has_google_signin_url"])
+        check(held(google_lock), "Real Antigravity launch lock")
+        with Console(root, dict(env, AI_PUBLIC_CODEX_CANCEL="1"), columns=512, codepage=65001) as codex:
+            codex.need("AI Portable")
+            codex.send("1")
+            codex.need("请选择登录方式", timeout=90)
+            codex.send("3")
+            codex.need("是否使用設定檔模型")
+            codex.send("2")
+            _, listing = codex.need_one(["請選擇模型 ("])
+            one = re.search(rb"  1\) ([A-Za-z0-9._/-]+)", listing)
+            check(one is not None, "Actual Codex built-in catalog first choice")
+            remembered_model = one.group(1).decode()
+            codex.send("1")
+            label, selection = codex.need_one(["请选择思考强度", "官方目录未列出可选思考强度"])
+            effort = ""
+            if label == "请选择思考强度":
+                match = re.search(rb"  1\) [^\r\n]+\(([a-z][a-z0-9_-]*)\)", selection)
+                check(match is not None, "Actual official model effort case")
+                effort = match.group(1).decode()
+                codex.send("1")
+            codex.need("请选择联网")
+            codex.send("1")
+            codex.need("请选择是否走本地代理")
+            codex.send("1")
+            codex.need("等待官方本机回调", timeout=90)
+            complete, contents = codex.need_one(["等待官方本机回调"])
+            check(probe["has_codex_signin_url"](contents, codex_helper), "Pinned Codex manual OAuth URL")
+            config = tomllib.loads((root / "home/config.toml").read_text(encoding="utf-8"))
+            check(config.get("model") == remembered_model and config.get("model_reasoning_effort", "") == effort,
+                  "Selected official model/effort not in the actual launcher config")
+            check(held(codex_lock) and held(google_lock), "Original launchers did not overlap in independent locks")
+            print("PASS simultaneous pinned official pre-auth clients through the current BAT and both original adapters; "
+                  "actual Codex official catalog and matching effort persisted, both private auth waits active",
+                  flush=True)
+
+            with codex.cv:
+                codex.mark = len(codex.text)
+            os.write(codex.keys, b"q")
+            codex.need("已取消官方账号登录")
+            codex.need("Failed to start.")
+            os.write(codex.keys, b" ")
+            codex.finish()
+            check(not held(codex_lock) and held(google_lock)
+                  and k.WaitForSingleObject(agy.proc.process, 0) == 258,
+                  "Closing original Codex affected the active original Google client")
+            print("PASS actual Codex cancellation releases only Codex lock, leaves Antigravity live", flush=True)
+        cancelled = agy.interrupt_manual_login()
+        print(f"Original Google cancel receipt: {cancelled}", flush=True)
+    until = time.monotonic() + 8
+    while held(google_lock) and time.monotonic() < until:
+        time.sleep(.10)
+    check(not held(google_lock), "Antigravity lock remained after closing its window")
+    check(prefs.read_bytes() == preference_bytes, "Two live native clients modified Google preferences")
+    check(not (root / "home/auth.json").exists() and not (root / "home/auth-browser.json").exists(),
+          "Unexpected Codex credentials")
+    home = root / "antigravity/home/.gemini"
+    check(not any(home.rglob("*oauth-token*")), "Unexpected Google credentials")
+    check(not list(host.iterdir()), "Pair wrote into the fake host profile")
+    print("PASS original pre-auth pairing left prefs and no credential files; neither account was authenticated",
+          flush=True)
+
+
 def official_login_output_origin(root, host):
     # Compare the pinned CLI before the terminal renders anything with a real
     # isolated Console Host screen buffer. Never log or follow either URL.
@@ -940,7 +1123,7 @@ if __name__ == "__main__":
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
-                          ["--official-agy-login-origin"]):
+                          ["--official-agy-login-origin"], ["--official-portable-pair"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -948,7 +1131,10 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--official-agy-login-origin"]:
+            if sys.argv[1:] == ["--official-portable-pair"]:
+                stage_real_codex(root)
+                official_pair(root, host)
+            elif sys.argv[1:] == ["--official-agy-login-origin"]:
                 official_login_output_origin(root, host)
             elif sys.argv[1:] == ["--official-agy-manual-cancel"]:
                 official_manual_cancel(root, host)
