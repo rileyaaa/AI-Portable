@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'agy-empty-history-open-resume-observation-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'agy-empty-resume-block-auth-full-proof-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-empty-resume-native-observation.py
             if ($LASTEXITCODE) { throw 'Original Google empty local resume observation failed' }
             exit 0
