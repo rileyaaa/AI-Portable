@@ -1,21 +1,14 @@
-"""Cancel a real Codex Windows interactive turn with Escape, then run another."""
+"""Owned loopback response stream fixture for testing native Codex cancellation."""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import os
-from pathlib import Path
 import queue
-import re
-import runpy
 import select
 import socket
-import tempfile
 import threading
 import time
-import tomllib
 
 
-HERE = Path(__file__).resolve()
 FIRST = "Please show the temporary stream marker."
 NEXT = "Now provide the completed answer."
 PARTIAL = "Partial reply waiting for Escape."
@@ -113,112 +106,3 @@ def api(common, model):
             worker.join(6)
             check(not worker.is_alive(), "test server did not stop")
 
-
-def typed(terminal, content):
-    with terminal.cv:
-        terminal.mark = len(terminal.text)
-    os.write(terminal.keys, content.encode("utf-8"))
-    terminal.need(content, timeout=12)
-    with terminal.cv:
-        terminal.mark = len(terminal.text)
-    os.write(terminal.keys, b"\r")
-
-
-def check_restricted_workspace(root):
-    cfg = tomllib.loads((root / "home/config.toml").read_text(encoding="utf-8-sig"))
-    work = (root / "work").resolve()
-    check(work.is_dir(), "missing fixture workspace")
-    require = [(Path(name).resolve(), data.get("trust_level")) for name, data in cfg.get("projects", {}).items()]
-    check((work, "untrusted") in require and all(level != "trusted" for _, level in require),
-          "fixture must keep Native Codex's normal untrusted portable settings")
-
-
-def open_restricted(terminal, root):
-    check_restricted_workspace(root)
-    terminal.need("Open restricted", timeout=35)
-    # Accept the displayed restricted option for the disposable workspace.
-    # Never trust it, change its policy, or approve any system setup.
-    terminal.send("1")
-    terminal.send("")
-    time.sleep(.8)
-    check_restricted_workspace(root)
-    print("KEY_CANCEL selected only the official Open restricted option; no new workspace trust", flush=True)
-
-
-def verify(root, host, helpers, chooser, common):
-    env = helpers["fixture_environment"](host)
-    marker = host / "unrelated.txt"
-    marker.write_bytes(b"owned test-only host data\n")
-    model = chooser["MODEL"]
-    settings = root / "env.local.ps1"
-    with api(common, model) as (endpoint, requests, first_chunk, peer_cancel):
-        options = {"OPENAI_API_KEY": common["MARKER"], "CODEX_AUTH_MODE": "menu",
-                   "CODEX_MODEL": model, "CODEX_REASONING_EFFORT": chooser["EFFORT"],
-                   "CODEX_BASE_URL": endpoint, "CODEX_PROVIDER_MODE": "custom_provider",
-                   "CODEX_STARTUP_INTERACTIVE": "true", "CODEX_PROXY_ENABLED": "false",
-                   "CODEX_DISABLE_WEBSOCKET": "true", "CODEX_ENABLE_PLUGINS": "false", "CODEX_DISABLE_APPS": "true"}
-        cfg = "".join(f'$env:{key}="{value}"\n' for key, value in options.items()).encode()
-        settings.write_bytes(cfg)
-        with helpers["Console"](root, env, columns=150, codepage=65001) as terminal:
-            chooser["choose"](terminal)
-            terminal.need("0.177.3", timeout=30)
-            open_restricted(terminal, root)
-            typed(terminal, FIRST)
-            if not first_chunk.wait(25):
-                with terminal.cv:
-                    transcript = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", terminal.text).decode("utf-8", "replace")
-                for value, substitute in ((common["MARKER"], "[inert]"), (endpoint, "[loopback]"),
-                                          (str(root), "[package]"), (str(host), "[test-host]")):
-                    transcript = transcript.replace(value, substitute)
-                # All prompts and credentials here are generated fixture data.
-                # Print a bounded transcript tail, excluding every URL and header.
-                excerpt = [line for line in transcript.splitlines() if line.strip()][-14:]
-                for line in excerpt:
-                    if "://" not in line and not any(word in line.lower() for word in ("token=", "bearer ", "password")):
-                        print("KEY_CANCEL_TERMINAL " + line[-350:].encode("unicode_escape").decode(), flush=True)
-                raise AssertionError(f"native composer did not start the held-open request; observed_posts={requests.qsize()}")
-            terminal.need(PARTIAL, timeout=20)
-            check(not peer_cancel.is_set() and helpers["held"](root / ".codex-portable.instance.lock"),
-                  "local stream had already disappeared before the input")
-            print("KEY_CANCEL original terminal displayed the first partial answer while the request was still open", flush=True)
-            with terminal.cv:
-                terminal.mark = len(terminal.text)
-            os.write(terminal.keys, b"\x1b")
-            check(peer_cancel.wait(17), "Escape did not cause the live connection to close")
-            check(helpers["held"](root / ".codex-portable.instance.lock"), "Escape exited the whole client rather than its turn")
-            print("KEY_CANCEL Escape closed the held native HTTP request; interactive launcher remained running", flush=True)
-
-            typed(terminal, NEXT)
-            terminal.need("第二行。", timeout=35)
-            check(requests.qsize() == 2 and [requests.get_nowait(), requests.get_nowait()] == [FIRST, NEXT],
-                  "follow-up sent the wrong or an extra request")
-            print("KEY_CANCEL same window accepted a new prompt and displayed its complete response", flush=True)
-            typed(terminal, "/exit")
-            terminal.finish()
-
-    check(not helpers["held"](root / ".codex-portable.instance.lock") and settings.read_bytes() == cfg
-          and marker.read_bytes() == b"owned test-only host data\n"
-          and not any(p.is_file() and p != marker for p in host.rglob("*"))
-          and not any((root / k).exists() for k in ("home/auth-browser.json", "home/auth-account-json.json",
-                                                  "antigravity/home")),
-          "owned exit left a lock or changed settings, host data, or account slots")
-    print("PASS real Windows key cancellation and follow-up with a clean exit; no artifact published", flush=True)
-
-
-def main():
-    check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
-    helpers = runpy.run_path(str(HERE.with_name("public-launchers.py")))
-    chooser = runpy.run_path(str(HERE.with_name("codex-interactive-api.py")))
-    common = runpy.run_path(str(HERE.with_name("codex-responses-loopback.py")))
-    with tempfile.TemporaryDirectory(prefix="ai-native-interactive-escape-", dir=os.environ["RUNNER_TEMP"]) as tmp:
-        base = Path(tmp).resolve()
-        root, host = base / "AI Portable", base / "fake-host"
-        root.mkdir()
-        host.mkdir()
-        helpers["fixture"](root, host, official=False)
-        helpers["stage_real_codex"](root)
-        verify(root, host, helpers, chooser, common)
-
-
-if __name__ == "__main__":
-    main()

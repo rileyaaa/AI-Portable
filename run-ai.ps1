@@ -53,8 +53,36 @@ $adapter = Join-Path $PSScriptRoot "run-$provider.ps1"
 $item = Get-Item -LiteralPath $adapter -Force
 if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
+# Windows PowerShell 5.1 -File otherwise reports 0 for Ctrl+C, even
+# when the adapter did not finish. Only fix the independent exec host.
+$ownsExecFileHost = $false
+if (!$picker -and $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e')) {
+    $hostArguments = [Environment]::GetCommandLineArgs()
+    for ($i = 1; $i -lt ($hostArguments.Length - 1); $i++) {
+        if ($hostArguments[$i] -ieq '-NoExit') { break }
+        if ($hostArguments[$i] -ieq '-File') {
+            try { $ownsExecFileHost = [IO.Path]::GetFullPath($hostArguments[$i + 1]) -ieq $PSCommandPath }
+            catch [ArgumentException] {}
+            break
+        }
+    }
+}
 $global:LASTEXITCODE = 0
-& $adapter @forward
+$adapterCompleted = $false
+$adapterFailed = $false
+try {
+    & $adapter @forward
+    $adapterCompleted = $true
+} catch {
+    $adapterFailed = $true
+    throw
+} finally {
+    if ($ownsExecFileHost -and !$adapterCompleted -and !$adapterFailed) {
+        # An externally stopped runspace skips catch and the final 'exit'.
+        # This is only our -File process, after the adapter's cleanup unwinds.
+        [Environment]::Exit(130)
+    }
+}
 # Ctrl+C or an explicit provider cancellation is Back in the menu, not a failure.
 # Explicit CLI invocations still return the real cancellation status to scripts.
 if ($picker -and $LASTEXITCODE -eq 130) { exit 80 }
