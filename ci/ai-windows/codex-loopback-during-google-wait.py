@@ -112,15 +112,16 @@ def main():
                                       "--skip-git-repo-check", "--json", "--output-last-message", output, wire["PROMPTS"][0]],
                                      cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             try:
-                check(seen.get(timeout=60) == "owned_request" and child.poll() is None
-                      and tools["held"](c_lock) and not (work / output).exists(),
-                      "real Codex stream did not reach its bounded wait")
+                receipt = seen.get(timeout=60)
+                waiting, held, empty = child.poll() is None, tools["held"](c_lock), response_still_empty()
+                check(receipt == "owned_request" and waiting and held and empty,
+                      f"real Codex wait not established: receipt={receipt} waiting={waiting} held={held} empty={empty}")
                 with tools["Console"](root, env, columns=512, codepage=950) as google:
                     google.need("AI Portable")
                     google.send("2")
                     google.need("复制下方完整网址")
                     google.need_google_link(probe["has_google_signin_url"])
-                    check(tools["held"](g_lock) and tools["held"](c_lock) and not (work / output).exists(),
+                    check(tools["held"](g_lock) and tools["held"](c_lock) and response_still_empty(),
                           "Google did not start independently while Codex was waiting")
                     release.set()
                     visible = child.communicate(timeout=45)[0]
