@@ -451,8 +451,9 @@ def attached_native_bootstrap(display, keyboard, mode):
     stage = root / ("signedout-" + mode)
     stage.mkdir()
     session = "antigravity/tmp/" + ("a" * 32)
+    home = "antigravity/home" if mode == "relocation" else "home"
     paths = {name: stage / value for name, value in {
-        "HOME": "home", "USERPROFILE": "home", "GEMINI_HOME": "home/.gemini",
+        "HOME": home, "USERPROFILE": home, "GEMINI_HOME": home + "/.gemini",
         "APPDATA": "config", "LOCALAPPDATA": "local", "PROGRAMDATA": "data",
         "XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data", "XDG_CACHE_HOME": "cache",
         "TEMP": session, "TMP": session, "TMPDIR": session,
@@ -948,6 +949,43 @@ def official_pair(root, host):
           flush=True)
 
 
+def official_moved_log(root, host):
+    with Console(root, dict(fixture_environment(host), AI_PUBLIC_AGY_BOOTSTRAP="relocation"),
+                 codepage=936) as console:
+        signed_out, _, _ = console.bootstrap_observation()
+        check(signed_out and k.WaitForSingleObject(console.proc.process, 25000) == 0,
+              "original signed-out fixture could not exit before relocation")
+    stage = root / "signedout-relocation"
+    relative = Path("antigravity/home/.gemini/antigravity-cli")
+    alias = stage / relative / "cli.log"
+    check(alias.is_symlink(), "original agy did not produce an NTFS file shortcut")
+    raw = os.readlink(alias)
+    reference = Path(raw[4:] if raw.startswith(chr(92) * 2 + "?" + chr(92)) else raw)
+    target = reference if reference.is_absolute() else alias.parent / reference
+    check(target.parent == alias.parent / "log" and re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", target.name),
+          "unexpected fixture log path")
+    check(target.is_file() and not target.is_symlink() and target.stat().st_nlink == 1,
+          "fixture log must be an ordinary local file")
+    expected = hashlib.sha256(target.read_bytes()).hexdigest()
+    renamed = root / "已移動 portable profile"
+    stage.rename(renamed)
+    current = renamed / relative / "log" / target.name
+    previous_link = current.parent.parent / alias.name
+    check(previous_link.is_symlink() and previous_link.exists() != reference.is_absolute(),
+          "native shortcut did not retain its original format after folder move")
+    menu = runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))
+    home = renamed / "antigravity/home"
+    menu["drop_legacy_log_alias"](home)
+    menu["check_profile"](home)
+    check(not previous_link.is_symlink() and not stage.exists() and
+          hashlib.sha256(current.read_bytes()).hexdigest() == expected,
+          "moving the portable profile lost or changed its dated log")
+    check(not list(host.iterdir()), "relocation touched the synthetic host profile")
+    kind = "absolute and dangling" if reference.is_absolute() else "relative"
+    print(f"PASS pinned original agy created a {kind} log shortcut after folder move; "
+          "current profile passes its startup check and the dated log is unchanged", flush=True)
+
+
 def official_expired_log(root, host):
     env = fixture_environment(host)
     with Console(root, dict(env, AI_PUBLIC_AGY_BOOTSTRAP="inline"), codepage=936) as console:
@@ -1159,7 +1197,8 @@ if __name__ == "__main__":
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
-                          ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"]):
+                          ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
+                          ["--official-moved-log"]):
         official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -1170,6 +1209,8 @@ if __name__ == "__main__":
             if sys.argv[1:] == ["--official-portable-pair"]:
                 stage_real_codex(root)
                 official_pair(root, host)
+            elif sys.argv[1:] == ["--official-moved-log"]:
+                official_moved_log(root, host)
             elif sys.argv[1:] == ["--official-expired-log"]:
                 official_expired_log(root, host)
             elif sys.argv[1:] == ["--official-agy-login-origin"]:
