@@ -67,10 +67,10 @@ def geometry(win, native):
         os.close(fd)
 
 
-def owned(folder, case):
+def owned(folder, case, product=None):
     native = runpy.run_path(str(HERE.with_name("google-native-preauth-key-repaint.py")))
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
-    menu = runpy.run_path(str(REPO / "tool/antigravity/menu.py"))
+    menu = runpy.run_path(str(product or REPO / "tool/antigravity/menu.py"))
     out_fd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     key_fd = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     out, key = (c.c_void_p(msvcrt.get_osfhandle(fd)) for fd in (out_fd, key_fd))
@@ -96,6 +96,7 @@ def owned(folder, case):
 
             start = native["text_of"](native["snapshot"](out, win))
             before = geometry(win, native)
+            caller = menu["classic_console_buffer"]() if product else None
             dll.GetConsoleWindow.restype = c.c_void_p
             hwnd = dll.GetConsoleWindow()
             native["U"].IsWindowVisible.argtypes = (c.c_void_p,)
@@ -115,7 +116,10 @@ def owned(folder, case):
             # Only a visible classic console with demonstrable caller
             # scrollback and a now-window-sized buffer establishes a change.
             activated = bool(exit_status and visible_classic and before[1] > before[3] and after[:2] == after[2:])
-            if activated:
+            if product:
+                if exit_status and caller is not None and caller[1] > caller[3]:
+                    menu["classic_console_buffer"](leave_window_sized=True)
+            elif activated:
                 os.write(out_fd, LEAVE_ALT)
             time.sleep(.25)
             recovered = native["text_of"](native["snapshot"](out, win))
@@ -151,7 +155,7 @@ def owned(folder, case):
         os.close(key_fd)
 
 
-def main():
+def main(product=None):
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "owned Windows only")
     cases = ("cooperative-control", "abrupt-in-new-alt", "caller-alt-still-active", "abrupt-no-scrollback")
     win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
@@ -160,8 +164,10 @@ def main():
         for name in cases:
             folder = base / name
             folder.mkdir()
-            proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--owned", str(folder), name],
-                                  cwd=folder, env=win["fixture_environment"](folder),
+            argv = [sys.executable, "-I", "-B", "-X", "utf8", str(HERE), "--owned", str(folder), name]
+            if product:
+                argv.append(str(product))
+            proc = subprocess.run(argv, cwd=folder, env=win["fixture_environment"](folder),
                                   stdin=subprocess.DEVNULL, capture_output=True,
                                   creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=45)
             output = [x for x in proc.stdout.decode("utf-8", "replace").splitlines()
@@ -180,7 +186,7 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--render":
         raise SystemExit(renderer(Path(sys.argv[2]), sys.argv[3]))
-    if len(sys.argv) == 4 and sys.argv[1] == "--owned":
-        owned(Path(sys.argv[2]), sys.argv[3])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "--owned":
+        owned(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]) if len(sys.argv) == 5 else None)
     else:
-        main()
+        main(Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--product" else None)
