@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-color-does-not-reset-renderer-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-color-saved-renderer-owned-work-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-separate-color-renderer-qualification.py
             if ($LASTEXITCODE) { throw 'Windows Google color and saved renderer compatibility failed' }
             exit 0

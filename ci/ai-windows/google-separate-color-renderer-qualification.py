@@ -98,6 +98,7 @@ def main():
                                                       "proxy": "http://127.0.0.1:1080",
                                                       "mode": "", "screen": "always"}).encode("utf-8"))
         theme = fixture / "work/theme.fixture.json"
+        theme.parent.mkdir(parents=True, exist_ok=True)
         theme.write_bytes(b'\xef\xbb\xbf{ "colorScheme":"terminal" }\r\n')
         env = dict(helpers["fixture_environment"](host), AI_PUBLIC_AGY_COLOR_FILE="theme")
         start(fixture, env, helpers, "original_color_only", "unset")
