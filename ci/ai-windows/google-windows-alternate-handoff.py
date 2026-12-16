@@ -1,5 +1,6 @@
 """Classify active Windows buffers after a controlled renderer exits abruptly."""
 import ctypes as c
+from ctypes import wintypes as wt
 import json
 import msvcrt
 import os
