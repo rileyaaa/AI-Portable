@@ -863,6 +863,71 @@ def verify_mixed_reset(root, host):
           "explicit RESET preserves work and credentials, removes cache and restores skills", flush=True)
 
 
+def official_damaged_google_state(root, host):
+    # Only structurally invalid local files: no token, account, fake exchange,
+    # remote callback or secret to process. Other hosts are unavailable by proxy.
+    portable = root / "antigravity"
+    profile = portable / "home"
+    gemini = profile / ".gemini"
+    env = fixture_environment(host)
+    probe_env = {**env, "HOME": str(profile), "USERPROFILE": str(profile), "GEMINI_HOME": str(gemini),
+                 "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+                 "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1",
+                 "ALL_PROXY": "http://127.0.0.1:1", "NO_PROXY": "localhost,127.0.0.1,::1",
+                 "NO_COLOR": "1", "TERM": "dumb"}
+    for key, rel in (("APPDATA","roaming"),("LOCALAPPDATA","local"),("TEMP","tmp"),("TMP","tmp"),
+                     ("XDG_CACHE_HOME","cache"),("XDG_CONFIG_HOME","config"),("XDG_DATA_HOME","data"),
+                     ("XDG_STATE_HOME","state")):
+        path = portable / "probe" / rel
+        path.mkdir(parents=True, exist_ok=True)
+        probe_env[key] = str(path)
+    profile.mkdir(parents=True)
+    setup = profile / "menu.json"
+    prefs = b'{"model":"","effort":"","mode":"","proxy":"http://127.0.0.1:1","workspace":".","screen":"default"}'
+    setup.write_bytes(prefs)
+    origin = root / "cores/antigravity/agy.exe"
+    candidate_slots = (gemini / "antigravity-cli/antigravity-oauth-token", gemini / "jetski-standalone-oauth-token")
+    slots = [stem.with_name(stem.name + variant) for stem in candidate_slots
+             for variant in ("", "-unified", "-unified-session")]
+
+    def observe(label):
+        direct = subprocess.run([str(origin), "login", "--status"], cwd=root, env=probe_env,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        wrapped = subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat",
+                                  "--antigravity", "login", "--status"], cwd=root, env=env,
+                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+        raw = (direct.stdout + direct.stderr).lower()
+        failed = any(word in raw for word in (b"failed", b"could not", b"invalid", b"malformed",
+                                               b"unexpected end", b"permission denied", b"parse"))
+        signed_out = any(word in raw for word in (b"not logged in", b"not signed in", b"no credentials",
+                                                  b"not authenticated", b"logged out"))
+        check(not any(word in raw for word in (b"accounts.google.com/", b"oauth2.googleapis.com")),
+              "native status emitted an unexpected external login location")
+        view = wrapped.stdout + wrapped.stderr
+        warning = "无法确认 Google 登录状态".encode() in view
+        no_account = "尚未登录".encode() in view
+        print(f"Native {label}: exit={direct.returncode} error_words={failed} signed_out_words={signed_out}; "
+              f"BAT exit={wrapped.returncode} signed_out={no_account} unknown={warning}", flush=True)
+        check(direct.returncode != 0 and wrapped.returncode != 0, "an unauthenticated fixture must not be signed in")
+        return direct.returncode, raw, wrapped.returncode
+
+    blank = observe("fresh profile")
+    verify = {}
+    for path in slots:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        damaged = b"{truncated and deliberately invalid fixture data; never an authorization token"
+        path.write_bytes(damaged)
+        verify[path] = hashlib.sha256(damaged).digest()
+    malformed = observe("six ordinary malformed native account-file candidates")
+    preserved = sum(path.is_file() and hashlib.sha256(path.read_bytes()).digest() == checksum
+                    for path,checksum in verify.items())
+    check(preserved == len(verify) and setup.read_bytes() == prefs,
+          "signed-out detection modified or removed existing local files")
+    check(not list(host.iterdir()), "native state probe touched synthetic host")
+    print(f"PASS no false login state, no account-file writes across {preserved} malformed candidates; "
+          f"native observations identical={blank == malformed}; no true credential reuse or successful login tested", flush=True)
+
+
 def official_busy_google_window(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1802,7 +1867,8 @@ if __name__ == "__main__":
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
                           ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"],
-                          ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"]):
+                          ["--official-maintenance-skills"], ["--official-busy-google-window"], ["--official-codex-info"],
+                          ["--official-damaged-google-state"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection", "--official-codex-info")
@@ -1820,6 +1886,8 @@ if __name__ == "__main__":
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--official-damaged-google-state"]:
+                official_damaged_google_state(root, host)
             elif sys.argv[1:] == ["--official-busy-google-window"]:
                 official_busy_google_window(root, host)
             elif sys.argv[1:] == ["--official-maintenance-skills"]:
