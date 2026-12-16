@@ -95,7 +95,33 @@ def main():
                     print(f"DUAL_PROXY_DIAGNOSTIC phase={label} state={state}", flush=True)
                     return state
 
-                snapshot("before_opening_Google")
+                # The genuine Codex TUI writes one piece of its own startup
+                # metadata after its native banner. Establish a baseline only
+                # after it settles, before creating a Google console at all.
+                snapshot("first_native_banner")
+                stable = cfg.read_bytes()
+                repeats = 0
+                for _ in range(20):
+                    time.sleep(.25)
+                    current = cfg.read_bytes()
+                    repeats = repeats + 1 if current == stable else 0
+                    stable = current
+                    if repeats >= 4:
+                        break
+                check(repeats >= 4, "Codex never settled before any Google process was started")
+                settled = tomllib.loads(stable.decode("utf-8-sig"))
+                keys = {"model", "model_provider", "model_reasoning_effort", "sandbox_workspace_write",
+                        "shell_environment_policy", "features", "chatgpt_base_url", "model_providers"}
+                check(all(settled.get(k) == expected.get(k) for k in keys)
+                      and helpers["held"](codex_lock) and not helpers["held"](google_lock),
+                      "Codex changed its own network/model preferences before Google was opened")
+                change_names = [k for k in set(settled) | set(expected) if k not in keys
+                                and settled.get(k) != expected.get(k)]
+                print("DUAL_PROXY_DIAGNOSTIC autonomous_Codex_startup_metadata_changes="
+                      + str(len(change_names)) + "; Google process not started", flush=True)
+                original = stable
+                expected = settled
+                snapshot("settled_before_opening_Google")
                 with helpers["Console"](root, env, columns=512, codepage=936) as google:
                     google.need("AI Portable")
                     google.send("G")
