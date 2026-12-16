@@ -306,8 +306,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-provider-preference-v2')) {
-            python -I -B -X utf8 ci/ai-windows/google-native-provider-preference.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-provider-subcommands-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-provider-preference.py --short
             if ($LASTEXITCODE) { throw 'Owned Windows stale provider preference evidence was unavailable' }
             exit 0
           }

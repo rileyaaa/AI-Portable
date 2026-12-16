@@ -191,9 +191,57 @@ def main():
     print("RESULT=ORIGINAL_STALE_PROVIDER_PREFERENCE_ONLY; no credential entry, switch or exchange", flush=True)
 
 
+
+def short_controls():
+    win = runpy.run_path(str(HERE.with_name("public-launchers.py")))
+    auth = runpy.run_path(str(HERE.with_name("google-retry-rejected.py")))
+    trace = runpy.run_path(str(HERE.with_name("login-probe.py")))
+    override = ("--settings", '{"modelProvider":""}')
+    calls = (
+        ("login-base", ("login", "--no-browser")),
+        ("login-prefix-override", (*override, "login", "--no-browser")),
+        ("login-suffix-override", ("login", "--no-browser", *override)),
+        ("status-prefix-override", (*override, "login", "--status")),
+        ("models-prefix-override", (*override, "models")),
+    )
+    with tempfile.TemporaryDirectory(prefix="agy-owned-native-provider-subcommands-", dir=os.environ["RUNNER_TEMP"]) as d:
+        base = Path(d)
+        exe = base / "cores/antigravity/agy.exe"
+        exe.parent.mkdir(parents=True)
+        win["stage_official"](exe)
+        for label, args in calls:
+            folder = base / label
+            folder.mkdir()
+            env = side_environment(folder, win)
+            env.update(TERM="dumb", NO_COLOR="1", SSH_CONNECTION="127.0.0.1 49152 127.0.0.1 22")
+            file = Path(env["GEMINI_HOME"]) / "antigravity-cli/settings.json"
+            file.parent.mkdir()
+            file.write_bytes(NATIVE)
+            try:
+                native = subprocess.run([str(exe), *args], cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                                        capture_output=True, timeout=16)
+                raw = native.stdout + native.stderr
+                rc = native.returncode
+            except subprocess.TimeoutExpired as exp:
+                raw = (exp.stdout or b"") + (exp.stderr or b"")
+                rc = "timeout"
+            lower = raw.lower()
+            choices = {"code": rc, "manual_url_generated": auth["challenge_metadata"](raw, trace) is not None,
+                       "reports_missing_key": b"gemini_api_key" in lower,
+                       "reports_flag_parser_error": any(x in lower for x in (b"unknown flag", b"unknown option",
+                                                                             b"flag provided but not defined")),
+                       "reports_signed_out": any(x in lower for x in (b"not signed", b"not logged", b"run agy login")),
+                       "native_file_unchanged": file.read_bytes() == NATIVE}
+            check(not list(file.parent.rglob("*oauth-token*")), "no OAuth slot expected without credential input")
+            print(f"AGY_PROVIDER_SHORT case={label} " + json.dumps(choices, sort_keys=True), flush=True)
+    print("RESULT=OWNED_STALE_PROVIDER_NATIVE_SUBCOMMANDS; no entered key or authorization", flush=True)
+
+
 if __name__ == "__main__":
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "owned Windows runner only")
     if len(sys.argv) == 5 and sys.argv[1] == "--owned":
         native_console(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
+    elif sys.argv[1:] == ["--short"]:
+        short_controls()
     else:
         main()
