@@ -1340,6 +1340,8 @@ class Session:
         if menu_key(entry) == "q":
             return
         name = entry or "."
+        # Do not create a directory for a choice made against stale settings.
+        self.require_current_preferences()
         destination = project(self.base, name, create=True)
         self.save(replace(self.prefs, workspace=name))
         self.work = destination
@@ -1499,7 +1501,7 @@ class Session:
             except OSError:
                 say("系统调用失败，请检查便携包后重试。")
 
-    def save(self, prefs):
+    def require_current_preferences(self):
         # The wrapper lock excludes another launcher, not an editor changing
         # the file while we wait for a menu choice. Do not overwrite fields
         # from a newer snapshot that the user did not see when choosing.
@@ -1510,6 +1512,9 @@ class Session:
         if current != self._prefs_seen:
             raise PortableError("Google 设置文件已在外部变更，本次未保存。"
                                 "请返回 AI 选择菜单，再重新按 G 修改。[AGY-PREFS-CHANGED]")
+
+    def save(self, prefs):
+        self.require_current_preferences()
         prefs.save(self.config)
         self.prefs = prefs
         self.saved = True
