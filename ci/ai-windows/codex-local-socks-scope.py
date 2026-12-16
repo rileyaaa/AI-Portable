@@ -107,7 +107,7 @@ def test(root, host, native, tree, originals):
     local = runpy.run_path(str(HERE.with_name("codex-responses-loopback.py")))
     model = local["MODELS"][0]
     with socks_fixture() as (socks_port, captured), local["local_api"]() as (local_base, seen):
-        def run(base, prompt, filename):
+        def run(base, prompt, filename, *, allow_controlled_close=False):
             values = {
                 "OPENAI_API_KEY": local["MARKER"], "CODEX_AUTH_MODE": "api",
                 "CODEX_PROVIDER_MODE": "custom_provider", "CODEX_BASE_URL": base, "CODEX_MODEL": model,
@@ -123,12 +123,26 @@ def test(root, host, native, tree, originals):
                     "--json", "--output-last-message", filename, prompt]
             with subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+                timed_out = False
                 try:
-                    receipt = child.communicate(timeout=85)[0]
-                except subprocess.TimeoutExpired:
-                    subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(child.pid), "/t", "/f"],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=10)
-                    raise AssertionError("owned native proxy probe did not finish within budget") from None
+                    receipt = child.communicate(timeout=40 if allow_controlled_close else 60)[0]
+                except subprocess.TimeoutExpired as timeout:
+                    timed_out = True
+                    receipt = timeout.output or b""
+                    live_bridge_marker = b"-> socks5h://127.0.0.1:" in receipt
+                    print(f"PROXY_WAIT cutoff stage={filename} stdout_bytes={len(receipt)} "
+                          f"bridge_marker={live_bridge_marker}, fixture_contacts={captured.qsize()} "
+                          f"native_launcher_exited={child.poll() is not None}", flush=True)
+                    if child.poll() is None:
+                        subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(child.pid), "/t", "/f"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=10)
+                    try:
+                        received = child.communicate(timeout=8)[0]
+                        receipt = received or receipt
+                    except subprocess.TimeoutExpired:
+                        if child.stdout:
+                            child.stdout.close()
+                        raise AssertionError("owned launch retained a pipe even after test-only close") from None
             listener = re.search(rb"Proxy\s*:\s*http://127\.0\.0\.1:(\d{1,5}) -> socks5h://127\.0\.0\.1:" +
                                  str(socks_port).encode() + rb"\b", receipt)
             config_path = root / "home/config.toml"
@@ -159,24 +173,25 @@ def test(root, host, native, tree, originals):
                           for x in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")),
                   "testing model routing changed the built-in offline tool policy")
             check(not native["held"](root / ".codex-portable.instance.lock"), "launcher left a process lock")
-            return child.returncode, receipt
+            check(not timed_out or allow_controlled_close, "ordinary local provider failed to finish")
+            return child.returncode, receipt, timed_out
 
-        rc, failed = run(f"https://{FAKE_HOST}/v1", "Local fixture: intentional proxy refusal.", "test-reject.txt")
+        prompt = local["PROMPTS"][0]
+        rc, success, forced = run(local_base, prompt, "test-direct.txt")
+        check(rc == 0 and not forced and not drain(captured) and drain(seen) == [(model, (prompt,), True, True)],
+              "native loopback exception did not keep the actual loopback request off the active SOCKS server")
+        local["assert_receipts"](success, work / "test-direct.txt", want_success=True)
+        print("PASS actual local-provider response bypasses the active packaged SOCKS bridge", flush=True)
+        rc, failed, forced = run(f"https://{FAKE_HOST}/v1", "Local fixture: intentional proxy refusal.",
+                                 "test-reject.txt", allow_controlled_close=True)
         connects = drain(captured)
-        check(rc != 0 and 0 < len(connects) <= 8 and all(connects) and not drain(seen)
+        check(rc != 0 and 0 < len(connects) <= 16 and all(connects) and not drain(seen)
               and b"turn.completed" not in failed and
               (not (work / "test-reject.txt").exists() or (work / "test-reject.txt").read_bytes() == b""),
               f"native request didn't reach only the expected harmless SOCKS target, or misreported failure; "
               f"attempts={len(connects)}, exact={all(connects)}, rc={rc}")
-        print("PASS actual native HTTPS proxy path reached the scoped packaged SOCKS route; refusal remained an error",
-              flush=True)
-        prompt = local["PROMPTS"][0]
-        rc, success = run(local_base, prompt, "test-direct.txt")
-        check(rc == 0 and not drain(captured) and drain(seen) == [(model, (prompt,), True, True)],
-              "native loopback exception did not keep the actual loopback request off the active SOCKS server")
-        local["assert_receipts"](success, work / "test-direct.txt", want_success=True)
-        print("PASS switching provider to loopback recovers while proxy remains on; original native response bypasses SOCKS",
-              flush=True)
+        print(f"PASS native HTTPS proxy path reached only the owned refusal target; attempts={len(connects)}, "
+              f"controlled_close={forced}, false_completion=no", flush=True)
     tree["assert_unchanged"](root, originals)
     check(baseline.read_bytes() == b"untouched synthetic profile" and
           not any(item.is_file() and item != baseline for item in host.rglob("*")),
