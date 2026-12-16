@@ -263,6 +263,7 @@ jobs:
             /ci/ai-windows/codex-native-resume.py
             /ci/ai-windows/codex-native-fork.py
             /ci/ai-windows/codex-native-archive.py
+            /ci/ai-windows/codex-native-stream-abort.py
             /ci/ai-windows/codex-native-images.py
             /ci/ai-windows/codex-native-structured.py
             /ci/ai-windows/codex-resume-after-move.py
@@ -354,6 +355,13 @@ jobs:
             if ($LASTEXITCODE) { throw 'Original Windows Codex image attachment test failed' }
             exit 0
           }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-aborted-stream-v1')) {
+            python -I -B -X utf8 ci/ai-windows/codex-native-stream-abort.py
+            if ($LASTEXITCODE) { throw 'Native Codex resumed-stream recovery failed on Windows' }
+            exit 0
+          }
+
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-archive-reopen-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-native-archive.py
