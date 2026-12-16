@@ -243,6 +243,24 @@ class GoogleMenuTest(unittest.TestCase):
                 self.assertEqual(retry.call_count, 0 if result == 130 else 1)
                 native.assert_called_once_with(["login", "--no-browser"], timeout=menu.LOGIN_SECONDS)
 
+    def test_plain_manual_relay_keeps_utf8_and_exit_code(self):
+        target = io.StringIO()
+        source = ("import os, sys, time; "
+                  "assert os.environ['TERM']=='dumb' and os.environ['NO_COLOR']=='1'; "
+                  "text=bytes.fromhex('e4b8ad'); os.write(1,text[:2]); time.sleep(.06); "
+                  "os.write(1,text[2:]+b'\\r'); time.sleep(.06); "
+                  "os.write(2,b'\\nfixed signed-out prompt'); sys.exit(7)")
+        rc = menu.relay_manual_console([sys.executable, "-I", "-c", source],
+                                       cwd=self.work, env=dict(os.environ), timeout=5, stream=target)
+        self.assertEqual(rc, 7)
+        self.assertEqual(target.getvalue(), "中\nfixed signed-out prompt")
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_plain_manual_relay_has_same_cancel_deadline(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            menu.relay_manual_console([sys.executable, "-I", "-c", "import time; time.sleep(16)"],
+                                      cwd=self.work, env=dict(os.environ), timeout=.13, stream=io.StringIO())
+
     def test_pref_change_during_auth_cannot_launch_with_stale_config(self):
         self.session.save(menu.Preferences())
         def auth(_):

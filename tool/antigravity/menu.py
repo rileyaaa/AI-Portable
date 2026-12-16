@@ -1,4 +1,5 @@
 """Portable menu for the pinned Google Antigravity CLI. Credentials belong to agy."""
+import codecs
 import contextlib
 import ctypes
 import hashlib
@@ -10,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
@@ -266,6 +268,54 @@ def hidden_input():
     finally:
         if not kernel.SetConsoleMode(handle, mode.value):
             raise PortableError("无法恢复输入模式，请重新打开启动器。[AGY-RESTORE]")
+
+
+def relay_manual_console(command, *, cwd, env, timeout, stream=None):
+    """Print the pinned CLI's plain sign-in output without intercepting stdin."""
+    stream = sys.stdout if stream is None else stream
+    # The original interactive renderer can drop a URL fragment at narrower
+    # Windows widths. Ask only the short login subprocess for plain output.
+    # stdin still belongs to the real console: the wrapper never reads codes.
+    plain = dict(env, TERM="dumb", NO_COLOR="1")
+    with subprocess.Popen(command, cwd=cwd, env=plain, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, shell=False) as proc:
+        broken = []
+
+        def relay():
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            pending = ""
+
+            def write(text, final=False):
+                nonlocal pending
+                text = pending + text
+                pending = ""
+                if not final and text.endswith("\r"):
+                    pending, text = "\r", text[:-1]
+                if text:
+                    # Python's Windows text writer inserts CR for newlines.
+                    # Normalize CRLF even when requests split a UTF-8 chunk.
+                    stream.write(text.replace("\r\n", "\n"))
+                    stream.flush()
+
+            try:
+                while chunk := proc.stdout.read1(4096):
+                    write(decoder.decode(chunk))
+                write(decoder.decode(b"", final=True), final=True)
+            except (OSError, ValueError):
+                broken.append(True)
+
+        pump = threading.Thread(target=relay, name="agy-manual-stdout", daemon=True)
+        pump.start()
+        try:
+            rc = proc.wait(timeout=timeout)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+            pump.join(timeout=5)
+        if broken or pump.is_alive():
+            raise PortableError("无法完整显示 Google 登录提示，请重新打开便携窗口。[AGY-AUTH-DISPLAY]")
+        return rc
 
 
 def local_path(base, relative):
@@ -673,6 +723,8 @@ class Session:
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
         args = isolated_log_args(args, self.root / "antigravity", env)
+        if args == ["login", "--no-browser"] and not quiet and interactive_console():
+            return relay_manual_console([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout)
         return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
                               shell=False, **kwargs).returncode
 
