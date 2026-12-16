@@ -20,6 +20,27 @@ def identity(raw):
     return {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
+def checked_candidate(raw, check):
+    pending = raw
+    for before, after in json.loads(PATCH):
+        needle = before.encode()
+        check(pending.count(needle) == 1, "candidate patch expected exactly one source match")
+        pending = pending.replace(needle, after.encode(), 1)
+    pins = json.loads(PINS)
+    blob = hashlib.sha1(f"blob {len(pending)}\0".encode("ascii") + pending).hexdigest()
+    check(identity(pending)["sha256"] == pins["sha256"] and blob == pins["blob"],
+          "candidate source hashes changed")
+    return pending
+
+
+def run_unit_fixture(root, repo):
+    unittest_file = root / "tests/test_antigravity_menu.py"
+    unittest_file.parent.mkdir()
+    shutil.copyfile(repo / "tests/test_antigravity_menu.py", unittest_file)
+    subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(unittest_file)],
+                   cwd=root, stdin=subprocess.DEVNULL, check=True, timeout=80)
+
+
 def main():
     native = runpy.run_path(str(HERE.with_name("google-preferences-concurrent-edit.py")))
     check = native["check"]
@@ -28,6 +49,16 @@ def main():
     helper = runpy.run_path(str(HERE.with_name("public-launchers.py")))
     repo = HERE.parents[2]
     packer = runpy.run_path(str(repo / "tool/package-release.py"))
+    if sys.argv[1:] == ["--unit-only"]:
+        original = stage["public_source"](MEMBER, "a26cb39c5e9c761818f29d995068b6eda0561ba2")
+        with tempfile.TemporaryDirectory(prefix="agy-staged-unit-candidate-", dir=os.environ["RUNNER_TEMP"]) as tmp:
+            root = Path(tmp).resolve()
+            dest = root / MEMBER
+            dest.parent.mkdir(parents=True)
+            dest.write_bytes(checked_candidate(original, check))
+            run_unit_fixture(root, repo)
+        print("PASS corrected unit fixtures with the byte-identical Windows-qualified preference candidate", flush=True)
+        return
     template = stage["public_source"](CLEANER, stage["TEMPLATE_BLOB"])
     with tempfile.TemporaryDirectory(prefix="ai-agy-preference-write-proof-", dir=os.environ["RUNNER_TEMP"]) as tmp:
         parent = Path(tmp).resolve()
@@ -46,14 +77,8 @@ def main():
         path = root / MEMBER
         pending = path.read_bytes()
         check(identity(pending) == installed[MEMBER], "baseline product bytes changed")
-        for left, right in json.loads(PATCH):
-            current = left.encode()
-            check(pending.count(current) == 1, "candidate patch expected exactly one source match")
-            pending = pending.replace(current, right.encode(), 1)
+        pending = checked_candidate(pending, check)
         sealed = identity(pending)
-        blob = hashlib.sha1(f"blob {len(pending)}\0".encode("ascii") + pending).hexdigest()
-        pins = json.loads(PINS)
-        check(sealed["sha256"] == pins["sha256"] and blob == pins["blob"], "candidate source hashes changed")
         path.write_bytes(pending)
         installed[MEMBER] = sealed
 
@@ -66,11 +91,7 @@ def main():
         print(f"PREF_WRITE_PINS owner={owner_pin(installed)} tree={packer['owner_inventory'](installed)} "
               f"cleaner={installed[CLEANER]['sha256']}", flush=True)
         native["verify"](root, host, helper)
-        unittest_file = root / "tests/test_antigravity_menu.py"
-        unittest_file.parent.mkdir()
-        shutil.copyfile(repo / "tests/test_antigravity_menu.py", unittest_file)
-        subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(unittest_file)],
-                       cwd=root, stdin=subprocess.DEVNULL, check=True, timeout=80)
+        run_unit_fixture(root, repo)
         stage["assert_unchanged"](root, installed)
         print("PASS exact proposed Google G write behavior; Windows package source matched, no artifact published", flush=True)
 

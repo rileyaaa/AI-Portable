@@ -73,14 +73,16 @@ class GoogleMenuTest(unittest.TestCase):
         call_cli.assert_called_once_with(["login", "--status"], quiet=True, timeout=menu.STATUS_SECONDS)
 
     def test_execution_mode_enter_preserves_selected_mode_until_explicit_reset(self):
-        self.session.native = Mock(return_value=0)
         for mode in ("plan", "accept-edits", "auto", ""):
             with self.subTest(mode=mode):
                 prefs = menu.Preferences(mode=mode, proxy="http://127.0.0.1:1080", screen="default")
                 # Distinct original formatting detects unnecessary writes.
                 original = json.dumps(menu.asdict(prefs)).encode()
                 self.session.config.write_bytes(original)
-                self.session.prefs, self.session.saved = prefs, True
+                # Model a new G window reading its real saved snapshot, not a
+                # different writer changing the file during the current G menu.
+                self.session = menu.Session(self.root, self.home, self.work)
+                self.session.native = Mock(return_value=0)
                 for answer in ("", "0"):
                     with patch("builtins.input", side_effect=["3", answer, "0"]):
                         self.assertEqual(self.session.guided(settings=True), menu.BACK)
@@ -92,6 +94,21 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.guided(settings=True), menu.BACK)
         self.assertEqual(menu.Preferences.read(self.session.config), prefs)
         self.session.native.assert_not_called()
+
+    def test_google_settings_save_does_not_overwrite_newer_saved_profile(self):
+        self.session.save(menu.Preferences())
+        older = self.session.prefs
+        updated = menu.Preferences(screen="default", mode="plan")
+        updated.save(self.session.config)
+        recent = self.session.config.read_bytes()
+        with self.assertRaisesRegex(menu.PortableError, "AGY-PREFS-CHANGED"):
+            self.session.save(menu.replace(older, proxy="http://127.0.0.1:1080"))
+        self.assertEqual(self.session.config.read_bytes(), recent)
+        self.assertEqual(self.session.prefs, older)
+        reopened = menu.Session(self.root, self.home, self.work)
+        selected = menu.replace(reopened.prefs, proxy="http://127.0.0.1:1080")
+        reopened.save(selected)
+        self.assertEqual(menu.Preferences.read(reopened.config), menu.replace(updated, proxy=selected.proxy))
 
     def test_execution_mode_enter_explicitly_saves_first_run_defaults(self):
         self.assertFalse(self.session.config.exists())
