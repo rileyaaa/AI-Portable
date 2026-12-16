@@ -3,6 +3,7 @@ from contextlib import closing
 import os
 from pathlib import Path
 import runpy
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -118,6 +119,8 @@ def main():
         host.mkdir()
         native["fixture"](root, host, official=False)
         native["stage_real_codex"](root)
+        resolver = "tool/codex-resolve-resume-title.py"
+        shutil.copyfile(HERE.parents[2] / resolver, root / resolver)
         verify(root, host, native, wire, timeline, cases)
 
 

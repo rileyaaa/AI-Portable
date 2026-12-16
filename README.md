@@ -137,6 +137,8 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 .\启动AI.bat --antigravity --version
 ```
 
+要按完整的本机会话名称续聊，可用 `启动AI.bat --codex exec resume "会话名称" "继续的内容"`。名称写错、重名或便携索引无法确认时会停止，不会另开会话或发送提示；可改用准确的会话 UUID。命令默认限当前工作区，显式加 `--all` 才查其他工作区。
+
 #### 用标准输入传入长提示，并保存 JSON
 
 在便携包根目录打开 CMD。把 UTF-8 提示与 JSON Schema 分别放在 `work\prompt.txt`、`work\schema.json`，然后运行：

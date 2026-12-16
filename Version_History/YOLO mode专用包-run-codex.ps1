@@ -2482,6 +2482,69 @@ function Invoke-CodexChildInteractive {
     return (Invoke-PortableProcess -StartInfo $psi -PackageRoot $Root -TimeoutMs 0).ExitCode
 }
 
+function Get-PortableNamedResumeSelector {
+    param([string[]]$Arguments)
+    if ($Arguments.Count -lt 3 -or $Arguments[0] -cnotin @('exec','e')) { return }
+    $sawResume = $false
+    $anyWorkspace = $false
+    $options = $true
+    $position = -1
+    for ($i = 1; $i -lt $Arguments.Count; $i++) {
+        $value = $Arguments[$i]
+        if ($options -and $value -ceq '--') { $options = $false; continue }
+        if ($options -and $value.StartsWith('-')) {
+            if ($value -cin @('--last','-h','--help','-V','--version')) { return }
+            if ($sawResume -and $value -ceq '--all') { $anyWorkspace = $true; continue }
+            if ($value -cin @('-m','--model','-o','--output-last-message','--output-schema',
+                              '-i','--image','--color','--thread-source','--cloud-env','--cyber-access-program')) { $i++ }
+            continue
+        }
+        if (!$sawResume) {
+            if ($value -cne 'resume') { return }
+            $sawResume = $true
+            continue
+        }
+        if ($position -lt 0) { $position = $i }
+    }
+    if ($position -lt 0) { return }
+    $sessionId = [Guid]::Empty
+    if ([Guid]::TryParseExact($Arguments[$position], 'D', [ref]$sessionId)) { return }
+    return [pscustomobject]@{ Position = $position; Scope = $(if ($anyWorkspace) { 'all' } else { 'workspace' }) }
+}
+
+$resumeTitle = Get-PortableNamedResumeSelector -Arguments @($CodexLaunchArgs)
+if ($null -ne $resumeTitle) {
+    try {
+        $resolver = Join-Path $Root 'tool\codex-resolve-resume-title.py'
+        $runnerPython = Join-Path $Root 'tool\python\python.exe'
+        Assert-PortableRegularInputFile 'local resume title resolver' $resolver
+        Assert-PortableRegularInputFile 'local resume title Python' $runnerPython
+        if ((Get-FileHash -LiteralPath $resolver -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f770a66ece4dd21c18bf83a44f0392f526fdf628ea2ccd62660e14d8e3a14a9d') {
+            throw 'Unexpected local title resolver.'
+        }
+        $argsForLookup = @('-I','-B','-X','utf8',$resolver,$resumeTitle.Scope,$CodexLaunchArgs[$resumeTitle.Position])
+        $lookup = New-CodexChildStartInfo -LaunchArgs $argsForLookup -RedirectOutput
+        $lookup.FileName = $runnerPython
+        foreach ($key in @($lookup.EnvironmentVariables.Keys)) {
+            if ($key -notin @('SYSTEMROOT','WINDIR','SystemDrive','ComSpec','PATH','TEMP','TMP')) {
+                $lookup.EnvironmentVariables.Remove($key)
+            }
+        }
+        Import-CodexProcessSupervisor
+        $match = Invoke-PortableProcess -StartInfo $lookup -PackageRoot $Root -TimeoutMs 15000 -MaxOutputChars 512
+        $confirmed = [Guid]::Empty
+        if ($match.ExitCode -ne 0 -or ![Guid]::TryParseExact($match.StdOut.Trim(), 'D', [ref]$confirmed)) {
+            throw 'No unique local session.'
+        }
+        # Native Codex can silently start a new task on a missing title.
+        # A verified UUID keeps its normal resume operation or fails explicitly.
+        $CodexLaunchArgs[$resumeTitle.Position] = $confirmed.ToString('D')
+    } catch {
+        Write-Host '未续聊：找不到唯一、可用的现有会话名称。请核对完整名称，或改用会话 UUID；没有发送提示或新建会话。[CODEX-RESUME-TITLE]' -ForegroundColor Yellow
+        exit 2
+    }
+}
+
 # The exact standalone flag runs the locked bundled command without building a
 # session configuration or starting a provider. Combined forms follow normal guards.
 if ($StandaloneCodexInfoArg) {

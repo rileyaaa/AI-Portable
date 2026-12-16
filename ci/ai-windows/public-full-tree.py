@@ -23,8 +23,8 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "5dd9a66b913204b384083f9803145a3f9e35862f0d48e7bd76d277204e44d51c"
-CLEANER_SHA256 = "4329da2dfca271019baefefb1a264c6deab79eaf05df9181bd0dea4f3202cca1"
+TREE_SHA256 = "e095027640eae56ddead9bedc783b61e1297ed7c05b37546d1f66479dda1b753"
+CLEANER_SHA256 = "b6b9a30599338038b7a5c6dcb9ebe2f777fc13f09dbec45ae3333d1e4f369cfa"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
@@ -35,7 +35,7 @@ OVERLAY = {
     "login-json.ps1": ("login-json.ps1", "f26c4c63297605049178b86b2172538fe1788c90"),
     "run-ai.ps1": ("run-ai.ps1", "df3bfb4b5e93cd21b8f54f41831678f18cdb4688"),
     "run-antigravity.ps1": ("run-antigravity.ps1", "3b0484a5122d4097403681c47d333dc5343ce083"),
-    "run-codex.ps1": ("run-codex.ps1", "ffd29cd52ddc2404aab183056c912751f03682ac"),
+    "run-codex.ps1": ("run-codex.ps1", "0fd61622fbb1c165d210af74f7dc0aef72dcb971"),
     "tool/antigravity-skills.py": ("tool/antigravity-skills.py", "914e67372a6eb9c9f34db48cb6c9e3649139658b"),
     "tool/antigravity/menu.py": ("tool/antigravity/menu.py", "f7304ef1bb027216dcfe58a0bcf91ea52d71843c"),
     "tool/antigravity-core.ps1": ("tool/antigravity-core.ps1", "9f03202d031a4f9e21d295711da5ef4915e3c547"),
@@ -44,7 +44,10 @@ OVERLAY = {
     "home/skills/browser-debug/SKILL.md": ("home/skills/browser-debug/SKILL.md", "32f234f1c5a38f529c8339ad54f19bbc265a2ea0"),
 }
 # Source-authored members added after the original, older public RC.
-NEW_OVERLAY = {"tool/codex-repair-resume.py": ("tool/codex-repair-resume.py", "1ab861d21f1fab1889a6e72401f837189f6bd0d6")}
+NEW_OVERLAY = {
+    "tool/codex-repair-resume.py": ("tool/codex-repair-resume.py", "1ab861d21f1fab1889a6e72401f837189f6bd0d6"),
+    "tool/codex-resolve-resume-title.py": ("tool/codex-resolve-resume-title.py", "b5c667c6787e76838ec1c06d0ce8375d2c5764af"),
+}
 
 
 def check(ok, label):
