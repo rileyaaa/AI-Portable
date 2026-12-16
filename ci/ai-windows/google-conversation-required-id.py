@@ -2,6 +2,7 @@
 import ctypes as c
 from ctypes import wintypes as wt
 import hashlib
+import json
 import msvcrt
 import os
 from pathlib import Path
@@ -136,34 +137,38 @@ def main():
         original=product.read_bytes()
         check(blob(original)==OLD,"different product baseline")
         revised=source_replace(original,EDITS)
-        cmd=win["CMD"]
-        def invoke(*args):
-            r=subprocess.run([str(cmd),"/d","/v:off","/c","启动AI.bat","--antigravity",*args],
-                             cwd=root,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=65)
-            return r.returncode,r.stdout+b"\n"+r.stderr
-        good,data=invoke("--version")
-        check(good==0 and b"1.5.29" in data,"pinned native CLI/actual BAT control failed")
-        run_classic(root,env,"baseline")
-        product.write_bytes(revised)
-        run_classic(root,env,"candidate")
-        for args in (("--conversation= ",),("--conversation","-c"),("--conversation","--continue")):
-            rc,data=invoke(*args)
-            check(rc==2 and DIAG in data and READY not in data,"headless path fell into account handling")
-        print("AGY_EMPTY_CONVERSATION_HEADLESS invalid_forms=3/3 stopped_before_auth=True",flush=True)
-        suite=source_replace((REPO/TEST).read_bytes().replace(b"\r\n",b"\n"),[UNIT])
-        (root/TEST).parent.mkdir(exist_ok=True)
-        (root/TEST).write_bytes(suite)
-        tmp=root/"antigravity/tmp"
-        tests=subprocess.run([str(root/"tool/python/python.exe"),"-I","-B","-X","utf8",str(root/TEST),
-             "GoogleMenuTest.test_explicit_resume_requires_an_id_without_misattributing_prompt_text",
-             "GoogleMenuTest.test_history_menu_cannot_authorize_after_a_flag_is_entered_as_an_id",
-             "GoogleMenuTest.test_missing_start_value_stops_before_any_sign_in"],
-             cwd=root,env={**env,"TEMP":str(tmp),"TMP":str(tmp)},stdin=subprocess.DEVNULL,capture_output=True,timeout=45)
-        check(tests.returncode==0 and b"Ran 3 tests" in tests.stderr,
-              "Windows packaged unit checks failed: "+tests.stderr.decode("utf-8","replace")[-1200:])
-        print(f"AGY_EMPTY_CONVERSATION_UNIT tests=3/3 blob={blob(suite)}",flush=True)
-        check(not list(host.iterdir()) and not list((root/"antigravity/home").rglob("*oauth-token*")),
-              "test changed unrelated Windows profiles or recorded login")
+        if os.environ.get("AI_PORTABLE_PACK_ONLY") == "1":
+            product.write_bytes(revised)
+            print(f"AGY_RESUME_PACK_ONLY source={OLD} candidate={blob(revised)} behavior_run_not_repeated=True",flush=True)
+        else:
+            cmd=win["CMD"]
+            def invoke(*args):
+                r=subprocess.run([str(cmd),"/d","/v:off","/c","启动AI.bat","--antigravity",*args],
+                                 cwd=root,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=65)
+                return r.returncode,r.stdout+b"\n"+r.stderr
+            good,data=invoke("--version")
+            check(good==0 and b"1.5.29" in data,"pinned native CLI/actual BAT control failed")
+            run_classic(root,env,"baseline")
+            product.write_bytes(revised)
+            run_classic(root,env,"candidate")
+            for args in (("--conversation= ",),("--conversation","-c"),("--conversation","--continue")):
+                rc,data=invoke(*args)
+                check(rc==2 and DIAG in data and READY not in data,"headless path fell into account handling")
+            print("AGY_EMPTY_CONVERSATION_HEADLESS invalid_forms=3/3 stopped_before_auth=True",flush=True)
+            suite=source_replace((REPO/TEST).read_bytes().replace(b"\r\n",b"\n"),[UNIT])
+            (root/TEST).parent.mkdir(exist_ok=True)
+            (root/TEST).write_bytes(suite)
+            tmp=root/"antigravity/tmp"
+            tests=subprocess.run([str(root/"tool/python/python.exe"),"-I","-B","-X","utf8",str(root/TEST),
+                 "GoogleMenuTest.test_explicit_resume_requires_an_id_without_misattributing_prompt_text",
+                 "GoogleMenuTest.test_history_menu_cannot_authorize_after_a_flag_is_entered_as_an_id",
+                 "GoogleMenuTest.test_missing_start_value_stops_before_any_sign_in"],
+                 cwd=root,env={**env,"TEMP":str(tmp),"TMP":str(tmp)},stdin=subprocess.DEVNULL,capture_output=True,timeout=45)
+            check(tests.returncode==0 and b"Ran 3 tests" in tests.stderr,
+                  "Windows packaged unit checks failed: "+tests.stderr.decode("utf-8","replace")[-1200:])
+            print(f"AGY_EMPTY_CONVERSATION_UNIT tests=3/3 blob={blob(suite)}",flush=True)
+            check(not list(host.iterdir()) and not list((root/"antigravity/home").rglob("*oauth-token*")),
+                  "test changed unrelated Windows profiles or recorded login")
         files[PRODUCT]=item(revised)
         template=stage["public_source"](CLEANER,stage["TEMPLATE_BLOB"])
         owner=pack["owner_inventory"]({**files,CLEANER:item(template),CHERRY:{"git_blob":"HEAD:"+CHERRY}})

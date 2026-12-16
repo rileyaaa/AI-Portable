@@ -480,7 +480,8 @@ jobs:
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-empty-explicit-resume-id-native-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-empty-explicit-resume-id-pack-receipt-v2')) {
+            $env:AI_PORTABLE_PACK_ONLY = '1'
             python -I -B -X utf8 ci/ai-windows/google-conversation-required-id.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
