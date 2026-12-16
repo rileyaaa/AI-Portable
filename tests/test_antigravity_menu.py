@@ -259,6 +259,19 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.guided(settings=True), menu.BACK)
         self.assertEqual(menu.Preferences.read(self.session.config), menu.replace(prefs, model="demo-low"))
 
+    def test_resolve_old_model_and_effort_only_to_an_advertised_variant(self):
+        listing = menu.model_groups(
+            "demo-low  Demo (Low)\n"
+            "demo-high  Demo (High)\n"
+            "demo-xhigh  Demo (Extra High)\n"
+            "another-high  Another (Default)")
+        for model, effort, expected in (
+                ("demo", "high", "demo-high"), ("demo", "xhigh", "demo-xhigh"),
+                ("demo-high", "", "demo-high"), ("demo-high", "low", ""),
+                ("demo", "medium", ""), ("another", "high", ""), ("", "high", "")):
+            with self.subTest(model=model, effort=effort):
+                self.assertEqual(menu.confirmed_model_slug(menu.Preferences(model, effort), listing), expected)
+
     def test_model_failure_or_legacy_conflict_never_replays_broken_arguments(self):
         for reply in (Mock(returncode=1, stdout=b"private details"),
                       Mock(returncode=0, stdout=b"invalid\xff"),

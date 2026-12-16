@@ -276,6 +276,21 @@ def model_groups(output):
     return groups
 
 
+def confirmed_model_slug(prefs, groups):
+    if any(prefs.model == slug and (not prefs.effort or prefs.effort == level)
+           for variants in groups.values() for level, slug in variants.items()):
+        return prefs.model
+    # Old settings could save the base model and thinking level separately.
+    # Use only a matching slug actually advertised at that level, not a
+    # constructed ID or a different level on an already qualified model.
+    if prefs.model and prefs.effort:
+        matches = {variants[prefs.effort] for (base, _), variants in groups.items()
+                   if base == prefs.model and prefs.effort in variants}
+        if len(matches) == 1:
+            return matches.pop()
+    return ""
+
+
 @contextlib.contextmanager
 def console_modes(kernel, handles):
     """Go's native TUI needs UTF-8 and VT; -X utf8 covers Python, not its children."""
@@ -1135,8 +1150,8 @@ class Session:
         levels = [key for key in EFFORTS if key in variants]
         labels = {"": "官方默认", "none": "关闭", "low": "较快", "medium": "中等",
                   "high": "高", "xhigh": "很高", "max": "最高"}
-        default = next((i for i, level in enumerate(levels, 1) if variants[level] == self.prefs.model
-                        and (not self.prefs.effort or self.prefs.effort == level)), 1)
+        saved_model = confirmed_model_slug(self.prefs, groups)
+        default = next((i for i, level in enumerate(levels, 1) if variants[level] == saved_model), 1)
         effort = numbered("思考强度（" + names[selected - 1] + "）",
                           [labels[key] + (f" ({key})" if key else "") for key in levels], default=default)
         # Pass only the advertised slug: pairing a qualified slug with another
@@ -1176,11 +1191,10 @@ class Session:
             # Old versions let users type arbitrary names/effort pairs. Never
             # replay one blindly after a restart, plan change or account switch.
             available = self.available_models()
-            confirmed = any(prefs.model == slug and (not prefs.effort or prefs.effort == level)
-                            for variants in available.values() for level, slug in variants.items())
-            if not confirmed:
+            model = confirmed_model_slug(prefs, available)
+            if not model:
                 say("未能确认原模型及思考强度，本次沿用 Google 设置。可用 /model 选择。")
-            prefs = replace(prefs, model=prefs.model if confirmed else "", effort="")
+            prefs = replace(prefs, model=model, effort="")
         return prefs
 
     def prepare_menu_skills(self):
