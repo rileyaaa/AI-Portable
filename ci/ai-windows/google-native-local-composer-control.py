@@ -140,10 +140,12 @@ def own_console(root, mode, port):
                 "model": "Portable local editor fixture", "showTips": False, "toolPermission": "strict",
                 # Only an officially documented custom model entry in a
                 # scratch profile; the portable launcher stays unchanged.
-                "customModelsConfig": {"customModels": [{
+                "customModelsConfig": {"customModels": {"portable_editor_fixture": {
                     "modelName": f"gemini-api://127.0.0.1:{port}/v1beta/models/gemini-2.5-flash",
                     "label": "Portable local editor fixture",
-                }]}}
+                    "maxTokens": 8192,
+                    "modelFeatures": {"supportsToolCalls": False, "supportsThinking": False},
+                }}}}
     (local_cli / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     system = Path(os.environ["SystemRoot"]) / "System32"
     local = f"http://127.0.0.1:{port}"
