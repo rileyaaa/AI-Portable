@@ -2830,7 +2830,7 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "账号 JSON 登录访问 ChatGPT 后端是否走本地代理:" -ForegroundColor Cyan
         Write-Host "  1) 关闭(直连/TUN)   2) 开启(本地代理)   [回车=默认: $JsonProxyDefault]" -ForegroundColor Cyan
-        $JsonProxyChoice = Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $JsonProxyDefault)"
+        $JsonProxyChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $JsonProxyDefault)"))
         switch ($JsonProxyChoice.Trim()) {
             "1" { $UseLoginJsonProxy = $false }
             "2" { $UseLoginJsonProxy = $true }
@@ -2988,7 +2988,7 @@ if ($ShowStartupMenu) {
     Write-Host ""
     Write-Host "联网（仅影响 Codex 调用的本地命令，不影响访问 API）:" -ForegroundColor Cyan
     Write-Host "  1) 关闭(更安全)   2) 开启(可下依赖)   [回车=默认: $DefNet]" -ForegroundColor Cyan
-    $NetChoice = Read-Host "请选择联网 (1/2, 回车=默认: $DefNet)"
+    $NetChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择联网 (1/2, 回车=默认: $DefNet)"))
     switch ($NetChoice.Trim()) {
         "1" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "false" }
         "2" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "true" }
@@ -2999,7 +2999,7 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "本地代理（让 Codex 访问模型 API 时走 v2ray/Clash 等本机代理，与上面联网无关）:" -ForegroundColor Cyan
         Write-Host "  1) 关闭   2) 开启   [回车=默认: $DefProxy]" -ForegroundColor Cyan
-        $ProxyChoice = Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $DefProxy)"
+        $ProxyChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择是否走本地代理 (1/2, 回车=默认: $DefProxy)"))
         switch ($ProxyChoice.Trim()) {
             "1" { $env:CODEX_PROXY_ENABLED = "false" }
             "2" {
@@ -3020,7 +3020,7 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "联网时本机命令是否也走代理（npm/pip 下依赖时走 v2ray）:" -ForegroundColor Cyan
         Write-Host "  1) 否(只代理 API)   2) 是(下依赖也走代理)   [回车=默认: $DefProxySub]" -ForegroundColor Cyan
-        $ProxyNetChoice = Read-Host "请选择联网命令是否走代理 (1/2, 回车=默认: $DefProxySub)"
+        $ProxyNetChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择联网命令是否走代理 (1/2, 回车=默认: $DefProxySub)"))
         switch ($ProxyNetChoice.Trim()) {
             "1" { $env:CODEX_PROXY_FOR_SUBPROCESS = "false" }
             "2" { $env:CODEX_PROXY_FOR_SUBPROCESS = "true" }
