@@ -24,6 +24,7 @@ VERIFY_SECONDS = 120
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
+SCREENS = {"always": "减少闪烁（全屏缓冲）", "default": "终端原位显示"}
 # The pinned CLI treats prompt and option values as opaque.
 VALUE_FLAGS = set("""
     --agent --add-dir --conversation --resume -r --effort --input-format -i
@@ -66,6 +67,7 @@ class Preferences:
     mode: str = ""
     proxy: str = ""
     workspace: str = "."
+    screen: str = "always"
 
     def validate(self):
         if not all(isinstance(value, str) for value in asdict(self).values()):
@@ -74,6 +76,8 @@ class Preferences:
             raise PortableError("模型名称无效。")
         if self.mode not in MODES or self.effort not in EFFORTS:
             raise PortableError("执行模式或思考等级无效。")
+        if self.screen not in SCREENS:
+            raise PortableError("终端显示模式无效。")
         if self.proxy:
             try:
                 valid = re.fullmatch(r"(?:https?|socks5)://(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+):[0-9]+",
@@ -99,7 +103,7 @@ class Preferences:
             prefs = cls(**content).validate()
             # Each successful menu save writes the complete snapshot. Keep old
             # complete profiles; a missing/partial file is not proof of setup.
-            return prefs, set(content) == set(asdict(prefs))
+            return prefs, (set(asdict(prefs)) - {"screen"}) <= content.keys()
         except FileNotFoundError:
             return cls(), False
         except (TypeError, UnicodeError, ValueError, RecursionError, PortableError) as exc:
@@ -145,10 +149,9 @@ def session_args(args, prefs, *, interactive_display=False):
         return list(args)
     prefix = [] if "--sandbox" in flags else ["--sandbox"]
     if interactive_display and "--settings" not in flags and not flags & PRINT_FLAGS:
-        # The inline renderer can leave fragments on the legacy Windows console
-        # during streamed text and model-picker redraws. Use Google's full-screen
-        # buffer for menu starts, without writing the official settings file.
-        prefix.extend(("--settings", '{"altScreenMode":"always"}'))
+        # Use the selected official renderer for this session only. Do not
+        # edit Google's settings file or promise that one renderer fixes every host.
+        prefix.extend(("--settings", json.dumps({"altScreenMode": prefs.screen}, separators=(",", ":"))))
     for name in ("model", "effort", "mode"):
         option = "--" + name
         if name in ("model", "effort") and flags & {"--model", "--effort"}:
@@ -1086,7 +1089,7 @@ class Session:
                 print("  [1] 本地代理：" + (self.prefs.proxy or "关闭"))
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
-                print("  [4] 更多：历史、账号、工作目录、离线检查")
+                print("  [4] 更多：历史、账号、终端显示、工作目录、离线检查")
                 if self.unavailable:
                     print("  [W] 原工作目录已移动或不可用，请重新选择")
                 print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
@@ -1100,7 +1103,8 @@ class Session:
                     if result is not None:
                         return result
                 elif action == "d":
-                    self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace))
+                    self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace,
+                                          screen=self.prefs.screen))
                 elif action == "1":
                     self.save(replace(self.prefs, proxy=self.proxy_choice()))
                 elif action == "2":
@@ -1139,6 +1143,7 @@ class Session:
                 print("  [9] 网络代理：" + (prefs.proxy or "关闭"))
             print("  [W] 工作目录：" + (f"work/{prefs.workspace}" if prefs.workspace != "." else "work"))
             print("  [I] 离线检查")
+            print("  [T] 终端显示：" + SCREENS[prefs.screen])
             print("  [0] 返回 AI 选择菜单")
             print("  [Q] 退出")
             if self.unavailable:
@@ -1182,6 +1187,12 @@ class Session:
                     self.choose_workspace()
                 elif action == "i":
                     self.check()
+                elif action == "t":
+                    print("如果小窗口出现重影，可切换显示方式。仅下次启动生效，不影响账号和颜色。")
+                    modes = list(SCREENS)
+                    choice = numbered("Google 官方终端显示方式", list(SCREENS.values()),
+                                      default=modes.index(prefs.screen) + 1)
+                    self.save(replace(prefs, screen=modes[choice]))
                 elif action in ("0", "q"):
                     return BACK if action == "0" else 0
                 else:

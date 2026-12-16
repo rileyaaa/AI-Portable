@@ -594,6 +594,47 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     check(prefs.is_file(), "Explicit defaults weren't saved")
 
 
+def display_preference(root, host):
+    # Real BAT and PowerShell launch in a private Windows console. The
+    # inert app prints its argv; it cannot authenticate or draw a real TUI.
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    settings = profile / ".gemini/antigravity-cli/settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    native = b'{"colorScheme":"dark"}'
+    settings.write_bytes(native)
+    token = profile / "synthetic-login.fixture"
+    token.write_bytes(b"inert auth status")
+    prefs = profile / "menu.json"
+    prefs.write_text('{"model":"","effort":"","mode":"","proxy":"","workspace":"."}', encoding="utf-8")
+    for key, expected in (("2", "default"), ("1", "always")):
+        with Console(root, env, columns=70, codepage=950) as console:
+            console.need("AI Portable")
+            console.send("G")
+            console.need("Google 设置")
+            console.send("4")
+            console.need("[T] 终端显示")
+            console.send("T")
+            console.need("Google 官方终端显示方式")
+            console.send(key)
+            console.need("已保存设置")
+            console.need("[T] 终端显示")
+            console.send("0")
+            console.need("AI Portable")
+            console.send("2")
+            console.need("FIXTURE_RENDERER " + expected)
+            console.need("FIXTURE_SESSION model=default proxy=off")
+            console.send("finish")
+            console.finish()
+            check(b"FIXTURE_MANUAL_AUTH_READY" not in console.text, "Display change prompted for a new login")
+        check(json.loads(prefs.read_bytes())["screen"] == expected, "Screen choice not stored in the package")
+        check(settings.read_bytes() == native and token.read_bytes() == b"inert auth status",
+              "Display change rewrote native settings or fabricated authorization state")
+    check(not list(host.iterdir()), "renderer switch wrote into the test host profile")
+    print("PASS real Windows BAT CP950 70 columns persists both renderer choices, applies argv before next start, "
+          "preserves the native theme and leaves account state alone; renderer is an inert fixture", flush=True)
+
+
 def test(root, host):
     env = fixture_environment(host)
     prefs = root / "antigravity/home/menu.json"
@@ -1201,15 +1242,17 @@ if __name__ == "__main__":
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
-                          ["--official-moved-log"]):
-        official = bool(sys.argv[1:])
+                          ["--official-moved-log"], ["--renderer-selector"]):
+        official = bool(sys.argv[1:]) and sys.argv[1:] != ["--renderer-selector"]
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--official-portable-pair"]:
+            if sys.argv[1:] == ["--renderer-selector"]:
+                display_preference(root, host)
+            elif sys.argv[1:] == ["--official-portable-pair"]:
                 stage_real_codex(root)
                 official_pair(root, host)
             elif sys.argv[1:] == ["--official-moved-log"]:

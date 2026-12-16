@@ -370,6 +370,43 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(menu.session_args([], prefs, interactive_display=True),
                          ["--sandbox", "--settings", '{"altScreenMode":"always"}'])
 
+    def test_legacy_ready_profile_keeps_current_screen_behavior(self):
+        original = b'{"model":"","effort":"","mode":"","proxy":"","workspace":"."}'
+        self.session.config.write_bytes(original)
+        session = menu.Session(self.root, self.home, self.work)
+        self.assertTrue(session.saved)
+        self.assertEqual(session.prefs.screen, "always")
+        self.assertEqual(session.config.read_bytes(), original)
+
+    def test_renderer_choice_is_reversible_without_touching_native_state(self):
+        original = menu.Preferences("demo-high", "", "plan", "http://127.0.0.1:1080")
+        self.session.save(original)
+        official = self.home / ".gemini/antigravity-cli/settings.json"
+        official.parent.mkdir(parents=True)
+        content = b'{"colorScheme":"dark"}'
+        official.write_bytes(content)
+        for choice, screen in (("2", "default"), ("1", "always")):
+            with (patch.object(self.session, "native", side_effect=AssertionError("do not start or sign in")),
+                  patch("builtins.input", side_effect=["4", "t", "0", "t", choice, "0"])):
+                self.assertEqual(self.session.guided(settings=True), menu.BACK)
+            reopened = menu.Session(self.root, self.home, self.work)
+            self.assertEqual(reopened.prefs, menu.replace(original, screen=screen))
+            with (patch.object(menu, "interactive_console", return_value=True),
+                  patch.object(reopened, "native", side_effect=[0, 0]) as run,
+                  patch.object(reopened, "available_models", return_value=menu.model_groups("demo-high  Demo (High)"))):
+                self.assertEqual(reopened.start([]), 0)
+                self.assertEqual(run.call_args.args[0], ["--sandbox", "--settings",
+                    '{"altScreenMode":"' + screen + '"}', "--model", "demo-high", "--mode", "plan"])
+                self.assertEqual(run.call_args_list[0].args[0], ["login", "--status"])
+        with (patch.object(self.session, "native", side_effect=AssertionError),
+              patch("builtins.input", side_effect=["4", "t", "2", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        with patch("builtins.input", side_effect=["d","0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(self.session.prefs.screen, "default")
+        self.assertEqual(self.session.prefs.proxy, original.proxy)
+        self.assertEqual(official.read_bytes(), content)
+
     def test_settings_accept_session_appearance_without_reading_or_writing_files(self):
         # CLI 1.5.29 accepts both an inline settings object and a file name.
         for value in ('{"colorScheme":"tokyo night"}', '{"showTips":true,"usageIndicators":["context"]}',

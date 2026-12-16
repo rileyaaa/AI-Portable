@@ -58,7 +58,9 @@ internal static class Fixture {
             Check((args.Length == 5 || args.Length == 7) && args[0] == "--log-file"
                 && Norm(args[1]) == Path.Combine(Norm(Env("TEMP")), "agy.log")
                 && args[2] == "--sandbox" && args[3] == "--settings"
-                && args[4] == "{\"altScreenMode\":\"always\"}", "arguments");
+                && (args[4] == "{\"altScreenMode\":\"always\"}" ||
+                    args[4] == "{\"altScreenMode\":\"default\"}"), "arguments");
+            Console.WriteLine("FIXTURE_RENDERER " + (args[4].Contains("\"always\"") ? "always" : "default"));
             File.WriteAllText(args[1], "synthetic log", Encoding.ASCII);
             Check(model == "default" || model == "fixture-high", "unsupported model/effort");
             Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));

@@ -253,6 +253,19 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-renderer-selector-v1')) {
+            $cases = @(
+              'GoogleMenuTest.test_legacy_ready_profile_keeps_current_screen_behavior',
+              'GoogleMenuTest.test_renderer_choice_is_reversible_without_touching_native_state',
+              'GoogleMenuTest.test_alternate_screen_is_scoped_to_interactive_launch'
+            )
+            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
+            if ($LASTEXITCODE) { throw 'Terminal renderer setting regression' }
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --renderer-selector
+            if ($LASTEXITCODE) { throw 'Terminal renderer Windows process handoff regression' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-moved-log-v2')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-moved-log
             if ($LASTEXITCODE) { throw 'Pinned original Google portable profile relocation' }
