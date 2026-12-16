@@ -82,18 +82,27 @@ def verify(root, host, native, wire, timeline, cases):
         got = success("known-chinese-title", ["resume", TITLES[0], follow], (first, follow))
         check(got == alpha and len(list(active.rglob("*.jsonl"))) == 2, "named resume used its sibling or created a third thread")
         baseline = {item: item.read_bytes() for item in active.rglob("*.jsonl")}
-        rc, _, ids, turns, calls, result = invoke("partial-name-typo", ["resume", MISS, typo_prompt])
-        current = {item: item.read_bytes() for item in active.rglob("*.jsonl")}
-        print(f"RESUME_TITLE unknown_title_created_native_thread={bool(set(current) - set(baseline))} "
-              f"existing_transcripts_changed={any(current.get(a) != raw for a, raw in baseline.items())}", flush=True)
-        check(rc != 0 and not ids and not turns and not calls and current == baseline
-              and (not result.exists() or not result.read_bytes()), "misspelled title silently started a task")
+        def reject(label, title):
+            rc, raw, ids, turns, calls, result = invoke(label, ["resume", title, typo_prompt])
+            current = {item: item.read_bytes() for item in active.rglob("*.jsonl")}
+            print(f"RESUME_TITLE {label}_created_native_thread={bool(set(current) - set(baseline))}", flush=True)
+            check(rc == 2 and b"[CODEX-RESUME-TITLE]" in raw and not ids and not turns and not calls and current == baseline
+                  and not result.exists(), f"{label}: unsafe implicit task was not stopped before the client")
+
+        reject("partial-name-typo", MISS)
+        with closing(sqlite3.connect(state[0], timeout=5)) as db, db:
+            check(db.execute("UPDATE threads SET name=? WHERE id=?", (TITLES[0], beta)).rowcount == 1,
+                  "could not prepare an ambiguous display title in the synthetic case")
+        reject("duplicate-title", TITLES[0])
+        restored = success("explicit-uuid-amid-duplicate-titles", ["resume", beta, typo_prompt], (second, typo_prompt))
+        check(restored == beta and len(list(active.rglob("*.jsonl"))) == 2,
+              "direct UUID handling was affected by duplicate titles")
 
     check(settings.read_bytes() == payload and sentinel.read_bytes() == b"owned fixture-only host state\n"
           and not any(f.is_file() and f != sentinel for f in host.rglob("*"))
           and not any((root / k).exists() for k in ("home/auth-browser.json", "home/auth-account-json.json", "antigravity/home")),
           "named resume affected settings, other accounts or host files")
-    print("PASS exact native display title resumed its original UUID; misspelling submitted nothing", flush=True)
+    print("PASS known titles route to their UUIDs; missing and ambiguous titles submit nothing; explicit UUID still works", flush=True)
 
 
 def main():

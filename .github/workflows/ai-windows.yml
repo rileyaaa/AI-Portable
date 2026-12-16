@@ -270,6 +270,7 @@ jobs:
             /ci/ai-windows/codex-native-fork.py
             /ci/ai-windows/codex-native-archive.py
             /ci/ai-windows/codex-resume-local-name.py
+            /ci/ai-windows/codex-local-title-qualification.py
             /ci/ai-windows/codex-native-ephemeral.py
             /ci/ai-windows/codex-native-stream-abort.py
             /ci/ai-windows/codex-native-images.py
@@ -392,8 +393,8 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-named-resume-typo-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-resume-local-name.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-title-resume-local-guard-qualified-v2')) {
+            python -I -B -X utf8 ci/ai-windows/codex-local-title-qualification.py
             if ($LASTEXITCODE) { throw 'Windows named conversation routing failed' }
             exit 0
           }
