@@ -569,7 +569,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-picker-fullwidth-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-json-picker-fullwidth-v1-console')) {
             python -I -B -X utf8 ci/ai-windows/codex-json-picker-fullwidth-qualification.py
             if ($LASTEXITCODE) { throw 'WinPS JSON account picker full-width qualification failed' }
             exit 0
