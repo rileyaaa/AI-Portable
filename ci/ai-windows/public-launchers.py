@@ -14,6 +14,7 @@ import threading
 import time
 import runpy
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or c.sizeof(c.c_void_p) != 8:
     raise SystemExit("Disposable Windows x64 runner required")
@@ -267,6 +268,53 @@ class Console:
                     return "console exited after Ctrl+C"
                 self.cv.wait(.25)
         return "no explicit interrupt receipt before controlled close"
+
+    def manual_link_evidence(self, auth_helper):
+        # Compare a full wrapped URL against its visible native prompt without
+        # printing, following, retaining or making any request to that link.
+        # The simple parser remains the normal path; the bounded reconstruction
+        # handles console hosts that wrap an OAuth parameter at a narrow column.
+        until = time.monotonic() + 16
+        with self.cv:
+            while len(self.text) <= 131072:
+                buf = bytes(self.text[self.mark:])
+                if auth_helper["has_google_signin_url"](buf, streaming=True):
+                    return "standard parser"
+                visible = auth_helper["visible_bytes"](buf)
+                joined = re.sub(rb"\s+", b"", visible)
+                prefix = b"https://accounts.google.com/"
+                for found in re.finditer(re.escape(prefix), joined):
+                    tail = joined[found.start():]
+                    end = re.search(
+                        rb"(?i:thenpaste(?:the)?authorizationcode|paste(?:the)?authorizationcode|"
+                        rb"enter(?:the)?authorizationcode|or,pastetheauthorizationcode)", tail)
+                    if not end:
+                        continue
+                    candidate = tail[:end.start()]
+                    if not re.fullmatch(rb"https://accounts\.google\.com/[\x21-\x7e]+", candidate):
+                        continue
+                    try:
+                        url = urlsplit(candidate.decode("ascii"))
+                        parts = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, errors="strict")
+                    except (UnicodeError, ValueError):
+                        continue
+                    if (url.netloc == "accounts.google.com"
+                            and url.path in ("/o/oauth2/v2/auth", "/o/oauth2/auth")
+                            and parts.get("response_type") == ["code"]
+                            and all(len(parts.get(key, [])) == 1 and parts[key][0].strip()
+                                    for key in ("client_id", "redirect_uri", "scope"))):
+                        return "bounded wrapped URL"
+                if self.closed or k.WaitForSingleObject(self.proc.process, 0) != 258 or time.monotonic() >= until:
+                    terminal = re.sub(rb"\s+", b"", visible).lower()
+                    markers = {
+                        "https": b"https://" in terminal, "google_authority": b"accounts.google.com/" in terminal,
+                        "client_id": b"client_id=" in terminal, "redirect_uri": b"redirect_uri=" in terminal,
+                        "scope": b"scope=" in terminal, "code_prompt": b"authorizationcode" in terminal,
+                        "auth_exit": b"[agy-auth-exit]" in terminal, "auth_cancel": b"[agy-auth-cancel]" in terminal,
+                    }
+                    return "not observed (" + ", ".join(k for k, v in markers.items() if v) + ")"
+                self.cv.wait(.25)
+        return "not observed (diagnostic cutoff)"
 
     def need_google_link(self, is_complete):
         until = time.monotonic() + 30
@@ -697,7 +745,7 @@ def native_console_host(codepage):
 def official_manual_cancel(root, host):
     env = fixture_environment(host)
     prefs = root / "antigravity/home/menu.json"
-    ready = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+    helper = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))
 
     def redirected(*args):
         return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
@@ -715,11 +763,12 @@ def official_manual_cancel(root, host):
         fresh.send("2")  # Model discovery requires login, not saving model settings first.
         fresh.need("复制下方完整网址")
         fresh.need("不回显字符")
-        fresh.need_google_link(ready)
+        first_link = fresh.manual_link_evidence(helper)
         first = fresh.official_code_prompt()
         cancel = fresh.interrupt_manual_login()
+    check(not first_link.startswith("not observed"), "First manual Google link: " + first_link)
     check(not prefs.exists(), "Cancelled first-run catalog saved settings before a user choice")
-    print(f"PASS native narrow CP936: G→models can reach manual Google auth without saved settings; {first}; "
+    print(f"PASS native narrow CP936: G→models can reach manual Google auth without saved settings; {first}; {first_link}; "
           f"Ctrl+C: {cancel}; no code sent and no preferences written", flush=True)
 
     status = redirected("login", "--status")
@@ -731,9 +780,21 @@ def official_manual_cancel(root, host):
         second.send("2")
         second.need("复制下方完整网址")
         second.need("不回显字符")
-        second.need_google_link(ready)
+        second_link = second.manual_link_evidence(helper)
         after_default = second.official_code_prompt()
         pause = second.interrupt_manual_login()
+    print(f"Native reopen CP950 72 columns: link={second_link}; prompt={after_default}; Ctrl+C={pause}", flush=True)
+    if second_link.startswith("not observed"):
+        # One differential test, not a retry in the same condition. Hold the
+        # profile, code page and pinned executable constant and change width.
+        with Console(root, env, columns=512, codepage=950) as wide:
+            wide.need("AI Portable")
+            wide.send("2")
+            wide.need("不回显字符")
+            comparison = wide.manual_link_evidence(helper)
+            prompt = wide.official_code_prompt()
+            wide.interrupt_manual_login()
+        print(f"Native reopen CP950 512 columns: link={comparison}; prompt={prompt}", flush=True)
     status = redirected("login", "--status")
     check(status.returncode == 1 and "尚未登录".encode() in status.stderr and prefs.read_bytes() == original,
           "manual exit changed saved preferences or upstream auth state")
@@ -743,6 +804,7 @@ def official_manual_cancel(root, host):
     slots = (agyhome / "antigravity-cli/antigravity-oauth-token", agyhome / "jetski-standalone-oauth-token")
     check(not any(f.with_name(f.name + suffix).exists() for f in slots
                   for suffix in ("", "-unified", "-unified-session")), "Cancelled flow created credentials")
+    check(not second_link.startswith("not observed"), "Second narrow manual Google link: " + second_link)
     print(f"PASS native narrow CP950: defaults saved with no login; 2 generates the complete official URL again; "
           f"{after_default}; Ctrl+C: {pause}; no provider token files created", flush=True)
 
