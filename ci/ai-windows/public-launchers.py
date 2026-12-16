@@ -1,4 +1,4 @@
-"""Public Windows launcher integration. No vendor executable, auth/network calls or artifacts."""
+"""Public Windows launcher checks: synthetic by default, pinned upstream pre-auth opt-in only."""
 import ctypes as c
 import hashlib
 import json
@@ -11,6 +11,8 @@ import sys
 import tempfile
 import threading
 import time
+import runpy
+import urllib.request
 
 if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or c.sizeof(c.c_void_p) != 8:
     raise SystemExit("Disposable Windows x64 runner required")
@@ -46,7 +48,7 @@ def check(ok, name):
         raise AssertionError(name)
 
 
-def fixture(root, host):
+def fixture(root, host, *, official=False):
     for name in (
         "启动AI.bat", "run-ai.ps1", "run-antigravity.ps1", "tool/portable-process.ps1",
         "tool/automation/portable-automation.ps1", "tool/antigravity-core.ps1",
@@ -89,6 +91,9 @@ exit 0
 """, encoding="utf-8-sig")
     exe = root / "cores/antigravity/agy.exe"
     exe.parent.mkdir(parents=True)
+    if official:
+        stage_official(exe)
+        return
     csc = WIN / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([str(csc), "/nologo", "/noconfig", "/platform:x64", "/target:exe",
                     "/out:" + str(exe), str(Path(__file__).with_name("fixture-agy.cs"))],
@@ -100,9 +105,45 @@ exit 0
     }), encoding="utf-8")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError("Official CLI download must not redirect")
+
+
+def stage_official(exe):
+    """Direct publisher download; runtime binary is never stored or uploaded."""
+    pin_src = ROOT / "cores/antigravity/antigravity-core.json"
+    pin = json.loads(pin_src.read_bytes())
+    version = pin.get("version", "")
+    digest = pin.get("sha512", "")
+    url = pin.get("url", "")
+    check(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and re.fullmatch(r"[a-f0-9]{128}", digest)
+          and re.fullmatch(r"https://storage\.googleapis\.com/antigravity-public/antigravity-cli/" + re.escape(version)
+                           + r"-[0-9]+/windows-x64/cli_windows_x64\.exe", url),
+          "Pinned official Google release URL or SHA-512")
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+    seen, hashed = 0, hashlib.sha512()
+    until = time.monotonic() + 120
+    partial = exe.with_suffix(".partial")
+    try:
+        with opener.open(url, timeout=25) as source, partial.open("xb") as target:
+            check(source.status == 200 and source.geturl() == url, "Official download source/status")
+            while part := source.read(1 << 20):
+                seen += len(part)
+                check(seen <= 384 * (1 << 20) and time.monotonic() <= until, "Official CLI transfer budget")
+                target.write(part)
+                hashed.update(part)
+        check(hashed.hexdigest() == digest, "Official CLI SHA-512 mismatch")
+        partial.replace(exe)
+        shutil.copyfile(pin_src, exe.with_name(pin_src.name))
+    finally:
+        partial.unlink(missing_ok=True)
+    print("PASS official Google CLI download pinned to " + version + " SHA-512; not redistributed", flush=True)
+
+
 class Console:
-    def __init__(self, root, env):
-        self.root, self.env = root, env
+    def __init__(self, root, env, *, columns=100):
+        self.root, self.env, self.columns = root, env, columns
         self.pty = Handle()
         self.proc = Process()
         self.text = bytearray()
@@ -115,7 +156,7 @@ class Console:
         self.out, self.screen = os.pipe()
         self.attrs = None
         try:
-            check(k.CreatePseudoConsole((35 << 16) | 100, Handle(msvcrt.get_osfhandle(self.read)),
+            check(k.CreatePseudoConsole((35 << 16) | self.columns, Handle(msvcrt.get_osfhandle(self.read)),
                                         Handle(msvcrt.get_osfhandle(self.screen)), 0, c.byref(self.pty)) == 0, "CreatePseudoConsole")
             self.drain = threading.Thread(target=self.collect, daemon=True)
             self.drain.start()
@@ -177,6 +218,17 @@ class Console:
                           rb"Safety stop:|Failed to start", self.text)
         raise AssertionError(f"Missing console marker {marker!r}; fixed diagnostics={tags[:8]}")
 
+    def need_google_link(self, is_complete):
+        until = time.monotonic() + 30
+        with self.cv:
+            while len(self.text) <= 131072 and not self.closed:
+                if is_complete(bytes(self.text), streaming=True):
+                    return
+                if k.WaitForSingleObject(self.proc.process, 0) != 258 or time.monotonic() >= until:
+                    break
+                self.cv.wait(min(0.5, max(0, until - time.monotonic())))
+        raise AssertionError("Pinned official executable did not render a complete manual Google link")
+
     def send(self, text):
         with self.cv:
             self.mark = len(self.text)
@@ -215,7 +267,7 @@ def attached():
         os.close(display)
 
 
-def test(root, host):
+def fixture_environment(host):
     env = {key: value for key, value in os.environ.items() if key.upper() in {
         "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "WINDIR", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
         "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "COMPUTERNAME", "USERNAME",
@@ -224,6 +276,11 @@ def test(root, host):
     env.update(USERPROFILE=str(host), HOME=str(host), APPDATA=str(host), LOCALAPPDATA=str(host),
                TEMP=str(host), TMP=str(host), HTTP_PROXY="http://127.0.0.1:1", OPENAI_API_KEY="fixture-only",
                HOST_SENTINEL="fixture-only")
+    return env
+
+
+def test(root, host):
+    env = fixture_environment(host)
     with Console(root, env) as agy:
         agy.need("AI Portable")
         agy.send("2")
@@ -291,17 +348,51 @@ def test(root, host):
     print("PASS real CMD/WinPS, UTF-8 under redirected I/O, custom proxy/off, temp cleanup, and no host sentinel writes")
 
 
+def official_test(root, host):
+    # Probe only pre-authentication. Don't inject a real/fake authorization
+    # code, send a model prompt or open the generated authorization link.
+    env = fixture_environment(host)
+    version = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+    ready = runpy.run_path(str(ROOT / "ci/ai-windows/login-probe.py"))["has_google_signin_url"]
+
+    def command(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=35)
+
+    for i in range(2):
+        probed = command("--version")
+        check(probed.returncode == 0 and version in probed.stdout, "Pinned native version through actual BAT")
+        signed_out = command("login", "--status")
+        check(signed_out.returncode == 1 and "尚未登录".encode() in signed_out.stdout, "Pinned native fresh login status")
+        with Console(root, env, columns=512) as agy:
+            agy.need("AI Portable")
+            agy.send("2")
+            agy.need("复制下方完整网址")
+            agy.need_google_link(ready)
+            # Close the private test terminal instead of attempting authorization.
+        print(f"PASS official agy start {i + 1}: BAT version, fresh status, Chinese CP936 entry and complete manual link; no code sent",
+              flush=True)
+
+    catalog = command("models", "--help")
+    check(catalog.returncode == 0 and b"models" in catalog.stdout.lower(), "Pinned native models subcommand help")
+    final = command("login", "--status")
+    check(final.returncode == 1 and "尚未登录".encode() in final.stdout, "Cancelled auth must not persist login")
+    check(not list(host.iterdir()), "Host sentinel directory modified by the official run")
+    print("PASS official models help and auth remains signed out; live model catalog/unlocked TUI not tested", flush=True)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--fixture-console"]:
         attached()
-    elif not sys.argv[1:]:
+    elif sys.argv[1:] in ([], ["--official-agy"]):
+        official = bool(sys.argv[1:])
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
             root.mkdir()
             host.mkdir()
-            fixture(root, host)
-            test(root, host)
+            fixture(root, host, official=official)
+            (official_test if official else test)(root, host)
     else:
         raise SystemExit("Unsupported fixture arguments")
 

@@ -286,7 +286,8 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
                 sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
                 self.assertTrue(all(" " not in name and not any(c in name for c in "*?[]")
-                                    and not name.startswith(("/cores/", "/b01/", "/tool/python/"))
+                                    and (name == "/cores/antigravity/antigravity-core.json"
+                                         or not name.startswith(("/cores/", "/b01/", "/tool/python/")))
                                     for name in sparse))
                 self.assertTrue({"/启动AI.bat", "/run-ai.ps1", "/run-antigravity.ps1",
                                  "/ci/ai-windows/public-launchers.py"}.issubset(sparse))
