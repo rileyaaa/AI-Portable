@@ -33,6 +33,8 @@ class GoogleMenuTest(unittest.TestCase):
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.skill_sync = self.enterContext(patch.object(menu.Session, "prepare_menu_skills", autospec=True))
+        self.native_history_probe = self.session.known_empty_history
+        self.history_empty = self.enterContext(patch.object(menu.Session, "known_empty_history", return_value=False))
 
     def test_google_settings_can_be_saved_while_session_skill_sync_is_unavailable(self):
         self.skill_sync.side_effect = menu.PortableError("skills unavailable [AGY-SKILLS-START]")
@@ -1111,6 +1113,26 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.dispatch(["--continue"]), 130)
             self.assertEqual(run.call_count, 3)
             login.assert_called_once_with()
+
+    def test_empty_history_requires_exact_success_and_refuses_resume_before_auth(self):
+        emitted = b"No saved conversations found.\r\n"
+        for code, stdout, stderr, expected in (
+                (0, emitted, b"", True),
+                (1, emitted, b"", False),
+                (0, emitted, b"read failed", False),
+                (0, b"Title: No saved conversations found.", b"", False),
+                (0, b"Other output", b"", False)):
+            with (self.subTest(code=code, stdout=stdout, stderr=stderr),
+                  patch.object(self.session, "prepare"),
+                  patch.object(menu.subprocess, "run", return_value=Mock(returncode=code, stdout=stdout, stderr=stderr))):
+                self.assertEqual(self.native_history_probe(), expected)
+        self.session.save(menu.Preferences())
+        self.history_empty.return_value = True
+        with patch.object(self.session, "authorized", side_effect=AssertionError("empty history should never authenticate")):
+            self.assertEqual(self.session.dispatch(["--continue"]), 2)
+            self.assertEqual(self.session.dispatch(["-c"]), 2)
+            self.assertIsNone(self.session.start(["--continue"]))
+        self.skill_sync.assert_not_called()
 
     def test_missing_workspace_does_not_lock_out_account_or_redirect_tasks(self):
         menu.Preferences(workspace="removed").save(self.session.config)

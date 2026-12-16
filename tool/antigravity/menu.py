@@ -1000,6 +1000,29 @@ class Session:
             say("尚未登录，请在 Antigravity 菜单中登录 Google。" if status == 1 else AUTH_STATUS_UNKNOWN)
         return status
 
+    def known_empty_history(self):
+        # The pinned read-only list is local to this portable profile. Read
+        # at most one row; never relay titles or infer emptiness from an error.
+        self.prepare()
+        env = dict(self.environment(), TERM="dumb", NO_COLOR="1", ANTIGRAVITY_PORTABLE_WORK=str(self.base))
+        try:
+            result = subprocess.run([str(self.exe), "conversations", "list", "--limit", "1"],
+                                    cwd=self.base, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return (result.returncode == 0 and not result.stderr.strip()
+                and result.stdout.strip() == b"No saved conversations found.")
+
+    def stop_empty_resume(self, args):
+        if args not in (["--continue"], ["-c"]):
+            return False
+        self.require_workspace()
+        if not self.known_empty_history():
+            return False
+        say("本机没有可继续的 Google 会话，请选择新会话。[AGY-RESUME-EMPTY]")
+        return True
+
     def dispatch(self, args):
         if args == ["--antigravity-check"]:
             return self.check()
@@ -1031,6 +1054,8 @@ class Session:
         command_help = position == 0 and args[1:] in (["--help"], ["-h"])
         prefs = self.prefs
         if not local and not flags & HELP_FLAGS and not command_help:
+            if self.stop_empty_resume(args):
+                return 2
             rc = self.authorized(interactive)
             if rc:
                 return rc
@@ -1251,6 +1276,8 @@ class Session:
         if not self.confirm_start_settings():
             return None
         self.require_workspace()
+        if self.stop_empty_resume(args):
+            return None
         self.prepare_menu_skills()
         status = self.authorized(True)
         if status != 0:
@@ -1362,6 +1389,8 @@ class Session:
                     if not interactive_console():
                         if self.confirm_start_settings():
                             self.require_workspace()
+                            if self.stop_empty_resume(argv):
+                                continue
                             self.prepare_menu_skills()
                             if self.authorized(False) == 0:
                                 return self.native(session_args(argv, prefs))
