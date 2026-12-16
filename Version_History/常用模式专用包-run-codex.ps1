@@ -43,10 +43,21 @@ function Find-CodexPortableRoot {
     return $current
 }
 
+function ConvertTo-CodexNumericMenuInput {
+    param([string]$Text)
+    # Fold the Chinese IME's full-width digits only at numbered prompts.
+    # Prompts, model IDs, credentials and free-form effort are kept verbatim.
+    $number = $Text.Trim()
+    for ($i = 0; $i -lt 10; $i++) {
+        $number = $number.Replace([char](0xFF10 + $i), [char](0x30 + $i))
+    }
+    return $number
+}
+
 function Read-CodexLoginChoice {
     $choice = Read-Host "请选择登录方式 (0/1/2/3/4, 回车=API)"
     if ($null -eq $choice) { return '0' }
-    $choice = $choice.Trim()
+    $choice = ConvertTo-CodexNumericMenuInput $choice
     # An accidental keystroke must not select API or replace the last saved mode.
     if ($choice -cnotmatch '^[0-4]?$') {
         Write-Host '登录方式无效，未更改上次选择。请重新选择 0 至 4，或按回车使用 API。' -ForegroundColor Yellow
@@ -2591,7 +2602,7 @@ function Select-CodexStartupModel {
         Write-Host "設定檔模型（CODEX_MODEL）：$configured" -ForegroundColor Cyan
         Write-Host '  1) 使用設定檔模型    2) 從 Codex 內建目錄選擇' -ForegroundColor Cyan
         while ($true) {
-            $answer = [string](Read-Host '是否使用設定檔模型？(1/2，Enter=1)')
+            $answer = ConvertTo-CodexNumericMenuInput ([string](Read-Host '是否使用設定檔模型？(1/2，Enter=1)'))
             if ($answer.Trim() -in @('', '1')) { return $configuredPick }
             if ($answer.Trim() -eq '2') { break }
             Write-Host '請按 1 或 2。' -ForegroundColor Yellow
@@ -2617,7 +2628,7 @@ function Select-CodexStartupModel {
         Write-Host ('  {0}) {1}' -f ($i + 1), $models[$i].slug) -ForegroundColor Cyan
     }
     while ($true) {
-        $answer = [string](Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設)")
+        $answer = ConvertTo-CodexNumericMenuInput ([string](Read-Host "請選擇模型 (1-$($models.Count)，Enter=1，0=預設)"))
         if (-not $answer.Trim()) {
             return [pscustomobject]@{ Slug=$models[0].slug; FromOfficial=$true; Entry=$models[0] }
         }
@@ -2662,7 +2673,7 @@ function Read-CodexOfficialPickerEffort {
         Write-Host ('  {0}) {1} ({2})' -f ($i+1),$label,$level) -ForegroundColor Cyan
     }
     while ($true) {
-        $value = ([string](Read-Host "请选择思考强度 (1-$($levels.Count)，回车=$display)")).Trim()
+        $value = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择思考强度 (1-$($levels.Count)，回车=$display)"))
         if (-not $value) { return [pscustomobject]@{ Effort=$default; Source='Codex 内置模型目录默认' } }
         $index = 0
         if ([int]::TryParse($value,[ref]$index) -and $index -ge 1 -and $index -le $levels.Count) {
@@ -2943,7 +2954,7 @@ if ($ShowStartupMenu) {
         Write-Host ""
         Write-Host "思考强度（模型: $($env:CODEX_MODEL)，来源: $($ReasoningMenu.Source)）:" -ForegroundColor Cyan
         Write-Host ("  " + ($ReasoningItems -join "  ") + "  $CustomEffortIndex)自定义值   [回车=默认: $DefEffortDisplay]") -ForegroundColor Cyan
-        $EffortChoice = (Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)").Trim()
+        $EffortChoice = ConvertTo-CodexNumericMenuInput ([string](Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)"))
         $EffortIndex = 0
         if ([int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
             $env:CODEX_REASONING_EFFORT = $ReasoningLevels[$EffortIndex - 1]
