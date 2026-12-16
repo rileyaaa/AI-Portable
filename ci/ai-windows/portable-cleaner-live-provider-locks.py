@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import tempfile
@@ -49,8 +50,13 @@ def google_before_cleanup(root, env, harness, auth, probe, data):
                             cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, timeout=55)
         out = rc.stdout + rc.stderr
-        check(rc.returncode == 2 and b"CLEANUP_STOPPED stage=LOCK_GOOGLE" in out
-              and b"CLEANUP_PREVIEW" not in out, "cleanup did not reject an actual Google lock before preview")
+        stages = tuple(x.decode("ascii") for x in re.findall(rb"CLEANUP_STOPPED stage=([A-Z_]+) code=[A-Za-z0-9_]+", out))
+        notes = tuple(x.decode("ascii") for x in (b"CLEANUP_BAD_RUNTIME", b"CLEANUP_UNSAFE_RUNTIME",
+                      b"Safety stop:", b"StartupCleanupFailed", b"Get-FileHash", b"being used by another process",
+                      b"CLEANUP_PREVIEW", b"Exception", b"Process cannot access", b"CLEANUP_STOPPED")
+                      if x in out)
+        check(rc.returncode == 2 and stages == ("LOCK_GOOGLE",) and b"CLEANUP_PREVIEW" not in out,
+              f"cleanup return did not match the positive lock: rc={rc.returncode}; stages={stages}; notes={notes}")
         check(unchanged(root, data) and harness["held"](root / LOCKS[1]) and not harness["held"](root / LOCKS[0]),
               "failed cleanup changed user-state fixtures or retained Codex's lock")
         print("PORTABLE_LOCK case=actual_google_manual_auth cleaner=stopped_before_preview "
