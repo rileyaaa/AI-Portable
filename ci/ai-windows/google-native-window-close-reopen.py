@@ -28,6 +28,8 @@ K.GetConsoleProcessList.argtypes = (c.POINTER(wt.DWORD), wt.DWORD)
 K.GetConsoleProcessList.restype = wt.DWORD
 K.QueryFullProcessImageNameW.argtypes = (H, wt.DWORD, c.c_wchar_p, c.POINTER(wt.DWORD))
 U.IsWindowVisible.argtypes = (H,)
+U.GetClassNameW.argtypes = (H, c.c_wchar_p, c.c_int)
+U.ShowWindow.argtypes = (H, c.c_int)
 U.PostMessageW.argtypes = (H, wt.UINT, c.c_size_t, c.c_ssize_t)
 
 
@@ -78,7 +80,11 @@ def enter_google(keyboard, physical):
 def child(root, cp):
     tools, physical = modules()
     window = K.GetConsoleWindow()
-    check(window and U.IsWindowVisible(window), "standalone visible Console Host unavailable")
+    console_class = c.create_unicode_buffer(80)
+    check(window and U.GetClassNameW(window, console_class, len(console_class))
+          and console_class.value == "ConsoleWindowClass", "standalone classic Console Host unavailable")
+    U.ShowWindow(window, 5)
+    check(U.IsWindowVisible(window), "owned classic Console Host could not be shown")
     kfd = os.open("CONIN$", os.O_RDWR | os.O_BINARY)
     ofd = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
     keyboard, output = (H(msvcrt.get_osfhandle(fd)) for fd in (kfd, ofd))
@@ -131,12 +137,21 @@ def trial(root, stage, tools, cp):
         raw = receipt.get(timeout=65)
         found = re.fullmatch(rb"READY ([0-9]+) ([0-9]+) ([0-9]+)\r?\n", raw)
         if not found:
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                pass
             why = proc.stderr.read(8192) if proc.poll() is not None else b""
             labels = tuple(word for word in (
-                "standalone visible Console Host unavailable", "real Google manual preauthorization not reached",
+                "standalone classic Console Host unavailable", "owned classic Console Host could not be shown",
+                "real Google manual preauthorization not reached", "standalone console width",
                 "dedicated Console Host process list", "could not type the app selection", "fixture Chinese codepage")
                            if word.encode() in why)
-            raise AssertionError(f"expected dedicated Console Host receipt, exit={proc.poll()}, labels={labels}")
+            types = tuple(kind for kind in ("KeyError", "TypeError", "ValueError", "OSError",
+                                              "FileNotFoundError", "NameError", "AssertionError")
+                          if (kind + ":").encode() in why)
+            raise AssertionError(f"missing dedicated Console Host receipt, exit={proc.poll()}, "
+                                 f"output_bytes={len(raw)}, known_errors={types}, labels={labels}")
         wid, bat, agy = (int(x) for x in found.groups())
         check(len({proc.pid, bat, agy}) == 3 and U.IsWindowVisible(H(wid)), "owned visible window no longer present")
         check(tools["held"](lock), "Google lock not held during native authorization")

@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-native-window-close-reopen-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-native-window-close-reopen-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-native-window-close-reopen.py
             if ($LASTEXITCODE) { throw 'Native Google console close/reopen validation failed' }
             exit 0
