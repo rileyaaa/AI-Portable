@@ -21,11 +21,13 @@ BACK = 80
 LOGIN_SECONDS = 600
 STATUS_SECONDS = 20
 VERIFY_SECONDS = 120
-SIGNED_OUT_REPLIES = {
-    b"You are not logged into Antigravity.",
-    b"You are currently not signed in.",
-    b"Welcome back! You are currently not signed in.",
-}
+# These are status phrases, not guesses based only on a process exit code.
+# Unknown output and any reported read/parse failure cannot start OAuth.
+SIGNED_OUT_STATUS = re.compile(
+    rb"\b(?:not logged in(?:to)?|not signed in|not authenticated|no (?:stored )?credentials|logged out)\b", re.I)
+AUTH_STATUS_ERROR = re.compile(
+    rb"\b(?:failed|could not|cannot|invalid|malformed|unexpected end|permission denied|"
+    rb"parse|error|corrupt|unable to|timed out)\b", re.I)
 AUTH_STATUS_UNKNOWN = ("无法确认 Google 登录状态，不会自动重新登录。"
                        "请检查便携目录或网络，必要时从菜单手动登录。[AGY-AUTH-STATUS]")
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
@@ -797,7 +799,7 @@ class Session:
             if not isinstance(out, bytes) or not isinstance(err, bytes) or len(out) + len(err) > 8192:
                 return 2
             reply = re.sub(rb"\x1b\[[0-9;]*m", b"", out + b"\n" + err).strip()
-            return 1 if reply in SIGNED_OUT_REPLIES else 2
+            return 1 if SIGNED_OUT_STATUS.search(reply) and not AUTH_STATUS_ERROR.search(reply) else 2
         return child.returncode
 
     def status(self):
