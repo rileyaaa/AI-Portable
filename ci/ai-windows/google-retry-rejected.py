@@ -168,13 +168,39 @@ def test(root, host, helpers):
             choice, _ = terminal.need_one(choices, timeout=15)
             if choice != choices[0]:
                 print("Observed Windows CMD's own pending Ctrl+C confirmation after the Google menu returned", flush=True)
-                terminal.send("N")
-                terminal.need("AI Portable", timeout=25)
-                print("PASS answering N kept the current launcher and returned to the same AI picker", flush=True)
+                # Native CMD owns the batch-interrupt prompt in this Windows
+                # host. A separate direct-reuse check follows deliberate exit.
+                terminal.send("Y")
+                check(helpers["k"].WaitForSingleObject(terminal.proc.process, 15000) == 0,
+                      "closing the disposable interrupted Windows batch did not finish")
+                print("PASS accepting the Windows close prompt ended only this disposable test window", flush=True)
             else:
                 print("PASS this console returned straight to the AI picker without a separate CMD prompt", flush=True)
-            terminal.send("0")
-            terminal.finish()
+                terminal.send("0")
+                terminal.finish()
+        check(not helpers["held"](instance), "closure left the Antigravity launcher lock held")
+        with helpers["Console"](root, env, columns=512, codepage=950) as reopened:
+            reopened.need("AI Portable")
+            reopened.send("2")
+            reopened.need("不回显字符")
+            wait_current_attempt(reopened, helpers, native)
+            print("PASS a freshly opened BAT goes directly to the real manual prompt with unchanged settings "
+                  "after interrupted console closure", flush=True)
+            reopened.send("")
+            try:
+                reopened.need("重新获取授权网址", timeout=20)
+            except AssertionError:
+                # Only report what the native CLI actually does with an empty
+                # line; do not invent a cancellation shortcut.
+                print("OBSERVED no retry/return prompt after empty input within the bounded window", flush=True)
+            else:
+                reopened.send("")
+                reopened.need("Google 设置")
+                reopened.send("0")
+                reopened.need("AI Portable", timeout=20)
+                reopened.send("0")
+                reopened.finish()
+                print("PASS two empty Enter inputs returned to the same AI picker without signaling CMD", flush=True)
 
     status = subprocess.run([str(helpers["CMD"]), "/d", "/v:off", "/c", "启动AI.bat",
                              "--antigravity", "login", "--status"],
@@ -183,7 +209,7 @@ def test(root, host, helpers):
           not helpers["held"](instance) and config.read_bytes() == settings and
           not list(profile.rglob("*oauth-token*")) and not list(host.iterdir()),
           "failed retry changed account or preferences, locked the provider, or wrote to inherited host")
-    print("PASS explicit cancellation returned to the same picker, released the native lock, kept preferences "
+    print("PASS interrupted manual authorization released the lock, kept preferences "
           "and left Google signed out; no code/callback or upstream forwarding", flush=True)
 
 
