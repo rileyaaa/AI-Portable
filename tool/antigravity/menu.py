@@ -995,6 +995,7 @@ class Session:
                         "或在官方明确提示时粘贴完整回调网址。")
                     say("粘贴时此窗口不回显字符，粘贴一次后按 Enter；不要把授权内容发给别人。"
                         "10 分钟后超时，按 Ctrl+C 取消。")
+                    say("在 Windows 终端也可按 Ctrl+Z、Enter 结束输入，再在重试提示按 Enter 返回。")
                     rc = self.native(["login", "--no-browser"], timeout=LOGIN_SECONDS)
             except subprocess.TimeoutExpired:
                 say("本次授权已超时。")
