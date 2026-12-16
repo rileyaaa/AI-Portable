@@ -1312,7 +1312,10 @@ class Session:
         return 0
 
     def choose_workspace(self):
-        name = input("work 下的项目目录（回车返回 work，缺少时创建）> ").strip() or "."
+        entry = input("work 下的项目目录（回车选 work，Q 取消，缺少时创建）> ").strip()
+        if menu_key(entry) == "q":
+            return
+        name = entry or "."
         destination = project(self.base, name, create=True)
         self.save(replace(self.prefs, workspace=name))
         self.work = destination
