@@ -106,8 +106,9 @@ def qualify(root, *, mode):
         children.append(process)
         return process
 
-    controlled_child = SimpleNamespace(Popen=original_child, CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW,
-                                       TimeoutExpired=subprocess.TimeoutExpired, SubprocessError=subprocess.SubprocessError)
+    # Keep every native subprocess constant/API and wrap only Popen to
+    # account for the two fixed original app-server children.
+    controlled_child = SimpleNamespace(**{**vars(subprocess), "Popen": original_child})
     setup = Path(os.environ["RUNNER_TEMP"]).resolve()
     with tempfile.TemporaryDirectory(prefix="ai-original-no-account-", dir=setup) as temp:
         # Keep all spawned activity inside a second disposable tree. No client
