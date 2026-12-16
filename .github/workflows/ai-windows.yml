@@ -306,7 +306,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-saved-proxy-native-route-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-saved-proxy-native-route-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-saved-proxy-native-route.py
             if ($LASTEXITCODE) { throw 'Google saved proxy did not reach an owned native loopback' }
             exit 0

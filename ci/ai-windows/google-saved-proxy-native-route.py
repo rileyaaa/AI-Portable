@@ -102,6 +102,8 @@ def main():
         archive.unlink()
         env = harness["fixture_environment"](host)
         env.pop("OPENAI_API_KEY", None)
+        # The existing native probe validates AI_ROOT/RUNNER_TEMP before attaching.
+        env.update(AI_ROOT=str(root), RUNNER_TEMP=str(base))
         env.update(HTTPS_PROXY="http://127.0.0.1:1", ALL_PROXY="http://127.0.0.1:1", NO_PROXY="*")
         pref = root / "antigravity/home/menu.json"
         check(not pref.exists(), "requires a clean portable profile")
