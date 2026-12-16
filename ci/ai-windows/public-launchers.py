@@ -401,6 +401,15 @@ def attached(codepage):
             argv.append("启动AI.bat")
             if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
                 argv.extend(("--antigravity", "--continue"))
+        resume_test = os.environ.pop("AI_PUBLIC_CODEX_TUI_RESUME", "")
+        if resume_test:
+            check(resume_test in ("last-draft", "last-history"), "owned TUI resume fixture mode")
+            argv.extend(("--codex", "resume", "--last"))
+            if resume_test == "last-draft":
+                argv.append("Active fixture conversation: A19.")
+            rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
+            os.write(display, f"FIXTURE_DIRECT_CODEX_TUI_RC={rc}\r\n".encode("ascii"))
+            return
         direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
         if direct_login:
             import signal
