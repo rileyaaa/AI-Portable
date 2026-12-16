@@ -1,0 +1,184 @@
+"""Pinned Codex and packaged SOCKS bridge; endpoints never forward remotely."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import queue
+import re
+import runpy
+import socket
+import socketserver
+import subprocess
+import tempfile
+import threading
+import tomllib
+
+HERE = Path(__file__).resolve()
+FAKE_HOST = "portable-proxy-fixture.invalid"
+FAKE_PORT = 443
+
+
+def check(ok, why):
+    if not ok:
+        raise AssertionError(why)
+
+
+def exact(sock, size):
+    data = bytearray()
+    while len(data) < size:
+        part = sock.recv(size - len(data))
+        if not part:
+            raise EOFError
+        data.extend(part)
+    return bytes(data)
+
+
+class RejectSocks(socketserver.BaseRequestHandler):
+    """Standard handshake, record only known destination identity, no relay."""
+    def handle(self):
+        sock = self.request
+        sock.settimeout(5)
+        try:
+            version, size = exact(sock, 2)
+            methods = exact(sock, size)
+            if version != 5 or 0 not in methods:
+                return
+            sock.sendall(b"\x05\x00")
+            version, command, reserved, family = exact(sock, 4)
+            if (version, command, reserved, family) != (5, 1, 0, 3):
+                self.server.recorder.put(False)
+                return
+            host = exact(sock, exact(sock, 1)[0])
+            port = int.from_bytes(exact(sock, 2), "big")
+            self.server.recorder.put((host, port) == (FAKE_HOST.encode("ascii"), FAKE_PORT))
+            # Request rejected by policy; it cannot reach any other machine.
+            sock.sendall(b"\x05\x02\x00\x01\x00\x00\x00\x00\x00\x00")
+        except (OSError, EOFError):
+            pass
+
+
+class OwnedServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def handle_error(self, *_):
+        pass
+
+
+@contextmanager
+def socks_fixture():
+    with OwnedServer(("127.0.0.1", 0), RejectSocks) as server:
+        server.recorder = queue.Queue()
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield server.server_address[1], server.recorder
+        finally:
+            server.shutdown()
+            worker.join(5)
+            check(not worker.is_alive(), "owned proxy did not stop")
+
+
+def drain(q):
+    values = []
+    while True:
+        try:
+            values.append(q.get_nowait())
+        except queue.Empty:
+            return values
+
+
+def port_closed(port):
+    with socket.socket() as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) != 0
+
+
+def test(root, host, native, tree, originals):
+    cmd = native["CMD"]
+    env = native["fixture_environment"](host)
+    env.update(HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1",
+               ALL_PROXY="http://127.0.0.1:1", NO_PROXY="*", OPENAI_API_KEY="ignored-fake-host-marker")
+    baseline = host / "other-data.txt"
+    baseline.write_bytes(b"untouched synthetic profile")
+    settings = root / "env.local.ps1"
+    check(not settings.exists(), "fixture must own new per-package settings")
+    work = root / "work"
+    work.mkdir(exist_ok=True)
+    local = runpy.run_path(str(HERE.with_name("codex-responses-loopback.py")))
+    model = local["MODELS"][0]
+    with socks_fixture() as (socks_port, captured), local["local_api"]() as (local_base, seen):
+        def run(base, prompt, filename):
+            values = {
+                "OPENAI_API_KEY": local["MARKER"], "CODEX_AUTH_MODE": "api",
+                "CODEX_PROVIDER_MODE": "custom_provider", "CODEX_BASE_URL": base, "CODEX_MODEL": model,
+                "CODEX_DISABLE_WEBSOCKET": "true", "CODEX_DISABLE_APPS": "true", "CODEX_ENABLE_PLUGINS": "false",
+                "CODEX_STARTUP_INTERACTIVE": "false", "CODEX_PROXY_ENABLED": "true", "CODEX_PROXY_HOST": "127.0.0.1",
+                "CODEX_PROXY_PROTOCOL": "socks5", "CODEX_PROXY_PORT": str(socks_port),
+                "CODEX_PROXY_HTTP_BRIDGE": "true", "CODEX_PROXY_BYPASS_MODEL": "false",
+                "CODEX_PROXY_FOR_SUBPROCESS": "false", "CODEX_SANDBOX_NETWORK_ACCESS": "false",
+            }
+            content = "".join(f'$env:{key} = "{value}"\n' for key, value in values.items()).encode()
+            settings.write_bytes(content)
+            argv = [str(cmd), "/d", "/v:off", "/c", "启动AI.bat", "--codex", "exec", "--skip-git-repo-check",
+                    "--json", "--output-last-message", filename, prompt]
+            with subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+                try:
+                    receipt = child.communicate(timeout=85)[0]
+                except subprocess.TimeoutExpired:
+                    subprocess.run([str(cmd.with_name("taskkill.exe")), "/pid", str(child.pid), "/t", "/f"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=10)
+                    raise AssertionError("owned native proxy probe did not finish within budget") from None
+            listener = re.search(rb"Proxy\s*:\s*http://127\.0\.0\.1:(\d{1,5}) -> socks5h://127\.0\.0\.1:" +
+                                 str(socks_port).encode() + rb"\b", receipt)
+            config_path = root / "home/config.toml"
+            config = tomllib.loads(config_path.read_text("utf-8-sig")) if config_path.is_file() else {}
+            print(f"PROXY_STAGE file={filename} rc={child.returncode} bridge={bool(listener)} "
+                  f"config={bool(config)} api_response={b'turn.completed' in receipt}", flush=True)
+            check(listener is not None and port_closed(int(listener[1])),
+                  "the shipped local bridge did not start or did not release its listener")
+            check(settings.read_bytes() == content and config.get("model_providers", {}).get("myproxy", {}).get("base_url") == base,
+                  "runtime changed source preferences or configured a different endpoint")
+            check(not native["held"](root / ".codex-portable.instance.lock"), "launcher left a process lock")
+            return child.returncode, receipt
+
+        rc, failed = run(f"https://{FAKE_HOST}/v1", "Local fixture: intentional proxy refusal.", "test-reject.txt")
+        connects = drain(captured)
+        check(rc != 0 and 0 < len(connects) <= 8 and all(connects) and not drain(seen)
+              and b"turn.completed" not in failed and not (work / "test-reject.txt").exists(),
+              f"native request didn't reach only the expected harmless SOCKS target, or misreported failure; "
+              f"attempts={len(connects)}, exact={all(connects)}, rc={rc}")
+        print("PASS actual native HTTPS proxy path reached the scoped packaged SOCKS route; refusal remained an error",
+              flush=True)
+        prompt = local["PROMPTS"][0]
+        rc, success = run(local_base, prompt, "test-direct.txt")
+        check(rc == 0 and not drain(captured) and drain(seen) == [(model, (prompt,), True, True)],
+              "native loopback exception did not keep the actual loopback request off the active SOCKS server")
+        local["assert_receipts"](success, work / "test-direct.txt", want_success=True)
+        print("PASS switching provider to loopback recovers while proxy remains on; original native response bypasses SOCKS",
+              flush=True)
+    tree["assert_unchanged"](root, originals)
+    check(baseline.read_bytes() == b"untouched synthetic profile" and
+          not any(item.is_file() and item != baseline for item in host.rglob("*")),
+          "test changed the synthetic profile's files")
+    check(not any((root / name).exists() for name in
+                  ("home/auth-account-json.json", "home/auth-browser.json", "antigravity/home")),
+          "rejected request or loopback success touched official account state")
+    print("PASS verified package bytes and both auth boundaries preserved; no forwarded network or artifacts", flush=True)
+
+
+def main():
+    check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
+    tree = runpy.run_path(str(HERE.with_name("public-full-tree.py")))
+    native = runpy.run_path(str(HERE.with_name("public-launchers.py")))
+    with tempfile.TemporaryDirectory(prefix="ai-codex-local-proxy-", dir=os.environ["RUNNER_TEMP"]) as tmp:
+        owned = Path(tmp).resolve()
+        host, root, zipfile = owned / "fake-host", owned / "AI Portable", owned / "published-public.zip"
+        host.mkdir()
+        tree["download_baseline"](zipfile)
+        originals = tree["stage_tree"](zipfile, root)
+        test(root, host, native, tree, originals)
+
+
+if __name__ == "__main__":
+    main()
