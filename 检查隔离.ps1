@@ -325,7 +325,13 @@ function Get-InvalidSharedRuntimeFiles {
         'tool/python/Lib/site-packages/yaml/serializer.py',
         'tool/python/Lib/site-packages/yaml/tokens.py'
     )
-    $required = $embedded + @(
+    # The launchers require these local Codex history helpers byte-for-byte.
+    # This check only reads the fixed package members; it never runs them.
+    $pinnedHistoryHelpers = @{
+        'tool/codex-repair-resume.py' = 'c818bc960d2bc31f152eb6e5ed6d6864b2b203ad554f7667b05531cb95faa8a8'
+        'tool/codex-resolve-resume-title.py' = 'f770a66ece4dd21c18bf83a44f0392f526fdf628ea2ccd62660e14d8e3a14a9d'
+    }
+    $required = $embedded + @($pinnedHistoryHelpers.Keys) + @(
         '启动AI.bat', '检查login_json.bat', '清理缓存.bat', '清理缓存.ps1', '检查隔离.bat', '检查隔离.ps1',
         'run-ai.ps1', 'run-codex.ps1', 'run-antigravity.ps1', 'env.ps1', 'login-json.ps1',
         'login-json-http.py', 'tool/portable-process.ps1', 'tool/antigravity/menu.py',
@@ -396,6 +402,12 @@ function Get-InvalidSharedRuntimeFiles {
                     $stream.Position = 0
                     if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $sha) {
                         throw 'Shared runtime payload mismatch'
+                    }
+                }
+                if ($pinnedHistoryHelpers.ContainsKey($member)) {
+                    $stream.Position = 0
+                    if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pinnedHistoryHelpers[$member]) {
+                        throw 'Codex local history helper mismatch'
                     }
                 }
                 if ($member -cmatch '^tool/bin/(fd|rg|jq)[.]exe$') {
