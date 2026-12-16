@@ -254,6 +254,7 @@ jobs:
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
             /ci/ai-windows/google-native-auth-failure-handoff.py
+            /ci/ai-windows/google-native-auth-failure-handoff-candidate.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -305,8 +306,8 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-auth-failure-handoff-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-native-auth-failure-handoff.py
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-auth-failure-handoff-candidate-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-native-auth-failure-handoff-candidate.py
             if ($LASTEXITCODE) { throw 'Native Windows manual Google exchange failure handoff was not observed' }
             exit 0
           }
