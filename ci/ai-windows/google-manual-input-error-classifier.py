@@ -28,6 +28,19 @@ def diagnose(ui, probe, kind):
           f"rejected_hint={b'403' in words or b'forbidden' in words} safe_eof_count={len(lines)}", flush=True)
     for line in lines:
         print("AGY_AUTH_FIXED_EOF " + line.decode("ascii"), flush=True)
+    # EOF was the only key of the first attempt, and the second attempt used a
+    # fixture marker with a no-forward proxy. Print only bounded English error
+    # prose, not a typed value, retry URL, callback path, or other transcript.
+    allowed = re.compile(rb"[a-zA-Z ,.'():!?_\[\]-]{3,110}")
+    suspects = re.compile(rb"auth|cancel|failure|failed|error|code|input|read|closed|unexpected|signin|sign in", re.I)
+    for index, line in enumerate(clean.splitlines()):
+        line = line.strip()
+        if index >= 12:
+            break
+        if allowed.fullmatch(line) and suspects.search(line) and not re.search(rb"http|token|password|credential|fixture", line, re.I):
+            print(f"AGY_AUTH_OBSERVED_REASON {kind} {line.decode('ascii')}", flush=True)
+    reason = re.search("代码 (-?[0-9]+)".encode("utf-8"), clean)
+    print(f"AGY_AUTH_EXIT_CODE {kind} {reason.group(1).decode('ascii') if reason else 'not_read'}", flush=True)
     return bool(lines)
 
 
