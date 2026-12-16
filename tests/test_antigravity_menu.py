@@ -173,6 +173,29 @@ class GoogleMenuTest(unittest.TestCase):
             menu.Session(self.root, self.home, self.work)
         self.assertNotIsInstance(error.exception, menu.InvalidPreferences)
 
+    def test_corrupt_preferences_do_not_block_read_only_version_or_help(self):
+        data = b'{"screen":broken}'
+        self.session.config.write_bytes(data)
+        env = {"ANTIGRAVITY_PORTABLE_ROOT": str(self.root), "HOME": str(self.home),
+               "ANTIGRAVITY_PORTABLE_WORK": str(self.work)}
+        host = Mock(wraps=menu.os, name="isolated OS")
+        host.name = "nt"
+        host.environ = env
+        with (patch.object(menu, "__file__", str(self.root / "tool/antigravity/menu.py")),
+              patch.object(menu, "os", host),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu.Session, "native", side_effect=[0, 0, 0, 0]) as native):
+            for flag in ("--version", "--help", "-v", "-h"):
+                self.assertEqual(menu.main([flag]), 0)
+            for argv in (["login", "--no-browser"], ["login", "--status"], ["logout"],
+                         ["--continue"], ["--antigravity-check"], ["--version", "--continue"]):
+                with self.subTest(argv=argv), self.assertRaises(menu.InvalidPreferences):
+                    menu.main(argv)
+            self.assertEqual(menu.main([]), menu.BACK)
+            self.assertEqual([c.args[0] for c in native.call_args_list],
+                             [["--version"], ["--help"], ["-v"], ["-h"]])
+        self.assertEqual(self.session.config.read_bytes(), data)
+
     def test_cold_partial_or_cancelled_setup_blocks_start_before_auth(self):
         self.session.native = Mock(side_effect=AssertionError("must not check the account or open the main program"))
         self.assertEqual(self.session.guided(), menu.BACK)

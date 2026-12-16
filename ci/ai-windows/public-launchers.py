@@ -596,6 +596,35 @@ def save_default_google_settings(terminal, prefs, *, verify_cancel=False):
     check(prefs.is_file(), "Explicit defaults weren't saved")
 
 
+def official_diagnostics_recovery(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    prefs = profile / "menu.json"
+    damaged = b'{"screen":broken}'
+    prefs.write_bytes(damaged)
+    version = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+
+    def command(flag):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", flag],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=40)
+
+    for flag in ("--version", "--help"):
+        result = command(flag)
+        output = result.stdout + result.stderr
+        expected = version if flag == "--version" else b"--sandbox"
+        check(result.returncode == 0 and expected.lower() in output.lower()
+              and "只查询版本或帮助".encode() in output, "Real pinned Google diagnostics unavailable")
+    blocked = command("--continue")
+    check(blocked.returncode == 2 and b"menu.json" in blocked.stderr,
+          "Corrupt preferences no longer protect session startup")
+    check(prefs.read_bytes() == damaged, "Read-only diagnostics rewrote user settings")
+    check(not any((profile / ".gemini").rglob("*oauth-token*")) and not list(host.iterdir()),
+          "Read-only diagnostics created account or host data")
+    print("PASS original Google CLI version and help through Windows BAT with corrupt settings; "
+          "interactive launch remains blocked and the broken settings stay unchanged", flush=True)
+
+
 def direct_resume_display(root, host):
     # Real Windows BAT invocation with only synthetic account state.
     env = fixture_environment(host)
@@ -1268,7 +1297,8 @@ if __name__ == "__main__":
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
-                          ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"]):
+                          ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
+                          ["--official-diagnostics-recovery"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in ("--renderer-selector", "--direct-resume-renderer")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
@@ -1276,7 +1306,9 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--direct-resume-renderer"]:
+            if sys.argv[1:] == ["--official-diagnostics-recovery"]:
+                official_diagnostics_recovery(root, host)
+            elif sys.argv[1:] == ["--direct-resume-renderer"]:
                 direct_resume_display(root, host)
             elif sys.argv[1:] == ["--renderer-selector"]:
                 display_preference(root, host)

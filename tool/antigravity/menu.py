@@ -1339,12 +1339,17 @@ def main(args):
     try:
         session = Session(root, home, work)
     except InvalidPreferences:
-        if not settings:
-            if args:
-                raise
+        if len(args) == 1 and args[0] in HELP_FLAGS:
+            # Version/help are needed to diagnose a broken launcher profile.
+            # Do not use fallback preferences for auth, account status or tasks.
+            say("Google 设置无法读取。这里只查询版本或帮助，不修改设置；启动会话前请按 G 重新保存。")
+        elif settings:
+            say("Google 设置无法读取。仅在你明确选择保存后才替换设置，不会清除账号凭证。")
+        elif not args:
             say("Google 设置无法读取。请按 G 重新选择并保存；不会清除账号凭证。")
             return BACK
-        say("Google 设置无法读取。仅在你明确选择保存后才替换设置，不会清除账号凭证。")
+        else:
+            raise
         session = Session(root, home, work, recover=True)
     if settings:
         return session.guided(settings=True)
