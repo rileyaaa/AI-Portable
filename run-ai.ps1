@@ -56,13 +56,13 @@ if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileA
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
 # Windows PowerShell 5.1 -File otherwise reports 0 for Ctrl+C, even
 # when the adapter did not finish. Only fix explicit commands in our own host.
-$codexExec = $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e')
+$codexNonInteractiveTask = $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e','review')
 $googleManualLogin = $provider -eq 'antigravity' -and $forward.Count -in @(1,2) -and
     $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--no-browser')
 $codexAccountLogin = $provider -eq 'codex' -and $forward.Count -in @(1,2) -and
     $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--device-auth')
 $ownsCancelableFileHost = $false
-if (!$picker -and ($codexExec -or $googleManualLogin -or $codexAccountLogin)) {
+if (!$picker -and ($codexNonInteractiveTask -or $googleManualLogin -or $codexAccountLogin)) {
     $hostArguments = [Environment]::GetCommandLineArgs()
     for ($i = 1; $i -lt ($hostArguments.Length - 1); $i++) {
         if ($hostArguments[$i] -ieq '-NoExit') { break }
