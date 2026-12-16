@@ -281,6 +281,7 @@ jobs:
             /ci/ai-windows/codex-resume-cwd-guard.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
+            /ci/ai-windows/google-required-start-values-qualification.py
             /ci/ai-windows/portable-deep-path.py
             /ci/ai-windows/browser-state-reset.py
             /ci/ai-windows/browser-incomplete-payload.py
@@ -567,6 +568,12 @@ jobs:
             exit 0
           }
 
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-required-start-values-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-required-start-values-qualification.py
+            if ($LASTEXITCODE) { throw 'Native Google required start value qualification failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-public-full-tree-v2')) {
             python -I -B -X utf8 ci/ai-windows/public-full-tree.py
