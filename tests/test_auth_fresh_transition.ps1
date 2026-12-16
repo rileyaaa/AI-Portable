@@ -67,7 +67,8 @@ try {
     # branch. Execute those statements with real filesystem helpers, but no
     # external client or login service.
     $menuStart=$normalized.IndexOf('$SelectedAuthMode = if ($UseAccountJsonLogin)')
-    $menuEnd=$normalized.IndexOf('$ReasoningMenu = Get-ModelReasoningMenuInfo',$menuStart)
+    $menuEnd=$normalized.IndexOf('$StartupModel = Select-CodexStartupModel',$menuStart)
+    if ($menuEnd -lt 0) { $menuEnd=$normalized.IndexOf('$ReasoningMenu = Get-ModelReasoningMenuInfo',$menuStart) }
     $cliStart=$normalized.IndexOf('if ($ConfiguredAuthMode -ne "menu"', $menuEnd)
     if ($menuStart -lt 0 -or $menuEnd -le $menuStart -or $cliStart -lt 0) { throw 'Commit tail not found.' }
     $menuCommit=[scriptblock]::Create($normalized.Substring($menuStart,$menuEnd-$menuStart))
@@ -113,10 +114,19 @@ try {
 
     foreach ($tail in @($menuCommit,$cliCommit)) {
         $BrowserLoginRequired=$true
-        Start-CodexAuthTransition
-        & $tail
-        $pending=Test-CodexAuthTransitionPending
-        Assert-Case ((Read-CodexAuthMode) -ceq 'browser') 'Selected mode was not written.'
+        Write-CodexAuthMode 'account_json'
+        if ($BaselineCommit) {
+            Start-CodexAuthTransition
+            & $tail
+            $pending=Test-CodexAuthTransitionPending
+        } else {
+            & $tail
+            Assert-Case ((Read-CodexAuthMode) -ceq 'account_json' -and -not (Test-CodexAuthTransitionPending)) 'An uncompleted login replaced the previous mode before attempting authorization.'
+            # Model a process stopped after the real login would have started
+            # its transaction, before the launcher has the child's result.
+            Start-CodexAuthTransition
+            $pending=Test-CodexAuthTransitionPending
+        }
         # Simulate interruption after the official child has written auth.json
         # but before the wrapper has received a success exit and committed it.
         Put-Auth $ActiveAuthPath $browser
@@ -145,7 +155,6 @@ try {
         Assert-Case (-not (Test-CodexAuthTransitionPending)) 'Existing snapshot restore no longer commits normally.'
     }
     $BrowserLoginRequired=$true
-    Start-CodexAuthTransition
     & $cliCommit
     $script:FailSnapshot=$true
     $failed=$false
@@ -158,7 +167,6 @@ try {
     Assert-Case (-not (Test-Path -LiteralPath $ActiveAuthPath)) 'Failed durable copy was recycled.'
     $script:FailSnapshot=$false
     Set-CodexLogoutBlock 'browser'
-    Start-CodexAuthTransition
     & $menuCommit
     & $freshLogin
     Assert-Case ((Read-Auth $BrowserAuthPath) -ceq $browser -and -not (Test-CodexAuthTransitionPending) -and
@@ -249,6 +257,53 @@ try {
         (Read-Auth $AccountJsonAuthPath) -ceq $json -and -not (Test-CodexAuthTransitionPending) -and
         @(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count -eq $beforeCount) 'Successful login retained stale state or affected the JSON account.'
     Write-Output 'PASS explicit login reauthorization, 10 cancellation and rollback paths, and saved account retention'
+
+    # Reuse the exact first-run official menu selection, before any login.
+    $menuChoices=@($ast.FindAll({
+        param($n)
+        $n -is [Management.Automation.Language.IfStatementAst] -and
+            $n.Clauses.Count -eq 1 -and $n.Clauses[0].Item1.Extent.Text -ceq '$ShowStartupMenu'
+    },$true))
+    Assert-Case ($menuChoices.Count -eq 1) 'Missing original startup menu.'
+    $official=@($menuChoices[0].Clauses[0].Item2.Statements | Where-Object {
+        $_ -is [Management.Automation.Language.IfStatementAst] -and
+            $_.Clauses.Count -gt 1 -and $_.Clauses[1].Item1.Extent.Text -ceq '$LoginChoice -in @(''3'',''4'')'
+    })
+    Assert-Case ($official.Count -eq 1) 'Missing original official account selection.'
+    $selectMenu=[scriptblock]::Create(($official[0].Clauses[1].Item2.Statements | ForEach-Object { $_.Extent.Text }) -join [Environment]::NewLine)
+    foreach ($start in @([pscustomobject]@{Select=$selectMenu;Commit=$menuCommit},
+                        [pscustomobject]@{Select=$selectBrowser;Commit=$cliCommit})) {
+        foreach ($testFlow in @('manual_url','device_auth')) {
+            foreach ($outcome in @('cancel','partial')) {
+                Remove-Item -LiteralPath $BrowserAuthPath -Force -ErrorAction SilentlyContinue
+                Put-Auth $ActiveAuthPath $json
+                Write-CodexAuthMode 'account_json'
+                $UseBrowserLogin=$true
+                $UseAccountJsonLogin=$false
+                $BrowserLoginRequired=$ExplicitBrowserLogin=$false
+                $BrowserLoginFlow=$script:testFlow
+                $LoginChoice = if ($testFlow -ceq 'device_auth') { '4' } else { '3' }
+                $script:TerminalLogin=$false
+                $selected=$start.Select; . $selected
+                $commit=$start.Commit; & $commit
+                Assert-Case ($BrowserLoginRequired -and -not (Test-CodexAuthTransitionPending) -and
+                    (Read-Auth $ActiveAuthPath) -ceq $json -and (Read-CodexAuthMode) -ceq 'account_json') 'First official login changed the existing account while still choosing settings.'
+                $oldCount=@(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count
+                # Execute the same transaction option used by the production
+                # launcher, without terminating this test on a cancellation.
+                $expected=if ($script:outcome -ceq 'cancel') { 130 } else { 1 }
+                $code=Invoke-CodexFreshLogin -Explicit -Flow $BrowserLoginFlow
+                Assert-Case ($code -eq $expected -and -not (Test-CodexAuthTransitionPending) -and
+                    (Read-Auth $ActiveAuthPath) -ceq $json -and (Read-CodexAuthMode) -ceq 'account_json' -and
+                    (Read-Auth $AccountJsonAuthPath) -ceq $json -and -not (Test-Path -LiteralPath $BrowserAuthPath)) 'First official login did not keep the previous mode and credentials after cancellation or failure.'
+                $expectedQuarantine=if ($script:outcome -ceq 'partial') { $oldCount+1 } else { $oldCount }
+                Assert-Case (@(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count -eq $expectedQuarantine) 'A partial unconfirmed result was not isolated.'
+            }
+        }
+    }
+    $freshTail=$loginNodes[0].Clauses[0].Item2.Statements[0].Extent.Text
+    Assert-Case ($freshTail -cmatch 'Invoke-CodexFreshLogin -Flow \$BrowserLoginFlow -Explicit(\s|$)') 'The main launcher is not using the rollback tested above.'
+    Write-Output 'PASS first official login cancellation/failure leaves original mode and account active across menu and CLI'
 } finally {
     $env:CODEX_HOME=$oldHome
     if (Test-Path -LiteralPath $Root) {

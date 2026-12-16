@@ -248,10 +248,17 @@ jobs:
             /ci/ai-windows/kept-workspace.py
             /tool/portable-reset.py
             /tests/test_browser_login_flow.ps1
+            /tests/test_auth_fresh_transition.ps1
             /tests/test_startup_model_picker.ps1
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-fresh-auth-rollback-v1')) {
+            powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_auth_fresh_transition.ps1
+            if ($LASTEXITCODE) { throw 'Codex first-login account state rollback regression' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-direct-resume-display-v1')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_direct_resume_applies_saved_display_only_to_interactive_sessions

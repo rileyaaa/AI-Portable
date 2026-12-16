@@ -2704,23 +2704,25 @@ if ($ShowStartupMenu) {
         Backup-LegacyAccountJsonAuthForBrowser
         $HasBrowserAuth = -not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)
 
-        Start-CodexAuthTransition
         if ($HasBrowserAuth) {
+            Start-CodexAuthTransition
             Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
             Write-Host "已载入官方账号凭证，无需重新登录：$BrowserAuthPath" -ForegroundColor Green
         } else {
             $BrowserLoginRequired = $true
-            # 防止选项 2 留下的活动 auth.json 让 `codex login` 误判为已登录。
-            Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
+            # Keep the existing active account while the user chooses settings.
+            # Fresh auth will use the same isolated rollback as explicit login.
             Write-Host "未找到官方账号凭证，将使用 $BrowserLoginFlow 完成登录。" -ForegroundColor Yellow
         }
         Write-Host ""
     }
     $SelectedAuthMode = if ($UseAccountJsonLogin) { "account_json" } elseif ($UseBrowserLogin) { "browser" } else { "api" }
-    Write-CodexAuthMode $SelectedAuthMode
-    # Fresh official login is not committed until the child succeeds and
-    # its validated credential is durably saved to the browser snapshot.
-    if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
+    # Fresh official login may still be cancelled. Save its mode only
+    # after the validated browser snapshot was durably committed.
+    if (-not $BrowserLoginRequired) {
+        Write-CodexAuthMode $SelectedAuthMode
+        Complete-CodexAuthTransition
+    }
 
     # API/JSON use the package configuration; only the official browser or
     # device-code account mode offers the bundled Codex picker.
@@ -2858,19 +2860,18 @@ if (-not $ShowStartupMenu) {
             if ($ExplicitBrowserLogin) {
                 $BrowserLoginRequired = $true
             } else {
-                Start-CodexAuthTransition
                 if (-not (Test-CodexLogoutBlocked 'browser') -and (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt)) {
+                    Start-CodexAuthTransition
                     Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
                 } else {
                     $BrowserLoginRequired = $true
-                    Remove-PortableAuthStateFile -Path $ActiveAuthPath -Name 'active auth before fresh login'
                 }
             }
         }
         "api" { }
     }
     # menu 在带参数时临时使用 API，但不覆盖用户上次明确选择的模式。
-    if ($ConfiguredAuthMode -ne "menu" -and -not $ExplicitBrowserLogin) { Write-CodexAuthMode $EffectiveAuthMode }
+    if ($ConfiguredAuthMode -ne "menu" -and -not $BrowserLoginRequired) { Write-CodexAuthMode $EffectiveAuthMode }
     if (-not $BrowserLoginRequired) { Complete-CodexAuthTransition }
 }
 
@@ -3926,7 +3927,9 @@ if ($UseBrowserLogin -and $BrowserLoginRequired -and $script:CodexRootCommand -e
 }
 
 if ($UseBrowserLogin -and $BrowserLoginRequired) {
-    $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit:$ExplicitBrowserLogin
+    # Both menu-first and direct fresh login must preserve the previous
+    # mode and active file until a new official login is confirmed.
+    $BrowserLoginExitCode = Invoke-CodexFreshLogin -Flow $BrowserLoginFlow -Explicit
     if ($BrowserLoginExitCode -ne 0) {
         if ($BrowserLoginExitCode -eq 130) { exit 130 }
         Write-Host "官方账号登录未完成，未生成有效凭证：$ActiveAuthPath" -ForegroundColor Red
