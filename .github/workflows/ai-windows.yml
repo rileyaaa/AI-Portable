@@ -305,7 +305,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-manual-ime-keys-qualification-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-manual-ime-keys-owned-input-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-manual-ime-qualification.py
             if ($LASTEXITCODE) { throw 'Original Windows Codex manual sign-in keys failed' }
             exit 0

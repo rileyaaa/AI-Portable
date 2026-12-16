@@ -1,12 +1,17 @@
 """Verify the managed Codex manual sign-in keys on Windows with the original app-server."""
+import ctypes
+from ctypes import wintypes
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import runpy
+import subprocess
+import sys
 import tempfile
 import time
+import uuid
 
 
 HERE = Path(__file__).resolve()
@@ -49,12 +54,77 @@ def candidate(raw):
     return data
 
 
-def press(terminal, key):
+def owned_key(pid, code_unit):
+    binding = json.loads((Path.cwd() / ".test-owned-login-console.json").read_text(encoding="utf-8"))
+    check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true" and
+          binding == {"target": pid, "nonce": os.environ["AI_PORTABLE_LOGIN_TEST_NONCE"]}
+          and chr(code_unit) in "rqＱｑＲｒ", "refuse input outside bound disposable console")
+    win = ctypes.WinDLL("kernel32", use_last_error=True)
+    win.AttachConsole.argtypes = [wintypes.DWORD]
+    win.AttachConsole.restype = wintypes.BOOL
+    win.FreeConsole.restype = wintypes.BOOL
+    win.GetConsoleProcessList.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD]
+    win.GetConsoleProcessList.restype = wintypes.DWORD
+    win.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                               wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    win.CreateFileW.restype = wintypes.HANDLE
+    win.CloseHandle.argtypes = [wintypes.HANDLE]
+    win.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+    win.MapVirtualKeyW.restype = wintypes.UINT
+
+    class Key(ctypes.Structure):
+        _fields_ = [("down", wintypes.BOOL), ("repeat", wintypes.WORD), ("vk", wintypes.WORD),
+                    ("scan", wintypes.WORD), ("code_unit", ctypes.c_uint16), ("controls", wintypes.DWORD)]
+
+    class Input(ctypes.Structure):
+        _fields_ = [("type", wintypes.WORD), ("key", Key)]
+
+    win.WriteConsoleInputW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Input), wintypes.DWORD,
+                                      ctypes.POINTER(wintypes.DWORD)]
+    win.WriteConsoleInputW.restype = wintypes.BOOL
+    win.FreeConsole()
+    check(win.AttachConsole(pid), "could not attach to the owned child console")
+    try:
+        pids = (wintypes.DWORD * 32)()
+        count = win.GetConsoleProcessList(pids, len(pids))
+        check(1 < count <= len(pids) and pid in pids[:count] and os.getpid() in pids[:count],
+              "input driver was not in its owned child console")
+        keyboard = win.CreateFileW("CONIN$", 0x40000000, 3, None, 3, 0, None)
+        check(keyboard and keyboard != ctypes.c_void_p(-1).value, "owned CONIN did not open")
+        try:
+            # Explicit Unicode key events, without relying on the terminal's
+            # UTF-8 byte parser (or echo and an implicit Enter as a workaround).
+            virtual = ord(chr(code_unit).upper()) if code_unit < 127 else 0xE7
+            scan = win.MapVirtualKeyW(virtual, 0) if code_unit < 127 else 0
+            records = (Input * 2)(Input(1, Key(True, 1, virtual, scan, code_unit, 0)),
+                                  Input(1, Key(False, 1, virtual, scan, code_unit, 0)))
+            written = wintypes.DWORD()
+            check(ctypes.sizeof(Input) == 20 and win.WriteConsoleInputW(keyboard, records, 2, ctypes.byref(written))
+                  and written.value == 2, "Windows did not enqueue both fixed Unicode key events")
+        finally:
+            win.CloseHandle(keyboard)
+    finally:
+        win.FreeConsole()
+
+
+def press(terminal, tools, root, key):
     with terminal.cv:
         terminal.mark = len(terminal.text)
-    # This is a single raw keystroke. The native helper, not the shell,
-    # handles it with getwch. An appended Enter could mask a broken hotkey.
-    os.write(terminal.keys, key.encode("utf-8"))
+    win = tools["k"]
+    win.GetProcessId.argtypes = (tools["Handle"],)
+    win.GetProcessId.restype = wintypes.DWORD
+    pid = win.GetProcessId(terminal.proc.process)
+    nonce = uuid.uuid4().hex
+    bound = root / ".test-owned-login-console.json"
+    bound.write_text(json.dumps({"target": pid, "nonce": nonce}), encoding="utf-8")
+    try:
+        result = subprocess.run([sys.executable, "-I", "-B", str(HERE), "--owned-key", str(pid), str(ord(key))],
+                                cwd=root, env=dict(terminal.env, AI_PORTABLE_LOGIN_TEST_NONCE=nonce),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
+        check(result.returncode == 0, "only the fixed owned-console key delivery failed")
+    finally:
+        bound.unlink(missing_ok=True)
 
 
 def complete_link(terminal, probe, helper):
@@ -94,21 +164,21 @@ def prove(root, host, tools, probe, *, codepage, changed):
         check(tools["held"](lock) and transaction.is_file() and not required[0].exists(),
               "expected the original Codex manual transaction to own the in-package lock")
         if changed:
-            press(interface, "Ｒ" if codepage == 936 else "ｒ")
+            press(interface, tools, root, "Ｒ" if codepage == 936 else "ｒ")
         else:
-            press(interface, "Ｒ")
+            press(interface, tools, root, "Ｒ")
             check(quiet_after(interface, tools), "old helper recognized a full-width retry; do not patch")
-            press(interface, "r")
-        interface.need(RETRY, timeout=18)
+            press(interface, tools, root, "r")
         second = complete_link(interface, probe, helper)
+        interface.need(RETRY, timeout=2)
         check(first != second and transaction.is_file() and tools["held"](lock),
               "explicit retry did not replace the earlier local authorization attempt")
         if changed:
-            press(interface, "ｑ" if codepage == 936 else "Ｑ")
+            press(interface, tools, root, "ｑ" if codepage == 936 else "Ｑ")
         else:
-            press(interface, "Ｑ")
+            press(interface, tools, root, "Ｑ")
             check(quiet_after(interface, tools), "old helper recognized a full-width cancel; do not patch")
-            press(interface, "q")
+            press(interface, tools, root, "q")
         interface.need(CANCELED, timeout=15)
         _, exit_screen = interface.need_one([EXIT_PREFIX + "130"], timeout=35)
         check(re.search(rb"FIXTURE_CODEX_LOGIN_RC=130[\r\n]", exit_screen) and
@@ -175,4 +245,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == "--owned-key":
+        owned_key(int(sys.argv[2]), int(sys.argv[3]))
+    else:
+        main()
