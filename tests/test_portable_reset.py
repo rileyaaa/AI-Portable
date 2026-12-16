@@ -102,6 +102,48 @@ class TestReset(unittest.TestCase):
                 self.assertEqual((self.root / "README.md").read_bytes(), b"original")
                 self.assertFalse(any((self.root / n).exists() for n in clean.LOCKS))
 
+    def test_mixed_keep_and_clean_flags_only_prompt_for_the_undecided_group(self):
+        asked = []
+        def answer(prompt):
+            asked.append(prompt)
+            return "RESET" if "RESET" in prompt else "no"
+        out = self.invoke(answer, {"--menu", "--keep-work", "--skills"})
+        self.assertIn("CLEANUP_RESET_OK", out)
+        self.assertEqual(len(asked), 2)
+        self.assertIn("plugins", asked[0])
+        self.assertIn("RESET", asked[1])
+        self.assertIn("work 保留", out)
+        self.assertIn("skills 还原", out)
+        self.assertEqual((self.root / CUSTOM[0]).read_bytes(), b"fixture")
+        self.assertEqual((self.root / CUSTOM[1]).read_bytes(), b"fixture")
+        self.assertFalse((self.root / CUSTOM[2]).exists())
+        self.assertEqual((self.root / SKILL).read_bytes(), b"original")
+        self.assertEqual((self.root / "env.ps1").read_bytes(), b"fixture")
+        self.assertFalse((self.root / "tmp/a").exists())
+
+    def test_explicit_interactive_groups_still_require_the_final_confirmation(self):
+        flags = {"--menu", "--work", "--keep-plugins", "--keep-skills"}
+        before = self.snapshot()
+        asked = []
+        def answer(prompt):
+            asked.append(prompt)
+            return ""
+        out = self.invoke(answer, flags)
+        self.assertIn("CLEANUP_CANCELLED", out)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("RESET", asked[0])
+        self.assertEqual(before, self.snapshot())
+        preview = self.invoke([], flags | {"--preview"}, tty=False)
+        self.assertIn("work 还原", preview)
+        self.assertIn("plugins 保留", preview)
+        self.assertEqual(before, self.snapshot())
+
+    def test_conflicting_explicit_group_choices_do_not_start_or_change_files(self):
+        before = self.snapshot()
+        with self.assertRaisesRegex(clean.Stop, "冲突"):
+            self.invoke([], {"--menu", "--work", "--keep-work"})
+        self.assertEqual(before, self.snapshot())
+
     def test_only_preexisting_auth_and_no_reads(self):
         for login in ([], ["home/mode", "home/auth.json", "home/auth-browser.json"],
                       ["home/mode", "home/auth.json", "home/auth-account-json.json"],

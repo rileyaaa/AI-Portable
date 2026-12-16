@@ -1,4 +1,5 @@
 """Public Windows launcher checks: synthetic by default, pinned upstream pre-auth opt-in only."""
+import base64
 import ctypes as c
 import hashlib
 import json
@@ -16,6 +17,7 @@ import tomllib
 import time
 import runpy
 import urllib.request
+import zipfile
 from urllib.parse import parse_qs, urlsplit
 
 if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or c.sizeof(c.c_void_p) != 8:
@@ -390,9 +392,13 @@ def attached(codepage):
             return attached_stream_fixture(display, keyboard)
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
-        argv = [str(CMD), "/d", "/v:off", "/c", "启动AI.bat"]
-        if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
-            argv.extend(("--antigravity", "--continue"))
+        argv = [str(CMD), "/d", "/v:off", "/c"]
+        if os.environ.pop("AI_PUBLIC_MIXED_RESET", "") == "1":
+            argv.extend(("清理缓存.bat", "-InteractiveMode", "-PreserveWork", "-CleanSkills"))
+        else:
+            argv.append("启动AI.bat")
+            if os.environ.pop("AI_PUBLIC_GOOGLE_DIRECT_RESUME", "") == "1":
+                argv.extend(("--antigravity", "--continue"))
         rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
         check(rc == 0, f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
@@ -774,6 +780,87 @@ def model_catalog_unavailable(root, host):
     check(not list(host.iterdir()), "catalog recovery wrote to the synthetic host")
     print("PASS Windows BAT keeps the chosen model on catalog failure and Enter; explicit default resets only "
           "the model and thinking level; offline provider fixture", flush=True)
+
+
+def verify_mixed_reset(root, host):
+    # A disposable package, not the distributable archive: stage its real
+    # BAT/PS/Python reset sources and a copy of the runner's Python runtime.
+    env = fixture_environment(host)
+    files = {}
+
+    def put(name, data):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        files[name] = [len(data), hashlib.sha256(data).hexdigest()]
+        return path
+
+    for name in ("清理缓存.bat", "tool/portable-reset.py"):
+        put(name, (ROOT / name).read_bytes())
+    for name in ("env.ps1", "run-ai.ps1", "run-codex.ps1", "run-antigravity.ps1"):
+        put(name, b"# synthethic launcher or local preference; not executed\r\n")
+    for name, data in (("Version_History/AI_API_Get_Models_Cherry_Rules.bat", b"@rem harmless Cherry fixture\r\n"),
+                       ("home/skills/builtin/SKILL.md", b"ordinary fixture guide")):
+        put(name, data)
+        files[name].append(base64.b64encode(data).decode("ascii"))
+
+    base = Path(sys.base_prefix)
+    runtime = root / "tool/python"
+    put("tool/python/python.exe", Path(sys.executable).read_bytes())
+    for entry in list(base.glob("python*.dll")) + list(base.glob("vcruntime*.dll")) + list((base / "DLLs").iterdir()):
+        if entry.is_file() and entry.suffix.lower() in (".dll", ".pyd"):
+            put("tool/python/" + entry.name, entry.read_bytes())
+    library = runtime / "portable-test-stdlib.zip"
+    with zipfile.ZipFile(library, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        standard = base / "Lib"
+        for entry in standard.rglob("*.py"):
+            relative = entry.relative_to(standard)
+            if not set(relative.parts) & {"site-packages", "test", "tests", "ensurepip", "idlelib"}:
+                archive.write(entry, relative.as_posix())
+    data = library.read_bytes()
+    files["tool/python/portable-test-stdlib.zip"] = [len(data), hashlib.sha256(data).hexdigest()]
+    put(f"tool/python/python{sys.version_info.major}{sys.version_info.minor}._pth", b"portable-test-stdlib.zip\r\n.\r\n")
+    put("tool/python/Lib/site-packages/fixture-root.txt", b"ordinary directory sentinel")
+    raw = json.dumps(files, ensure_ascii=True, separators=(",", ":"), sort_keys=True).encode("ascii")
+    bootstrap = "\n".join(f"    '{name}' = '{pin[1]}'" for name, pin in sorted(files.items())
+                           if name == "tool/portable-reset.py" or (name.startswith("tool/python/") and name.count("/") == 2))
+    cleaner = (ROOT / "清理缓存.ps1").read_text(encoding="utf-8-sig")
+    cleaner = cleaner.replace("@@FACTORY_SHA@@", hashlib.sha256(raw).hexdigest())
+    cleaner = cleaner.replace("# @@BOOTSTRAP@@", bootstrap)
+    cleaner = cleaner.replace("@@FACTORY_DATA@@", base64.b64encode(raw).decode("ascii"))
+    (root / "清理缓存.ps1").write_bytes(cleaner.replace("\n", "\r\n").encode("utf-8-sig"))
+
+    work = put("work/project/note.txt", b"work explicitly protected")
+    plugin = put("home/plugins/sample.txt", b"keep via interactive response")
+    custom = put("home/skills/user-made/SKILL.md", b"selected for cleaning")
+    changed = root / "home/skills/builtin/SKILL.md"
+    changed.write_bytes(b"locally edited guide")
+    transient = put("tmp/sample.log", b"cache noise")
+    credential = put("home/auth-browser.json", b"synthetic inert slot; not a credential")
+    with Console(root, dict(env, AI_PUBLIC_MIXED_RESET="1"), columns=110, codepage=936) as terminal:
+        terminal.need("插件 plugins：还原为发布状态")
+        terminal.send("n")
+        terminal.need("CLEANUP_PREVIEW")
+        terminal.need("work 保留")
+        terminal.need("plugins 保留")
+        terminal.need("skills 还原")
+        terminal.need("输入 RESET")
+        check(all(path.is_file() for path in (work, plugin, custom, transient, credential)),
+              "preview mutated the fixture before explicit confirmation")
+        terminal.send("RESET")
+        terminal.need("CLEANUP_RESET_OK")
+        terminal.finish()
+        check("工作区 work：还原为发布状态".encode() not in terminal.text and
+              "技能 skills：还原为发布状态".encode() not in terminal.text,
+              "a fixed retention/cleanup group was prompted again")
+    check(work.read_bytes() == b"work explicitly protected" and plugin.read_bytes() == b"keep via interactive response"
+          and credential.read_bytes() == b"synthetic inert slot; not a credential",
+          "explicit preservation or normal excluded credential slot was touched")
+    check(not custom.exists() and not transient.exists() and changed.read_bytes() == b"ordinary fixture guide",
+          "real reset did not clean the explicitly selected skills or ordinary cache")
+    check(not list(host.iterdir()), "reset modified the synthetic host profile")
+    print("PASS actual Windows cleanup BAT: mixed retention/clean flags select only undecided plugins; "
+          "explicit RESET preserves work and credentials, removes cache and restores skills", flush=True)
 
 
 def official_busy_google_window(root, host):
@@ -1645,6 +1732,13 @@ if __name__ == "__main__":
             host.mkdir()
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
+    elif sys.argv[1:] == ["--mixed-reset-selection"]:
+        with tempfile.TemporaryDirectory(prefix="portable-reset-selection-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
+            folder = Path(sandbox).resolve()
+            root, host = folder / "AI 清理驗收", folder / "untouched-host"
+            root.mkdir()
+            host.mkdir()
+            verify_mixed_reset(root, host)
     elif sys.argv[1:] == ["--official-short-path-system-temp"]:
         check(os.environ.get("GITHUB_ACTIONS") == "true", "disposable hosted Windows only")
         system_temp = Path(os.environ["LOCALAPPDATA"]) / "Temp"

@@ -106,6 +106,9 @@ try {
     if ($CleanWork -or ($CleanAll -and -not $PreserveWork)) { $flags += '--work' }
     if ($CleanPlugins -or ($CleanAll -and -not $PreservePlugins)) { $flags += '--plugins' }
     if ($CleanSkills -or ($CleanAll -and -not $PreserveSkills)) { $flags += '--skills' }
+    if ($PreserveWork) { $flags += '--keep-work' }
+    if ($PreservePlugins) { $flags += '--keep-plugins' }
+    if ($PreserveSkills) { $flags += '--keep-skills' }
     if ($InteractiveMode -or (-not $WhatIf -and -not $CleanAll -and -not $CleanWork -and
         -not $CleanSkills -and -not $CleanPlugins -and -not $PreserveWork -and
         -not $PreservePlugins -and -not $PreserveSkills)) { $flags += '--menu' }

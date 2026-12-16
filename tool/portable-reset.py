@@ -492,10 +492,15 @@ def run(root, expected, options, startup=""):
         files = load_manifest(root, expected)
         phase("MENU")
         selected = {group for group in GROUPS if "--" + group in options}
+        kept = {group for group in GROUPS if "--keep-" + group in options}
+        if selected & kept:
+            raise Stop("同一项目不能同时选择保留和还原，选项冲突。")
         if "--menu" in options and not preview:
-            print("默认保留以下三项。选择 Y 会清除该项自定义内容，并还原内置文件。")
-            selected = {g for g, label in (("work", "工作区 work"), ("plugins", "插件 plugins"),
-                                           ("skills", "技能 skills")) if choose(label)}
+            labels = {"work": "工作区 work", "plugins": "插件 plugins", "skills": "技能 skills"}
+            undecided = [group for group in GROUPS if group not in selected and group not in kept]
+            if undecided:
+                print("仅询问未指定的项目，默认保留。选择 Y 会清除该项自定义内容，并还原内置文件。")
+                selected.update(group for group in undecided if choose(labels[group]))
         preserve = GROUPS.keys() - selected
         phase("INVENTORY")
         approved = plan(root, files, preserve, startup)
@@ -539,7 +544,8 @@ def main():
     if len(sys.argv) < 2 or not re.fullmatch("[0-9a-f]{64}", sys.argv[1]):
         raise Stop("请使用发布包的清理缓存.bat。")
     opts = set(sys.argv[2:])
-    if opts - {"--work", "--plugins", "--skills", "--menu", "--preview", "--decline"}:
+    group_options = {"--" + prefix + group for group in GROUPS for prefix in ("", "keep-")}
+    if opts - (group_options | {"--menu", "--preview", "--decline"}):
         raise Stop("无法识别的选项。")
     phase("ROOT")
     root = Path(__file__).absolute().parent.parent

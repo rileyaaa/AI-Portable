@@ -249,6 +249,8 @@ jobs:
             /tests/test_antigravity_menu.py
             /tests/test_ai_dispatcher.py
             /ci/ai-windows/kept-workspace.py
+            /清理缓存.bat
+            /清理缓存.ps1
             /tool/portable-reset.py
             /tests/test_browser_login_flow.ps1
             /tests/test_auth_fresh_transition.ps1
@@ -256,6 +258,12 @@ jobs:
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell
         run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-mixed-reset-selection-v1')) {
+            python -I -B -X utf8 ci/ai-windows/public-launchers.py --mixed-reset-selection
+            if ($LASTEXITCODE) { throw 'Actual Windows reset selections or confirmation changed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-busy-window-return-v1')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-busy-google-window
