@@ -7,8 +7,6 @@ import os
 from pathlib import Path
 import re
 import runpy
-import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -18,7 +16,7 @@ HERE = Path(__file__).resolve()
 PRODUCT = "tool/codex-manual-login.py"
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
-DRIVER_BLOB = "2b1f27ad104801cfd66c0b07cfafdc706d552956"
+DRIVER_BLOB = "172881616d3ee52e48afecd71c73461106edb7ab"
 OLD_OWNER = "e20e26e3ec06905b9c76ef82c64902b41453f74ac8cdaef8f00ac074d78548fc"
 OLD_BLOB = "27877528488c16ac7f1f8f9847002bc5946264a3"
 NEW_BLOB = "5dcdccd87d1cf1cc3f5c565f278d16075aef76f6"
@@ -54,23 +52,18 @@ def candidate(raw):
     return data
 
 
-def owned_key(pid, code_unit):
-    binding = json.loads((Path.cwd() / ".test-owned-login-console.json").read_text(encoding="utf-8"))
+def owned_key(keyboard, code_unit):
+    import msvcrt
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true" and
-          binding == {"target": pid, "nonce": os.environ["AI_PORTABLE_LOGIN_TEST_NONCE"]}
-          and chr(code_unit) in "rqＱｑＲｒ", "refuse input outside bound disposable console")
+          chr(code_unit) in "rqＱｑＲｒ", "refuse unknown key outside disposable Windows")
     win = ctypes.WinDLL("kernel32", use_last_error=True)
-    win.AttachConsole.argtypes = [wintypes.DWORD]
-    win.AttachConsole.restype = wintypes.BOOL
-    win.FreeConsole.restype = wintypes.BOOL
-    win.GetConsoleProcessList.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD]
-    win.GetConsoleProcessList.restype = wintypes.DWORD
-    win.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
-                               wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    win.CreateFileW.restype = wintypes.HANDLE
-    win.CloseHandle.argtypes = [wintypes.HANDLE]
     win.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
     win.MapVirtualKeyW.restype = wintypes.UINT
+    win.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    win.GetConsoleMode.restype = wintypes.BOOL
+    native = wintypes.HANDLE(msvcrt.get_osfhandle(keyboard))
+    mode = wintypes.DWORD()
+    check(win.GetConsoleMode(native, ctypes.byref(mode)), "fixture input is not its owned console")
 
     class Key(ctypes.Structure):
         _fields_ = [("down", wintypes.BOOL), ("repeat", wintypes.WORD), ("vk", wintypes.WORD),
@@ -82,49 +75,59 @@ def owned_key(pid, code_unit):
     win.WriteConsoleInputW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Input), wintypes.DWORD,
                                       ctypes.POINTER(wintypes.DWORD)]
     win.WriteConsoleInputW.restype = wintypes.BOOL
-    win.FreeConsole()
-    check(win.AttachConsole(pid), "could not attach to the owned child console")
-    try:
-        pids = (wintypes.DWORD * 32)()
-        count = win.GetConsoleProcessList(pids, len(pids))
-        check(1 < count <= len(pids) and pid in pids[:count] and os.getpid() in pids[:count],
-              "input driver was not in its owned child console")
-        keyboard = win.CreateFileW("CONIN$", 0x40000000, 3, None, 3, 0, None)
-        check(keyboard and keyboard != ctypes.c_void_p(-1).value, "owned CONIN did not open")
+    # Use the same attached process and CONIN handle the BAT inherited,
+    # not AttachConsole into a child pseudo-console (which may reject it).
+    virtual = ord(chr(code_unit).upper()) if code_unit < 127 else 0xE7
+    scan = win.MapVirtualKeyW(virtual, 0) if code_unit < 127 else 0
+    records = (Input * 2)(Input(1, Key(True, 1, virtual, scan, code_unit, 0)),
+                          Input(1, Key(False, 1, virtual, scan, code_unit, 0)))
+    written = wintypes.DWORD()
+    check(ctypes.sizeof(Input) == 20 and win.WriteConsoleInputW(native, records, 2, ctypes.byref(written))
+          and written.value == 2, "Windows did not enqueue both fixed Unicode key events")
+
+
+def deliver_local_keys(root, keyboard, nonce, finished):
+    path, ack = root / ".test-owned-login-input.json", root / ".test-owned-login-ack.txt"
+    for expected in range(1, 7):
+        while not path.is_file():
+            if finished.wait(.05):
+                return
         try:
-            # Explicit Unicode key events, without relying on the terminal's
-            # UTF-8 byte parser (or echo and an implicit Enter as a workaround).
-            virtual = ord(chr(code_unit).upper()) if code_unit < 127 else 0xE7
-            scan = win.MapVirtualKeyW(virtual, 0) if code_unit < 127 else 0
-            records = (Input * 2)(Input(1, Key(True, 1, virtual, scan, code_unit, 0)),
-                                  Input(1, Key(False, 1, virtual, scan, code_unit, 0)))
-            written = wintypes.DWORD()
-            check(ctypes.sizeof(Input) == 20 and win.WriteConsoleInputW(keyboard, records, 2, ctypes.byref(written))
-                  and written.value == 2, "Windows did not enqueue both fixed Unicode key events")
-        finally:
-            win.CloseHandle(keyboard)
-    finally:
-        win.FreeConsole()
+            request = json.loads(path.read_text(encoding="utf-8"))
+            path.unlink()
+            check(set(request) == {"n", "nonce", "code"} and request["n"] == expected and request["nonce"] == nonce,
+                  "not a bound local test key")
+            owned_key(keyboard, request["code"])
+            reply = "delivered"
+        except (ValueError, OSError, AssertionError):
+            reply = "delivery-error"
+        ack.write_text(f"{expected}:{reply}", encoding="ascii")
+        if reply != "delivered":
+            return
 
 
 def press(terminal, tools, root, key):
     with terminal.cv:
         terminal.mark = len(terminal.text)
-    win = tools["k"]
-    win.GetProcessId.argtypes = (tools["Handle"],)
-    win.GetProcessId.restype = wintypes.DWORD
-    pid = win.GetProcessId(terminal.proc.process)
-    nonce = uuid.uuid4().hex
-    bound = root / ".test-owned-login-console.json"
-    bound.write_text(json.dumps({"target": pid, "nonce": nonce}), encoding="utf-8")
-    try:
-        result = subprocess.run([sys.executable, "-I", "-B", str(HERE), "--owned-key", str(pid), str(ord(key))],
-                                cwd=root, env=dict(terminal.env, AI_PORTABLE_LOGIN_TEST_NONCE=nonce),
-                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
-        check(result.returncode == 0, "only the fixed owned-console key delivery failed")
-    finally:
-        bound.unlink(missing_ok=True)
+    terminal.test_sequence = getattr(terminal, "test_sequence", 0) + 1
+    n = terminal.test_sequence
+    path, ack = root / ".test-owned-login-input.json", root / ".test-owned-login-ack.txt"
+    ack.unlink(missing_ok=True)
+    pending = path.with_suffix(".tmp")
+    pending.write_text(json.dumps({"n": n, "nonce": terminal.env["AI_PUBLIC_CODEX_IME_NONCE"], "code": ord(key)}),
+                       encoding="utf-8")
+    pending.replace(path)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if ack.is_file():
+            receipt = ack.read_text(encoding="ascii")
+            if receipt:
+                check(receipt == f"{n}:delivered", "controlled console input could not be delivered in-process")
+                ack.unlink()
+                print(f"KEY delivered seq={n} fullwidth={ord(key)>127}", flush=True)
+                return
+        time.sleep(.05)
+    raise AssertionError("no receipt from the owned console input process")
 
 
 def complete_link(terminal, probe, helper):
@@ -153,7 +156,7 @@ def prove(root, host, tools, probe, *, codepage, changed):
     helper = runpy.run_path(str(root / PRODUCT))
     env = tools["fixture_environment"](host)
     env.pop("OPENAI_API_KEY", None)
-    env["AI_PUBLIC_CODEX_IME_LOGIN"] = "manual"
+    env.update(AI_PUBLIC_CODEX_IME_LOGIN="manual", AI_PUBLIC_CODEX_IME_NONCE=uuid.uuid4().hex)
     lock = root / ".codex-portable.instance.lock"
     home = root / "home"
     required = [home / name for name in ("auth.json", "auth-browser.json", "mode")]
@@ -245,7 +248,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--owned-key":
-        owned_key(int(sys.argv[2]), int(sys.argv[3]))
-    else:
-        main()
+    main()
