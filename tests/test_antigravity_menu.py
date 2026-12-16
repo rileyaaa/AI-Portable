@@ -260,6 +260,58 @@ class GoogleMenuTest(unittest.TestCase):
                              [["--version"], ["--help"], ["-v"], ["-h"]])
         self.assertEqual(self.session.config.read_bytes(), data)
 
+    def test_unreadable_saved_profile_allows_version_but_not_account_or_menu_action(self):
+        data = json.dumps(menu.asdict(menu.Preferences(mode="plan", proxy="http://127.0.0.1:1080"))).encode()
+        self.session.config.write_bytes(data)
+        root = self.root.resolve()
+        private = root / "antigravity/home"
+        selected = private / "menu.json"
+        original_open = Path.open
+
+        def blocked_read(path, *args, **kwargs):
+            if path == selected:
+                return contextlib.nullcontext(Mock(read=Mock(side_effect=PermissionError(13, "busy"))))
+            return original_open(path, *args, **kwargs)
+
+        host = Mock(wraps=menu.os, name="isolated OS")
+        host.name = "nt"
+        host.environ = {"ANTIGRAVITY_PORTABLE_ROOT": str(root), "HOME": str(private),
+                        "ANTIGRAVITY_PORTABLE_WORK": str(root / "work")}
+        with (patch.object(menu, "__file__", str(root / "tool/antigravity/menu.py")),
+              patch.object(menu, "os", host),
+              patch.object(menu, "interactive_console", return_value=True),
+              patch.object(Path, "open", blocked_read),
+              patch.object(menu.Session, "native", return_value=0) as native,
+              patch("builtins.input", side_effect=AssertionError("locked settings entered the wizard"))):
+            self.assertEqual(menu.main(["--version"]), 0)
+            self.assertEqual(menu.main([]), menu.BACK)
+            self.assertEqual(menu.main(["--antigravity-menu"]), menu.BACK)
+            with self.assertRaisesRegex(menu.PortableError, "AGY-PREFS-IO"):
+                menu.main(["login", "--status"])
+            native.assert_called_once_with(["--version"])
+        self.assertEqual(self.session.config.read_bytes(), data)
+        self.assertTrue(menu.Session(self.root, self.home, self.work).saved)
+
+    def test_open_settings_retry_after_read_lock_uses_the_same_saved_preferences(self):
+        prefs = menu.Preferences(mode="plan", proxy="http://127.0.0.1:1080")
+        self.session.save(prefs)
+        original_open = Path.open
+
+        def blocked_read(path, *args, **kwargs):
+            if path == self.session.config:
+                raise PermissionError(13, "busy")
+            return original_open(path, *args, **kwargs)
+
+        with patch.object(self.session, "native", return_value=0) as native:
+            with patch.object(Path, "open", blocked_read):
+                self.assertIsNone(self.session.start([]))
+                native.assert_not_called()
+                self.assertTrue(self.session.saved)
+            self.assertEqual(self.session.start([]), 0)
+            self.assertEqual([item.args[0] for item in native.call_args_list],
+                             [["login", "--status"], ["--sandbox", "--mode", "plan"]])
+        self.assertEqual(menu.Preferences.read(self.session.config), prefs)
+
     def test_cold_partial_or_cancelled_setup_blocks_start_before_auth(self):
         self.session.native = Mock(side_effect=AssertionError("must not check the account or open the main program"))
         self.assertEqual(self.session.guided(), menu.BACK)

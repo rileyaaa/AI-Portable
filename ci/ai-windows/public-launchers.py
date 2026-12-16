@@ -776,6 +776,65 @@ def model_catalog_unavailable(root, host):
           "the model and thinking level; offline provider fixture", flush=True)
 
 
+def official_busy_preferences(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    prefs = profile / "menu.json"
+    raw = b'{"model":"","effort":"","mode":"plan","proxy":"","workspace":".","screen":"default"}'
+    prefs.write_bytes(raw)
+    pin = json.loads((root / "cores/antigravity/antigravity-core.json").read_bytes())["version"].encode()
+
+    def invoke(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+
+    with prefs.open("r+b", buffering=0) as handle:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 16)
+        try:
+            with prefs.open("rb") as second:
+                try:
+                    second.read(8)
+                except PermissionError:
+                    pass
+                else:
+                    raise AssertionError("test did not reproduce a native NTFS settings read lock")
+            with Console(root, env, columns=110, codepage=936) as terminal:
+                terminal.need("AI Portable")
+                for action in ("2", "G"):
+                    terminal.send(action)
+                    terminal.need("[AGY-PREFS-IO]")
+                    terminal.need("AI Portable")
+                terminal.send("0")
+                terminal.finish()
+                check(b"Failed to start" not in terminal.text and
+                      "复制下方完整网址".encode() not in terminal.text,
+                      "busy preferences triggered a launcher failure or unnecessary login")
+            diagnostic = invoke("--version")
+            check(diagnostic.returncode == 0 and pin in diagnostic.stdout + diagnostic.stderr
+                  and b"[AGY-PREFS-IO]" in diagnostic.stderr, "pinned native version unavailable during profile lock")
+            blocked = invoke("login", "--status")
+            check(blocked.returncode == 2 and b"[AGY-PREFS-IO]" in blocked.stderr,
+                  "account command used unconfirmed settings during the lock")
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 16)
+
+    with Console(root, env, columns=110, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("执行模式：plan")
+        terminal.need("回车=开始会话")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+    check(prefs.read_bytes() == raw, "unlock recovery rewrote the saved settings")
+    check(not list(host.iterdir()), "profile-lock recovery wrote to the synthetic host")
+    print("PASS Windows BAT: actual NTFS preference read lock returns 2/G to the menu; pinned native version remains "
+          "available; unlocking restores the unchanged saved plan without account actions", flush=True)
+
+
 def official_diagnostics_recovery(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1493,7 +1552,7 @@ if __name__ == "__main__":
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
                           ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"],
-                          ["--official-moved-work-file-options"], ["--execution-mode-selection"]):
+                          ["--official-moved-work-file-options"], ["--execution-mode-selection"], ["--official-busy-preferences"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
             "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection",
             "--execution-mode-selection")
@@ -1511,6 +1570,8 @@ if __name__ == "__main__":
                 model_catalog_selection(root, host)
             elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
+            elif sys.argv[1:] == ["--official-busy-preferences"]:
+                official_busy_preferences(root, host)
             elif sys.argv[1:] == ["--official-diagnostics-recovery"]:
                 official_diagnostics_recovery(root, host)
             elif sys.argv[1:] == ["--direct-resume-renderer"]:

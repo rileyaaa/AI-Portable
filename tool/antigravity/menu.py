@@ -44,6 +44,10 @@ class InvalidPreferences(PortableError):
     """Recoverable content errors only. Unsafe paths always stop the launcher."""
 
 
+class UnreadablePreferences(PortableError):
+    """The existing file cannot be read. It must never enter the repair wizard."""
+
+
 def say(message):
     print(message, file=sys.stderr, flush=True)
 
@@ -106,6 +110,9 @@ class Preferences:
             return prefs, (set(asdict(prefs)) - {"screen"}) <= content.keys()
         except FileNotFoundError:
             return cls(), False
+        except PermissionError:
+            raise UnreadablePreferences("Google 设置暂时无法读取：menu.json 可能正被占用或没有读取权限。"
+                                        "请释放文件或检查权限后重试；不会重设设置或清除账号。[AGY-PREFS-IO]") from None
         except (TypeError, UnicodeError, ValueError, RecursionError, PortableError) as exc:
             raise InvalidPreferences("无法读取 antigravity/home/menu.json，请检查个人设置。") from exc
 
@@ -1036,6 +1043,10 @@ class Session:
         # independent checks. A concurrent edit must not start with stale data.
         try:
             current, complete = Preferences.inspect(self.config)
+        except UnreadablePreferences as exc:
+            # Keep the confirmed snapshot for a later retry after the file is released.
+            say(str(exc))
+            return False
         except InvalidPreferences:
             self.saved = False
             say("Google 设置无法读取。请先按 G 选择并保存；不会清除账号凭证。")
@@ -1351,6 +1362,15 @@ def main(args):
     settings = args == ["--antigravity-menu"]
     try:
         session = Session(root, home, work)
+    except UnreadablePreferences as exc:
+        if len(args) == 1 and args[0] in HELP_FLAGS:
+            say(str(exc) + " 本次只查询版本或帮助。")
+            session = Session(root, home, work, recover=True)
+        elif settings or not args:
+            say(str(exc))
+            return BACK
+        else:
+            raise
     except InvalidPreferences:
         if len(args) == 1 and args[0] in HELP_FLAGS:
             # Version/help are needed to diagnose a broken launcher profile.
