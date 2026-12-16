@@ -254,7 +254,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-diagnostics-recovery-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-diagnostics-recovery-v2')) {
             python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_corrupt_preferences_do_not_block_read_only_version_or_help
             if ($LASTEXITCODE) { throw 'Read-only recovery from corrupt settings regression' }
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-diagnostics-recovery

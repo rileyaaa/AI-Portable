@@ -176,8 +176,10 @@ class GoogleMenuTest(unittest.TestCase):
     def test_corrupt_preferences_do_not_block_read_only_version_or_help(self):
         data = b'{"screen":broken}'
         self.session.config.write_bytes(data)
-        env = {"ANTIGRAVITY_PORTABLE_ROOT": str(self.root), "HOME": str(self.home),
-               "ANTIGRAVITY_PORTABLE_WORK": str(self.work)}
+        # Windows runner temp may be represented by a DOS short name even
+        # though the running script resolves its path to the long spelling.
+        env = {"ANTIGRAVITY_PORTABLE_ROOT": str(self.root.resolve()), "HOME": str(self.home.resolve()),
+               "ANTIGRAVITY_PORTABLE_WORK": str(self.work.resolve())}
         host = Mock(wraps=menu.os, name="isolated OS")
         host.name = "nt"
         host.environ = env
