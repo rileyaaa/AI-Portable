@@ -994,8 +994,11 @@ class Session:
             numbered("模型与思考强度", ["主动切回官方设置（可在会话内用 /model 或 /effort 选择）"], default=0)
             return ""
         names = [label for _, label in groups]
+        remembered = bool(self.prefs.model or self.prefs.effort)
+        if remembered:
+            print("回车保留当前选择；如需恢复官方设置，请选 1。")
         selected = numbered("模型（来源：Google 官方 agy models）",
-                            ["沿用官方设置"] + names)
+                            ["沿用官方设置"] + names, default=0 if remembered else 1)
         if not selected:
             return ""
         variants = list(groups.values())[selected - 1]
@@ -1007,8 +1010,10 @@ class Session:
         levels = [key for key in EFFORTS if key in variants]
         labels = {"": "官方默认", "none": "关闭", "low": "较快", "medium": "中等",
                   "high": "高", "xhigh": "很高", "max": "最高"}
+        default = next((i for i, level in enumerate(levels, 1) if variants[level] == self.prefs.model
+                        and (not self.prefs.effort or self.prefs.effort == level)), 1)
         effort = numbered("思考强度（" + names[selected - 1] + "）",
-                          [labels[key] + (f" ({key})" if key else "") for key in levels])
+                          [labels[key] + (f" ({key})" if key else "") for key in levels], default=default)
         # Pass only the advertised slug: pairing a qualified slug with another
         # --effort could cause an unsupported or conflicting request on restart.
         return variants[levels[effort]]

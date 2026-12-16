@@ -629,6 +629,46 @@ def verify_native_short_directory(root, host, alias):
     print("PASS original Google version through real Windows BAT with an OS-issued short alias", flush=True)
 
 
+def model_catalog_selection(root, host):
+    env = fixture_environment(host)
+    profile = root / "antigravity/home"
+    profile.mkdir(parents=True, exist_ok=True)
+    (profile / "synthetic-login.fixture").write_bytes(b"inert auth status")
+    prefs = profile / "menu.json"
+    saved = {"model": "fixture-high", "effort": "", "mode": "plan", "proxy": "http://127.0.0.1:1080",
+             "workspace": ".", "screen": "default"}
+    original = json.dumps(saved).encode()
+    prefs.write_bytes(original)
+    with Console(root, env, columns=110, codepage=936) as console:
+        console.need("AI Portable")
+        console.send("G")
+        console.need("模型与思考强度：fixture-high")
+        console.send("2")
+        console.need("Google 官方 agy models")
+        console.need("回车=0")
+        console.send("")
+        console.need("模型与思考强度：fixture-high")
+        check(prefs.read_bytes() == original, "browsing the loaded catalog changed the current model")
+        console.send("2")
+        console.need("Fixture Model")
+        console.need("回车=0")
+        console.send("2")
+        console.need("较快 (low)")
+        console.need("回车=2")
+        console.send("")
+        console.need("已保存设置")
+        check(json.loads(prefs.read_bytes()) == saved, "retaining the previously saved reasoning level changed preferences")
+        console.send("0")
+        console.need("AI Portable")
+        console.send("0")
+        console.finish()
+        check(b"FIXTURE_SESSION" not in console.text and b"FIXTURE_MANUAL_AUTH_READY" not in console.text,
+              "model selection must not open an authenticated session or a login")
+    check(not list(host.iterdir()), "model menu wrote to the synthetic host")
+    print("PASS Windows BAT reachable catalog keeps saved model on Enter and keeps saved high effort "
+          "when reselecting its model family; offline catalog fixture", flush=True)
+
+
 def model_catalog_unavailable(root, host):
     env = fixture_environment(host)
     profile = root / "antigravity/home"
@@ -1383,16 +1423,18 @@ if __name__ == "__main__":
     elif sys.argv[1:] in ([], ["--official-agy"], ["--official-agy-resize"], ["--official-agy-manual-cancel"],
                           ["--official-agy-login-origin"], ["--official-portable-pair"], ["--official-expired-log"],
                           ["--official-moved-log"], ["--renderer-selector"], ["--direct-resume-renderer"],
-                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"]):
+                          ["--official-diagnostics-recovery"], ["--catalog-unavailable"], ["--catalog-selection"]):
         official = bool(sys.argv[1:]) and sys.argv[1] not in (
-            "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable")
+            "--renderer-selector", "--direct-resume-renderer", "--catalog-unavailable", "--catalog-selection")
         with tempfile.TemporaryDirectory(prefix="ai-public-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox)
             root, host = folder / "AI 中文驗收", folder / "absent-host-state"
             root.mkdir()
             host.mkdir()
             fixture(root, host, official=official)
-            if sys.argv[1:] == ["--catalog-unavailable"]:
+            if sys.argv[1:] == ["--catalog-selection"]:
+                model_catalog_selection(root, host)
+            elif sys.argv[1:] == ["--catalog-unavailable"]:
                 model_catalog_unavailable(root, host)
             elif sys.argv[1:] == ["--official-diagnostics-recovery"]:
                 official_diagnostics_recovery(root, host)

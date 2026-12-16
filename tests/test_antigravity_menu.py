@@ -117,6 +117,23 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertFalse(menu.model_groups("x Title\nx Other\n"))
         self.assertFalse(menu.model_groups("".join(f"x{i} Title\n" for i in range(257))))
 
+    def test_open_catalog_and_reselect_group_keeps_saved_model_and_effort(self):
+        prefs = menu.Preferences("demo-high", "", "plan", "http://127.0.0.1:1080", screen="default")
+        groups = menu.model_groups("demo-low  Demo (Low)\ndemo-high  Demo (High)\nsolo  Another model")
+        self.session.native = Mock(return_value=0)
+        for keys in (["2", "", "0"], ["2", "2", "", "0"]):
+            with self.subTest(keys=keys):
+                self.session.save(prefs)
+                old = self.session.config.read_bytes()
+                with (patch.object(self.session, "available_models", return_value=groups),
+                      patch("builtins.input", side_effect=keys)):
+                    self.assertEqual(self.session.guided(settings=True), menu.BACK)
+                self.assertEqual(self.session.config.read_bytes(), old)
+        with (patch.object(self.session, "available_models", return_value=groups),
+              patch("builtins.input", side_effect=["2", "2", "1", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(menu.Preferences.read(self.session.config), menu.replace(prefs, model="demo-low"))
+
     def test_model_failure_or_legacy_conflict_never_replays_broken_arguments(self):
         for reply in (Mock(returncode=1, stdout=b"private details"),
                       Mock(returncode=0, stdout=b"invalid\xff"),
