@@ -253,6 +253,7 @@ jobs:
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
+            /ci/ai-windows/google-ime-proxy-port-qualification.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -470,6 +471,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-pdf-native-v1')) {
             python -I -B -X utf8 ci/ai-windows/portable-pdf-native.py
             if ($LASTEXITCODE) { throw 'Windows pinned PDF native workflow failed' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-ime-proxy-port-qualification-v1')) {
+            python -I -B -X utf8 ci/ai-windows/google-ime-proxy-port-qualification.py
+            if ($LASTEXITCODE) { throw 'Original Windows Google G proxy port proof failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
