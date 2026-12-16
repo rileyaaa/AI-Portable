@@ -253,7 +253,7 @@ jobs:
         shell: powershell
         run: |
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-moved-log-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-moved-log-v2')) {
             python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-moved-log
             if ($LASTEXITCODE) { throw 'Pinned original Google portable profile relocation' }
             exit 0

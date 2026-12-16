@@ -446,7 +446,7 @@ def test_resized_console_transport(root, env):
 
 
 def attached_native_bootstrap(display, keyboard, mode):
-    check(mode in ("inline", "alt"), "unknown bootstrap mode")
+    check(mode in ("inline", "alt", "relocation"), "unknown bootstrap mode")
     root = Path.cwd()
     stage = root / ("signedout-" + mode)
     stage.mkdir()
@@ -953,8 +953,11 @@ def official_moved_log(root, host):
     with Console(root, dict(fixture_environment(host), AI_PUBLIC_AGY_BOOTSTRAP="relocation"),
                  codepage=936) as console:
         signed_out, _, _ = console.bootstrap_observation()
-        check(signed_out and k.WaitForSingleObject(console.proc.process, 25000) == 0,
-              "original signed-out fixture could not exit before relocation")
+        closed = k.WaitForSingleObject(console.proc.process, 25000) == 0
+        result = c.c_uint32()
+        exited = bool(closed and k.GetExitCodeProcess(console.proc.process, c.byref(result)) and result.value == 0)
+        check(signed_out and exited,
+              f"original relocation fixture: signed_out={signed_out}, closed={closed}, rc={result.value}")
     stage = root / "signedout-relocation"
     relative = Path("antigravity/home/.gemini/antigravity-cli")
     alias = stage / relative / "cli.log"
