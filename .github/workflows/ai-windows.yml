@@ -256,6 +256,7 @@ jobs:
             /ci/ai-windows/codex-responses-loopback.py
             /ci/ai-windows/codex-local-socks-scope.py
             /ci/ai-windows/codex-native-resume.py
+            /ci/ai-windows/codex-resume-after-move.py
             /ci/ai-windows/codex-http-refusal-control.py
             /ci/ai-windows/public-full-tree.py
             /ci/ai-windows/portable-deep-path.py
@@ -284,6 +285,12 @@ jobs:
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
             if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
+            exit 0
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-after-move-v1')) {
+            python -I -B -X utf8 ci/ai-windows/codex-resume-after-move.py
+            if ($LASTEXITCODE) { throw 'Native Codex resume after Windows relocation failed' }
             exit 0
           }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
