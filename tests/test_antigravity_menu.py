@@ -1141,19 +1141,20 @@ class GoogleMenuTest(unittest.TestCase):
                 self.assertFalse(stale.unavailable)
                 self.assertEqual(menu.Preferences.read(stale.config).workspace, "new")
 
-    def test_missing_workspace_cannot_report_healthy_or_start_reauthentication(self):
+    def test_offline_diagnostics_still_report_components_with_missing_workspace(self):
         self.session.native = Mock(return_value=1)
         self.session.work = self.work / "missing"
-        with patch.object(self.session, "login", side_effect=AssertionError), \
-                patch.object(menu, "interactive_console", return_value=True):
-            for argv in (["--antigravity-check"], ["--continue"]):
-                with self.subTest(argv=argv), self.assertRaisesRegex(menu.PortableError, "按 W"):
-                    self.session.dispatch(argv)
+        with (patch.dict(os.environ, {}, clear=True),
+              patch.object(self.session, "login", side_effect=AssertionError),
+              patch.object(menu, "interactive_console", return_value=True)):
+            with self.assertRaisesRegex(menu.PortableError, "按 W"):
+                self.session.dispatch(["--continue"])
+            with self.assertRaisesRegex(menu.PortableError, "cores/antigravity/agy.exe"):
+                self.session.dispatch(["--antigravity-check"])
         self.session.native.assert_not_called()
-        menu.Preferences(workspace="moved").save(self.session.config)
-        stale = menu.Session(self.root, self.home, self.work)
-        with self.assertRaisesRegex(menu.PortableError, "按 W"):
-            stale.check()
+        self.assertIn("本次仅检查便携组件", sys.stderr.getvalue())
+        self.assertNotIn("ANTIGRAVITY_OFFLINE_CHECK=OK", self.output.getvalue())
+        self.assertFalse((self.work / "missing").exists())
 
     def test_failed_check_drops_previous_core_result_until_repaired(self):
         self.session.exe.parent.mkdir(parents=True)

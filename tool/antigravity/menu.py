@@ -815,7 +815,7 @@ class Session:
                        NO_PROXY="localhost,127.0.0.1,::1")
         return env
 
-    def prepare(self):
+    def prepare(self, *, env=None):
         if self.verified:
             return
         script = self.root / "tool" / "antigravity-core.ps1"
@@ -827,7 +827,7 @@ class Session:
         try:
             # This is a noninteractive hash check. Never attach the verifier to
             # the user's terminal or let it consume pending input.
-            result = subprocess.run(command, env=self.environment(), cwd=self.root,
+            result = subprocess.run(command, env=self.environment() if env is None else env, cwd=self.root,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=VERIFY_SECONDS)
         except subprocess.TimeoutExpired:
@@ -1031,8 +1031,19 @@ class Session:
     def check(self):
         """Offline diagnostics never starts agy or accesses an account."""
         self.verified = False
-        self.require_workspace()
+        workspace_ok = True
+        try:
+            self.require_workspace()
+        except (PortableError, OSError):
+            workspace_ok = False
+            say("保存的项目不可用，请在菜单按 W 重新选择。本次仅检查便携组件。")
+        # The offline check has no project I/O. Use the verified package
+        # work root for all verifier subprocesses even when the project moves.
+        ordinary(self.base)
+        if not self.base.is_dir():
+            raise PortableError("便携包 work 目录不可用，无法安全检查。")
         env = self.environment()
+        env["ANTIGRAVITY_PORTABLE_WORK"] = str(self.base)
         if any(key.upper().startswith("CODEX_") for key in env):
             raise PortableError("Antigravity 子进程仍含 Codex 专属环境变量。")
         ordinary(self.exe)
@@ -1047,7 +1058,7 @@ class Session:
             "GIT_CONFIG_NOSYSTEM": "1", "PIP_CONFIG_FILE": "nul", "PYTHONUTF8": "1",
             "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1",
             "GIT_CEILING_DIRECTORIES": str(self.root), "ANTIGRAVITY_PORTABLE_ROOT": str(self.root),
-            "ANTIGRAVITY_PORTABLE_WORK": str(self.work),
+            "ANTIGRAVITY_PORTABLE_WORK": str(self.base),
         }
         for key, expected in required.items():
             if env.get(key) != expected:
@@ -1079,9 +1090,12 @@ class Session:
         print("PDF_CPP_RUNTIME=MSVCP140_NOT_PINNED")
         print("PDF 转换依赖 MSVCP140.dll，本包没有固定该文件。未验证本机能否加载。")
         print(adb_preflight(self.root, env))
-        self.prepare()
+        self.prepare(env=env)
         print("cores/antigravity/agy.exe 官方摘要已校验。")
         print("Antigravity 专属目录、工具变量、共享资源及 Python 和 Node 离线检查通过。")
+        if not workspace_ok:
+            print("ANTIGRAVITY_OFFLINE_CHECK=WORKSPACE_UNAVAILABLE", flush=True)
+            return 2
         print("ANTIGRAVITY_OFFLINE_CHECK=OK", flush=True)
         return 0
 
