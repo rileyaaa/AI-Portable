@@ -2862,8 +2862,11 @@ if ($ShowStartupMenu) {
         $loginParentEnvironment = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
         if (Test-CodexAuthTransitionPending) { throw 'An unfinished auth transition must be recovered before switching modes.' }
         [Environment]::SetEnvironmentVariable($loginMutexTokenName, $loginMutexBypassToken, [EnvironmentVariableTarget]::Process)
+        $loginJsonExitCode = $null
         try {
+            $global:LASTEXITCODE = 0
             & $LoginJsonScript -Mode Select -ResultPath $LoginResultPath -SkipEnvFile -NoProxyPrompt -SkipPackageMutex -PackageMutexBypassToken $loginMutexBypassToken
+            $loginJsonExitCode = $LASTEXITCODE
         } finally {
             foreach ($name in @([Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process).Keys)) {
                 if (-not $loginParentEnvironment.Contains($name)) {
@@ -2875,6 +2878,7 @@ if ($ShowStartupMenu) {
             }
         }
         if (-not (Test-Path -LiteralPath $LoginResultPath)) {
+            if ($loginJsonExitCode -eq 80) { exit 80 }
             Write-Host "账号 JSON 登录未返回选择结果：$LoginResultPath" -ForegroundColor Red
             exit 1
         }

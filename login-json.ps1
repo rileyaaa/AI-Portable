@@ -3077,8 +3077,9 @@ function Select-LoginJson {
     }
 
     $accountIndex = 0
+    Write-Host '  0) 取消账号选择（不导入）' -ForegroundColor Cyan
     while ($true) {
-        $accountChoice = Read-Host "Select account (1-$($valid.Count), Enter=1)"
+        $accountChoice = Read-Host "Select account (0-$($valid.Count), Enter=1)"
         if ($null -eq $accountChoice) { throw '未收到账号选择，未导入账号。[LOGIN-SELECT-EOF]' }
         # Match the Codex launcher numbered prompts. Credentials, model names,
         # and any other free-form text are not normalized by this picker.
@@ -3086,10 +3087,14 @@ function Select-LoginJson {
             $accountChoice = $accountChoice.Replace([char](0xFF10 + $digit), [char](0x30 + $digit))
         }
         if ([string]::IsNullOrWhiteSpace($accountChoice)) { $accountChoice = "1" }
+        if ($accountChoice.Trim() -ceq '0') {
+            Write-Host '已取消账号选择，未导入账号。' -ForegroundColor Yellow
+            return $null
+        }
         if ([int]::TryParse($accountChoice, [ref]$accountIndex) -and $accountIndex -ge 1 -and $accountIndex -le $valid.Count) {
             break
         }
-        Write-Host "Invalid account selection. Enter 1-$($valid.Count), or press Enter for 1." -ForegroundColor Yellow
+        Write-Host "Invalid account selection. Enter 0-$($valid.Count), or press Enter for 1." -ForegroundColor Yellow
     }
     $selected = $valid[$accountIndex - 1]
 
@@ -3258,7 +3263,8 @@ $LoginJsonOperationStarted = $true
         return
     }
 
-    [void](Select-LoginJson)
+    $selectionPath = Select-LoginJson
+    if ($null -eq $selectionPath) { exit 80 }
 } catch {
     $LoginJsonPrimaryError = $_
     throw
