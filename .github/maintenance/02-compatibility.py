@@ -126,8 +126,32 @@ def check_workflows(root: Path) -> None:
                                       "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
           "Unexpected manual CLI import workflow")
     workflow = sources["ai-windows.yml"]
-    doorbell_job = "jobs:\n  windows:\n    if: >-\n      github.event_name != 'push' ||\n      (github.repository == 'rileyaaa/AI-Portable' &&\n       github.repository_id == '1426337408' &&\n       github.event.repository.private &&\n       github.ref == 'refs/heads/main')\n    outputs:\n"
-    check(workflow.count(doorbell_job) == 1, "Unexpected Windows doorbell job boundary")
+    private_job = """  windows:
+    if: >-
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.event.repository.private == true &&
+      github.ref == 'refs/heads/main'
+    outputs:
+"""
+    public_job = """  windows-public:
+    if: >-
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: windows-2022
+"""
+    private_lane, split, public_lane = workflow.partition("\n  windows-public:\n")
+    check(split and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
+          "Unexpected Windows doorbell job boundary")
+    check("--owner-only" in private_lane and "upload-artifact" in private_lane and
+          "lfs: false" in public_lane and "persist-credentials: false" in public_lane and
+          "sparse-checkout-cone-mode: false" in public_lane and
+          "ci/ai-windows/public-launchers.py" in public_lane and
+          not re.search(r"owner-only|package-release|(?:up|down)load-artifact|lfs: true|\bsecrets\.", public_lane),
+          "Unexpected public Windows lane scope")
     check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
           and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
           "Expected reusable read-only development workflow")

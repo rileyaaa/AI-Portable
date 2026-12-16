@@ -247,6 +247,9 @@ class ReleasePackageTests(unittest.TestCase):
             (b"      - .ac-trigger", b"      - .ac-trigger*", "Unexpected Windows doorbell filter"),
             (b"      - main", b"      - main\n      - other", "Unexpected Windows doorbell filter"),
             (b"github.event.repository.private", b"true", "Unexpected Windows doorbell job boundary"),
+            (b"lfs: false", b"lfs: true", "Unexpected public Windows lane scope"),
+            (b"if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }",
+             b"python tool/package-release.py --owner-only", "Unexpected public Windows lane scope"),
             (b"workflow_dispatch:", b"workflow_dispatch:\n  push:", "Unexpected workflow trigger"),
             (b"workflow_dispatch:", b"schedule:", "Unexpected workflow trigger"),
             (b"  windows:\n", b"  windows:\n    uses: ./.github/workflows/other.yml\n",
@@ -274,6 +277,19 @@ class ReleasePackageTests(unittest.TestCase):
             if name == "ai-windows.yml":
                 self.assertEqual(wf["on"]["push"], {"branches": ["main"], "paths": [".ac-trigger"]})
                 self.assertEqual(wf["permissions"], {"contents": "read"})
+                private = wf["jobs"]["windows"]
+                public = wf["jobs"]["windows-public"]
+                self.assertIn("github.event.repository.private == true", private["if"])
+                self.assertIn("toJSON(github.event.repository.private) == 'false'", public["if"])
+                self.assertEqual(wf["on"]["workflow_call"]["outputs"]["digest"]["value"], "${{ jobs.windows.outputs.digest }}")
+                self.assertEqual(len(public["steps"]), 2)
+                self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
+                sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
+                self.assertTrue(all(" " not in name and not any(c in name for c in "*?[]")
+                                    and not name.startswith(("/cores/", "/b01/", "/tool/python/"))
+                                    for name in sparse))
+                self.assertTrue({"/启动AI.bat", "/run-ai.ps1", "/run-antigravity.ps1",
+                                 "/ci/ai-windows/public-launchers.py"}.issubset(sparse))
             for job, spec in wf["jobs"].items():
                 if "uses" in spec:
                     callers.append((name, job, spec["uses"]))

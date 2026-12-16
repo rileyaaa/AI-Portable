@@ -1,0 +1,70 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+internal static class Fixture {
+    [DllImport("kernel32.dll")] static extern uint GetConsoleCP();
+    [DllImport("kernel32.dll")] static extern uint GetConsoleOutputCP();
+    static string Env(string key) { return Environment.GetEnvironmentVariable(key) ?? ""; }
+    static void Check(bool ok, string label) {
+        if (!ok) throw new InvalidOperationException(label);
+    }
+    static string Norm(string path) { return Path.GetFullPath(path).TrimEnd('\\'); }
+    static bool Under(string path, string root) {
+        return path.Length > 0 && Norm(path).StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+    static int Main(string[] args) {
+        try {
+            string root = Norm(Env("ANTIGRAVITY_PORTABLE_ROOT"));
+            string home = Path.Combine(root, "antigravity", "home");
+            Check(Norm(AppDomain.CurrentDomain.BaseDirectory) == Path.Combine(root, "cores", "antigravity"), "core path");
+            Check(Norm(Env("HOME")) == home && Norm(Env("USERPROFILE")) == home, "home");
+            Check(Norm(Env("ANTIGRAVITY_PORTABLE_HOME")) == home, "profile");
+            Check(Norm(Env("GEMINI_HOME")) == Path.Combine(home, ".gemini"), "gemini");
+            Check(Norm(Environment.CurrentDirectory) == Path.Combine(root, "work"), "work");
+            foreach (string key in new[]{"TEMP","TMP","TMPDIR","APPDATA","LOCALAPPDATA","PROGRAMDATA",
+                                         "XDG_CACHE_HOME","NPM_CONFIG_CACHE","COREPACK_HOME","PIP_CACHE_DIR"}) {
+                Check(Under(Env(key), Path.Combine(root, "antigravity")), "private " + key);
+            }
+            foreach (string key in new[]{"CODEX_HOME","OPENAI_API_KEY","GOOGLE_API_KEY","GEMINI_API_KEY","HOST_SENTINEL"}) {
+                Check(Env(key) == "", "inherited " + key);
+            }
+            Check(Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE") == "1" && Env("AGY_CLI_DISABLE_AUTO_UPDATE") == "true", "token/update");
+            string state = Path.Combine(home, "synthetic-login.fixture");
+            string proxy = Env("HTTPS_PROXY");
+            Check(proxy == Env("HTTP_PROXY") && proxy == Env("ALL_PROXY"), "proxy agreement");
+            Check(proxy == "" || proxy == "http://127.0.0.1:1080" || proxy == "http://127.0.0.1:18765", "proxy source");
+            if (args.Length == 2 && args[0] == "login" && args[1] == "--status") {
+                return File.Exists(state) ? 0 : 1;
+            }
+            if (args.Length == 2 && args[0] == "login" && args[1] == "--no-browser") {
+                Check(!File.Exists(state), "unexpected repeat login");
+                Console.WriteLine("FIXTURE_MANUAL_AUTH_READY");
+                Check(Console.ReadLine() == "synthetic-only", "fake authentication input");
+                File.WriteAllText(state, "synthetic", Encoding.ASCII);
+                Console.WriteLine("FIXTURE_MANUAL_AUTH_DONE");
+                return 0;
+            }
+            if (args.Length == 1 && args[0] == "models") {
+                Check(File.Exists(state), "models before auth");
+                Console.WriteLine("fixture-low    Fixture Model (Low)");
+                Console.WriteLine("fixture-high   Fixture Model (High)");
+                return 0;
+            }
+            Check(File.Exists(state), "session before auth");
+            Check(GetConsoleCP() == 65001 && GetConsoleOutputCP() == 65001, "UTF-8 not applied before launch");
+            string model = args.Length == 3 && args[1] == "--model" ? args[2] : "default";
+            Check((args.Length == 1 || args.Length == 3) && args[0] == "--sandbox", "arguments");
+            Check(model == "default" || model == "fixture-high", "unsupported model/effort");
+            Console.WriteLine("FIXTURE_SESSION model=" + model + " proxy=" + (proxy == "" ? "off" : proxy));
+            Check(Console.ReadLine() == "finish", "session end");
+            return 0;
+        } catch (Exception ex) {
+            // Only the fixture's fixed assertion tags, never environment values.
+            Console.Error.WriteLine("FIXTURE_FAILURE " + (ex is InvalidOperationException ? ex.Message : ex.GetType().Name));
+            return 3;
+        }
+    }
+}
+

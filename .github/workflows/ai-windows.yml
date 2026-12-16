@@ -16,11 +16,10 @@ permissions:
 jobs:
   windows:
     if: >-
-      github.event_name != 'push' ||
-      (github.repository == 'rileyaaa/AI-Portable' &&
-       github.repository_id == '1426337408' &&
-       github.event.repository.private &&
-       github.ref == 'refs/heads/main')
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.event.repository.private == true &&
+      github.ref == 'refs/heads/main'
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     runs-on: windows-2022
@@ -205,3 +204,53 @@ jobs:
             powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
           }
+
+  windows-public:
+    if: >-
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /启动AI.bat
+            /run-ai.ps1
+            /run-antigravity.ps1
+            /run-codex.ps1
+            /login-json.ps1
+            /env.ps1
+            /tool/codex-instruct.py
+            /tool/codex-manual-login.py
+            /tool/portable-process.ps1
+            /tool/antigravity-core.ps1
+            /tool/antigravity-skills.ps1
+            /tool/antigravity/menu.py
+            /tool/automation/portable-automation.ps1
+            /tool/cli-versions.json
+            /ci/ai-windows/public-launchers.py
+            /ci/ai-windows/fixture-agy.cs
+            /tests/test_antigravity_menu.py
+            /tests/test_ai_dispatcher.py
+            /tests/test_browser_login_flow.ps1
+            /tests/test_startup_model_picker.ps1
+      - name: Public Windows launcher tests (source only, synthetic cores)
+        shell: powershell
+        run: |
+          python -I -B -X utf8 tests/test_antigravity_menu.py
+          if ($LASTEXITCODE) { throw 'Google menu regression' }
+          python -I -B -X utf8 tests/test_ai_dispatcher.py
+          if ($LASTEXITCODE) { throw 'Provider dispatcher regression' }
+          foreach ($test in 'test_browser_login_flow','test_startup_model_picker') {
+            powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
+            if ($LASTEXITCODE) { throw $test }
+          }
+          python -I -B -X utf8 ci/ai-windows/public-launchers.py
+          if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }
