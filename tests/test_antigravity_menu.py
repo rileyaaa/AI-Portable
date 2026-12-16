@@ -120,6 +120,41 @@ class GoogleMenuTest(unittest.TestCase):
                 self.assertEqual(events.count(["login", "--no-browser"]), 2)
                 self.assertEqual(self.session.config.read_bytes(), before)
 
+    def test_migrated_native_gemini_provider_is_overridden_only_for_official_account_invocations(self):
+        config = self.home / ".gemini/antigravity-cli/settings.json"
+        config.parent.mkdir(parents=True)
+        data = b'{"modelProvider":"gemini","colorScheme":"terminal"}\n'
+        config.write_bytes(data)
+        for args in (["login", "--status"], ["login", "--no-browser"], ["models"], ["logout"]):
+            result = self.session.account_args(args)
+            self.assertEqual(result, ["--settings", '{"modelProvider":""}', *args])
+        for args in (["--version"], ["login", "--help"], ["models", "-h"], ["conversations", "list"]):
+            self.assertEqual(self.session.account_args(args), args)
+        for flag in ("--settings", "--settings="):
+            theme = '{"altScreenMode":"default","colorScheme":"terminal"}'
+            args = ["--prompt-interactive", "--settings", "--sandbox"]
+            args.extend([flag, theme] if flag == "--settings" else [flag + theme])
+            output = self.session.account_args(args)
+            self.assertEqual(output[:3], args[:3], "a prompt which looks like an option is still text")
+            value = output[-1] if flag == "--settings" else output[-1].partition("=")[2]
+            self.assertEqual(json.loads(value), {"altScreenMode": "default", "colorScheme": "terminal",
+                                                 "modelProvider": ""})
+        with (patch.object(self.session, "prepare"), patch.object(menu, "interactive_console", return_value=True),
+              patch.object(menu, "relay_manual_console", return_value=130) as relay):
+            self.assertEqual(self.session.native(["login", "--no-browser"]), 130)
+            self.assertEqual(relay.call_args.args[0], [str(self.session.exe), "--settings",
+                                                     '{"modelProvider":""}', "login", "--no-browser"])
+        with (patch.object(self.session, "prepare"),
+              patch.object(menu.subprocess, "run", return_value=SimpleNamespace(returncode=1)) as native):
+            self.assertEqual(self.session.available_models(), {})
+            self.assertEqual(native.call_args.args[0], [str(self.session.exe), "--settings",
+                                                        '{"modelProvider":""}', "models"])
+        self.assertEqual(config.read_bytes(), data)
+        for unknown in (b'{broken', b'{"modelProvider":""}', b'{"modelProvider":"unknown"}'):
+            config.write_bytes(unknown)
+            self.assertEqual(self.session.account_args(["login", "--status"]), ["login", "--status"])
+            self.assertEqual(config.read_bytes(), unknown)
+
     def test_unknown_status_does_not_trigger_browser_logout_or_native_ui(self):
         self.session.save(menu.Preferences())
         with (patch.object(self.session, "native", return_value=3) as call_cli,

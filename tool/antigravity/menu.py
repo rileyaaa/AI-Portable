@@ -239,6 +239,30 @@ def session_args(args, prefs, *, interactive_display=False):
     return prefix + list(args)
 
 
+def with_official_provider(args):
+    """Force the official account only in this invocation's display settings."""
+    output = list(args)
+    found = False
+    i = 0
+    while i < len(output) and output[i].startswith("-") and output[i] != "--":
+        name, separator, value = output[i].partition("=")
+        if name == "--settings":
+            if not separator:
+                value = output[i + 1]
+            # All caller-supplied snapshots already passed the display-only
+            # validator. The launcher owns the account provider override.
+            values = json.loads(value)
+            values["modelProvider"] = ""
+            combined = json.dumps(values, ensure_ascii=True, separators=(",", ":"))
+            if separator:
+                output[i] = name + "=" + combined
+            else:
+                output[i + 1] = combined
+            found = True
+        i += 2 if name in VALUE_FLAGS and not separator else 1
+    return output if found else ["--settings", '{"modelProvider":""}', *output]
+
+
 def interactive_console():
     return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
 
@@ -947,6 +971,27 @@ class Session:
                     return True
         return False
 
+    def account_args(self, args):
+        flags, position = flags_and_command(args)
+        if flags & HELP_FLAGS or read_only_cli_info(args):
+            return args
+        if position is not None and args[position] not in ("login", "logout", "models"):
+            return args
+        # A migrated vendor settings file can still select Gemini API mode.
+        # Do not load credentials, remove the setting, or modify the profile:
+        # the official CLI accepts a per-process override before subcommands.
+        path = self.home / ".gemini/antigravity-cli/settings.json"
+        try:
+            ordinary(path)
+            with path.open("rb") as stream:
+                raw = stream.read(128 * 1024 + 1)
+            if len(raw) > 128 * 1024:
+                return args
+            saved = json.loads(raw.decode("utf-8-sig"))
+        except (OSError, ValueError, RecursionError):
+            return args
+        return with_official_provider(args) if isinstance(saved, dict) and saved.get("modelProvider") == "gemini" else args
+
     def native(self, args, *, quiet=False, timeout=None):
         # Account management, version checks, and the official profile-wide
         # read-only list do not require a live project. A resume still does.
@@ -964,15 +1009,16 @@ class Session:
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
         args = isolated_log_args(args, self.root / "antigravity", env)
+        command = [str(self.exe), *self.account_args(args)]
         if args == ["login", "--no-browser"] and not quiet and interactive_console():
-            return relay_manual_console([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout)
+            return relay_manual_console(command, cwd=cwd, env=env, timeout=timeout)
         flags, position = flags_and_command(args)
         # The interactive core owns the same Win32 console and can leave it
         # in raw mode when it exits with an error. Restore the menu's modes
         # before prompting again, not only when the entire adapter exits.
         interactive = not quiet and position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
         with portable_console() if interactive else contextlib.nullcontext():
-            return subprocess.run([str(self.exe), *args], cwd=cwd, env=env, timeout=timeout,
+            return subprocess.run(command, cwd=cwd, env=env, timeout=timeout,
                                   shell=False, **kwargs).returncode
 
     def status(self):
@@ -1242,7 +1288,7 @@ class Session:
         # Use the bundled CLI's public listing, not a prompt, private API or key.
         # Never print/store raw output, URLs, or diagnostics from this query.
         try:
-            result = subprocess.run([str(self.exe), "models"], cwd=self.work, env=env,
+            result = subprocess.run([str(self.exe), *self.account_args(["models"])], cwd=self.work, env=env,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
             if result.returncode == 0 and len(result.stdout) <= 128 * 1024:
