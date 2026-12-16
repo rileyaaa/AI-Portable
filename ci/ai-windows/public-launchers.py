@@ -412,25 +412,6 @@ def attached(codepage):
             rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
             os.write(display, f"FIXTURE_DIRECT_CODEX_TUI_RC={rc}\r\n".encode("ascii"))
             return
-        direct_codex_login = os.environ.pop("AI_PUBLIC_CODEX_IME_LOGIN", "")
-        if direct_codex_login:
-            check(direct_codex_login == "manual", "explicit fixture manual Codex login")
-            argv.extend(("--codex", "login"))
-            import runpy
-            key_driver = runpy.run_path(str(Path(__file__).with_name("codex-manual-ime-qualification.py")))
-            nonce = os.environ.pop("AI_PUBLIC_CODEX_IME_NONCE")
-            finished = threading.Event()
-            worker = threading.Thread(target=key_driver["deliver_local_keys"],
-                                      args=(Path.cwd(), keyboard, nonce, finished), daemon=True)
-            worker.start()
-            try:
-                rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
-            finally:
-                finished.set()
-                worker.join(2)
-            check(not worker.is_alive(), "owned key driver stopped")
-            os.write(display, f"FIXTURE_CODEX_LOGIN_RC={rc}\r\n".encode("ascii"))
-            return
         direct_login = os.environ.pop("AI_PUBLIC_AGY_DIRECT_LOGIN", "")
         if direct_login:
             import signal
