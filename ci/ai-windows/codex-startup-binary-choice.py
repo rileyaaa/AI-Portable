@@ -82,6 +82,13 @@ def trial(root, env, win, requests, proxy, *, mode, cp):
             ui.need(TOOL)
             correct_invalid(ui, TOOL, "3", "１")
             ui.need(READY)
+        elif mode == "blank":
+            ui.send("")
+            ui.need(PROXY)
+            ui.send("")
+            ui.need(TOOL)
+            ui.send("")
+            ui.need(READY)
         else:
             correct_invalid(ui, NET, "x", "１")
             ui.need(PROXY)
@@ -97,7 +104,7 @@ def trial(root, env, win, requests, proxy, *, mode, cp):
               cfg["sandbox_workspace_write"]["network_access"] is expected and
               toggles["CODEX_PROXY_ENABLED"] == str(expected).lower() and
               toggles["CODEX_SANDBOX_NETWORK_ACCESS"] == str(expected).lower(), "native launch differs from chosen policy")
-        if mode == "original":
+        if mode in ("original", "blank"):
             check(toggles["CODEX_PROXY_FOR_SUBPROCESS"] == "true" and values.get("HTTP_PROXY") == proxy,
                   "current default subprocess proxy was not reproducible on an invalid answer")
         elif mode == "corrected":
@@ -131,7 +138,7 @@ def main():
         env.pop("OPENAI_API_KEY", None)
         with endpoint["closed_model_service"]() as (url, sent):
             local, expected, factory = configure(root, url)
-            trial(root, env, win, sent, url, mode="original", cp=950)
+            trial(root, env, win, sent, f"http://127.0.0.1:{urlsplit(url).port}", mode="original", cp=950)
             check(local.read_bytes() == expected and not list(host.iterdir())
                   and not (root / "home/auth-browser.json").exists()
                   and not (root / "home/auth-account-json.json").exists(),
