@@ -1,4 +1,5 @@
 """Follow a native Windows Codex session after relocating the closed package."""
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -83,52 +84,46 @@ def exercise(parent, source, host, native, ordinary_resume, local_api):
         check((destination / relative).read_bytes() == prior and not source.exists(),
               "ordinary relocation lost its starting conversation")
         def indexed_path():
-            for store in sorted((destination / "sqlite").glob("*.sqlite")):
-                with sqlite3.connect(store.as_uri() + "?mode=ro", uri=True, timeout=5) as db:
+            for store in sorted((destination / "sqlite").glob("state*.sqlite")):
+                with closing(sqlite3.connect(store.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
                     exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='threads'").fetchone()
                     if not exists:
                         continue
                     row = db.execute("SELECT rollout_path FROM threads WHERE id=?", (seed,)).fetchone()
                     if row:
-                        return Path(row[0])
-            return None
+                        return store, Path(row[0])
+            return None, None
 
-        index = indexed_path()
+        index_file, index = indexed_path()
         print(f"MOVE_INDEX present={index is not None} refers_old_path={index == source / relative} "
               f"refers_moved_path={index == destination / relative}", flush=True)
         first_two = (("user", resume["SEED"]), ("assistant", common["RETURN"]))
         resumed = first_two + (("user", resume["CONTINUE"]),)
-        selected, recovered = launch(destination, "move-explicit.txt", ["resume", seed, resume["CONTINUE"]],
+        # A previous test already compared the intact stale index and confirmed
+        # that both explicit ID and --last --all fail. Isolate only the exact
+        # derived state DB family in this throwaway package, not user settings,
+        # rollout history, goals or any real credentials.
+        check(index_file is not None and index == source / relative and (destination / relative).read_bytes() == prior,
+              "fresh-index control is not comparable with the observed stale index")
+        held = parent / "synthetic-original-state-index"
+        held.mkdir()
+        moved = {}
+        for live in (index_file, *(index_file.with_name(index_file.name + suffix)
+                                  for suffix in ("-wal", "-shm", "-journal"))):
+            if live.is_file():
+                data = live.read_bytes()
+                live.rename(held / live.name)
+                moved[live.name] = data
+        check(index_file.name in moved, "did not preserve the original synthetic state database")
+        selected, recovered = launch(destination, "move-fresh-index.txt", ["resume", seed, resume["CONTINUE"]],
                                      allow_failure=True)
-        if selected == seed:
-            check(recovered[2] == resumed, "explicit post-move resume did not carry the old conversation")
-            print("PASS explicit thread ID retained context with the original state index", flush=True)
-        else:
-            check(selected is None and (destination / relative).read_bytes() == prior,
-                  "failed explicit lookup changed the original conversation or started an unrelated one")
-            check(not source.exists(), "failed explicit lookup touched the old package location")
-            # There is exactly one conversation before this command. --all is
-            # chosen only in this synthetic scope, never enabled automatically.
-            all_id, all_body = launch(destination, "move-all.txt", ["resume", "--last", "--all", resume["CONTINUE"]],
-                                      allow_failure=True)
-            if all_id == seed:
-                check(all_body[2] == resumed, "native all-workspace search did not preserve original context")
-                print(f"PASS native --last --all finds the moved original in the single-thread fixture; "
-                      f"index_now_moved={indexed_path() == destination / relative}", flush=True)
-            else:
-                check(all_id is None or (all_body and all_body[2] == (("user", resume["CONTINUE"]),)),
-                      "broader discovery returned unrelated prior content")
-                print("OBSERVED native --last --all did not recover the original from the retained index", flush=True)
-                # This is an isolated differential, not a recommendation to
-                # remove/mutate a user database. Keep the original bytes.
-                untouched_index = parent / "synthetic-original-index"
-                (destination / "sqlite").rename(untouched_index)
-                recovered_id, new_body = launch(destination, "move-fresh-index.txt", ["resume", seed, resume["CONTINUE"]],
-                                                allow_failure=True)
-                check(recovered_id == seed and new_body[2] == resumed,
-                      "explicit ID still did not recover earlier context with isolated fresh index")
-                print(f"PASS fresh isolated index recovers original conversation; "
-                      f"native_reindexed_to_current_package={indexed_path() == destination / relative}", flush=True)
+        check(selected == seed and recovered[2] == resumed,
+              "explicit ID still did not recover earlier context with isolated fresh state index")
+        check(all((held / name).read_bytes() == data for name, data in moved.items()),
+              "test changed the preserved original state database")
+        _, refreshed = indexed_path()
+        print(f"PASS fresh isolated state DB recovers original conversation; "
+              f"native_reindexed_to_current_package={refreshed == destination / relative}", flush=True)
         check((destination / relative).read_bytes().startswith(prior)
               and (destination / relative).stat().st_size > len(prior), "successful old-thread continuation was not persisted")
         check(not source.exists() and (destination / "env.local.ps1").read_bytes() == source_preferences,
