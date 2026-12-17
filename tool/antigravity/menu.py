@@ -508,8 +508,25 @@ def hidden_input():
     try:
         yield
     finally:
+        # These buffered events belong to the private authorization step.
+        # Drop them before returning to a menu with input echo enabled.
+        flush = kernel.FlushConsoleInputBuffer
+        flush.argtypes = (wintypes.HANDLE,)
+        flush.restype = wintypes.BOOL
+        cleared = flush(handle)
+        if not cleared:
+            # Some launchers inherit a read-only handle to the console input.
+            # Reopen that same console device, never a disk file or a pipe.
+            with contextlib.suppress(OSError):
+                with open("CONIN$", "r+b", buffering=0) as console_input:
+                    reopened = wintypes.HANDLE(msvcrt.get_osfhandle(console_input.fileno()))
+                    cleared = flush(reopened)
         if not kernel.SetConsoleMode(handle, mode.value):
             raise PortableError("无法恢复输入模式，请重新打开启动器。[AGY-RESTORE]")
+        if not cleared:
+            # Do not let the provider menu read pending authorization input.
+            say("无法确认清除待处理的 Google 授权输入，请关闭此终端窗口后重试。[AGY-AUTH-INPUT]")
+            raise SystemExit(2)
 
 
 def relay_manual_console(command, *, cwd, env, timeout, stream=None):
