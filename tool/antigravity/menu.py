@@ -180,6 +180,26 @@ def flags_and_command(args):
     return {value.partition("=")[0] for value in options}, command
 
 
+def requests_headless(args):
+    options, _ = option_tokens_and_command(args)
+    input_format = ""
+    # The scanner recognizes real option boundaries, but keeps separate values
+    # opaque. Read the value from argv only for the official stream input flag.
+    index = 0
+    for token in options:
+        name, separator, value = token.partition("=")
+        if name in PRINT_FLAGS:
+            return True
+        end = index + 1
+        if not separator and name in VALUE_FLAGS:
+            value = args[end] if end < len(args) else ""
+            end += 1
+        if name == "--input-format":
+            input_format = value
+        index = end
+    return input_format == "stream-json"
+
+
 def requests_quick_resume(args):
     options, command = option_tokens_and_command(args)
     if command is not None:
@@ -246,7 +266,7 @@ def session_args(args, prefs, *, interactive_display=False):
     if command is not None or flags & HELP_FLAGS:
         return list(args)
     prefix = [] if "--sandbox" in flags else ["--sandbox"]
-    if interactive_display and "--settings" not in flags and not flags & PRINT_FLAGS:
+    if interactive_display and "--settings" not in flags and not requests_headless(args):
         # Use the selected official renderer for this session only. Do not
         # edit Google's settings file or promise that one renderer fixes every host.
         prefix.extend(("--settings", json.dumps({"altScreenMode": prefs.screen}, separators=(",", ":"))))
@@ -1098,7 +1118,8 @@ class Session:
         # The interactive core owns the same Win32 console and can leave it
         # in raw mode when it exits with an error. Restore the menu's modes
         # before prompting again, not only when the entire adapter exits.
-        interactive = not quiet and position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
+        interactive = (not quiet and position is None and not flags & HELP_FLAGS
+                       and not requests_headless(args) and interactive_console())
         with portable_console() if interactive else contextlib.nullcontext():
             caller = classic_console_buffer() if interactive else None
             rc = subprocess.run(command, cwd=cwd, env=env, timeout=timeout,
@@ -1235,7 +1256,8 @@ class Session:
         flags, position = flags_and_command(args)
         # A prompt value of "-h" is not help. Print and redirected commands
         # never request automatic sign-in or the saved terminal renderer.
-        interactive = position is None and not flags & (HELP_FLAGS | PRINT_FLAGS) and interactive_console()
+        interactive = (position is None and not flags & HELP_FLAGS
+                       and not requests_headless(args) and interactive_console())
         saved_screen = self.prefs.screen if interactive and self.saved else None
         args = check_file_options(args, self.work, check_workspace=self.require_workspace, saved_screen=saved_screen)
         cmd = args[position] if position is not None else ""
