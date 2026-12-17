@@ -39,6 +39,9 @@ def check(value, label):
 def console(root, action):
     codex = action == "codex-login"
     settings = action == "settings"
+    empty_resume = action == "--continue"
+    drained = threading.Event()
+    empty_seen, auth_seen = threading.Event(), threading.Event()
     restored = threading.Event()
     checks = runpy.run_path(str(Path(__file__).with_name("login-probe.py")))
     helper = runpy.run_path(str(root / "tool/codex-manual-login.py")) if codex else None
@@ -69,6 +72,15 @@ def console(root, action):
                     if b"CONSOLE_RESTORED" in visible:
                         restored.set()
                     continue
+                if empty_resume:
+                    buf = (buf + chunk)[-32768:]
+                    visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf).replace(b"\r", b"").replace(b"\n", b"")
+                    if b"[AGY-RESUME-EMPTY]" in visible:
+                        empty_seen.set()
+                    if (check_url(buf) or b"accounts.google.com" in visible or
+                            "复制下方完整网址".encode() in visible or "重新获取授权网址".encode() in visible):
+                        auth_seen.set()
+                    continue
                 if not ready.is_set():
                     buf = (buf + chunk)[-32768:]
                     visible = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf).replace(b"\r", b"").replace(b"\n", b"")
@@ -90,6 +102,8 @@ def console(root, action):
                         login_changed.set()
         except OSError:
             pass
+        finally:
+            drained.set()
 
     try:
         check(kernel.CreatePseudoConsole((50 << 16) | 512, handle(msvcrt.get_osfhandle(reader)),
@@ -122,10 +136,21 @@ def console(root, action):
             if kernel.WaitForSingleObject(handle(process.process), 0) != 258:
                 rc = c.c_uint32()
                 kernel.GetExitCodeProcess(handle(process.process), c.byref(rc))
+                if empty_resume:
+                    check(rc.value == 2, f"Empty resume exit {rc.value}, expected 2")
+                    break
                 raise RuntimeError(f"login exited before URL (exit {rc.value}, stages {sorted(milestones)})")
             check(time.monotonic() < until, f"no {action} link on interactive console: {sorted(milestones)}")
         provider = "Codex" if codex else "Google"
-        if not settings:
+        if empty_resume:
+            # Closing ConPTY flushes pending output. Validate after drain EOF,
+            # not a racy process-exit snapshot. No input is sent in this path.
+            kernel.ClosePseudoConsole(terminal)
+            terminal = handle()
+            check(drained.wait(10), "Empty resume console output did not drain")
+            check(empty_seen.is_set(), "Missing empty-history rejection marker")
+            check(not auth_seen.is_set(), "Empty resume started or retried sign-in")
+        elif not settings:
             print(f"PASS interactive BAT displayed {provider} URL with required fields", action, flush=True)
         time.sleep(1)
         if codex:
@@ -170,7 +195,7 @@ def reject_google(client, sent, hit):
     raise RuntimeError("Google BAT did not exit after declining retry")
 
 
-def paired_login(root, action, sent, hit):
+def paired_login(root, action, sent, hit, *, google_first=False):
     # Exercise the same, unmodified BAT twice in distinct consoles. The direct
     # app-server and agy tests do not cover launcher locks, routing or CONIN$.
     def alive(client):
@@ -178,7 +203,7 @@ def paired_login(root, action, sent, hit):
 
     mode = root / "home/mode"
     before = mode.read_bytes() if mode.is_file() else None
-    if action == "login":
+    if not google_first:
         with console(root, "codex-login") as codex, console(root, action) as google:
             alive(codex)
             cancel_codex(codex)
@@ -194,10 +219,10 @@ def paired_login(root, action, sent, hit):
     for name in ("auth.json", "auth-browser.json", "auth-account-json.json", "auth-transition.block"):
         check(not (root / "home" / name).exists(), "Unexpected Codex login state")
     print("PASS dual BAT authorization waits and independent exits, first:",
-          "Codex" if action == "login" else "Google", flush=True)
+          "Google" if google_first else "Codex", flush=True)
 
 
-def probe(root, scheme, marker, action="login"):
+def probe(root, scheme, marker, action="login", *, google_first=False):
     config = root / "antigravity/home/menu.json"
     check(not config.exists(), "requires fresh preferences")
     print("Testing Google login via", scheme, flush=True)
@@ -227,13 +252,56 @@ def probe(root, scheme, marker, action="login"):
             json.dump({"proxy": proxy}, stream)
         try:
             if scheme == "http":
-                paired_login(root, action, sent, hit)
+                paired_login(root, action, sent, hit, google_first=google_first)
             else:
                 with console(root, action) as google:
                     reject_google(google, sent, hit)
             print("PASS Google login reached rejecting proxy", scheme, flush=True)
         finally:
             config.unlink()
+
+
+def empty_history_probe(root):
+    config = root / "antigravity/home/menu.json"
+    check(not config.exists(), "requires fresh preferences")
+    accepted, stopped, observer_failed = threading.Event(), threading.Event(), threading.Event()
+    owns_config = False
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.settimeout(.1)
+
+        def reject():
+            while not stopped.is_set():
+                try:
+                    conn, _ = listener.accept()
+                    accepted.set()  # any TCP connect is failure, before greeting
+                    conn.close()
+                except TimeoutError:
+                    continue
+                except OSError:
+                    observer_failed.set()
+                    return
+
+        worker = threading.Thread(target=reject, daemon=True)
+        worker.start()
+        proxy = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        try:
+            with config.open("x", encoding="utf-8") as stream:
+                owns_config = True
+                json.dump({"proxy": proxy}, stream)
+            with console(root, "--continue"):
+                pass
+            check(not accepted.wait(.2), "Empty resume contacted its proxy")
+        finally:
+            stopped.set()
+            worker.join(2)
+            check(not worker.is_alive(), "Empty resume proxy observer did not stop")
+            if owns_config:
+                config.unlink()
+        check(not observer_failed.is_set(), "Empty resume proxy observer failed")
+        check(not accepted.is_set(), "Empty resume contacted its proxy")
+    print("PASS empty-history BAT resume exits 2 with marker; no sign-in, retry or proxy connection", flush=True)
 
 
 if __name__ == "__main__":
@@ -281,5 +349,7 @@ if __name__ == "__main__":
     os.environ.update(NO_PROXY="*", ALL_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
     for scheme, marker in (("http", b"C"), ("socks5", b"\x05"), ("https", b"\x16")):
         probe(root, scheme, marker)
-    # Signed-out interactive resume must reach the same official manual path.
-    probe(root, "http", b"C", "--continue")
+    # Both launcher orders still exercise real official authorization waits.
+    probe(root, "http", b"C", google_first=True)
+    # Fresh profiles have no conversation to resume and must not start login.
+    empty_history_probe(root)
