@@ -25,8 +25,30 @@ foreach ($name in @('Test-AndNormalizeCodexCliArgs')) {
 }
 $start=$source.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE')
 if ($start -lt 0) {throw 'Missing production option scan.'}
-$end=$source.IndexOf('$PortableSessionState = $null',$start)
-if ($start -lt 0 -or $end -le $start) {throw 'Missing production option scan.'}
+if ($BaselineCommit) {
+    # The explicit historical control predates separate diagnostics/recovery.
+    $end=$source.IndexOf('$PortableSessionState = $null',$start)
+} else {
+    # Stop at the mode validator. Recovery now follows this scanner; parsing
+    # argv in a test must never execute that separate file/account phase.
+    $starts=@($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+            $node.Extent.StartOffset -eq $start
+    },$true))
+    if ($starts.Count -ne 1) {throw 'Expected one startup mode assignment.'}
+    $validators=@($starts[0].Parent.Statements | Where-Object {
+        if ($_ -isnot [Management.Automation.Language.IfStatementAst] -or
+            $_.Extent.StartOffset -le $start) {return $false}
+        $predicate=$_.Clauses[0].Item1.PipelineElements[0].Expression
+        $predicate -is [Management.Automation.Language.BinaryExpressionAst] -and
+            $predicate.Operator -in @('Inotin','Cnotin') -and
+            $predicate.Left.Extent.Text -ceq '$ConfiguredAuthMode'
+    })
+    if ($validators.Count -ne 1) {throw 'Expected one startup mode validator.'}
+    $end=$validators[0].Extent.EndOffset
+}
+if ($end -le $start) {throw 'Missing production option scan.'}
 $scan=[scriptblock]::Create($source.Substring($start,$end-$start))
 $menuNodes=@($ast.FindAll({
     param($node)

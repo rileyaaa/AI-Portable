@@ -269,9 +269,12 @@ def cache_file(path):
     return header, found, digest.digest()
 
 
-def observe_cache(root, version, clean):
+def observe_cache(root, version, preview):
     # Only the runner's private, freshly extracted test copy. Do not select a
     # cache backend: Windows may emit blockfiles, Simple records or neither.
+    # Factory reset now clears all runtime state after explicit RESET. This
+    # parallel test checks a non-mutating preview, not the retired selective
+    # cache cleaner; confirmed reset is verified by its separate native suite.
     require(root == Path(os.environ["RUNNER_TEMP"]) / "双开 验收" / "AI-Portable",
             "Cache probe requires disposable runner copy")
     expected = json.loads((root / "tool/automation/browser-manifest.json").read_bytes())["browserVersion"]
@@ -316,8 +319,9 @@ def observe_cache(root, version, clean):
                 simple.append(path)
             else:
                 retained[path] = digest
+    before = snapshot_lab_tree(state)
     if block_folder is None:
-        report = clean()
+        report = preview()
     else:
         # A valid-looking leftover Simple entry must survive in an actual
         # Blockfile folder. Remove only our own probe before the next start.
@@ -327,18 +331,20 @@ def observe_cache(root, version, clean):
         with sentinel.open("xb") as stream:
             stream.write(fixture)
         try:
-            report = clean()
-            require(sentinel.read_bytes() == fixture, "Cleanup changed a Simple lookalike in a Blockfile folder")
-            print("PASS mixed Blockfile: Simple lookalike preserved", flush=True)
+            report = preview()
+            require(sentinel.read_bytes() == fixture, "Preview changed a Simple lookalike in a Blockfile folder")
+            print("PASS preview mixed Blockfile: Simple lookalike preserved", flush=True)
         finally:
             sentinel.unlink(missing_ok=True)
-    if block_index and not simple:
-        require(b"CHROMIUM_BLOCKFILE=RETAINED" in report, "Cleanup did not disclose retained Blockfile cache")
+    require(b"CLEANUP_PREVIEW" in report and b"CLEANUP_RESET_OK" not in report,
+            "Browser cache observation did not perform a read-only reset preview")
+    require(snapshot_lab_tree(state) == before, "Reset preview changed browser cache or profile")
     for path, digest in retained.items():
         with path.open("rb") as stream:
             require(hashlib.file_digest(stream, "sha256").digest() == digest,
                     "Cleanup changed Local State or a non-Simple cache file")
     removed = sum(not path.exists() for path in simple)
+    require(removed == 0, "Reset preview removed a Simple cache file")
     print(f"PASS bundled Chromium={version} cache_files={total} body_markers={markers} "
           f"blockfiles_preserved={blocks} sqlite_headers={sqlite} simple_headers_seen={len(simple)} "
           f"simple_removed={removed} profile_retained=true", flush=True)
@@ -373,6 +379,7 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             output = launch(cleanup).finish(code)
             if code == 0:
                 require(b"CLEANUP_PREVIEW" in output, "Idle cleanup never reached its preview")
+            return output
 
         clients = {}
         for name in (start_first, "google" if start_first == "codex" else "codex"):
@@ -451,10 +458,17 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
         if check_browser:
             # Neither adapter owns this task. Keep it active with both clients
             # gone: cleanup must still refuse it, then the same page must answer.
-            preview(2)
+            require(b"CLEANUP_STOPPED stage=LOCK_BROWSER" in preview(2),
+                    "Browser-only busy preview failed outside the browser lock")
             if os.environ.get("GITHUB_ACTIONS") == "true":
-                launch(cleanup[:-1] + ["-Yes"]).finish(2)
-                require(owner.proc.poll() is None, "Busy cleanup interrupted Chromium")
+                # -Yes is intentionally not authorization for factory RESET.
+                # The immediately preceding -WhatIf already proved the busy
+                # browser lock is enforced; decline must not stop the browser.
+                cancelled = launch(cleanup[:-1] + ["-Yes"]).finish(0)
+                require(b"CLEANUP_CANCELLED" in cancelled and b"CLEANUP_RESET_OK" not in cancelled,
+                        "Redirected legacy -Yes did not cancel factory reset")
+                require(owner.proc.poll() is None and exclusive_lock_held(root / ".codex-browser.instance.lock"),
+                        "Cancelled cleanup interrupted Chromium")
             (browser_work / "release").touch()
             require(b"portable-browser-ok" in owner.finish(), "Original browser did not finish")
             require(not exclusive_lock_held(root / ".codex-browser.instance.lock"), "Browser lock leaked")
@@ -466,7 +480,7 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
             print(f"PASS cacheable_loopback resumed={probe['resumed']} fetches_per_asset=2 "
                   f"origin_small={requests['small']} origin_large={requests['large']}", flush=True)
             observe_cache(root, (browser_work / "version").read_text(encoding="ascii"),
-                          lambda: launch(cleanup[:-1] + ["-Yes"]).finish())
+                          lambda: launch(cleanup).finish())
         survival = "passed" if check_browser else "not-run"
         print(f"PASS start={start_first} first_close={close_first} browser_contention={check_browser} "
               f"survives_both_exits={survival}", flush=True)

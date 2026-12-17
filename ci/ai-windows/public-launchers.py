@@ -393,7 +393,12 @@ def attached(codepage):
         if bootstrap:
             return attached_native_bootstrap(display, keyboard, bootstrap)
         argv = [str(CMD), "/d", "/v:off", "/c"]
-        if os.environ.pop("AI_PUBLIC_MIXED_RESET", "") == "1":
+        factory_case = os.environ.pop("AI_PUBLIC_FACTORY_RESET_CASE", "")
+        if factory_case:
+            check(factory_case in ("refuse", "keep", "all"), "owned factory reset test mode")
+            argv.append("清理缓存.bat")
+            argv.extend(("-CleanAll",) if factory_case == "all" else ("-PreserveWork", "-PreservePlugins", "-PreserveSkills"))
+        elif os.environ.pop("AI_PUBLIC_MIXED_RESET", "") == "1":
             argv.extend(("清理缓存.bat", "-InteractiveMode", "-PreserveWork", "-CleanSkills"))
         elif os.environ.pop("AI_PUBLIC_OLD_AGY_LOG_RESET", "") == "1":
             argv.extend(("清理缓存.bat", "-PreserveWork", "-PreservePlugins", "-PreserveSkills"))
@@ -453,7 +458,9 @@ def attached(codepage):
             os.write(display, f"FIXTURE_DIRECT_AGY_RC={rc}\r\n".encode("ascii"))
             return
         rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
-        check(rc == 0, f"Launcher exit rc={rc}")
+        if factory_case:
+            os.write(display, f"FIXTURE_FACTORY_RESET_EXIT={rc}\r\n".encode("ascii"))
+        check(rc == (2 if factory_case == "refuse" else 0), f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
     finally:
@@ -1057,6 +1064,207 @@ def verify_mixed_reset(root, host):
     check(not list(host.iterdir()), "reset modified the synthetic host profile")
     print("PASS actual Windows cleanup BAT: mixed retention/clean flags select only undecided plugins; "
           "explicit RESET preserves work and credentials, removes cache and restores skills", flush=True)
+
+
+
+CHERRY_RESET_MEMBER = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+
+
+def verify_factory_reset_transaction(root, host):
+    """Offline real BAT/ConPTY against a disposable inventory and Win32 locks."""
+    import contextlib
+    from ctypes import wintypes as w
+
+    env = fixture_environment(host)
+    env.pop("OPENAI_API_KEY", None)
+    put = stage_public_cleaner(root)
+    cleaner = root / "清理缓存.ps1"
+    rendered = cleaner.read_bytes()
+    factory_cherry = (root / CHERRY_RESET_MEMBER).read_bytes()
+    cherry = root / CHERRY_RESET_MEMBER
+    cherry.write_bytes(b"REM local fixture edit; never executed\r\n")
+    bundled_skill = root / "home/skills/builtin/SKILL.md"
+    original_skill = bundled_skill.read_bytes()
+    bundled_skill.write_bytes(b"user edited builtin skill")
+    (root / "env.ps1").write_bytes(b"# user edit to shipped PS1, never run")
+    changed = {
+        "aaa-first-cache.bin": b"untouched if anything is blocked",
+        "tmp/held-directory/held.log": b"normal open file; no deletion allowed",
+        "logs/cache.log": b"ordinary disposable log",
+        "cache/browser/profile/fixture-cookie": b"inert website state",
+        "home/config.toml": b"inert old generated settings",
+        "home/sessions/fixture.jsonl": b"inert session",
+        "antigravity/home/menu.json": b'{"model":"inert-custom-model"}',
+    }
+    user_groups = {
+        "work/fixture/project.txt": b"explicit work retention",
+        "home/plugins/user-made/plugin.txt": b"explicit plugin retention",
+        "home/.agents/plugins/user-made/metadata.txt": b"explicit marketplace retention",
+        "home/skills/custom/SKILL.md": b"explicit skills retention",
+    }
+    kept = {
+        "env.ps1": b"# user edit to shipped PS1, never run",
+        "tmp/user-local.ps1": b"# complete reset still retains user PS1",
+        "home/auth.json": b"inert active auth marker; not a credential",
+        "home/auth-account-json.json": b"inert imported slot; not a credential",
+        "home/auth-browser.json": b"inert official Codex slot; not a credential",
+        "home/mode": b"browser",
+        "home/logout-browser.block": b"inert logout marker",
+        "home/logout-account_json.block": b"inert logout marker",
+        "antigravity/home/.gemini/antigravity-cli/antigravity-oauth-token":
+            b"inert Google slot; not a credential",
+        "antigravity/home/.gemini/jetski-standalone-oauth-token-unified-session":
+            b"inert Google legacy slot; not a credential",
+        "login_json/import-fixture.json": b'{"refresh_token":"synthetic fixture; never used"}',
+    }
+    for name, data in (changed | user_groups | {k: v for k, v in kept.items() if k != "env.ps1"}).items():
+        put(name, data)
+    host_marker = host / "outside.bin"
+    host_marker.write_bytes(b"unrelated host sentinel")
+
+    def tree():
+        # Compare paths and content, not directory mtimes from the temporary
+        # locks and BAT startup leaf that must be gone when it exits.
+        entries = {}
+        for path in root.rglob("*"):
+            key = path.relative_to(root).as_posix()
+            check(not path.is_symlink(), "unexpected link in owned reset fixture")
+            if path.is_dir():
+                entries[key] = None
+            else:
+                with path.open("rb") as stream:
+                    entries[key] = hashlib.file_digest(stream, "sha256").hexdigest()
+        return entries
+
+    def redirected(*args):
+        return subprocess.run([str(CMD), "/d", "/v:off", "/c", "清理缓存.bat", *args],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=75)
+
+    create = k.CreateFileW
+    create.argtypes = (w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE)
+    create.restype = w.HANDLE
+
+    @contextlib.contextmanager
+    def held(path, *, share=3):
+        # Use real data access, not attribute-only access (which would not
+        # take part in sharing). The descriptor denies DELETE sharing.
+        file = create(str(path), 0x80000000, share, None, 3, 0x02200000, None)
+        check(file != w.HANDLE(-1).value, "failed to hold disposable fixture path")
+        try:
+            yield
+        finally:
+            k.CloseHandle(file)
+
+    def launch(mode):
+        return Console(root, dict(env, AI_PUBLIC_FACTORY_RESET_CASE=mode), columns=210, codepage=936)
+
+    baseline = tree()
+    cleaner.write_bytes((ROOT / "清理缓存.ps1").read_bytes())
+    try:
+        source_tree = tree()
+        rejected = redirected("-WhatIf")
+        check(rejected.returncode != 0 and b"CLEANUP_NOT_PACKAGED" in rejected.stdout + rejected.stderr
+              and tree() == source_tree, "raw source cleanup must refuse preview without mutation")
+    finally:
+        cleaner.write_bytes(rendered)
+    check(tree() == baseline, "source qualification changed a package file")
+    for args, expected in ((("-WhatIf",), b"CLEANUP_PREVIEW"),
+                           (("-Yes",), b"CLEANUP_CANCELLED"),
+                           (("-Yes", "-CleanAll"), b"CLEANUP_CANCELLED")):
+        result = redirected(*args)
+        check(result.returncode == 0 and expected in result.stdout + result.stderr
+              and b"CLEANUP_RESET_OK" not in result.stdout + result.stderr and tree() == baseline,
+              "redirected preview or legacy Yes changed the package")
+    print("PASS source refuses cleanup; packaged -WhatIf and redirected -Yes never mutate", flush=True)
+
+    active = root / ".antigravity.instance.lock"
+    with active.open("xb"):
+        pass
+    try:
+        with held(active, share=0):
+            refused = redirected("-WhatIf")
+        check(refused.returncode == 2 and b"CLEANUP_STOPPED stage=LOCK_GOOGLE" in refused.stdout + refused.stderr,
+              "preview did not refuse an active Google package owner")
+    finally:
+        active.unlink()
+
+    # An interrupted authorization must be resolved by the launcher rather
+    # than being deleted or attributed to the wrong user account.
+    transition = put("home/auth-transition.block", b"synthetic interrupted state")
+    try:
+        dirty = tree()
+        refused = redirected("-WhatIf")
+        check(refused.returncode == 2 and b"CLEANUP_STOPPED stage=INVENTORY" in refused.stdout + refused.stderr
+              and tree() == dirty, "pending auth transition not protected")
+    finally:
+        transition.unlink()
+    check(tree() == baseline, "active-owner or auth guard changed the package")
+    print("PASS real Google owner lock and pending auth block both stop preview", flush=True)
+
+    for relative in ("tmp/held-directory/held.log", "tmp/held-directory"):
+        with held(root / relative):
+            with launch("refuse") as terminal:
+                terminal.need("CLEANUP_PREVIEW")
+                terminal.need("输入 RESET")
+                terminal.send("RESET")
+                terminal.need("CLEANUP_STOPPED stage=RESET")
+                terminal.need("FIXTURE_FACTORY_RESET_EXIT=2")
+                terminal.finish()
+        check(tree() == baseline, "busy file/directory caused a partial factory reset")
+    print("PASS genuine busy file and folder both refuse RESET before any file changes", flush=True)
+
+    # A changed scheduled item after the preview requires a new confirmation.
+    # It must not partially apply changes to earlier planned files.
+    race = root / "logs/cache.log"
+    with launch("refuse") as terminal:
+        terminal.need("CLEANUP_PREVIEW")
+        terminal.need("输入 RESET")
+        race.write_bytes(b"a different length owned test file")
+        # The BAT owns one temporary directory while its console is still
+        # open. Compare exact snapshot contents once it has removed that leaf.
+        expected = dict(baseline)
+        expected["logs/cache.log"] = hashlib.sha256(race.read_bytes()).hexdigest()
+        terminal.send("RESET")
+        terminal.need("CLEANUP_STOPPED stage=RECHECK")
+        terminal.need("FIXTURE_FACTORY_RESET_EXIT=2")
+        terminal.finish()
+    check(tree() == expected, "a new plan silently applied after preview changed")
+    race.write_bytes(changed["logs/cache.log"])
+    check(tree() == baseline, "fixture drift controls changed unrelated bytes")
+    print("PASS confirmed RESET refuses a stale preview and performs no partial writes", flush=True)
+
+    with launch("keep") as terminal:
+        terminal.need("CLEANUP_PREVIEW")
+        terminal.need("输入 RESET")
+        check(all((root / name).read_bytes() == data for name, data in changed.items()),
+              "retry preview changed runtime fixtures")
+        terminal.send("RESET")
+        terminal.need("CLEANUP_RESET_OK")
+        terminal.need("FIXTURE_FACTORY_RESET_EXIT=0")
+        terminal.finish()
+    check(all(not (root / name).exists() for name in changed)
+          and cherry.read_bytes() == factory_cherry and bundled_skill.read_bytes() == b"user edited builtin skill"
+          and all((root / name).read_bytes() == data for name, data in (kept | user_groups).items()),
+          "after releasing the handles, real RESET must restore Cherry, remove runtime and preserve the selected groups")
+    print("PASS released retry restores factory members and preserves both AI slots, PS1 and chosen groups", flush=True)
+
+    with launch("all") as terminal:
+        terminal.need("CLEANUP_PREVIEW")
+        terminal.need("输入 RESET")
+        terminal.send("RESET")
+        terminal.need("CLEANUP_RESET_OK")
+        terminal.need("FIXTURE_FACTORY_RESET_EXIT=0")
+        terminal.finish()
+    check(all(not (root / name).exists() for name in user_groups)
+          and bundled_skill.read_bytes() == original_skill
+          and all((root / name).read_bytes() == data for name, data in kept.items())
+          and not any((root / name).exists() for name in (
+              ".codex-portable.instance.lock", ".antigravity.instance.lock", ".codex-browser.instance.lock"))
+          and not list(root.glob(".codex-cleanup-startup-*"))
+          and host_marker.read_bytes() == b"unrelated host sentinel"
+          and [p for p in host.rglob("*") if p.is_file()] == [host_marker],
+          "full RESET did not restore chosen groups or modified protected/outside data")
+    print("PASS explicit CleanAll restores selected groups and leaves protected and outside bytes unchanged", flush=True)
 
 
 def verify_old_agy_log_reset(root, host):
@@ -2225,6 +2433,13 @@ if __name__ == "__main__":
             host.mkdir()
             test_resized_console_transport(root, fixture_environment(host))
             check(not list(host.iterdir()), "synthetic console wrote into host profile")
+    elif sys.argv[1:] == ["--factory-reset-transaction"]:
+        with tempfile.TemporaryDirectory(prefix="portable-reset-transaction-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
+            folder = Path(sandbox).resolve()
+            root, host = folder / "AI 清理验收", folder / "untouched-host"
+            root.mkdir()
+            host.mkdir()
+            verify_factory_reset_transaction(root, host)
     elif sys.argv[1:] == ["--mixed-reset-selection"]:
         with tempfile.TemporaryDirectory(prefix="portable-reset-selection-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox).resolve()
