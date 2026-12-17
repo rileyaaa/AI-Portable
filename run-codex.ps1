@@ -2881,6 +2881,19 @@ if ($ShowStartupMenu) {
     Write-Host "  0) 返回 AI 选择菜单" -ForegroundColor Cyan
     $LoginChoice = Read-CodexLoginChoice
     if ($LoginChoice -eq '0') { exit 80 }
+    if ($LoginChoice -notin @('2','3','4')) {
+        # API uses only the configured model. Don't pose setup questions for
+        # a session that can't start, or require an API key for local Ollama.
+        if (Test-IsBlankOrPlaceholder (([string]$env:CODEX_MODEL).Trim()) @("你的模型名称")) {
+            Write-Host '请先在便携设置 env.ps1 或 env.local.ps1 填写 CODEX_MODEL，再选择 API。[CODEX-API-MODEL]' -ForegroundColor Yellow
+            exit 80
+        }
+        if ((Get-CodexConfiguredProviderMode) -eq 'custom_provider' -and
+            (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders)) {
+            Write-Host '请先在便携设置 env.ps1 或 env.local.ps1 填写 OPENAI_API_KEY，再选择 API。[CODEX-API-KEY]' -ForegroundColor Yellow
+            exit 80
+        }
+    }
     if ($LoginChoice -eq "2") {
         $UseAccountJsonLogin = $true
         $env:CODEX_ACCOUNT_JSON_AUTH = "true"
