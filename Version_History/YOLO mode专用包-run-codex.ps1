@@ -1915,19 +1915,21 @@ if ($ConfiguredAuthMode -notin @("menu", "last", "api", "account_json", "browser
     exit 1
 }
 
-# A native help/version request needs no credential recovery. Launcher-only
-# options have already been stripped; combined native or positional values
-# must still take the normal guarded path.
-$StandaloneCodexInfoArg = if ($CodexLaunchArgs.Count -eq 1 -and $CodexLaunchArgs[0] -cin @('--version','-V','--help','-h')) {
-    $CodexLaunchArgs[0]
-} else { '' }
+# These exact native help/version forms only ask the pinned parser for usage.
+# Match launcher-filtered tokens, not prompt text after '--' or mixed flags.
+$nativeHelpFlags = @('--help','-h')
+$StandaloneCodexInfo = ($CodexLaunchArgs.Count -eq 1 -and $CodexLaunchArgs[0] -cin @('--version','-V','--help','-h')) -or
+    ($CodexLaunchArgs.Count -eq 2 -and $CodexLaunchArgs[0] -cin @('exec','e','review','resume','fork','completion') -and
+        $CodexLaunchArgs[1] -cin $nativeHelpFlags) -or
+    ($CodexLaunchArgs.Count -eq 3 -and $CodexLaunchArgs[0] -cin @('exec','e') -and
+        $CodexLaunchArgs[1] -cin @('resume','fork','review') -and $CodexLaunchArgs[2] -cin $nativeHelpFlags)
 
 # Match the same two native arguments accepted by the status handler after
 # parsing launcher-only switches. Normal launch keeps its existing recovery.
 $ReadOnlyCodexLoginStatus = ($CodexLaunchArgs.Count -eq 2 -and
     $CodexLaunchArgs[0] -ceq 'login' -and $CodexLaunchArgs[1] -ceq 'status')
 $PreviousAuthMode = ''
-if (-not $StandaloneCodexInfoArg) {
+if (-not $StandaloneCodexInfo) {
     # 上次进程即使被强制关闭，活动 auth.json 仍可能包含刚刷新的 token。
     # 在载入本次模式前，先按 mode 记录把它回收到正确的持久凭证文件。
     if ($ReadOnlyCodexLoginStatus) {
@@ -2650,9 +2652,9 @@ if ($null -ne $resumeTitle) {
 
 # The exact standalone flag runs the locked bundled command without building a
 # session configuration or starting a provider. Combined forms follow normal guards.
-if ($StandaloneCodexInfoArg) {
-    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @($StandaloneCodexInfoArg)
-    exit $versionExit
+if ($StandaloneCodexInfo) {
+    $infoExit = Invoke-CodexChildInteractive -LaunchArgs @($CodexLaunchArgs)
+    exit $infoExit
 }
 
 $script:BundledModelsCache = $null
