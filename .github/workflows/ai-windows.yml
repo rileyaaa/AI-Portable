@@ -312,7 +312,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-task-help-without-auth-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-task-help-without-auth-v2')) {
             python -I -B -X utf8 ci/ai-windows/codex-task-help-without-auth.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0

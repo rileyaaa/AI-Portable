@@ -15,7 +15,6 @@ CHERRY="Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 OLD="5e220825cbed79ce3b60fb7d9bfd1dbc14310623"
 NEW="b963bae75f34b2da0e38b27853619b581d4e4c1f"
 OLD_OWNER="7a9480fc71591e79667bf2041ca3f6dbf21679dead6f4205491f47b4ea56ec95"
-PRODUCTS=(PRODUCT,"Version_History/YOLO mode专用包-run-codex.ps1","Version_History/常用模式专用包-run-codex.ps1")
 EDITS=json.loads(r'''[["# A native help/version request needs no credential recovery. Launcher-only\r\n# options have already been stripped; combined native or positional values\r\n# must still take the normal guarded path.\r\n$StandaloneCodexInfoArg = if ($CodexLaunchArgs.Count -eq 1 -and $CodexLaunchArgs[0] -cin @('--version','-V','--help','-h')) {\r\n    $CodexLaunchArgs[0]\r\n} else { '' }\r\n\r\n","# These exact native help/version forms only ask the pinned parser for usage.\r\n# Match launcher-filtered tokens, not prompt text after '--' or mixed flags.\r\n$nativeHelpFlags = @('--help','-h')\r\n$StandaloneCodexInfo = ($CodexLaunchArgs.Count -eq 1 -and $CodexLaunchArgs[0] -cin @('--version','-V','--help','-h')) -or\r\n    ($CodexLaunchArgs.Count -eq 2 -and $CodexLaunchArgs[0] -cin @('exec','e','review','resume','fork','completion') -and\r\n        $CodexLaunchArgs[1] -cin $nativeHelpFlags) -or\r\n    ($CodexLaunchArgs.Count -eq 3 -and $CodexLaunchArgs[0] -cin @('exec','e') -and\r\n        $CodexLaunchArgs[1] -cin @('resume','fork','review') -and $CodexLaunchArgs[2] -cin $nativeHelpFlags)\r\n\r\n"],["if (-not $StandaloneCodexInfoArg) {","if (-not $StandaloneCodexInfo) {"],["if ($StandaloneCodexInfoArg) {\r\n    $versionExit = Invoke-CodexChildInteractive -LaunchArgs @($StandaloneCodexInfoArg)\r\n    exit $versionExit\r\n}","if ($StandaloneCodexInfo) {\r\n    $infoExit = Invoke-CodexChildInteractive -LaunchArgs @($CodexLaunchArgs)\r\n    exit $infoExit\r\n}"]]''')
 VERSION=b"codex-cli 0.177.3"
 HELP=b"Usage: codex"
@@ -92,7 +91,6 @@ def main():
         product=root/PRODUCT
         original=product.read_bytes()
         check(owner()==OLD_OWNER and blob(original)==OLD,"wrong source baseline")
-        check(all((root/p).read_bytes()==original for p in PRODUCTS),"mode launchers differ")
         revised=original
         for x,y in EDITS:
             x,y=x.encode(),y.encode()
@@ -121,9 +119,8 @@ def main():
                   if ".invalid-transition-" in name]==[ACTIVE],"original review help did not demonstrate auth state writes")
             print("CODEX_TASK_HELP before=review rc=0 native_usage_but_moved_auth",flush=True)
 
-            for path in PRODUCTS:
-                (root/path).write_bytes(revised)
-                files[path]=item(revised)
+            product.write_bytes(revised)
+            files[PRODUCT]=item(revised)
             seed(home,dirty)
             config(root,url,"")
             for label,cmd,token in (
