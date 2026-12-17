@@ -525,6 +525,24 @@ foreach ($relative in @('tmp','log','logs','antigravity\tmp','antigravity\log','
         Write-Output "PACKAGE_RUNTIME_ENTRIES=$label|UNVERIFIABLE"
     }
 }
+# Match path-shaped values in parsed metadata, not examples or links in
+# the human-readable labels/descriptions. Keep other fields conservative.
+function Get-MarketplacePathCandidates($Node) {
+    if ($null -eq $Node) { return }
+    if ($Node -is [string]) {
+        foreach ($match in [regex]::Matches($Node, '(\.\.?[/\\][^"'']+|[A-Za-z]:[/\\][^"'']+)')) {
+            $match.Value
+        }
+    } elseif ($Node -is [array]) {
+        foreach ($entry in $Node) { Get-MarketplacePathCandidates $entry }
+    } elseif ($Node -is [pscustomobject]) {
+        foreach ($property in $Node.PSObject.Properties) {
+            if ($property.Value -is [string] -and
+                $property.Name -cin @('description','shortDescription','summary','displayName','title')) { continue }
+            Get-MarketplacePathCandidates $property.Value
+        }
+    }
+}
 Write-Host "插件隔离检查（包内）：" -ForegroundColor Green
 $CodexHome=Join-Path $Root 'home'; $PluginRoot=Join-Path $CodexHome 'plugins'; $PluginMarketplace=Join-Path $CodexHome '.agents\plugins\marketplace.json'
 $PluginRootState=Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'home\plugins'
@@ -545,11 +563,14 @@ if ($MarketplaceParentState -in @('WRONG_TYPE','UNVERIFIABLE') -or
             throw 'Marketplace must be a regular single-link file.'
         }
         $jsonText=[System.IO.File]::ReadAllText($PluginMarketplace)
-        $null=$jsonText | ConvertFrom-Json
+        $catalog=$jsonText | ConvertFrom-Json
         Write-Host "  OK  Marketplace JSON 可解析"
-        foreach ($m in [regex]::Matches($jsonText, '(\.\.?[/\\][^"'']+|[A-Za-z]:[/\\][^"'']+)')) {
-            $ref=$m.Value; $resolved=if ([IO.Path]::IsPathRooted($ref)){$ref}else{Join-Path $CodexHome $ref}
-            if (-not (Test-IsUnderDirectory -Path $resolved -Directory $PluginRoot)) { $PackageWarnings=$true; Write-Host "  警告：Marketplace 引用疑似越界：$ref" -ForegroundColor Yellow }
+        foreach ($ref in @(Get-MarketplacePathCandidates $catalog)) {
+            $resolved=if ([IO.Path]::IsPathRooted($ref)){$ref}else{Join-Path $CodexHome $ref}
+            if (-not (Test-IsUnderDirectory -Path $resolved -Directory $PluginRoot)) {
+                $PackageWarnings=$true
+                Write-Host '  警告：Marketplace 引用疑似越界，请检查插件路径。' -ForegroundColor Yellow
+            }
         }
     } catch { $PackageWarnings=$true; Write-Host "  警告：Marketplace JSON 非安全普通文件、无法读取或格式错误" -ForegroundColor Yellow }
 }
