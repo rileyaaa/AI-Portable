@@ -304,6 +304,16 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertEqual(len(public["steps"]), 2)
                 self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
                 sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
+                self.assertIn("/tests/fixtures/codex-auth-startup.ps1", sparse)
+                build = next(step for step in private["steps"] if step.get("id") == "build")
+                self.assertEqual(build["env"]["OWNER_RELEASE_REVISION"], "${{ inputs.owner_release_revision || 'r1' }}")
+                self.assertIn("$env:GITHUB_EVENT_NAME -ceq 'push'", build["run"])
+                self.assertIn(".Trim() -ceq 'portable-owner-r2-preflight-v1'", build["run"])
+                self.assertEqual(build["run"].count("$env:OWNER_RELEASE_REVISION = 'r2'"), 1)
+                self.assertNotIn("portable-owner-r2-preflight-v1", public["steps"][-1]["run"])
+                for event in ("workflow_call", "workflow_dispatch"):
+                    self.assertEqual(wf["on"][event]["inputs"]["owner_release_revision"]["default"], "r1")
+
                 self.assertEqual({name for name in sparse if
                                   name.startswith(("/cores/", "/b01/", "/tool/python/"))},
                                  {"/cores/antigravity/antigravity-core.json",

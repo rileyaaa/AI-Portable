@@ -28,26 +28,9 @@ foreach ($name in @('Test-IsUnderDirectory','Assert-PortablePath','Assert-Portab
     if ($nodes.Count -ne 1) { throw ('Missing production function: '+$name) }
     . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
-# Execute the actual startup recovery body without running the whole launcher.
-$normalized=$source.Replace("`r`n","`n")
-$guard=$ast.Find({param($node)
-    $node -is [Management.Automation.Language.IfStatementAst] -and
-    $node.Clauses[0].Item1.Extent.Text -ceq '-not $StandaloneCodexInfoArg'
-},$true)
-if ($guard) {
-    $body = ($guard.Clauses[0].Item2.Statements | ForEach-Object { $_.Extent.Text }) -join "`n"
-} else {
-    # Historical control predates the standalone diagnostic guard.
-    $begin=$normalized.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
-    if ($begin -lt 0) { throw 'Startup recovery source not found.' }
-    $end=$normalized.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE',$begin)
-    if ($end -le $begin) { throw 'Startup recovery end not found.' }
-    $body=$normalized.Substring($begin,$end-$begin)
-}
-if (-not $body.Contains('Repair-CodexAuthTransition') -or -not $body.Contains('Read-CodexAuthMode')) {
-    throw 'Expected startup recovery statements.'
-}
-$recover=[scriptblock]::Create($body)
+. (Join-Path $PSScriptRoot 'fixtures/codex-auth-startup.ps1')
+$recover = Get-TestCodexStartupRecovery -Ast $ast -Source $source -Historical:([bool]$BaselineCommit)
+$StandaloneCodexInfo = $StandaloneCodexInfoArg = $ReadOnlyCodexLoginStatus = $false
 function Assert-Case {param([bool]$Condition,[string]$Label) if (-not $Condition) {throw $Label}}
 $cursor=[IO.Path]::GetFullPath($repoRoot).TrimEnd('\')
 while ($cursor) {
@@ -79,6 +62,25 @@ try {
     Put-Auth $BrowserAuthPath $browser
     Write-CodexAuthMode 'browser'
     Assert-Case (Test-CodexAuthFile $ActiveAuthPath) 'General API-key file validation changed.'
+    if (-not $BaselineCommit) {
+        # Diagnostics must preserve the exact state that normal startup
+        # will later quarantine; do not use an already-clean fixture.
+        $diagnosticFlags = Get-TestCodexDiagnosticFlags -Ast $ast
+        foreach ($nativeArgs in @(@('--help'), @('login', 'status'))) {
+            $CodexLaunchArgs = $nativeArgs
+            . $diagnosticFlags
+            $expectInfo = $nativeArgs[0] -ceq '--help'
+            Assert-Case ($StandaloneCodexInfo -eq $expectInfo -and $ReadOnlyCodexLoginStatus -eq (-not $expectInfo)) 'Diagnostic arguments were misclassified.'
+            & $recover
+            Assert-Case ((Read-Auth $ActiveAuthPath) -ceq $api -and (Read-Auth $BrowserAuthPath) -ceq $browser -and
+                (Read-Auth $AccountJsonAuthPath) -ceq $json -and (Read-CodexAuthMode) -ceq 'browser') 'Diagnostics unexpectedly rewrote auth state.'
+            Assert-Case (@(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter '*.invalid-*').Count -eq 0) 'Diagnostics unexpectedly quarantined auth.'
+        }
+        $CodexLaunchArgs = @()
+        . $diagnosticFlags
+        Assert-Case (-not $StandaloneCodexInfo -and -not $ReadOnlyCodexLoginStatus) 'Ordinary startup was misclassified as diagnostic.'
+        Write-Output 'PASS production --help/login status classification and guarded recovery preserve the dirty auth fixture'
+    }
     & $recover
     $preserved=(Read-Auth $BrowserAuthPath) -ceq $browser
     if ($BaselineCommit) {

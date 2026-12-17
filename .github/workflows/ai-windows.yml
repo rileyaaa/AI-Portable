@@ -53,6 +53,14 @@ jobs:
         env:
           OWNER_RELEASE_REVISION: ${{ inputs.owner_release_revision || 'r1' }}
         run: |
+          # Only this exact owner preflight doorbell selects R2. Reusable and
+          # manual callers keep their explicit input and existing R1 default.
+          if ($env:GITHUB_EVENT_NAME -ceq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf)) {
+            [string]$preflightDoorbell = Get-Content -LiteralPath .ac-trigger -Raw
+            if ($null -ne $preflightDoorbell -and $preflightDoorbell.Trim() -ceq 'portable-owner-r2-preflight-v1') {
+              $env:OWNER_RELEASE_REVISION = 'r2'
+            }
+          }
           if ($env:OWNER_RELEASE_REVISION -cnotin @('r1', 'r2')) { throw 'Unknown owner RC revision' }
           git lfs fsck --pointers HEAD
           if ($LASTEXITCODE) { throw 'LFS pointers' }
@@ -320,6 +328,7 @@ jobs:
             /tests/test_browser_login_flow.ps1
             /tests/test_auth_fresh_transition.ps1
             /tests/test_auth_snapshot_type.ps1
+            /tests/fixtures/codex-auth-startup.ps1
             /tests/test_startup_model_picker.ps1
       - name: Public Windows launcher tests (source only, synthetic cores)
         shell: powershell

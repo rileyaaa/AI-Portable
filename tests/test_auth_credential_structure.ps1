@@ -28,13 +28,9 @@ foreach ($name in @('Test-IsUnderDirectory','Assert-PortablePath','Assert-Portab
     if ($nodes.Count -ne 1) { throw ('Missing production function: '+$name) }
     . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
-# Execute the exact startup recovery statements, without running the launcher.
-$begin=$source.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
-$normalized=$source.Replace("`r`n","`n")
-$begin=$normalized.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
-$end=$normalized.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE',$begin)
-if ($begin -lt 0 -or $end -le $begin) { throw 'Startup recovery source not found.' }
-$recover=[scriptblock]::Create($normalized.Substring($begin,$end-$begin))
+. (Join-Path $PSScriptRoot 'fixtures/codex-auth-startup.ps1')
+$recover = Get-TestCodexStartupRecovery -Ast $ast -Source $source -Historical:([bool]$BaselineCommit)
+$StandaloneCodexInfo = $StandaloneCodexInfoArg = $ReadOnlyCodexLoginStatus = $false
 function Assert-Case {param([bool]$Condition,[string]$Label) if (-not $Condition) {throw $Label}}
 $cursor=[IO.Path]::GetFullPath($repoRoot).TrimEnd('\')
 while ($cursor) {

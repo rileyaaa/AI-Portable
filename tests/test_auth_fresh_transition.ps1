@@ -30,26 +30,9 @@ foreach ($name in $helpers) {
     if ($nodes.Count -ne 1) { throw ('Missing production function: '+$name) }
     . ([scriptblock]::Create($nodes[0].Extent.Text))
 }
-# Execute the actual startup recovery body without running the whole launcher.
-$normalized=$source.Replace("`r`n","`n")
-$guard=$ast.Find({param($node)
-    $node -is [Management.Automation.Language.IfStatementAst] -and
-    $node.Clauses[0].Item1.Extent.Text -ceq '-not $StandaloneCodexInfoArg'
-},$true)
-if ($guard) {
-    $body = ($guard.Clauses[0].Item2.Statements | ForEach-Object { $_.Extent.Text }) -join "`n"
-} else {
-    # Historical control predates the standalone diagnostic guard.
-    $begin=$normalized.IndexOf("Repair-CodexAuthTransition`n`$PreviousAuthMode = Read-CodexAuthMode")
-    if ($begin -lt 0) { throw 'Startup recovery source not found.' }
-    $end=$normalized.IndexOf('$ConfiguredAuthMode = $env:CODEX_AUTH_MODE',$begin)
-    if ($end -le $begin) { throw 'Startup recovery end not found.' }
-    $body=$normalized.Substring($begin,$end-$begin)
-}
-if (-not $body.Contains('Repair-CodexAuthTransition') -or -not $body.Contains('Read-CodexAuthMode')) {
-    throw 'Expected startup recovery statements.'
-}
-$recover=[scriptblock]::Create($body)
+. (Join-Path $PSScriptRoot 'fixtures/codex-auth-startup.ps1')
+$recover = Get-TestCodexStartupRecovery -Ast $ast -Source $source -Historical:([bool]$BaselineCommit)
+$StandaloneCodexInfo = $StandaloneCodexInfoArg = $ReadOnlyCodexLoginStatus = $false
 function Assert-Case {param([bool]$Condition,[string]$Label) if (-not $Condition) {throw $Label}}
 $cursor=[IO.Path]::GetFullPath($repoRoot).TrimEnd('\')
 while ($cursor) {
@@ -79,18 +62,68 @@ try {
     # Extract both actual pre-login commit tails and the actual fresh-login
     # branch. Execute those statements with real filesystem helpers, but no
     # external client or login service.
-    $menuStart=$normalized.IndexOf('$SelectedAuthMode = if ($UseAccountJsonLogin)')
-    $menuEnd=$normalized.IndexOf('$StartupModel = Select-CodexStartupModel',$menuStart)
-    if ($menuEnd -lt 0) { $menuEnd=$normalized.IndexOf('$ReasoningMenu = Get-ModelReasoningMenuInfo',$menuStart) }
-    $cliStart=$normalized.IndexOf('if ($ConfiguredAuthMode -ne "menu"', $menuEnd)
-    if ($menuStart -lt 0 -or $menuEnd -le $menuStart -or $cliStart -lt 0) { throw 'Commit tail not found.' }
-    $menuCommit=[scriptblock]::Create($normalized.Substring($menuStart,$menuEnd-$menuStart))
-    # CLI tail ends at the closing brace on a line of its own, after either
-    # the old unconditional completion or new conditional completion.
-    $cliText=$normalized.Substring($cliStart)
-    $cliMatch=[regex]::Match($cliText,'(?s)\A(.*?)\n\}')
-    if (-not $cliMatch.Success) { throw 'CLI commit tail not found.' }
-    $cliCommit=[scriptblock]::Create($cliMatch.Groups[1].Value)
+    if ($BaselineCommit) {
+        $normalized = $source.Replace("`r`n", "`n")
+        $menuStart=$normalized.IndexOf('$SelectedAuthMode = if ($UseAccountJsonLogin)')
+        $menuEnd=$normalized.IndexOf('$StartupModel = Select-CodexStartupModel',$menuStart)
+        if ($menuEnd -lt 0) { $menuEnd=$normalized.IndexOf('$ReasoningMenu = Get-ModelReasoningMenuInfo',$menuStart) }
+        $cliStart=$normalized.IndexOf('if ($ConfiguredAuthMode -ne "menu"', $menuEnd)
+        if ($menuStart -lt 0 -or $menuEnd -le $menuStart -or $cliStart -lt 0) { throw 'Commit tail not found.' }
+        $menuCommit=[scriptblock]::Create($normalized.Substring($menuStart,$menuEnd-$menuStart))
+        # CLI tail ends at the closing brace on a line of its own, after either
+        # the old unconditional completion or new conditional completion.
+        $cliText=$normalized.Substring($cliStart)
+        $cliMatch=[regex]::Match($cliText,'(?s)\A(.*?)\n\}')
+        if (-not $cliMatch.Success) { throw 'CLI commit tail not found.' }
+        $cliCommit=[scriptblock]::Create($cliMatch.Groups[1].Value)
+    } else {
+        # Current menu commits official auth after model/network setup. Pick
+        # only the actual assignment and auth branch, not interactive prompts.
+        $menu = @($ast.FindAll({param($n)
+            $n -is [Management.Automation.Language.IfStatementAst] -and
+                $n.Clauses[0].Item1.Extent.Text -ceq '$ShowStartupMenu'
+        }, $true) | Where-Object {
+            @($_.Clauses[0].Item2.Statements | Where-Object {
+                $_ -is [Management.Automation.Language.AssignmentStatementAst] -and
+                    $_.Left.Extent.Text -ceq '$SelectedAuthMode'
+            }).Count -eq 1
+        })
+        if ($menu.Count -ne 1) { throw 'Expected one startup menu with auth selection.' }
+        $menuStatements = $menu[0].Clauses[0].Item2.Statements
+        $modeStatement = @($menuStatements | Where-Object {
+            $_ -is [Management.Automation.Language.AssignmentStatementAst] -and
+                $_.Left.Extent.Text -ceq '$SelectedAuthMode'
+        })
+        $browserCommit = @($menuStatements | Where-Object {
+            $_ -is [Management.Automation.Language.IfStatementAst] -and
+                $_.Clauses[0].Item1.Extent.Text -ceq '$UseBrowserLogin' -and
+                $_.Find({param($node)
+                    $node -is [Management.Automation.Language.CommandAst] -and
+                        $node.GetCommandName() -ceq 'Complete-CodexAuthTransition'
+                }, $true)
+        })
+        if ($browserCommit.Count -ne 1) { throw 'Expected one guarded menu auth commit.' }
+        $menuCommit = [scriptblock]::Create($modeStatement[0].Extent.Text + "`n" + $browserCommit[0].Extent.Text)
+        $cli = @($ast.FindAll({param($n)
+            $n -is [Management.Automation.Language.IfStatementAst] -and
+                $n.Clauses[0].Item1.Extent.Text -ceq '-not $ShowStartupMenu'
+        }, $true) | Where-Object {
+            $_.Find({param($node)
+                $node -is [Management.Automation.Language.SwitchStatementAst] -and
+                    $node.Condition.Extent.Text -ceq '$EffectiveAuthMode'
+            }, $true)
+        })
+        if ($cli.Count -ne 1) { throw 'Expected one CLI auth selection branch.' }
+        $cliTail = @($cli[0].Clauses[0].Item2.Statements | Where-Object {
+            $_ -is [Management.Automation.Language.IfStatementAst] -and
+                $_.Find({param($node)
+                    $node -is [Management.Automation.Language.CommandAst] -and
+                        $node.GetCommandName() -cin @('Write-CodexAuthMode','Complete-CodexAuthTransition')
+                }, $true)
+        })
+        if ($cliTail.Count -ne 2) { throw 'Expected separate CLI mode and transition commit guards.' }
+        $cliCommit = [scriptblock]::Create(($cliTail | ForEach-Object { $_.Extent.Text }) -join "`n")
+    }
     $loginNodes=@($ast.FindAll({
         param($node)
         $node -is [Management.Automation.Language.IfStatementAst] -and
@@ -161,12 +194,17 @@ try {
     }
     Assert-Case (@(Get-ChildItem -LiteralPath $env:CODEX_HOME -File -Filter 'auth.json.invalid-transition-*').Count -eq 2) 'Incomplete credentials were not preserved separately.'
     Write-Output 'PASS both menu and CLI retain transition through incomplete fresh login and preserve unrelated snapshot'
-    foreach ($tail in @($menuCommit,$cliCommit)) {
-        $BrowserLoginRequired=$false
-        Start-CodexAuthTransition
-        & $tail
-        Assert-Case (-not (Test-CodexAuthTransitionPending)) 'Existing snapshot restore no longer commits normally.'
-    }
+    # A real saved-account restore needs a valid snapshot. The menu owns
+    # the transaction; direct CLI starts its transaction during selection.
+    Put-Auth $BrowserAuthPath $browser
+    $BrowserLoginRequired=$false
+    & $menuCommit
+    Assert-Case (-not (Test-CodexAuthTransitionPending) -and (Read-Auth $ActiveAuthPath) -ceq $browser) 'Existing menu snapshot restore no longer commits normally.'
+    Start-CodexAuthTransition
+    Copy-CodexAuthAtomic -Source $BrowserAuthPath -Destination $ActiveAuthPath
+    & $cliCommit
+    Assert-Case (-not (Test-CodexAuthTransitionPending) -and (Read-Auth $ActiveAuthPath) -ceq $browser) 'Existing CLI snapshot restore no longer commits normally.'
+    Remove-Item -LiteralPath $BrowserAuthPath -Force
     $BrowserLoginRequired=$true
     & $cliCommit
     $script:FailSnapshot=$true
