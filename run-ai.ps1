@@ -56,7 +56,22 @@ if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileA
     ([string]$item.Mode).Contains('l')) { throw 'Unsafe AI adapter.' }
 # Windows PowerShell 5.1 -File otherwise reports 0 for Ctrl+C, even
 # when the adapter did not finish. Only fix explicit commands in our own host.
-$codexNonInteractiveTask = $provider -eq 'codex' -and $forward.Count -gt 0 -and $forward[0] -cin @('exec','e','review')
+$codexNativeStart = 0
+if ($provider -eq 'codex') {
+    # The launcher strips these prefix switches before handing native args
+    # to Codex. Match the task command without changing its actual argv.
+    while ($codexNativeStart -lt $forward.Count) {
+        $token = [string]$forward[$codexNativeStart]
+        if ($token -eq '--portable-auth' -and $codexNativeStart + 1 -lt $forward.Count) {
+            $codexNativeStart += 2
+        } elseif ($token -eq '--portable-extensions' -or
+                  $token.StartsWith('--portable-auth=', [StringComparison]::OrdinalIgnoreCase)) {
+            $codexNativeStart++
+        } else { break }
+    }
+}
+$codexNonInteractiveTask = $provider -eq 'codex' -and $codexNativeStart -lt $forward.Count -and
+    $forward[$codexNativeStart] -cin @('exec','e','review')
 $googleOfflineCheck = $provider -eq 'antigravity' -and $forward.Count -eq 1 -and $forward[0] -ceq '--antigravity-check'
 $googleManualLogin = $provider -eq 'antigravity' -and $forward.Count -in @(1,2) -and
     $forward[0] -ceq 'login' -and ($forward.Count -eq 1 -or $forward[1] -ceq '--no-browser')
