@@ -1228,6 +1228,31 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertIn("[W]", self.output.getvalue())
         self.assertEqual(self.session.config.read_bytes(), before)
 
+    def test_g_model_catalog_is_account_scoped_without_allowing_a_session_after_move(self):
+        menu.Preferences("demo-low", "", "plan", "http://127.0.0.1:1080",
+                         "removed", "never").save(self.session.config)
+        stale = menu.Session(self.root, self.home, self.work)
+        listed = b"demo-low    Demo (Low)\ndemo-high   Demo (High)\n"
+        with (patch.object(menu, "interactive_console", return_value=True),
+              patch.object(stale, "status", return_value=0) as status,
+              patch.object(stale, "prepare"),
+              patch.object(stale, "native") as native,
+              patch.object(menu.subprocess, "run", return_value=Mock(returncode=0, stdout=listed)) as run,
+              patch("builtins.input", side_effect=["2", "2", "2", "", "0"])):
+            self.assertEqual(stale.guided(settings=True), menu.BACK)
+        status.assert_called_once()
+        native.assert_not_called()
+        self.skill_sync.assert_not_called()
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0], [str(stale.exe), "models"])
+        self.assertEqual(run.call_args.kwargs["cwd"], self.work)
+        self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_PORTABLE_WORK"], str(self.work))
+        self.assertEqual(menu.Preferences.read(stale.config),
+                         menu.Preferences("demo-high", "", "plan", "http://127.0.0.1:1080",
+                                          "removed", "never"))
+        self.assertIn("请在菜单按 W", sys.stderr.getvalue())
+        self.assertFalse((self.work / "removed").exists())
+
     def test_g_proxy_and_defaults_before_reselecting_a_moved_project(self):
         menu.Preferences("demo-high", "", "plan", "", "moved").save(self.session.config)
         stale = menu.Session(self.root, self.home, self.work)

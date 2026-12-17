@@ -1241,6 +1241,9 @@ class Session:
         # A removed saved directory cannot be repaired by logging in. Explicit
         # account management is still available via the base work directory.
         self.require_workspace()
+        return self.authorized_account(interactive)
+
+    def authorized_account(self, interactive):
         status = self.status()
         if status == 1 and interactive:
             return self.login()
@@ -1416,13 +1419,16 @@ class Session:
                 say("请输入 1 到 65535 的端口或 http、https、socks5 地址，不要带账号密码。")
 
     def available_models(self):
-        self.require_workspace()
+        # The available slugs belong to the Google account, not to a project.
+        # Use the same package work root as the short account commands, even
+        # when the saved project has moved. Actual sessions still require it.
+        ordinary(self.base)
         self.prepare()
-        env = dict(self.environment(), NO_COLOR="1", TERM="dumb")
+        env = dict(self.environment(), NO_COLOR="1", TERM="dumb", ANTIGRAVITY_PORTABLE_WORK=str(self.base))
         # Use the bundled CLI's public listing, not a prompt, private API or key.
         # Never print/store raw output, URLs, or diagnostics from this query.
         try:
-            result = subprocess.run([str(self.exe), *self.account_args(["models"])], cwd=self.work, env=env,
+            result = subprocess.run([str(self.exe), *self.account_args(["models"])], cwd=self.base, env=env,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
             if result.returncode == 0 and len(result.stdout) <= 128 * 1024:
@@ -1604,7 +1610,7 @@ class Session:
                 elif action == "1":
                     self.save(self.prefs.with_proxy(self.proxy_choice()))
                 elif action == "2":
-                    if self.authorized(True) == 0:
+                    if self.authorized_account(True) == 0:
                         self.save(replace(self.prefs, model=self.model_choice(), effort=""))
                 elif action == "3":
                     mode = self.execution_mode()
@@ -1696,7 +1702,7 @@ class Session:
                     if confirm_account("退出当前 Google 账号？ [y/N] > "):
                         self.logout()
                 elif action == "8":
-                    if self.authorized(True) == 0:
+                    if self.authorized_account(True) == 0:
                         self.save(replace(prefs, model=self.model_choice(), effort=""))
                 elif action == "9":
                     self.save(prefs.with_proxy(self.proxy_choice()))
