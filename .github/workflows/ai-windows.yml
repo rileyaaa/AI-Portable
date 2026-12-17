@@ -292,6 +292,7 @@ jobs:
             /ci/ai-release/README.md
             /ci/ai-windows/fixture-agy.cs
             /tests/test_antigravity_menu.py
+            /tests/test_portable_reset.py
             /tests/test_ai_dispatcher.py
             /ci/ai-windows/kept-workspace.py
             /清理缓存.bat
@@ -312,7 +313,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-git-work-reset-native-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-git-work-reset-native-v2')) {
             python -I -B -X utf8 ci/ai-windows/current-git-workspace-clean-qualification.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
