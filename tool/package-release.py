@@ -85,6 +85,7 @@ AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
     "启动AI.bat", "检查login_json.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
     AGY_LOCK, "tool/antigravity-core.ps1", "tool/codex-manual-login.py",
+    "tool/codex-repair-resume.py", "tool/codex-resolve-resume-title.py",
     "tool/antigravity/menu.py", "tool/antigravity-skills.ps1", "tool/antigravity-skills.py",
     "cores/codex/codex-resources/.gitkeep", "cores/codex/runtime-manifest.json", "tool/portable-process.ps1",
     "b01/chrome.exe", "b01/chrome.dll", "b01/chrome_elf.dll",

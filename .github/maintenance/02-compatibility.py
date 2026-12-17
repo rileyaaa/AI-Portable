@@ -87,8 +87,8 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/owner-preview.yml": "f51187b0e54e3c8a286ed92c857302dff3ab870194787688faf4f7848bac0e1e",
-        "maintenance/owner-preview.py": "dc15f32773f764b74189214f7b33b41f919fce73040db5ec71b03bbf36b585ac",
+        "workflows/owner-preview.yml": "5537a746034c984939318f98d4b5beba197fd266ce6e529d55fd7e3ecac63660",
+        "maintenance/owner-preview.py": "d7f2ba2403b244cc787dcd052f74fc3176101fc45ad47e48c095c46e2a0041ca",
         "workflows/owner-history.yml": "ce0ad030185993d59a25e3b279fbaf8b2d28f88e7058a0b75e24399b70c04899",
         "maintenance/owner-history.py": "3bd7ec348c4cdfa49bf152c26ac34884c763819d5f6571a19fc17e85404fac59",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
@@ -146,12 +146,29 @@ def check_workflows(root: Path) -> None:
     private_lane, split, public_lane = workflow.partition("\n  windows-public:\n")
     check(split and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
           "Unexpected Windows doorbell job boundary")
+    # The public fixture needs the packager source as data. Never allow it
+    # to be executed here; separate sparse patterns from the executable lane.
+    setup, sparse_marker, checkout = public_lane.partition("          sparse-checkout: |\n")
+    patterns, run_marker, steps = checkout.partition("\n      - name:")
+    check(sparse_marker and run_marker, "Unexpected public Windows sparse source selection")
+    public_actions = setup + run_marker + steps
     check("--owner-only" in private_lane and "upload-artifact" in private_lane and
           "lfs: false" in public_lane and "persist-credentials: false" in public_lane and
           "sparse-checkout-cone-mode: false" in public_lane and
           "ci/ai-windows/public-launchers.py" in public_lane and
-          not re.search(r"owner-only|package-release|(?:up|down)load-artifact|lfs: true|\bsecrets\.", public_lane),
+          not re.search(r"owner-only|package-release|(?:up|down)load-artifact|lfs: true|\bsecrets\.", public_actions),
           "Unexpected public Windows lane scope")
+    # The public lane may read only these known metadata/fixture sources
+    # from the otherwise excluded core, browser and bundled-Python trees.
+    sparse = [name.strip() for name in patterns.splitlines()]
+    source_only = {"/cores/antigravity/antigravity-core.json",
+                   "/cores/codex/runtime-manifest.json", "/cores/codex/codex-package.json",
+                   "/tool/python/Lib/site-packages/yaml/*.py"}
+    check(source_only <= set(sparse) and len(sparse) == len(set(sparse)) and
+          all(name in source_only or
+              (name.startswith("/") and not any(c in name for c in " *?[]") and
+               not name.casefold().startswith(("/cores/", "/b01/", "/tool/python/")))
+              for name in sparse), "Unexpected public Windows sparse source selection")
     check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
           and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
           "Expected reusable read-only development workflow")

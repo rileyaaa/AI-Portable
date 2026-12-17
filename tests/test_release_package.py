@@ -163,7 +163,18 @@ class ReleasePackageTests(unittest.TestCase):
         source = (ROOT / "检查隔离.ps1").read_text(encoding="utf-8-sig")
         block = source.split("function Get-InvalidSharedRuntimeFiles {", 1)[1].split(
             "foreach ($member in $required)", 1)[0]
-        checks = set(re.findall(r"'([^'\n]+)'", block))
+        # PowerShell includes hash-map keys in the required paths, but not
+        # the digests. Parse literal lists and map entries independently.
+        embedded = block.split("$embedded = @(\n", 1)[1].split("\n    )", 1)[0]
+        required = block.split("$required = $embedded + @($pinnedHistoryHelpers.Keys) + @(\n", 1)[1].split("\n    )", 1)[0]
+        pins = block.split("$pinnedHistoryHelpers = @{\n", 1)[1].split("\n    }", 1)[0]
+        checks = set(re.findall(r"'([^'\n]+)'", embedded + "\n" + required))
+        for line in pins.splitlines():
+            match = re.fullmatch(r"\s*'([^']+)' = '([a-f0-9]{64})'", line)
+            self.assertIsNotNone(match, line)
+            name, digest = match.groups()
+            checks.add(name)
+            self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
         for name in ("tool/python/python314.zip", "tool/python/Lib/site-packages/yaml/__init__.py",
                      "tool/bin/portable-python-cli.py", "tool/portable-extension-toml.py",
                      "tool/portable-adb.py", "tool/socks-http-bridge.py",
@@ -248,8 +259,16 @@ class ReleasePackageTests(unittest.TestCase):
             (b"      - main", b"      - main\n      - other", "Unexpected Windows doorbell filter"),
             (b"github.event.repository.private", b"true", "Unexpected Windows doorbell job boundary"),
             (b"lfs: false", b"lfs: true", "Unexpected public Windows lane scope"),
+            (b"/cores/codex/codex-package.json", b"/cores/codex/codex.exe",
+             "Unexpected public Windows sparse source selection"),
+            (b"/tool/python/Lib/site-packages/yaml/*.py", b"/tool/python/Lib/site-packages/yaml/*",
+             "Unexpected public Windows sparse source selection"),
+            (b"/ci/ai-windows/fixture-agy.cs", b"/b01/chrome.exe",
+             "Unexpected public Windows sparse source selection"),
             (b"if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }",
              b"python tool/package-release.py --owner-only", "Unexpected public Windows lane scope"),
+            (b"if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }",
+             b"python tool/package-release.py --help", "Unexpected public Windows lane scope"),
             (b"workflow_dispatch:", b"workflow_dispatch:\n  push:", "Unexpected workflow trigger"),
             (b"workflow_dispatch:", b"schedule:", "Unexpected workflow trigger"),
             (b"  windows:\n", b"  windows:\n    uses: ./.github/workflows/other.yml\n",
@@ -285,10 +304,11 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertEqual(len(public["steps"]), 2)
                 self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
                 sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
-                self.assertTrue(all(" " not in name and not any(c in name for c in "*?[]")
-                                    and (name == "/cores/antigravity/antigravity-core.json"
-                                         or not name.startswith(("/cores/", "/b01/", "/tool/python/")))
-                                    for name in sparse))
+                self.assertEqual({name for name in sparse if
+                                  name.startswith(("/cores/", "/b01/", "/tool/python/"))},
+                                 {"/cores/antigravity/antigravity-core.json",
+                                  "/cores/codex/runtime-manifest.json", "/cores/codex/codex-package.json",
+                                  "/tool/python/Lib/site-packages/yaml/*.py"})
                 self.assertTrue({"/启动AI.bat", "/run-ai.ps1", "/run-antigravity.ps1",
                                  "/ci/ai-windows/public-launchers.py"}.issubset(sparse))
             for job, spec in wf["jobs"].items():
