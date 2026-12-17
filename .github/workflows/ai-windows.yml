@@ -312,7 +312,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-cherry-model-catalog-console-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-cherry-model-catalog-console-v3')) {
             python -I -B -X utf8 ci/ai-windows/cherry-report-transaction-console.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0

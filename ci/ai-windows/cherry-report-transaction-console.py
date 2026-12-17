@@ -117,6 +117,17 @@ def real_launch(root, tools, env, address, *, cp, code, after, expects_report=Fa
         clean=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(screen.text))
         witness=re.findall(rb"FIXTURE_CHERRY_RESULT=([0-9]+);CP=([0-9]+),([0-9]+)",clean)
         actual=[tuple(int(v) for v in x) for x in witness]
+        if actual!=[(code,after,after)]:
+            report=root/"Version_History/models.txt"
+            if report.is_file():
+                lines=report.read_text(encoding="utf-8-sig").splitlines()
+                marks=[line for line in lines if line.startswith(("共 ","提示: ","完整输入地址 ","未识别","查询失败","地址不合法"))]
+                print(f"CHERRY_CATALOG_DIAG report={marks} expected_fixture_present={any('fixture-' in x for x in lines)}",flush=True)
+            scratch=root/"tmp"
+            paths=[x.relative_to(scratch).as_posix() for path in scratch.glob("ai-models-*") for x in path.rglob("*")]
+            paths=[re.sub(r"ai-models-[0-9-]+","ai-models-[owned]",x) for x in paths]
+            check(all("credential" not in x.lower() for x in paths),"unexpected scope in owned helper diagnostics")
+            print(f"CHERRY_CATALOG_DIAG scratch={paths[:18]} remaining_roots={len(list(scratch.glob('ai-models-*')))}",flush=True)
         check(actual==[(code,after,after)],f"native Cherry return/console receipt mismatch: {actual!r} expected={(code,after,after)}")
         screen.finish()
 
