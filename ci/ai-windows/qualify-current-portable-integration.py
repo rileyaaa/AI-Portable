@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve()
-CURRENT = "1b6677fd844e7efc7b0e067bb5daa3dac4adb029"
+CURRENT = "13fd8e670b858afa299427bbf380b202664586c1"
 CLEANER = "清理缓存.ps1"
 CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 INVENTORY = "d527fee7fb4293c3dbec1daa861859210c90ac4185a1962450a5f9142c2b3fec"
@@ -30,9 +30,10 @@ def main():
     proof = runpy.run_path(str(HERE.with_name("login-probe.py")))
     pack = runpy.run_path(str(HERE.parents[2] / "tool/package-release.py"))
     cleaner = stage["public_source"](CLEANER, stage["TEMPLATE_BLOB"])
-    check(subprocess.check_output(
-        ["git", "rev-parse", "HEAD^"], cwd=HERE.parents[2], timeout=15,
-    ).decode("ascii").strip() == CURRENT, "unexpected integration baseline")
+    header = subprocess.check_output(["git", "cat-file", "commit", "HEAD"],
+                                     cwd=HERE.parents[2], timeout=15).split(b"\n\n", 1)[0]
+    check(b"parent " + CURRENT.encode("ascii") in header.splitlines(),
+          "unexpected temporary verification parent")
     with tempfile.TemporaryDirectory(prefix="portable-latest-native-integration-", dir=os.environ["RUNNER_TEMP"]) as tmp:
         base = Path(tmp).resolve()
         root, host, archive = base / "AI 便携 整体验收", base / "unrelated", base / "public.zip"

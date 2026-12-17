@@ -314,7 +314,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'qualify-current-portable-integration-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'qualify-current-portable-integration-v2')) {
             python -I -B -X utf8 ci/ai-windows/qualify-current-portable-integration.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
