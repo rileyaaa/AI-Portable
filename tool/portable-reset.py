@@ -26,6 +26,10 @@ AUTH.update(GEMINI + stem + suffix
             for suffix in ("", "-unified", "-unified-session"))
 MARK = b"# AI_FACTORY_BASE64:"
 REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+READONLY = getattr(stat, "FILE_ATTRIBUTE_READONLY", 1)
+WORK_GIT_OBJECT = re.compile(r"work/(?:[^/]+/)*\.git/objects/"
+                             r"(?:[0-9a-f]{2}/(?:[0-9a-f]{38}|[0-9a-f]{62})|"
+                             r"pack/pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:pack|idx|rev|bitmap|mtimes))")
 SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
 AGY_LOG_ALIASES = {GEMINI + "antigravity-cli/" + leaf for leaf in ("cli.log", "cli.log.tmp")}
 
@@ -82,7 +86,8 @@ def status(path, *, legacy_log_alias=False):
     info = path.lstat()
     directory = stat.S_ISDIR(info.st_mode)
     attrs = getattr(info, "st_file_attributes", 0)
-    snapshot = (directory, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    snapshot = (directory, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                bool(attrs & READONLY))
     if (legacy_log_alias and stat.S_ISLNK(info.st_mode) and not attrs & 16
             and (os.name != "nt" or getattr(info, "st_reparse_tag", 0) == SYMLINK_TAG)):
         # The old agy CLI created exactly this relative alias to a dated log.
@@ -98,7 +103,7 @@ def status(path, *, legacy_log_alias=False):
 
 
 def is_legacy_log_snapshot(item):
-    return len(item) == 7
+    return len(item) == 8
 
 
 def digest(data):
@@ -170,7 +175,14 @@ if os.name == "nt":
             raise C.WinError(C.get_last_error())
         return (fields[11] << 32) | fields[12]
 
-    def dispose(handle):
+    def dispose(handle, *, readonly_git_object=False):
+        if readonly_git_object:
+            # FileDispositionInfoEx on the same approved handle; do not
+            # clear the read-only attribute or traverse a different pathname.
+            flags = W.DWORD(0x01 | 0x10)  # DELETE | IGNORE_READONLY_ATTRIBUTE
+            if not kernel.SetFileInformationByHandle(handle, 21, C.byref(flags), C.sizeof(flags)):
+                raise C.WinError(C.get_last_error())
+            return
         # FileDispositionInfo: remove exactly the object we checked, not a new path.
         flag = W.BOOLEAN(1)  # FILE_DISPOSITION_INFO uses a single byte, not BOOL.
         if not kernel.SetFileInformationByHandle(handle, 4, C.byref(flag), C.sizeof(flag)):
@@ -182,6 +194,7 @@ if os.name == "nt":
         inspect = kind == "verify"
         lock = kind == "lock"
         log_alias = kind == "legacy-log-alias"
+        git_object = kind == "readonly-git-object"
         # Deny rename/delete sharing. Open the link itself; never follow a junction.
         # A brand new exclusive lock is temporary from CreateFileW onward.
         # Never flag a pre-existing lock, even on preview, failure or cancellation.
@@ -189,7 +202,8 @@ if os.name == "nt":
             raise Stop("临时锁类型异常。")
         flags = 0x00200000 | 0x02000000 | (0x04000000 if create else 0)
         delete_access = kind == "preflight-rmdir" or not directory and not inspect
-        handle = open_handle(str(path), 0x80 | (0x10000 if delete_access else 0),
+        access = 0x80 | (0x10000 if delete_access else 0) | (0x100 if git_object else 0)
+        handle = open_handle(str(path), access,
                              0 if lock else (3 if directory else 1), None,
                              1 if create else 3, flags, None)
         if handle == W.HANDLE(-1).value:
@@ -199,8 +213,9 @@ if os.name == "nt":
             fields = (W.DWORD * 13)()
             if (not kernel.GetFileInformationByHandle(handle, C.byref(fields))
                     or bool(fields[0] & REPARSE) != log_alias or bool(fields[0] & 16) != directory
-                    or not directory and (fields[10] != 1 or (not inspect and fields[0] & 1))
-                    or old and (not old[2] or file_index(handle, fields) != old[2])
+                    or not directory and (fields[10] != 1 or (not (inspect or git_object) and fields[0] & READONLY))
+                    or old and (not old[2] or file_index(handle, fields) != old[2]
+                                or bool(fields[0] & READONLY) != old[6])
                     or lock and (fields[8] or fields[9])):
                 raise Stop("文件已变化、只读、被链接或锁异常。")
             if log_alias:
@@ -451,6 +466,25 @@ def unchanged(path, old):
 
 def apply_plan(root, files, approved):
     snapshot, restore, remove, dirs = approved
+    # Only paths in the confirmed removal plan can qualify. Retained work,
+    # ordinary read-only files, shipped files and credential slots never do.
+    read_only_git = {name for name in remove if snapshot[name][6] and WORK_GIT_OBJECT.fullmatch(name.casefold())}
+
+    def removal_kind(name):
+        if name in read_only_git:
+            return "readonly-git-object"
+        return "legacy-log-alias" if is_legacy_log_snapshot(snapshot[name]) else "file"
+
+    def remove_file(name):
+        with parents(root, name, snapshot):
+            path = root / name
+            unchanged(path, snapshot[name])
+            if os.name == "nt":
+                with win_handle(path, removal_kind(name), snapshot[name]) as handle:
+                    dispose(handle, readonly_git_object=name in read_only_git)
+            else:
+                path.unlink()
+
     if os.name == "nt":
         # Preflight all affected files (read-only/busy/access denied) before the
         # first mutation. No recursive deletion and no forced unlocks.
@@ -462,8 +496,10 @@ def apply_plan(root, files, approved):
                     with win_handle(root / name, "legacy-log-alias", old):
                         pass
             else:
-                with parents(root, name, snapshot), win_handle(root / name, "file", old):
-                    pass
+                with parents(root, name, snapshot):
+                    unchanged(root / name, old)
+                    with win_handle(root / name, removal_kind(name), old):
+                        pass
         # An open directory may allow inspection while refusing deletion.
         # Check that before clearing any earlier cache file.
         for name in dirs:
@@ -476,6 +512,10 @@ def apply_plan(root, files, approved):
                 if getattr(exc, "winerror", None) in (5, 32, 33):
                     raise Stop("清理目录被占用或没有删除权限，尚未修改任何文件。") from None
                 raise
+    # If this filesystem cannot handle the extended disposal operation, fail
+    # before touching ordinary temp/logs and package restorations.
+    for name in sorted(read_only_git):
+        remove_file(name)
     for name, source in restore:
         path = root / name
         with parents(root, name, snapshot, create=True):
@@ -498,16 +538,8 @@ def apply_plan(root, files, approved):
             finally:
                 tmp.unlink(missing_ok=True)
     for name in remove:
-        with parents(root, name, snapshot):
-            path = root / name
-            unchanged(path, snapshot[name])
-            if os.name == "nt":
-                old = snapshot[name]
-                kind = "legacy-log-alias" if is_legacy_log_snapshot(old) else "file"
-                with win_handle(path, kind, old) as handle:
-                    dispose(handle)
-            else:
-                path.unlink()
+        if name not in read_only_git:
+            remove_file(name)
     for name in dirs:
         with parents(root, name, snapshot):
             path = root / name
