@@ -10,7 +10,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: owner-preview-v0.177.3-portable.1-rc.1
+  group: owner-preview-v0.177.3-portable.2-rc.1
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +23,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ai-windows.yml
+    with:
+      owner_release_revision: r2
 
   publish:
     needs: preflight
@@ -51,7 +53,7 @@ jobs:
         run: |
           git lfs fsck --objects HEAD
           if ($LASTEXITCODE) { throw 'Incomplete checkout' }
-          $raw = python -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
+          $raw = python -X utf8 tool/package-release.py --ai-development --version r2 --owner-only
           if ($LASTEXITCODE) { throw 'Local build failed' }
           $result = $raw | ConvertFrom-Json
           if ($result.source_commit -cne $env:GITHUB_SHA) { throw 'Wrong commit' }

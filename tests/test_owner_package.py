@@ -151,6 +151,31 @@ class OwnerTest(unittest.TestCase):
             simulate(True)
             simulate(False)
 
+
+    def test_r2_owner_revision_and_legacy_receipt_line_are_separate(self):
+        self.assertEqual(pkg.OWNER_TAGS, {
+            "r1": "v0.177.3-portable.1-rc.1",
+            "r2": "v0.177.3-portable.2-rc.1",
+        })
+        self.assertEqual(ctl.REVISION, "r2")
+        self.assertEqual(ctl.TAG, pkg.OWNER_TAGS[ctl.REVISION])
+        self.assertEqual(ctl.ZIP, "AI-Portable-v0.177.3-portable.2-rc.1-windows-x64.zip")
+        class StopAfterInputs(Exception):
+            pass
+
+        for revision in ("r1", "r2"):
+            with self.subTest(revision=revision), \
+                 patch.object(pkg, "clean_checkout", return_value=(SHA, 0, [])), \
+                 patch.object(pkg, "release_inputs", side_effect=StopAfterInputs) as inputs:
+                with self.assertRaises(StopAfterInputs):
+                    pkg.build_release(ROOT, revision, ai_development=True, owner_only=True)
+                inputs.assert_called_once_with(ROOT, [], "r1", True)
+        with patch.object(pkg, "clean_checkout", return_value=(SHA, 0, [])), \
+             patch.object(pkg, "release_inputs") as inputs:
+            with self.assertRaises(ValueError):
+                pkg.build_release(ROOT, "r3", ai_development=True, owner_only=True)
+            inputs.assert_not_called()
+
     def test_manual_workflow_has_no_binary_artifacts(self):
         path = ROOT / ".github/workflows"
         raw = (path / "owner-preview.yml").read_text(encoding="utf-8")
@@ -160,6 +185,9 @@ class OwnerTest(unittest.TestCase):
         self.assertEqual(wf["permissions"], {})
         self.assertEqual(wf["jobs"]["preflight"]["permissions"], {"contents": "read"})
         self.assertEqual(wf["jobs"]["preflight"]["uses"], "./.github/workflows/ai-windows.yml")
+        self.assertEqual(wf["jobs"]["preflight"]["with"], {"owner_release_revision": ctl.REVISION})
+        publish_build = next(s["run"] for s in wf["jobs"]["publish"]["steps"] if s.get("id") == "build")
+        self.assertIn("--version r2 --owner-only", publish_build)
         self.assertEqual(wf["jobs"]["publish"]["permissions"], {"contents": "write"})
         self.assertEqual(wf["jobs"]["publish"]["needs"], "preflight")
         for job in wf["jobs"].values():
@@ -170,6 +198,10 @@ class OwnerTest(unittest.TestCase):
         self.assertNotIn("secrets.", raw)
         source = yaml.load((path / "ai-windows.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.assertIn("workflow_call", source["on"])
+        self.assertEqual(source["on"]["workflow_call"]["inputs"]["owner_release_revision"]["default"], "r1")
+        tester = next(s for s in source["jobs"]["windows"]["steps"] if s.get("id") == "build")
+        self.assertIn("$env:OWNER_RELEASE_REVISION", tester["run"])
+        self.assertIn("'r1', 'r2'", tester["run"])
         self.assertEqual(source["permissions"], {"contents": "read"})
         paths = [x["with"]["path"] for x in source["jobs"]["windows"]["steps"] if x.get("id") == "upload"]
         self.assertEqual(len(paths), 1)

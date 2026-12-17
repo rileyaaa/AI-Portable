@@ -14,8 +14,9 @@ REPO = "rileyaaa/AI-Portable"
 OWNER = "rileyaaa"
 OWNER_ID = 122988789
 REPO_ID = 1426337408
-TAG = "v0.177.3-portable.1-rc.1"
-LABEL = "AI Portable 0.177.3 - Portable r1 (RC 1)"
+REVISION = "r2"
+TAG = "v0.177.3-portable.2-rc.1"
+LABEL = "AI Portable 0.177.3 - Portable r2 (RC 1)"
 ZIP = "AI-Portable-" + TAG + "-windows-x64.zip"
 MANIFEST = "release-manifest.json"
 SUMS = "SHA256SUMS"
@@ -109,7 +110,7 @@ def inputs(root, folder, sha, fingerprint):
             "Rebuilt assets differ from the tested ZIP or receipt")
     record = json.loads(files[MANIFEST].read_bytes())
     require(record["source_commit"] == sha and record["package_kind"] == "owner-local"
-            and record["release_version"] == TAG == pkg["OWNER_TAG"]
+            and record["release_version"] == TAG == pkg["OWNER_TAGS"][REVISION]
             and record["archive"] == ZIP and record["codex_version"] == "0.177.3"
             and record["browser_version"] == "158.0.8127.88"
             and record["antigravity"] == {**pkg["AGY_PIN"], "delivery": "bundled"}

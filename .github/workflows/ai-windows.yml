@@ -1,6 +1,12 @@
 name: "2. 驗證 Windows 便攜包與瀏覽器相容性"
 on:
   workflow_call:
+    inputs:
+      owner_release_revision:
+        description: Revision of the local-only owner package whose receipt is required
+        type: string
+        required: false
+        default: r1
     outputs:
       digest:
         description: SHA-256 of the checksum receipt for the tested ZIP and manifest
@@ -35,7 +41,10 @@ jobs:
           lfs: true
       - name: Check input identities and build one local owner ZIP
         id: build
+        env:
+          OWNER_RELEASE_REVISION: ${{ inputs.owner_release_revision || 'r1' }}
         run: |
+          if ($env:OWNER_RELEASE_REVISION -cnotin @('r1', 'r2')) { throw 'Unknown owner RC revision' }
           git lfs fsck --pointers HEAD
           if ($LASTEXITCODE) { throw 'LFS pointers' }
           git lfs fsck --objects HEAD
@@ -44,7 +53,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing tracked core' }
           powershell -NonInteractive -NoProfile -ExecutionPolicy Bypass -File tool/antigravity-core.ps1 -Offline
           if ($LASTEXITCODE) { throw 'Pinned Google CLI preparation failed' }
-          $raw = python -X utf8 tool/package-release.py --ai-development --version r1 --owner-only
+          $raw = python -X utf8 tool/package-release.py --ai-development --version $env:OWNER_RELEASE_REVISION --owner-only
           if ($LASTEXITCODE) { throw 'Package build failed' }
           $p = $raw | ConvertFrom-Json
           if ($p.source_commit -ne $env:GITHUB_SHA) { throw 'Unexpected commit' }

@@ -815,6 +815,7 @@ def prepare_fixed_wheel_stage(root, source_names, commit, names, httpx, stage, w
 # redistribute vendor products. Never take a personal home or a plugin cache
 # as a release source. Four short, project-authored guides replace older copies.
 OWNER_TAG = "v0.177.3-portable.1-rc.1"
+OWNER_TAGS = {"r1": OWNER_TAG, "r2": "v0.177.3-portable.2-rc.1"}
 OWNER_PROJECT = {
     f"home/skills/{name}/SKILL.md" for name in
     ("browser-debug", "course-assistant", "mumu-adb", "pdf-library", "portable-ssh", "windows-desktop")
@@ -939,8 +940,16 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     # Validate every tracked input, including excluded development files, before
     # filtering. Exclusion must not hide linked paths, private state or LFS stubs.
     commit, timestamp, source_names = clean_checkout(root)
+    owner_tag = None
+    if owner_only:
+        if not ai_development or version not in OWNER_TAGS:
+            raise ValueError("An explicitly supported owner RC revision is required.")
+        owner_tag = OWNER_TAGS[version]
+    # An owner RC increments the distribution revision, not the pinned
+    # underlying runtime, payload policy, or non-owner development profile.
+    runtime_version = AI_REVISION if owner_tag is not None else version
     names, excluded, ocr_identity, manifest, browser, version = release_inputs(
-        root, source_names, version, ai_development)
+        root, source_names, runtime_version, ai_development)
     remap = {}
     if owner_only:
         if not ai_development or "ci/ai-release/inventory.sha256" not in source_names:
@@ -971,7 +980,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
     try:
         product = "AI-Portable" if ai_development else "Codex-Portable"
         prefix = AI_PREFIX if ai_development else "Codex/"
-        stem = f"{product}-{OWNER_TAG if owner_only else version}-windows-x64"
+        stem = f"{product}-{owner_tag or version}-windows-x64"
         archive = output / (stem + ".zip")
         files = {}
         overlay = {}
@@ -1059,7 +1068,7 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
             metadata["httpx_build_inputs"] = build_inputs
         if owner_only:
             metadata["package_kind"] = "owner-local"
-            metadata["release_version"] = OWNER_TAG
+            metadata["release_version"] = owner_tag
             metadata["inventory_sha256"] = verify_owner(root, files)
             # No historical paths or build diagnostics in the verification receipt.
             metadata.pop("excluded_files")
