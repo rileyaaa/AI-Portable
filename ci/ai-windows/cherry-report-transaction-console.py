@@ -15,9 +15,10 @@ HERE = Path(__file__).resolve()
 MEMBER = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 CLEANER = "清理缓存.ps1"
 OLD = "33c8aaa4c59d0207b44e7c528bcac36b1ad019fb"
-NEW = "42760e14e5d88382e79fd9fdc0cc76f2d01d7935"
+NEW = "5a4e0e1a42004b0b4354b58e198f36ae62477ce6"
 OLD_OWNER = "d568b92a155d04da3afeda64441ca05be9579a7d28a7d478a9c2e1545ed2e5e4"
 EDITS = json.loads(r'''[["        $v = Field $obj $n\n        if ($v -is [array]) { return [pscustomobject]@{ Records = $v } }","        # Assign the property value directly: a PowerShell function return\n        # enumerates arrays and loses an empty or single-model API list.\n        $property = $obj.PSObject.Properties[$n]\n        $v = $null\n        if ($null -ne $property) { $v = $property.Value }\n        if ($v -is [array]) { return [pscustomobject]@{ Records = $v } }"],["$ErrorActionPreference = 'Stop'\ntry {\n    [Console]::OutputEncoding","$ErrorActionPreference = 'Stop'\n$priorInputEncoding = $null\n$priorOutputEncoding = $null\ntry {\n    $priorInputEncoding = [Console]::InputEncoding\n    $priorOutputEncoding = [Console]::OutputEncoding\n    [Console]::OutputEncoding"],["    $inputUrl = (Read-Host 'API 地址').Trim()","    $inputUrl = ([string](Read-Host 'API 地址（直接回车取消）')).Trim()\n    if (-not $inputUrl) {\n        Write-Host '已取消，未查询或改动 models.txt。'\n        exit 0\n    }"],["    try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n    catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n    $script:key = ''","    try {\n        if ($rc -eq 0) {\n            try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n            catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n        } elseif ($report.Count) {\n            foreach ($line in $report) { Write-Host $line }\n            Write-Host '这次未写入 models.txt；上次报告如存在，仍予保留。' -ForegroundColor Yellow\n        }\n    } finally {\n        $script:key = ''\n        # The BAT may have been called from an existing Chinese CMD window.\n        try { if ($priorInputEncoding) { [Console]::InputEncoding = $priorInputEncoding } } catch {}\n        try { if ($priorOutputEncoding) { [Console]::OutputEncoding = $priorOutputEncoding } } catch {}\n    }"]]''')
+SCRATCH_EDIT = json.loads(r'''["del \"%AI_MODELS_SCRATCH%\\report.tmp\" >nul 2>&1\r\nrd \"%AI_MODELS_SCRATCH%\" >nul 2>&1","del \"%AI_MODELS_SCRATCH%\\report.tmp\" >nul 2>&1\r\nrem Windows host startup can create these two empty directories under our scratch.\r\nset \"CODEX_REPARSE_TARGET=%AI_MODELS_SCRATCH%\\AppData\\Roaming\"\r\nif exist \"%CODEX_REPARSE_TARGET%\\\" (\r\n  call :RejectReparse\r\n  if not errorlevel 1 rd \"%CODEX_REPARSE_TARGET%\" >nul 2>&1\r\n)\r\nset \"CODEX_REPARSE_TARGET=%AI_MODELS_SCRATCH%\\AppData\"\r\nif exist \"%CODEX_REPARSE_TARGET%\\\" (\r\n  call :RejectReparse\r\n  if not errorlevel 1 rd \"%CODEX_REPARSE_TARGET%\" >nul 2>&1\r\n)\r\nrd \"%AI_MODELS_SCRATCH%\" >nul 2>&1"]''')
 
 
 def check(ok, note):
@@ -47,6 +48,8 @@ def candidate(data):
     lines[indices[0]:indices[-1]+1] = [(">" if i == 0 else ">>") + f' "%AI_MODELS_B64%" echo {chunk}'
                                      for i,chunk in enumerate(chunks)]
     joined = "\r\n".join(lines).replace("chcp 65001 >nul\r\ntitle AI API Model Fetcher\r\n","",1)
+    check(joined.count(SCRATCH_EDIT[0]) == 1, "exact scratch cleanup anchor changed")
+    joined = joined.replace(*SCRATCH_EDIT, 1)
     result = joined.replace("  echo Model fetch failed. Check models.txt if available.",
                             "  echo Model fetch failed. A prior models.txt was not overwritten.",1).encode()
     check(blob(result)==NEW,"unreviewed edited Cherry bytes")
@@ -158,14 +161,23 @@ def main():
         check(not report.exists(),"real or old report entered fixture")
         with model_server() as (address,state):
             address += "#"  # A single explicitly supplied local metadata route.
-            real_launch(root,tools,env,address,cp=950,code=0,after=65001,expects_report=True)
-            previous=report.read_bytes()
-            check("fixture-first-catalog" in previous.decode("utf-8-sig"),"original valid report not written")
+            # The standalone driver already proved the native 2-model success
+            # produced a complete report but left AppData/Roaming and returned 1
+            # on run 49943755127. Seed an inert prior success for this test.
+            previous = "AI 接口模型及推理能力报告\nfixture-first-catalog | 旧测试报告\n共 1 个模型。\n".encode("utf-8-sig")
+            report.write_bytes(previous)
             state.update(status=200,multi=False,model="fixture-singleton-legacy")
             real_launch(root,tools,env,address,cp=936,code=1,after=65001,expects_report=True)
-            check(report.read_bytes()!=previous and "报告：失败" in report.read_text(encoding="utf-8-sig"),
-                  "original failed query did not overwrite previous good report")
-            print("CHERRY_CATALOG before=one_valid_model_misread_and_good_report_replaced; CP950/936 forced_to_65001",flush=True)
+            check(state["hits"]==[True] and report.read_bytes()!=previous
+                  and "报告：失败" in report.read_text(encoding="utf-8-sig"),
+                  "original 1-model response did not reproduce failure-report overwrite")
+            print("CHERRY_CATALOG before=one_valid_model_misread_and_good_report_replaced; CP936_forced_to_65001",flush=True)
+            old_scratch=list((root/"tmp").glob("ai-models-*"))
+            for path in old_scratch:
+                # These are the original, test-owned empty shell directories.
+                (path/"AppData/Roaming").rmdir()
+                (path/"AppData").rmdir()
+                path.rmdir()
 
             # Start with existing success bytes. Replace only this owned copy.
             report.write_bytes(previous)
@@ -173,10 +185,10 @@ def main():
             files[MEMBER]=item(updated)
             state["status"]=503
             real_launch(root,tools,env,address,cp=936,code=1,after=936)
-            check(report.read_bytes()==previous and len(state["hits"])==3,
+            check(report.read_bytes()==previous and len(state["hits"])==2,
                   "failed candidate wrote a report or retried explicit metadata")
             real_launch(root,tools,env,"",cp=950,code=0,after=950)
-            check(report.read_bytes()==previous and len(state["hits"])==3,
+            check(report.read_bytes()==previous and len(state["hits"])==2,
                   "cancelling changed the prior report or made a request")
             print("CHERRY_CATALOG after=HTTP_failure_preserved_report_and_CP936; blank_cancel_no_request_and_CP950",flush=True)
 
@@ -184,8 +196,8 @@ def main():
             real_launch(root,tools,env,address,cp=950,code=0,after=950,expects_report=True)
             current=report.read_text(encoding="utf-8-sig")
             check("fixture-second-catalog" in current and "fixture-first-catalog" not in current
-                  and state["hits"]==[True]*4,"successful rerun did not atomically replace prior catalog")
-            print("CHERRY_CATALOG after=one_valid_model_replaced_only_prior_report; exact_4_local_metadata_GET no_credentials",flush=True)
+                  and state["hits"]==[True]*3,"successful rerun did not atomically replace prior catalog")
+            print("CHERRY_CATALOG after=one_valid_model_replaced_only_prior_report; exact_3_local_metadata_GET; no_scratch_retained no_credentials",flush=True)
         check(not list(host.iterdir()) and not list((root/"tmp").glob("ai-models-*")),
               "helper left scratch files or wrote to unrelated host")
         rendered=pack["render_cleaner"]({k:v for k,v in files.items() if k!=CLEANER},
