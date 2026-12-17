@@ -72,6 +72,33 @@ def stage(base, built, digest, first, retry):
     return folder
 
 
+def verify_identity(built, folder, packager, revision, commit):
+    owner_tag = packager["OWNER_TAGS"].get(revision)
+    if owner_tag is None:
+        raise ValueError("Unknown owner RC revision")
+    archive_name = f"AI-Portable-{owner_tag}-windows-x64.zip"
+    manifest_data = (folder / "release-manifest.json").read_bytes()
+    m = json.loads(manifest_data.decode("utf-8"))
+    if (m["source_commit"] != commit or m["package_kind"] != "owner-local"
+            or m["archive"] != archive_name or m["release_version"] != owner_tag
+            or m["codex_version"] != packager["AI_CODEX_VERSION"]
+            or m["antigravity"] != {**packager["AGY_PIN"], "delivery": "bundled"}
+            or m["inventory_sha256"] != packager["verify_owner"](Path.cwd(), m["files"])
+            or m["google_input"] != "git-lfs" or "excluded_files" in m or "httpx_build_inputs" in m):
+        raise ValueError("Artifact identity mismatch")
+    if {item.name for item in entries(built)} != NAMES | {archive_name}:
+        raise ValueError("Expected exactly the owner ZIP, manifest and checksums")
+    archive = folder / archive_name
+    shutil.copyfile(built / archive_name, archive)
+    with archive.open("rb") as stream:
+        archive_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    manifest_sha256 = hashlib.sha256(manifest_data).hexdigest()
+    expected = f"{archive_sha256}  {archive_name}\n{manifest_sha256}  release-manifest.json\n"
+    if (folder / "SHA256SUMS").read_bytes() != expected.encode("ascii"):
+        raise ValueError("Local ZIP or manifest differs from checksum receipt")
+    return archive, m
+
+
 def main():
     base = Path(os.environ["RUNNER_TEMP"])
     if sys.argv[1:] == ["before-retry"]:
@@ -91,20 +118,8 @@ def main():
     folder = stage(base, Path(os.environ["BUILT"]), digest, first, retry)
     print(f"PASS verification upload ID={artifact_id} sha256={digest} first={first} retry={retry}")
     packager = runpy.run_path("tool/package-release.py")
-    m = json.loads((folder / "release-manifest.json").read_text(encoding="utf-8"))
-    archive = folder / f"AI-Portable-{packager['OWNER_TAG']}-windows-x64.zip"
-    if (m["source_commit"] != os.environ["GITHUB_SHA"] or m["package_kind"] != "owner-local"
-            or m["archive"] != archive.name or m["release_version"] != packager["OWNER_TAG"]
-            or m["codex_version"] != packager["AI_CODEX_VERSION"]
-            or m["antigravity"] != {**packager["AGY_PIN"], "delivery": "bundled"}
-            or m["inventory_sha256"] != packager["verify_owner"](Path.cwd(), m["files"])
-            or m["google_input"] != "git-lfs" or "excluded_files" in m or "httpx_build_inputs" in m):
-        raise ValueError("Artifact identity mismatch")
-    shutil.copyfile(Path(os.environ["BUILT"]) / archive.name, archive)
-    with archive.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if f"{digest}  {archive.name}" not in (folder / "SHA256SUMS").read_text().splitlines():
-        raise ValueError("Local ZIP differs from published checksum")
+    archive, m = verify_identity(Path(os.environ["BUILT"]), folder, packager,
+                                 os.environ["OWNER_RELEASE_REVISION"], os.environ["GITHUB_SHA"])
     packager["verify_zip"](
         archive, m["files"], codex_version=m["codex_version"], ai_development=True)
     for name in ("cores/codex/codex.exe", "cores/antigravity/agy.exe"):
@@ -118,6 +133,7 @@ def main():
         z.extractall(dest)
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
         print("AI_ROOT=" + str(dest / "AI-Portable"), file=f)
+        print("AI_VERIFIED_ARCHIVE=" + str(archive), file=f)
     print("PASS readback and extracted members", len(m["files"]))
 
 

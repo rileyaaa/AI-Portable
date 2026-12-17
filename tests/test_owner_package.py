@@ -199,6 +199,17 @@ class OwnerTest(unittest.TestCase):
         source = yaml.load((path / "ai-windows.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.assertIn("workflow_call", source["on"])
         self.assertEqual(source["on"]["workflow_call"]["inputs"]["owner_release_revision"]["default"], "r1")
+        manual = source["on"]["workflow_dispatch"]["inputs"]["owner_release_revision"]
+        self.assertEqual((manual["type"], manual["default"], manual["options"]), ("choice", "r1", ["r1", "r2"]))
+        self.assertEqual(set(source["jobs"]), {"windows", "windows-public"})
+        for job in source["jobs"].values():
+            self.assertNotIn("uses", job)
+            self.assertNotIn("write", job.get("permissions", {}).values())
+        windows = source["jobs"]["windows"]
+        self.assertIn("github.event.repository.private == true", windows["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", windows["if"])
+        reader = next(x for x in windows["steps"] if x.get("run") == "python -X utf8 ci/ai-windows/readback.py")
+        self.assertEqual(reader["env"]["OWNER_RELEASE_REVISION"], "${{ steps.build.outputs.revision }}")
         tester = next(s for s in source["jobs"]["windows"]["steps"] if s.get("id") == "build")
         self.assertIn("$env:OWNER_RELEASE_REVISION", tester["run"])
         self.assertIn("'r1', 'r2'", tester["run"])

@@ -598,7 +598,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         # Exercise only untouched archive members, including the Google executable.
         base = Path(os.environ["RUNNER_TEMP"])
-        archive = base / "readback/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip"
+        archive = Path(os.environ["AI_VERIFIED_ARCHIVE"])
         dest = base / "双开 验收"
         dest.mkdir()
         with zipfile.ZipFile(archive) as package:

@@ -12,6 +12,15 @@ on:
         description: SHA-256 of the checksum receipt for the tested ZIP and manifest
         value: ${{ jobs.windows.outputs.digest }}
   workflow_dispatch:
+    inputs:
+      owner_release_revision:
+        description: "只驗證，不發版：選 r1 或 r2（私有倉庫）"
+        type: choice
+        required: true
+        default: r1
+        options:
+          - r1
+          - r2
   push:
     branches:
       - main
@@ -59,6 +68,7 @@ jobs:
           if ($p.source_commit -ne $env:GITHUB_SHA) { throw 'Unexpected commit' }
           Write-Host $raw
           "output=$($p.output_dir)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "revision=$env:OWNER_RELEASE_REVISION" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           $digest = (Get-FileHash -LiteralPath $p.checksums -Algorithm SHA256).Hash.ToLowerInvariant()
           "digest=$digest" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Offline adapter and policy regressions
@@ -143,6 +153,7 @@ jobs:
       - name: Revalidate uploaded checksums against the local ZIP and relocate to a Unicode path
         env:
           BUILT: ${{ steps.build.outputs.output }}
+          OWNER_RELEASE_REVISION: ${{ steps.build.outputs.revision }}
           UPLOAD_ID: ${{ steps.upload.outputs.artifact-id }}
           UPLOAD_SHA256: ${{ steps.upload.outputs.artifact-digest }}
           FETCH_OUTCOME: ${{ steps.fetch.outcome }}

@@ -1,5 +1,6 @@
 """Offline controls for the current-attempt GitHub verification receipt."""
 import hashlib
+import json
 from pathlib import Path
 import runpy
 import tempfile
@@ -82,6 +83,71 @@ class VerificationArtifactTests(unittest.TestCase):
         (self.built / "SHA256SUMS").write_bytes(b"too long")
         with self.assertRaisesRegex(ValueError, "size differs"):
             stage(self.base, self.built, digest, "success", "skipped")
+
+
+class OwnerRevisionReceiptTests(unittest.TestCase):
+    tags = {"r1": "v0.177.3-portable.1-rc.1", "r2": "v0.177.3-portable.2-rc.1"}
+    commit = "1" * 40
+
+    def setUp(self):
+        area = tempfile.TemporaryDirectory(prefix="owner-revision-")
+        self.addCleanup(area.cleanup)
+        self.built = Path(area.name) / "built"
+        self.received = Path(area.name) / "received"
+        self.built.mkdir()
+        self.received.mkdir()
+        self.packager = {"OWNER_TAGS": self.tags, "AI_CODEX_VERSION": "0.177.3",
+                         "AGY_PIN": {"version": "1.5.29"},
+                         "verify_owner": lambda root, files: "inventory"}
+        self.verify = READER["verify_identity"]
+
+    def receipt(self, revision, corrupt=None):
+        tag = self.tags[revision]
+        name = f"AI-Portable-{tag}-windows-x64.zip"
+        archive = self.built / name
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("AI-Portable/test.txt", f"synthetic {revision}")
+        data = json.dumps({"source_commit": self.commit, "package_kind": "owner-local",
+                           "archive": name, "release_version": tag, "codex_version": "0.177.3",
+                           "antigravity": {"version": "1.5.29", "delivery": "bundled"},
+                           "inventory_sha256": "inventory", "files": {}, "google_input": "git-lfs"}).encode("utf-8")
+        archive_sum = hashlib.sha256(archive.read_bytes()).hexdigest()
+        manifest_sum = hashlib.sha256(data).hexdigest()
+        sums = (f"{'0' * 64 if corrupt == 'archive' else archive_sum}  {name}\n"
+                f"{'0' * 64 if corrupt == 'manifest' else manifest_sum}  release-manifest.json\n")
+        for directory in (self.built, self.received):
+            (directory / "release-manifest.json").write_bytes(data)
+            (directory / "SHA256SUMS").write_bytes(sums.encode("ascii"))
+        return name
+
+    def check(self, revision):
+        return self.verify(self.built, self.received, self.packager, revision, self.commit)
+
+    def test_r1_and_r2_only_accept_their_own_complete_receipt(self):
+        for revision, other in (("r1", "r2"), ("r2", "r1")):
+            with self.subTest(revision=revision):
+                name = self.receipt(revision)
+                with self.assertRaisesRegex(ValueError, "Artifact identity"):
+                    self.check(other)
+                with self.assertRaisesRegex(ValueError, "Unknown owner RC"):
+                    self.check("r3")
+                archive, manifest = self.check(revision)
+                self.assertEqual(archive.name, manifest["archive"])
+                self.assertEqual(archive.read_bytes(), (self.built / name).read_bytes())
+                (self.built / name).unlink()
+
+    def test_r2_rejects_wrapped_receipt_with_wrong_zip_or_manifest_digest(self):
+        for member in ("archive", "manifest"):
+            with self.subTest(member=member):
+                self.receipt("r2", corrupt=member)
+                with self.assertRaisesRegex(ValueError, "differs from checksum receipt"):
+                    self.check("r2")
+
+    def test_r2_rejects_fourth_build_asset(self):
+        self.receipt("r2")
+        (self.built / "unexpected.zip").write_bytes(b"unexpected")
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            self.check("r2")
 
 
 if __name__ == "__main__":
