@@ -13,7 +13,7 @@ HERE=Path(__file__).resolve()
 PRODUCT="tool/antigravity/menu.py"
 BASE="0c0dc06a21cd3d97f89cce4e95a7a1918d375455"
 # This fixed marker is not an authorization code, token, credential, or endpoint.
-INERT="OWNED_DUMMY_PRIVATE_INPUT"
+INERT="OWNEDDUMMYPRIVATEINPUT"
 
 
 def check(ok,label):

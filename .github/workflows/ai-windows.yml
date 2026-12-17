@@ -254,6 +254,9 @@ jobs:
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
             /ci/ai-windows/google-retry-rejected.py
+            /ci/ai-windows/google-manual-eof-classified.py
+            /ci/ai-windows/google-native-preauth-key-repaint.py
+            /ci/ai-windows/google-native-window-close-reopen.py
             /ci/ai-windows/google-native-logout-recovery.py
             /ci/ai-windows/google-core-file-state.py
             /ci/ai-windows/google-preferences-concurrent-edit.py
@@ -313,7 +316,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-private-handoff-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-private-handoff-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-private-input-handoff-qualification.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
