@@ -720,6 +720,11 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
                 raise PortableError(f"{name} 缺少参数。")
             value = args[i]
             i += 1
+            if name in REQUIRED_START_VALUES - {"--conversation"} and (
+                    not value.strip() or value.startswith("-")):
+                # A following switch is not a model, effort or mode value.
+                # Do not replace the native diagnosis with a sign-in prompt.
+                raise PortableError(f"{name} 缺少参数。请先补齐再启动 Google CLI。[AGY-OPTION-VALUE]")
         if name == "--conversation":
             identifier = value.strip()
             if not identifier or identifier.startswith("-"):
