@@ -249,6 +249,7 @@ jobs:
             /tool/cli-versions.json
             /ci/ai-windows/public-launchers.py
             /ci/ai-windows/codex-interactive-api.py
+            /ci/ai-windows/current-portable-use-and-reset.py
             /ci/ai-windows/codex-interactive-cancel.py
             /ci/ai-windows/codex-console-ctrl-c.py
             /ci/ai-windows/codex-console-status-qualification.py
@@ -311,6 +312,12 @@ jobs:
             exit 0
           }
 
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-current-use-reset-v1')) {
+            python -I -B -X utf8 ci/ai-windows/current-portable-use-and-reset.py
+            if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
+            exit 0
+          }
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
               ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
             python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
