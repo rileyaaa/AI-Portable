@@ -15,9 +15,9 @@ HERE = Path(__file__).resolve()
 MEMBER = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 CLEANER = "清理缓存.ps1"
 OLD = "33c8aaa4c59d0207b44e7c528bcac36b1ad019fb"
-NEW = "136788130f2336ed286cd003244f976be37f2a42"
+NEW = "42760e14e5d88382e79fd9fdc0cc76f2d01d7935"
 OLD_OWNER = "d568b92a155d04da3afeda64441ca05be9579a7d28a7d478a9c2e1545ed2e5e4"
-EDITS = json.loads(r'''[["$ErrorActionPreference = 'Stop'\ntry {\n    [Console]::OutputEncoding","$ErrorActionPreference = 'Stop'\n$priorInputEncoding = $null\n$priorOutputEncoding = $null\ntry {\n    $priorInputEncoding = [Console]::InputEncoding\n    $priorOutputEncoding = [Console]::OutputEncoding\n    [Console]::OutputEncoding"],["    $inputUrl = (Read-Host 'API 地址').Trim()","    $inputUrl = ([string](Read-Host 'API 地址（直接回车取消）')).Trim()\n    if (-not $inputUrl) {\n        Write-Host '已取消，未查询或改动 models.txt。'\n        exit 0\n    }"],["    try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n    catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n    $script:key = ''","    try {\n        if ($rc -eq 0) {\n            try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n            catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n        } elseif ($report.Count) {\n            foreach ($line in $report) { Write-Host $line }\n            Write-Host '这次未写入 models.txt；上次报告如存在，仍予保留。' -ForegroundColor Yellow\n        }\n    } finally {\n        $script:key = ''\n        # The BAT may have been called from an existing Chinese CMD window.\n        try { if ($priorInputEncoding) { [Console]::InputEncoding = $priorInputEncoding } } catch {}\n        try { if ($priorOutputEncoding) { [Console]::OutputEncoding = $priorOutputEncoding } } catch {}\n    }"]]''')
+EDITS = json.loads(r'''[["        $v = Field $obj $n\n        if ($v -is [array]) { return [pscustomobject]@{ Records = $v } }","        # Assign the property value directly: a PowerShell function return\n        # enumerates arrays and loses an empty or single-model API list.\n        $property = $obj.PSObject.Properties[$n]\n        $v = $null\n        if ($null -ne $property) { $v = $property.Value }\n        if ($v -is [array]) { return [pscustomobject]@{ Records = $v } }"],["$ErrorActionPreference = 'Stop'\ntry {\n    [Console]::OutputEncoding","$ErrorActionPreference = 'Stop'\n$priorInputEncoding = $null\n$priorOutputEncoding = $null\ntry {\n    $priorInputEncoding = [Console]::InputEncoding\n    $priorOutputEncoding = [Console]::OutputEncoding\n    [Console]::OutputEncoding"],["    $inputUrl = (Read-Host 'API 地址').Trim()","    $inputUrl = ([string](Read-Host 'API 地址（直接回车取消）')).Trim()\n    if (-not $inputUrl) {\n        Write-Host '已取消，未查询或改动 models.txt。'\n        exit 0\n    }"],["    try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n    catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n    $script:key = ''","    try {\n        if ($rc -eq 0) {\n            try { Write-Report $report; Write-Host '报告已保存：models.txt' -ForegroundColor Cyan }\n            catch { Write-Host '无法写入 models.txt，请检查目录权限和目标文件类型。' -ForegroundColor Red; $rc=1 }\n        } elseif ($report.Count) {\n            foreach ($line in $report) { Write-Host $line }\n            Write-Host '这次未写入 models.txt；上次报告如存在，仍予保留。' -ForegroundColor Yellow\n        }\n    } finally {\n        $script:key = ''\n        # The BAT may have been called from an existing Chinese CMD window.\n        try { if ($priorInputEncoding) { [Console]::InputEncoding = $priorInputEncoding } } catch {}\n        try { if ($priorOutputEncoding) { [Console]::OutputEncoding = $priorOutputEncoding } } catch {}\n    }"]]''')
 
 
 def check(ok, note):
@@ -71,7 +71,7 @@ def driver(stage, base):
 
 @contextmanager
 def model_server():
-    state = {"status": 200, "model": "fixture-first-catalog", "hits": []}
+    state = {"status": 200, "model": "fixture-first-catalog", "multi": True, "hits": []}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*_):
             pass
@@ -85,7 +85,10 @@ def model_server():
                 self.send_error(400)
                 return
             code = state["status"]
-            body = json.dumps({"data":[{"id":state["model"]}]} if code==200 else {"error":"temporary"}).encode()
+            models = [{"id":state["model"]}]
+            if state["multi"]:
+                models.append({"id":"fixture-initial-secondary"})
+            body = json.dumps({"data":models} if code==200 else {"error":"temporary"}).encode()
             self.send_response(code)
             self.send_header("Content-Type","application/json")
             self.send_header("Content-Length",str(len(body)))
@@ -110,7 +113,11 @@ def real_launch(root, tools, env, address, *, cp, code, after, expects_report=Fa
             screen.send("")
         if expects_report:
             screen.need("报告已保存：models.txt")
-        screen.need(f"FIXTURE_CHERRY_RESULT={code};CP={after},{after}",timeout=55)
+        screen.need("FIXTURE_PARENT_CP_RESTORED",timeout=55)
+        clean=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(screen.text))
+        witness=re.findall(rb"FIXTURE_CHERRY_RESULT=([0-9]+);CP=([0-9]+),([0-9]+)",clean)
+        actual=[tuple(int(v) for v in x) for x in witness]
+        check(actual==[(code,after,after)],f"native Cherry return/console receipt mismatch: {actual!r} expected={(code,after,after)}")
         screen.finish()
 
 
@@ -143,16 +150,17 @@ def main():
             real_launch(root,tools,env,address,cp=950,code=0,after=65001,expects_report=True)
             previous=report.read_bytes()
             check("fixture-first-catalog" in previous.decode("utf-8-sig"),"original valid report not written")
-            state["status"]=503
+            state.update(status=200,multi=False,model="fixture-singleton-legacy")
             real_launch(root,tools,env,address,cp=936,code=1,after=65001,expects_report=True)
             check(report.read_bytes()!=previous and "报告：失败" in report.read_text(encoding="utf-8-sig"),
                   "original failed query did not overwrite previous good report")
-            print("CHERRY_CATALOG before=failure_replaced_good_report; CP950/936 forced_to_65001",flush=True)
+            print("CHERRY_CATALOG before=one_valid_model_misread_and_good_report_replaced; CP950/936 forced_to_65001",flush=True)
 
             # Start with existing success bytes. Replace only this owned copy.
             report.write_bytes(previous)
             product.write_bytes(updated)
             files[MEMBER]=item(updated)
+            state["status"]=503
             real_launch(root,tools,env,address,cp=936,code=1,after=936)
             check(report.read_bytes()==previous and len(state["hits"])==3,
                   "failed candidate wrote a report or retried explicit metadata")
@@ -166,7 +174,7 @@ def main():
             current=report.read_text(encoding="utf-8-sig")
             check("fixture-second-catalog" in current and "fixture-first-catalog" not in current
                   and state["hits"]==[True]*4,"successful rerun did not atomically replace prior catalog")
-            print("CHERRY_CATALOG after=success_replaced_only_prior_report; exact_4_local_metadata_GET no_credentials",flush=True)
+            print("CHERRY_CATALOG after=one_valid_model_replaced_only_prior_report; exact_4_local_metadata_GET no_credentials",flush=True)
         check(not list(host.iterdir()) and not list((root/"tmp").glob("ai-models-*")),
               "helper left scratch files or wrote to unrelated host")
         rendered=pack["render_cleaner"]({k:v for k,v in files.items() if k!=CLEANER},
