@@ -109,11 +109,12 @@ def main():
         try:
             write_state(prior)
             options(MARKER)
-            rc, output = invoke("account_json", "debug", "models", "--bundled")
+            rc, output = invoke("account_json", "completion", "powershell")
             check(rc == 1 and b"CODEX_LOGIN_JSON_PROXY_MODE" in output and
                   (home / PENDING).is_file() and (home / "auth.json").read_bytes() == prior["auth-account-json.json"] and
                   (home / "mode").read_bytes() == prior["mode"] and not reject.attempted.is_set(),
-                  "before test did not reproduce premature active-account change")
+                  f"before startup did not reach proxy validation and active switch: rc={rc}, "
+                  f"diagnostic={b'CODEX_LOGIN_JSON_PROXY_MODE' in output}, pending={(home / PENDING).is_file()}")
             print("CODEX_BAD_JSON_PROXY before=reject_after_swap pending_auth=True previous_mode_stale=True", flush=True)
             (home / PENDING).unlink()  # only our own disruption in the disposable public copy
             write_state(prior)
@@ -132,7 +133,7 @@ def main():
                 ("last", {**prior, "auth.json": prior["auth-account-json.json"], "mode": b"account_json"}),
             ):
                 write_state(state)
-                rc, output = invoke(mode, "debug", "models", "--bundled")
+                rc, output = invoke(mode, "completion", "powershell")
                 check(rc == 1 and b"[CODEX-JSON-PROXY-MODE]" in output and MARKER.encode() not in output and
                       same_state(state) and not (home / PENDING).exists() and
                       not list(home.glob("auth.json.invalid-transition-*")) and not reject.attempted.is_set(),
@@ -141,17 +142,17 @@ def main():
 
             write_state(prior)
             options("PrOxY")
-            rc, output = invoke("account_json", "debug", "models", "--bundled")
-            catalog_seen = b'"models"' in output
-            check(rc == 0 and catalog_seen and (home / "mode").read_bytes() == b"account_json" and
+            rc, output = invoke("account_json", "completion", "powershell")
+            completion_seen = b"Register-ArgumentCompleter" in output
+            check(rc == 0 and completion_seen and (home / "mode").read_bytes() == b"account_json" and
                   (home / "auth.json").read_bytes() == prior["auth-account-json.json"] and
                   (home / "auth-account-json.json").read_bytes() == prior["auth-account-json.json"] and
                   (home / "auth-browser.json").read_bytes() == prior["auth-browser.json"] and
                   not (home / PENDING).exists() and not list(home.glob("auth.json.invalid-transition-*")) and
                   not reject.attempted.is_set() and not list(host.iterdir()),
-                  f"correcting mode did not reach official offline catalog without account/transport side effects: rc={rc}, "
-                  f"catalog_seen={catalog_seen}, proxy_hits={reject.attempted.is_set()}")
-            print("CODEX_BAD_JSON_PROXY corrected=proxy native_bundled_catalog=True account_switch_completed=True network=none "
+                  f"correcting mode did not reach official offline completion without account/transport side effects: rc={rc}, "
+                  f"completion_seen={completion_seen}, proxy_hits={reject.attempted.is_set()}")
+            print("CODEX_BAD_JSON_PROXY corrected=proxy native_powershell_completion=True account_switch_completed=True network=none "
                   "other_snapshot_unchanged=True host_unchanged=True", flush=True)
         finally:
             reject.shutdown()
@@ -165,7 +166,7 @@ def main():
         stage["assert_unchanged"](root, files)
         print(f"CANDIDATE member={PRODUCT} git={blob(data)} sha256={item(data)['sha256']}", flush=True)
         print(f"PINS owner={owner()} tree={tree} cleaner={item(rendered)['sha256']}", flush=True)
-        print("RESULT=CODEX_JSON_PROXY_PREFLIGHT; native Windows offline catalog, inert snapshots only")
+        print("RESULT=CODEX_JSON_PROXY_PREFLIGHT; native Windows offline completion, inert snapshots only")
 
 
 if __name__ == "__main__":
