@@ -312,7 +312,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-stream-input-no-signin-v1')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-stream-input-no-signin-v2')) {
             python -I -B -X utf8 ci/ai-windows/google-stream-input-no-signin.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0

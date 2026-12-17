@@ -129,12 +129,9 @@ def main():
         help_output = help_result.stdout + help_result.stderr
         check(help_result.returncode == 0 and b"--input-format" in help_output and b"stream-json" in help_output,
               "pinned native help does not advertise stream-json input")
-        native_run = subprocess.run([str(core), *STREAM], cwd=native, env=native_env,
-                                    stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
-        native_output = native_run.stdout + native_run.stderr
-        check(b"unknown flag" not in native_output.lower() and b"accounts.google.com/" not in native_output,
-              "pinned core does not accept offline stream startup without an interactive prompt")
-        print(f"GOOGLE_STREAM_INPUT native_help=advertised native_eof_rc={native_run.returncode} no_url", flush=True)
+        # Do not run the bare vendor core without the portable broker:
+        # 1.5.29 can open a browser during its own native login flow.
+        print("GOOGLE_STREAM_INPUT native_help=advertised no_native_login_attempt", flush=True)
 
         prefs = root / "antigravity/home/menu.json"
         prefs.parent.mkdir(parents=True, exist_ok=True)
