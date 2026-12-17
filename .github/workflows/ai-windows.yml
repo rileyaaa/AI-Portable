@@ -316,7 +316,7 @@ jobs:
           }
 
           if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-private-handoff-v2')) {
+              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-private-handoff-v3')) {
             python -I -B -X utf8 ci/ai-windows/google-private-input-handoff-qualification.py
             if ($LASTEXITCODE) { throw 'Focused Windows check failed' }
             exit 0
