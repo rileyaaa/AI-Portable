@@ -3161,6 +3161,13 @@ if (-not $ShowStartupMenu) {
                 Write-Host "命令行账号 JSON 模式缺少有效凭证：$AccountJsonAuthPath" -ForegroundColor Red
                 exit 1
             }
+            # Bad network settings must not select a different local account
+            # or leave a recovery marker when no Codex process will start.
+            $loginJsonProxyMode = ([string]$env:CODEX_LOGIN_JSON_PROXY_MODE).Trim().ToLowerInvariant()
+            if ($loginJsonProxyMode -notin @('', 'auto', 'direct', 'proxy')) {
+                Write-Host 'CODEX_LOGIN_JSON_PROXY_MODE 只支持 auto / direct / proxy；本次未切换账号。[CODEX-JSON-PROXY-MODE]' -ForegroundColor Red
+                exit 1
+            }
             Start-CodexAuthTransition
             Copy-CodexAuthAtomic -Source $AccountJsonAuthPath -Destination $ActiveAuthPath
             $UseAccountJsonLogin = $true
@@ -3170,13 +3177,8 @@ if (-not $ShowStartupMenu) {
             $env:CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
             $env:OPENAI_BASE_URL = $env:CODEX_BASE_URL
             $env:CODEX_PROXY_BYPASS_MODEL = "false"
-            $loginJsonProxyMode = [string]$env:CODEX_LOGIN_JSON_PROXY_MODE
-            if (-not [string]::IsNullOrWhiteSpace($loginJsonProxyMode)) {
-                $loginJsonProxyMode = $loginJsonProxyMode.Trim().ToLowerInvariant()
-                if ($loginJsonProxyMode -eq "proxy") { $env:CODEX_PROXY_ENABLED = "true" }
-                elseif ($loginJsonProxyMode -eq "direct") { $env:CODEX_PROXY_ENABLED = "false" }
-                elseif ($loginJsonProxyMode -ne "auto") { Write-Host "CODEX_LOGIN_JSON_PROXY_MODE 只支持 auto / direct / proxy：$loginJsonProxyMode" -ForegroundColor Red; exit 1 }
-            }
+            if ($loginJsonProxyMode -eq "proxy") { $env:CODEX_PROXY_ENABLED = "true" }
+            elseif ($loginJsonProxyMode -eq "direct") { $env:CODEX_PROXY_ENABLED = "false" }
             Remove-Item "Env:OPENAI_API_KEY" -ErrorAction SilentlyContinue
         }
         "browser" {
