@@ -23,13 +23,14 @@ PUBLIC_RC = ("https://github.com/rileyaaa/AI-Portable/releases/download/"
              "v0.177.3-portable.1-rc.1/AI-Portable-v0.177.3-portable.1-rc.1-windows-x64.zip")
 BASE_SHA256 = "4a452059ce5b5c0c78a7b1d9faab20a9d9b7ff5571b638c10a168e703eea5b82"
 BASE_BYTES = 619033067
-TREE_SHA256 = "b655a6c788ab7d9bb0645f8bd596901bf39240f9da13eae8e36e4d81d48e88b7"
-CLEANER_SHA256 = "afb790c7e04cfc092be1f5b2a26816ab8250f0414c73f72c11eb8df656722585"
+TREE_SHA256 = "be34e42aafe03569e4a92847e9954132616c913c4e268d89d3d1928e9a182f92"
+CLEANER_SHA256 = "d9edc5bf1d16bb764dbf5df92c22a0f55cc1f5a20fddda6c85480462d5e91b27"
 TEMPLATE_BLOB = "c6e48ce2066c69f163ae0024167cb9eef4ce7da9"
 PREFIX = "AI-Portable/"
 CLEANER = "清理缓存.ps1"
 CHUNK = 1 << 20
 OVERLAY = {
+    "Version_History/AI_API_Get_Models_Cherry_Rules.bat": ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "391684bd3da2ba364185204480a36df2697063c0"),
     "启动AI.bat": ("启动AI.bat", "74a2115046f343d30487d6b7e16c56e78b523964"),
     "检查隔离.ps1": ("检查隔离.ps1", "39acce72ec60003308aef71d55a9196e2d1fc662"),
     "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
