@@ -1,5 +1,6 @@
 """AI Portable: local, inventory-based reset. Only the shipped BAT can authorize it."""
 import base64
+import codecs
 import contextlib
 import hashlib
 import json
@@ -306,8 +307,7 @@ def import_source(root, name, snapshot):
         unchanged(path, snapshot[name])
         check = win_handle(path, "verify", snapshot[name]) if os.name == "nt" else contextlib.nullcontext()
         with check:
-            masked = JSON_STR.sub(lambda m: m[0] if m[1] else b'""' if m[0] == b'""' else b'"*"',
-                                  path.read_bytes())
+            raw = path.read_bytes()
 
     def keys(items):
         result = {k.casefold(): v for k, v in items}
@@ -315,6 +315,13 @@ def import_source(root, name, snapshot):
             raise Stop("账号导入文件有重复字段，清理已取消。")
         return result
     try:
+        # The Windows importer uses BOM detection. Decoding a declared
+        # UTF-16/32 export for the existing byte masker does not rewrite it.
+        if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+            raw = raw.decode("utf-32").encode("utf-8")
+        elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            raw = raw.decode("utf-16").encode("utf-8")
+        masked = JSON_STR.sub(lambda m: m[0] if m[1] else b'""' if m[0] == b'""' else b'"*"', raw)
         data = json.loads(masked.decode("utf-8-sig"), object_pairs_hook=keys)
     except (ValueError, RecursionError):
         raise Stop("账号导入文件格式不明，清理已取消。") from None
