@@ -144,19 +144,19 @@ def main():
         base = Path(d).resolve()
         root,host,archive = base/"便携 模型",base/"unrelated",base/"existing-public.zip"
         host.mkdir()
-        stage["download_baseline"](archive)
-        files=stage["stage_tree"](archive,root)
-        archive.unlink()
-
-        def owner():
-            return pack["owner_inventory"]({**files, CLEANER:item(template), MEMBER:{"git_blob":"HEAD:"+MEMBER}})
-
-        check(owner()==OLD_OWNER,"incorrect exact current package")
+        root.mkdir()
+        product=root/MEMBER
+        product.parent.mkdir()
+        public=stage["public_source"](MEMBER,OLD)
+        product.write_bytes(public)
+        # Cherry's actual standalone BAT chooses the packaged scratch root
+        # from these two markers; retain authentic source files, no other cores.
+        (root/"run-ai.ps1").write_bytes(stage["public_source"]("run-ai.ps1","41e2d7653f283b7083e815f541bad254b0e68ba0"))
+        (root/"env.ps1").write_bytes(b"# harmless package layout marker; never sourced by Cherry\n")
         tools=driver(stage,base)
         env=tools["fixture_environment"](host)
         env.pop("OPENAI_API_KEY",None)
-        product=root/MEMBER
-        updated=candidate(product.read_bytes())
+        updated=candidate(public)
         report=product.with_name("models.txt")
         check(not report.exists(),"real or old report entered fixture")
         with model_server() as (address,state):
@@ -182,7 +182,6 @@ def main():
             # Start with existing success bytes. Replace only this owned copy.
             report.write_bytes(previous)
             product.write_bytes(updated)
-            files[MEMBER]=item(updated)
             state["status"]=503
             real_launch(root,tools,env,address,cp=936,code=1,after=936)
             check(report.read_bytes()==previous and len(state["hits"])==2,
@@ -200,12 +199,27 @@ def main():
             print("CHERRY_CATALOG after=one_valid_model_replaced_only_prior_report; exact_3_local_metadata_GET; no_scratch_retained no_credentials",flush=True)
         check(not list(host.iterdir()) and not list((root/"tmp").glob("ai-models-*")),
               "helper left scratch files or wrote to unrelated host")
+        print("RESULT=PORTABLE_CHERRY_BEHAVIOR; exact BAT in package layout, native Windows consoles, no private account",flush=True)
+
+        # Packaging integrity is a separate phase, not a prerequisite to run
+        # local behavior. Use only the existing checksum-pinned public release.
+        packaging=base/"packaging"
+        stage["download_baseline"](archive)
+        files=stage["stage_tree"](archive,packaging)
+        archive.unlink()
+        check((packaging/MEMBER).read_bytes()==public,"published baseline helper differs from inspected Git source")
+        (packaging/MEMBER).write_bytes(updated)
+        files[MEMBER]=item(updated)
+
+        def owner():
+            return pack["owner_inventory"]({**files, CLEANER:item(template), MEMBER:{"git_blob":"HEAD:"+MEMBER}})
+
         rendered=pack["render_cleaner"]({k:v for k,v in files.items() if k!=CLEANER},
-                                       lambda k:template if k==CLEANER else (root/k).read_bytes())
-        (root/CLEANER).write_bytes(rendered)
+                                       lambda k:template if k==CLEANER else (packaging/k).read_bytes())
+        (packaging/CLEANER).write_bytes(rendered)
         files[CLEANER]=item(rendered)
         tree=hashlib.sha256(json.dumps(files,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-        stage["assert_unchanged"](root,files)
+        stage["assert_unchanged"](packaging,files)
         check(owner()==OLD_OWNER,"head-relative helper change improperly changed owner inventory")
         print(f"CHERRY_CATALOG_CANDIDATE git={blob(updated)} sha={item(updated)['sha256']} "
               f"owner={owner()} tree={tree} cleaner={item(rendered)['sha256']}",flush=True)
