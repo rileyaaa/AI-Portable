@@ -30,7 +30,8 @@ AUTH_STATUS_UNKNOWN = ("无法确认 Google 登录状态，不会自动重新登
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
 MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
-SCREENS = {"always": "减少闪烁（全屏缓冲）", "default": "终端原位显示"}
+SCREENS = {"always": "减少闪烁（全屏缓冲）", "default": "终端原位显示（特殊页面可切屏）",
+           "never": "始终原位显示（不切备用缓冲）"}
 # The pinned CLI treats prompt and option values as opaque.
 VALUE_FLAGS = set("""
     --agent --add-dir --conversation --resume -r --effort --input-format -i
