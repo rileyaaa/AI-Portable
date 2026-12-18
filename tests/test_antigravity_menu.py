@@ -28,6 +28,10 @@ class GoogleMenuTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.home = self.root / "antigravity/home"
         self.home.mkdir(parents=True)
+        self.logtmp = self.root / "antigravity/tmp" / ("b" * 32)
+        self.logtmp.mkdir(parents=True)
+        self.log_args = ["--log-file", str(self.logtmp / "agy.log")]
+        self.enterContext(patch.dict(os.environ, {"TEMP": str(self.logtmp)}))
         self.work = self.root / "work"
         self.work.mkdir()
         self.session = menu.Session(self.root, self.home, self.work)
@@ -143,12 +147,12 @@ class GoogleMenuTest(unittest.TestCase):
               patch.object(menu, "relay_manual_console", return_value=130) as relay):
             self.assertEqual(self.session.native(["login", "--no-browser"]), 130)
             self.assertEqual(relay.call_args.args[0], [str(self.session.exe), "--settings",
-                                                     '{"modelProvider":""}', "login", "--no-browser"])
+                                                     '{"modelProvider":""}', *self.log_args, "login", "--no-browser"])
         with (patch.object(self.session, "prepare"),
               patch.object(menu.subprocess, "run", return_value=SimpleNamespace(returncode=1)) as native):
             self.assertEqual(self.session.available_models(), {})
             self.assertEqual(native.call_args.args[0], [str(self.session.exe), "--settings",
-                                                        '{"modelProvider":""}', "models"])
+                                                        '{"modelProvider":""}', *self.log_args, "models"])
         self.assertEqual(config.read_bytes(), data)
         for unknown in (b'{broken', b'{"modelProvider":""}', b'{"modelProvider":"unknown"}'):
             config.write_bytes(unknown)
@@ -248,7 +252,7 @@ class GoogleMenuTest(unittest.TestCase):
             self.session.prefs = menu.Preferences(proxy="http://127.0.0.1:1080")
             groups = self.session.available_models()
             self.assertEqual(groups, {("demo", "Demo"): {"high": "demo-high", "low": "demo-low"}})
-            self.assertEqual(run.call_args.args[0], [str(self.session.exe), "models"])
+            self.assertEqual(run.call_args.args[0], [str(self.session.exe), *self.log_args, "models"])
             opts = run.call_args.kwargs
             self.assertEqual(opts["env"]["HTTP_PROXY"], self.session.prefs.proxy)
             self.assertNotIn("OPENAI_API_KEY", opts["env"])
@@ -1260,7 +1264,7 @@ class GoogleMenuTest(unittest.TestCase):
         native.assert_not_called()
         self.skill_sync.assert_not_called()
         run.assert_called_once()
-        self.assertEqual(run.call_args.args[0], [str(stale.exe), "models"])
+        self.assertEqual(run.call_args.args[0], [str(stale.exe), *self.log_args, "models"])
         self.assertEqual(run.call_args.kwargs["cwd"], self.work)
         self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_PORTABLE_WORK"], str(self.work))
         self.assertEqual(menu.Preferences.read(stale.config),
@@ -1445,7 +1449,8 @@ class GoogleMenuTest(unittest.TestCase):
             for argv in allowed:
                 with self.subTest(argv=argv):
                     self.assertEqual(stale.dispatch(argv), 0)
-                    self.assertEqual(run.call_args.args[0], [str(stale.exe), *argv])
+                    prefix = [] if argv[-1] == "--help" else self.log_args
+                    self.assertEqual(run.call_args.args[0], [str(stale.exe), *prefix, *argv])
                     self.assertEqual(run.call_args.kwargs["cwd"], self.work)
                     self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_PORTABLE_WORK"], str(self.work))
             for argv in (["conversations", "clean", "--help"],
@@ -1532,7 +1537,8 @@ class GoogleMenuTest(unittest.TestCase):
         self.session.exe.parent.mkdir(parents=True)
         self.session.exe.write_bytes(b"synthetic fixture, never executed")
         for failure in (Mock(returncode=1), subprocess.TimeoutExpired("check", 120), OSError("unavailable")):
-            with (self.subTest(failure=type(failure).__name__), patch.dict(os.environ, SystemRoot=str(self.root), clear=True),
+            with (self.subTest(failure=type(failure).__name__),
+                  patch.dict(os.environ, {"SystemRoot": str(self.root), "TEMP": str(self.logtmp)}, clear=True),
                   patch("builtins.input", side_effect=["5", "5", "5", "q"]),
                   patch.object(menu.subprocess, "run", side_effect=[
                       Mock(returncode=0), Mock(returncode=1), failure, Mock(returncode=0), Mock(returncode=1)
@@ -1685,7 +1691,12 @@ class GoogleMenuTest(unittest.TestCase):
         env = {"TEMP": str(tmp)}
         self.assertEqual(menu.isolated_log_args(["--sandbox"], private, env),
                          ["--log-file", str(tmp / "agy.log"), "--sandbox"])
-        for args in (["login", "--status"], ["--version"], ["--log-file=custom.log"]):
+        for args in (["login", "--status"], ["login", "--no-browser"], ["logout"],
+                     ["models"], ["conversations", "list"]):
+            self.assertEqual(menu.isolated_log_args(args, private, env),
+                             ["--log-file", str(tmp / "agy.log"), *args])
+        for args in (["login", "--help"], ["conversations", "list", "-h"],
+                     ["--version"], ["--log-file=custom.log"]):
             self.assertEqual(menu.isolated_log_args(args, private, env), args)
         with self.assertRaisesRegex(menu.PortableError, "AGY-LOG-PATH"):
             menu.isolated_log_args([], private, {"TEMP": str(self.work)})

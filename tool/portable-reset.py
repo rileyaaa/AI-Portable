@@ -18,7 +18,7 @@ GROUPS = {"work": ("work",), "plugins": ("home/plugins", "home/.agents/plugins")
           "skills": ("home/skills",)}
 AUTH = {"home/auth.json", "home/auth-browser.json", "home/auth-account-json.json",
         "home/mode", "home/logout-browser.block", "home/logout-account_json.block",
-        "home/auth-transition.block"}
+        "home/auth-transition.block", "home/auth-google-antigravity.dat"}
 # AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1. Official CLI file slots and the shared
 # Code Assist slot are extensionless. No keyring, cookie or JSON inspection.
 GEMINI = "antigravity/home/.gemini/"
@@ -33,7 +33,10 @@ WORK_GIT_OBJECT = re.compile(r"work/(?:[^/]+/)*\.git/objects/"
                              r"pack/pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:pack|idx|rev|bitmap|mtimes))")
 SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
 MOUNT_POINT_TAG = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
-AGY_LOG_ALIASES = {GEMINI + "antigravity-cli/" + leaf for leaf in ("cli.log", "cli.log.tmp")}
+AGY_LOG_PARENT = GEMINI + "antigravity-cli"
+AGY_LOG_NAMES = ("cli.log", "cli.log.tmp")
+AGY_LOG_ALIASES = {AGY_LOG_PARENT + "/" + leaf for leaf in AGY_LOG_NAMES}
+AGY_DATED_LOG = re.compile(r"cli-[0-9]{8}_[0-9]{6}\.log")
 
 
 class Stop(Exception):
@@ -93,7 +96,7 @@ def check_name(name):
         raise Stop("不安全的路径或设备名。")
 
 
-def status(path, *, legacy_log_alias=False, relative=None):
+def status(path, *, legacy_log_alias=False, hard_log_peer=None, relative=None):
     info = path.lstat()
     directory = stat.S_ISDIR(info.st_mode)
     attrs = getattr(info, "st_file_attributes", 0)
@@ -109,6 +112,8 @@ def status(path, *, legacy_log_alias=False, relative=None):
         if (re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", reference.name)
                 and reference in (Path("log") / reference.name, path.parent / "log" / reference.name)):
             return (*snapshot, raw)
+    if hard_log_peer is not None and hard_log_identity(info) is not None:
+        return (*snapshot, ("agy-hard-log", hard_log_peer))
     if (attrs & REPARSE or not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
         tag = getattr(info, "st_reparse_tag", 0)
         if stat.S_ISLNK(info.st_mode) or tag == SYMLINK_TAG:
@@ -127,7 +132,57 @@ def status(path, *, legacy_log_alias=False, relative=None):
 
 
 def is_legacy_log_snapshot(item):
-    return len(item) == 8
+    return len(item) == 8 and isinstance(item[7], str)
+
+
+def hard_log_identity(info):
+    # Exactly two existing regular names on the same volume. Never read data
+    # or try to locate unrecognized links, including anything outside the package.
+    attrs = getattr(info, "st_file_attributes", 0)
+    if (stat.S_ISREG(info.st_mode) and info.st_nlink == 2
+            and not attrs & (REPARSE | READONLY) and info.st_ino):
+        return info.st_dev, info.st_ino
+    return None
+
+
+def hard_log_peer(item):
+    return item[7][1] if len(item) == 8 and isinstance(item[7], tuple) else None
+
+
+def hard_log_pairs(cli, prefix, verify):
+    # Called only from the already pinned, exact Google CLI directory.
+    aliases = {}
+    for leaf in AGY_LOG_NAMES:
+        try:
+            identity = hard_log_identity((cli / leaf).lstat())
+        except FileNotFoundError:
+            continue
+        if identity is not None:
+            aliases.setdefault(identity, []).append(leaf)
+    if not aliases:
+        return {}
+    log = cli / "log"
+    try:
+        directory = status(log)
+    except FileNotFoundError:
+        return {}
+    if not directory[0]:
+        return {}
+    result = {}
+    with pinned(log, directory), os.scandir(log) as items:
+        for entry in items:
+            if not AGY_DATED_LOG.fullmatch(entry.name):
+                continue
+            # Windows DirEntry.stat may report a dummy link count; lstat is needed.
+            key = hard_log_identity(Path(entry.path).lstat())
+            candidates = aliases.get(key, ())
+            if len(candidates) != 1:
+                continue
+            alias, dated = prefix + candidates[0], prefix + "log/" + entry.name
+            if alias.casefold() in verify or dated.casefold() in verify:
+                continue
+            result[alias], result[dated] = dated, alias
+    return result
 
 
 def digest(data):
@@ -218,6 +273,7 @@ if os.name == "nt":
         inspect = kind == "verify"
         lock = kind == "lock"
         log_alias = kind == "legacy-log-alias"
+        hard_log = kind in ("legacy-hard-log", "legacy-hard-log-peer")
         git_object = kind == "readonly-git-object"
         # Deny rename/delete sharing. Open the link itself; never follow a junction.
         # A brand new exclusive lock is temporary from CreateFileW onward.
@@ -225,10 +281,14 @@ if os.name == "nt":
         if create and not lock:
             raise Stop("临时锁类型异常。")
         flags = 0x00200000 | 0x02000000 | (0x04000000 if create else 0)
-        delete_access = kind == "preflight-rmdir" or not directory and not inspect
+        hard_peer = kind == "legacy-hard-log-peer"
+        delete_access = kind == "preflight-rmdir" or not directory and not (inspect or hard_peer)
         access = 0x80 | (0x10000 if delete_access else 0) | (0x100 if git_object else 0)
+        # The alias handle denies delete sharing. The peer metadata handle
+        # must tolerate that ALREADY OPEN DELETE access on the same inode.
+        share = 0 if lock else 3 if directory else 5 if hard_peer else 1
         handle = open_handle(str(path), access,
-                             0 if lock else (3 if directory else 1), None,
+                             share, None,
                              1 if create else 3, flags, None)
         if handle == W.HANDLE(-1).value:
             raise C.WinError(C.get_last_error())
@@ -237,7 +297,8 @@ if os.name == "nt":
             fields = (W.DWORD * 13)()
             if (not kernel.GetFileInformationByHandle(handle, C.byref(fields))
                     or bool(fields[0] & REPARSE) != log_alias or bool(fields[0] & 16) != directory
-                    or not directory and (fields[10] != 1 or (not (inspect or git_object) and fields[0] & READONLY))
+                    or not directory and (fields[10] != (2 if hard_log else 1)
+                                          or (not (inspect or git_object) and fields[0] & READONLY))
                     or old and (not old[2] or file_index(handle, fields) != old[2]
                                 or bool(fields[0] & READONLY) != old[6])
                     or lock and (fields[8] or fields[9])):
@@ -296,6 +357,8 @@ def in_group(key, preserve):
 
 
 def protected(key, preserve):
+    if key == "home/.agy-google-restore.pending":
+        raise Stop("Google 登录还原尚未完成，请先完成还原；未清理。")
     if key in AUTH or key.endswith(".ps1") or in_group(key, preserve):
         return True
     if key.startswith("home/auth.json.invalid-transition-"):
@@ -379,7 +442,9 @@ def walk(root, startup, verify, preserve):
     snapshot = {}
     folded = set()
 
-    def visit(parent, prefix):
+    def visit(parent, prefix, hard_pairs):
+        if prefix.casefold() == AGY_LOG_PARENT + "/":
+            hard_pairs = hard_log_pairs(parent, prefix, verify)
         with os.scandir(parent) as it:
             for entry in it:
                 name = prefix + entry.name
@@ -392,19 +457,20 @@ def walk(root, startup, verify, preserve):
                 folded.add(key)
                 path = parent / entry.name
                 item = snapshot[name] = status(
-                    path, legacy_log_alias=key in AGY_LOG_ALIASES and key not in verify, relative=name)
+                    path, legacy_log_alias=key in AGY_LOG_ALIASES and key not in verify,
+                    hard_log_peer=hard_pairs.get(name), relative=name)
                 if item[0]:
                     # A retained group cannot enter the mutation plan. Validate
                     # its root, but do not inspect user-managed contents.
                     if in_group(key, preserve):
                         continue
                     with pinned(path, item):
-                        visit(path, name + "/")
+                        visit(path, name + "/", hard_pairs)
                 elif key in verify:
                     check = win_handle(path, "verify", item) if os.name == "nt" else contextlib.nullcontext()
                     with check:
                         verify[key] = sha_file(path)
-    visit(root, "")
+    visit(root, "", {})
     return snapshot
 
 
@@ -488,7 +554,8 @@ def parents(root, name, snapshot, create=False):
 
 def unchanged(path, old):
     try:
-        current = status(path, legacy_log_alias=old is not None and is_legacy_log_snapshot(old))
+        current = status(path, legacy_log_alias=old is not None and is_legacy_log_snapshot(old),
+                         hard_log_peer=hard_log_peer(old) if old is not None else None)
     except FileNotFoundError:
         current = None
     if old != current:
@@ -504,7 +571,10 @@ def apply_plan(root, files, approved):
     def removal_kind(name):
         if name in read_only_git:
             return "readonly-git-object"
-        return "legacy-log-alias" if is_legacy_log_snapshot(snapshot[name]) else "file"
+        old = snapshot[name]
+        if hard_log_peer(old):
+            return "legacy-hard-log"
+        return "legacy-log-alias" if is_legacy_log_snapshot(old) else "file"
 
     def remove_file(name):
         with parents(root, name, snapshot):
@@ -515,6 +585,21 @@ def apply_plan(root, files, approved):
                     dispose(handle, readonly_git_object=name in read_only_git)
             else:
                 path.unlink()
+
+    remove_set = set(remove)
+    log_aliases = {}
+    for name, item in snapshot.items():
+        peer = hard_log_peer(item)
+        if name.casefold() not in AGY_LOG_ALIASES or peer is None:
+            continue
+        mate = snapshot.get(peer)
+        if (mate is None or hard_log_peer(mate) != name or item[:7] != mate[:7]
+                or not {name, peer} <= remove_set):
+            raise Stop("Google 日志的两个文件名未能配对，未清理。")
+        log_aliases[name] = peer
+    if {name for name, item in snapshot.items() if hard_log_peer(item)} != (
+            set(log_aliases) | set(log_aliases.values())):
+        raise Stop("Google 日志文件状态有变化，未清理。")
 
     if os.name == "nt":
         # Preflight all affected files (read-only/busy/access denied) before the
@@ -543,6 +628,27 @@ def apply_plan(root, files, approved):
                 if getattr(exc, "winerror", None) in (5, 32, 33):
                     raise Stop("清理目录被占用或没有删除权限，尚未修改任何文件。") from None
                 raise
+    # Commit only after RESET and all normal preflight checks. First detach
+    # the redundant name. Even if the process is interrupted here, the dated
+    # name still owns the data. From then on the dated file must be ordinary
+    # and enters exactly the same verified cleanup as any other ordinary log.
+    for name, peer in sorted(log_aliases.items()):
+        path, dated = root / name, root / peer
+        old, mate = snapshot[name], snapshot[peer]
+        with parents(root, name, snapshot), parents(root, peer, snapshot):
+            unchanged(path, old)
+            unchanged(dated, mate)
+            if os.name == "nt":
+                with win_handle(path, "legacy-hard-log", old) as handle:
+                    with win_handle(dated, "legacy-hard-log-peer", mate):
+                        dispose(handle)
+            else:
+                path.unlink()
+            actual = status(dated)
+            if actual[:5] != mate[:5] or actual[6] != mate[6]:
+                raise Stop("Google 日期日志身份已变化，未继续清理。")
+            snapshot[peer] = actual
+
     # If this filesystem cannot handle the extended disposal operation, fail
     # before touching ordinary temp/logs and package restorations.
     for name in sorted(read_only_git):
@@ -569,7 +675,7 @@ def apply_plan(root, files, approved):
             finally:
                 tmp.unlink(missing_ok=True)
     for name in remove:
-        if name not in read_only_git:
+        if name not in read_only_git and name not in log_aliases:
             remove_file(name)
     for name in dirs:
         with parents(root, name, snapshot):

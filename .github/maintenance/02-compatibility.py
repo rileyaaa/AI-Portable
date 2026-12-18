@@ -127,7 +127,7 @@ def check_workflows(root: Path) -> None:
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
-      inputs.validation_scope != 'launchers'
+      (github.event_name == 'workflow_call' || inputs.validation_scope == 'full')
     outputs:
 """
     public_job = """  windows-public:
@@ -136,12 +136,16 @@ def check_workflows(root: Path) -> None:
       github.repository_id == '1426337408' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
+      inputs.validation_scope != 'agy-recovery' &&
       (toJSON(github.event.repository.private) == 'false' || inputs.validation_scope == 'launchers')
     runs-on: windows-2022
 """
-    private_lane, split, public_lane = workflow.partition("\n  windows-public:\n")
-    check(split and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
+    private_lane, split, after_private = workflow.partition("\n  windows-public:\n")
+    public_lane, extra, recovery_lane = after_private.partition("\n  windows-agy-recovery:\n")
+    check(split and extra and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
           "Unexpected manual Windows job boundary")
+    check(hashlib.sha256(("  windows-agy-recovery:\n" + recovery_lane).encode("utf-8")).hexdigest()
+          == "912651226efb08764319678c1fc88dd50c2ebf0a85a0fae44f9ca34d0e3293ba", "Unexpected private Windows recovery lane")
     # The public fixture needs the packager source as data. Never allow it
     # to be executed here; separate sparse patterns from the executable lane.
     setup, sparse_marker, checkout = public_lane.partition("          sparse-checkout: |\n")

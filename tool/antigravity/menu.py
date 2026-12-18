@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -25,6 +26,8 @@ VERIFY_SECONDS = 120
 # only: a failed status with a slot still present is not a fresh sign-out.
 GOOGLE_TOKEN_STEMS = ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
 GOOGLE_TOKEN_SUFFIXES = ("", "-unified", "-unified-session")
+GOOGLE_RESTORE_PENDING = "home/.agy-google-restore.pending"
+GOOGLE_BACKUP_ACTIONS = {"--antigravity-backup-export": "export", "--antigravity-backup-restore": "restore"}
 AUTH_STATUS_UNKNOWN = ("无法确认 Google 登录状态，不会自动重新登录。"
                        "请检查便携目录或网络，必要时从菜单手动登录。[AGY-AUTH-STATUS]")
 DISPLAY_SETTINGS_LIMIT = 16 * 1024
@@ -1133,6 +1136,7 @@ class Session:
                   "stderr": subprocess.DEVNULL} if quiet else {}
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
+        manual_login = args == ["login", "--no-browser"]
         args = isolated_log_args(args, self.root / "antigravity", env)
         # Google 1.6 can spawn a persistent shared server. Managed chats stay
         # in this invocation even if the official profile has it enabled.
@@ -1144,7 +1148,7 @@ class Session:
             if "--no-server" not in flags:
                 args = ["--no-server", *args]
         command = [str(self.exe), *self.account_args(args)]
-        if args == ["login", "--no-browser"] and not quiet and interactive_console():
+        if manual_login and not quiet and interactive_console():
             return relay_manual_console(command, cwd=cwd, env=env, timeout=timeout)
         flags, position = flags_and_command(args)
         # The interactive core owns the same Win32 console and can leave it
@@ -1180,6 +1184,47 @@ class Session:
         rc = self.status()
         say(("Google 官方账号已登录。", "尚未登录 Google 官方账号。", AUTH_STATUS_UNKNOWN)[rc])
         return rc
+
+    def backup_action(self, action):
+        # These local actions run under the existing package .antigravity
+        # lock; the backup format never becomes a second sign-in provider.
+        for relative in ("tool/antigravity/backup.py", "tool/portable-reset.py"):
+            path = self.root / relative
+            ordinary(path)
+            if not path.is_file():
+                raise PortableError("便携 Google 备份组件缺失，请重新解压完整包。[AGY-BACKUP-TOOL]")
+        self.prepare()
+        manifest = self.root / "cores/antigravity/antigravity-core.json"
+        location = runpy.run_path(str(self.root / "tool/antigravity/backup.py"))
+        component = location["AccountBackup"](self.root)
+        try:
+            version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+            if action == "export":
+                component.export(version, self.status)
+                say("已保存加密备份：home/auth-google-antigravity.dat。只私下保存，不要上传。")
+                return 0
+            component.restore(version, self.status)
+        except location["BackupError"] as exc:
+            say(str(exc))
+            return 2
+        except (OSError, ValueError, KeyError, component.fs["Stop"]):
+            say("无法安全完成 Google 登录备份操作。请检查包内权限及文件状态。[AGY-BACKUP-IO]")
+            return 2
+        if self.status() == 0:
+            say("已还原，Google 官方登录状态已确认。")
+            return 0
+        say("备份文件已还原，但官方登录状态未确认；必要时从 Google 菜单手动登录。"
+            "[AGY-BACKUP-STATUS]")
+        return 2
+
+    def backup_menu(self):
+        print("\nGoogle 登录备份（Windows 同一用户）")
+        print("  [1] 备份当前 Google 登录")
+        print("  [2] 从 home/auth-google-antigravity.dat 还原到未登录的新包")
+        print("  [0] 返回")
+        choice = menu_key(input("选择 > "))
+        if choice in ("1", "2"):
+            self.backup_action("export" if choice == "1" else "restore")
 
     def login(self, *, switch=False):
         if not interactive_console():
@@ -1266,7 +1311,8 @@ class Session:
         self.prepare()
         env = dict(self.environment(), TERM="dumb", NO_COLOR="1", ANTIGRAVITY_PORTABLE_WORK=str(self.base))
         try:
-            result = subprocess.run([str(self.exe), "conversations", "list", "--limit", "1"],
+            argv = isolated_log_args(["conversations", "list", "--limit", "1"], self.root / "antigravity", env)
+            result = subprocess.run([str(self.exe), *argv],
                                     cwd=self.base, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, timeout=5)
         except (OSError, subprocess.TimeoutExpired):
@@ -1286,6 +1332,8 @@ class Session:
     def dispatch(self, args):
         if args == ["--antigravity-check"]:
             return self.check()
+        if len(args) == 1 and args[0] in GOOGLE_BACKUP_ACTIONS:
+            return self.backup_action(GOOGLE_BACKUP_ACTIONS[args[0]])
         if args[0].startswith(("--antigravity-", "--gp-")):
             raise PortableError("未知 Antigravity 启动选项。")
         flags, position = flags_and_command(args)
@@ -1439,7 +1487,8 @@ class Session:
         # Use the bundled CLI's public listing, not a prompt, private API or key.
         # Never print/store raw output, URLs, or diagnostics from this query.
         try:
-            result = subprocess.run([str(self.exe), *self.account_args(["models"])], cwd=self.base, env=env,
+            argv = isolated_log_args(["models"], self.root / "antigravity", env)
+            result = subprocess.run([str(self.exe), *self.account_args(argv)], cwd=self.base, env=env,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=STATUS_SECONDS)
             if result.returncode == 0 and len(result.stdout) <= 128 * 1024:
@@ -1593,7 +1642,7 @@ class Session:
                 if self.prefs.model or self.prefs.effort:
                     print("  [M] 只恢复官方默认模型与思考强度（无需登录）")
                 print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
-                print("  [4] 更多：历史、账号、终端显示、工作目录、离线检查")
+                print("  [4] 更多：历史、账号、登录备份、终端显示、工作目录、离线检查")
                 if self.unavailable:
                     print("  [W] 原工作目录已移动或不可用，请重新选择")
                 print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
@@ -1655,6 +1704,7 @@ class Session:
             print("  [5] 查看登录状态")
             print("  [6] 切换账号")
             print("  [7] 退出账号")
+            print("  [B] 登录备份／还原")
             if not interactive_console():  # preserve scripted menu shortcuts
                 print("  [8] 模型与思考强度")
                 print("  [9] 网络代理：" + (prefs.proxy or "关闭"))
@@ -1712,6 +1762,8 @@ class Session:
                 elif action == "7":
                     if confirm_account("退出当前 Google 账号？ [y/N] > "):
                         self.logout()
+                elif action == "b":
+                    self.backup_menu()
                 elif action == "8":
                     if self.authorized_account(True) == 0:
                         self.save(replace(prefs, model=self.model_choice(), effort=""))
@@ -1761,12 +1813,15 @@ class Session:
 
 def isolated_log_args(args, private, env):
     flags, command = flags_and_command(args)
-    if command is not None or flags & HELP_FLAGS or "--log-file" in flags:
+    if flags & HELP_FLAGS or "--log-file" in flags:
         return args
-    # agy 1.5.29 links the default cli.log to its dated log file on NTFS.
-    # Use the documented per-session log output with a freshly created,
-    # package-owned TEMP path. The PowerShell owner already removes this
-    # one session directory after the child exits.
+    if (command is not None and args[-1] in ("--help", "-h")
+            and (len(args) == command + 2 or args[command:-1] == ["conversations", "list"])):
+        return args
+    # The default native log can give the same dated log a second NTFS name.
+    # Apply the documented override to standalone and short-lived commands
+    # too (including login/status, models and the local history probe).
+    # PowerShell owns and removes only this one session directory on exit.
     session = Path(env.get("TEMP", ""))
     if session.parent != private / "tmp" or not re.fullmatch(r"[a-f0-9]{32}", session.name):
         raise PortableError("Google 会话临时目录不在便携包内。[AGY-LOG-PATH]")
@@ -1878,6 +1933,13 @@ def main(args):
         raise PortableError("请从便携包客户端选择入口启动 Antigravity。")
     ordinary(home)
     ordinary(work)
+    pending = root / GOOGLE_RESTORE_PENDING
+    ordinary(pending)
+    if pending.exists() and args != ["--antigravity-backup-restore"]:
+        say("Google 还原尚未完成。请放回同一份备份后运行 "
+            "启动AI.bat --antigravity --antigravity-backup-restore。不会启动 Google 或覆盖账号。"
+            "[AGY-BACKUP-PENDING]")
+        return 2
     # Inspect metadata only, before reading preferences or running the CLI.
     # A nested junction or hard link could otherwise redirect writes out of the profile.
     drop_legacy_log_alias(home)
@@ -1888,6 +1950,8 @@ def main(args):
     try:
         session = Session(root, home, work)
     except UnreadablePreferences as exc:
+        if len(args) == 1 and args[0] in GOOGLE_BACKUP_ACTIONS:
+            return Session(root, home, work, recover=True).dispatch(args)
         if args == ["--antigravity-check"]:
             say(str(exc) + " 本次仅检查便携组件。")
             return Session(root, home, work, recover=True).check(settings_available=False)
@@ -1900,6 +1964,8 @@ def main(args):
         else:
             raise
     except InvalidPreferences:
+        if len(args) == 1 and args[0] in GOOGLE_BACKUP_ACTIONS:
+            return Session(root, home, work, recover=True).dispatch(args)
         if args == ["--antigravity-check"]:
             say("Google 设置无法读取，请按 G 重新选择并保存。本次仅检查便携组件，不修改设置或账号。")
             return Session(root, home, work, recover=True).check(settings_available=False)

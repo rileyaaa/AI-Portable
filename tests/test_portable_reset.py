@@ -149,6 +149,7 @@ class TestReset(unittest.TestCase):
                       ["home/mode", "home/auth.json", "home/auth-account-json.json"],
                       ["home/mode", "home/logout-browser.block", "home/logout-account_json.block"],
                       [AGY], [AGY + "-unified", AGY + "-unified-session"],
+                      ["home/auth-google-antigravity.dat"],
                       ["antigravity/home/.gemini/jetski-standalone-oauth-token"]):
             with self.subTest(login=login):
                 for n in clean.AUTH:
@@ -306,6 +307,67 @@ class TestReset(unittest.TestCase):
             self.invoke(change_during_confirmation())
         self.assertTrue(link.is_symlink())
         self.assertTrue((self.root / "tmp/a").exists())
+
+    def test_native_google_log_pair_waits_for_reset_and_preserves_auth(self):
+        profile, dated = self.old_agy_log()
+        dated.write_bytes(b"synthetic native log")
+        alias = profile / "cli.log"
+        os.link(dated, alias)
+        self.put(AGY, b"inert-native-account")
+        before = self.snapshot()
+        flags = {"--menu"}
+        self.assertIn("CLEANUP_CANCELLED", self.invoke(["y", "n", "n", ""], flags))
+        self.assertEqual(self.snapshot(), before)
+        out = self.invoke(["y", "n", "n", "RESET"], flags)
+        self.assertIn("CLEANUP_RESET_OK", out)
+        self.assertFalse(alias.exists())
+        self.assertFalse(dated.exists())
+        self.assertFalse((self.root / "work/a.txt").exists())
+        self.assertFalse((self.root / "tmp/a").exists())
+        self.assertEqual((self.root / "home/plugins/custom/one").read_bytes(), b"fixture")
+        self.assertEqual((self.root / "home/skills/custom/one").read_bytes(), b"fixture")
+        self.assertEqual((self.root / "env.ps1").read_bytes(), b"fixture")
+        self.assertEqual((self.root / AGY).read_bytes(), b"inert-native-account")
+
+    def test_unrecognized_google_log_link_remains_blocked(self):
+        profile, dated = self.old_agy_log()
+        dated.write_bytes(b"synthetic native log")
+        untimed = profile / "log/unrecognized-cleanup-test.log"
+        dated.rename(untimed)
+        alias = profile / "cli.log"
+        os.link(untimed, alias)
+        before = self.snapshot()
+        with self.assertRaises(clean.Stop) as rejected:
+            self.invoke(["y", "n", "n", "RESET"], {"--menu"})
+        self.assertEqual(rejected.exception.kind, "HARD_LINK")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_google_log_pair_promotion_rechecks_after_confirmation(self):
+        profile, dated = self.old_agy_log()
+        dated.write_bytes(b"synthetic native log")
+        alias = profile / "cli.log"
+        os.link(dated, alias)
+
+        def answers():
+            yield "y"
+            yield "n"
+            yield "n"
+            alias.unlink()
+            yield "RESET"
+
+        with self.assertRaisesRegex(clean.Stop, "预览后文件已变化"):
+            self.invoke(answers(), {"--menu"})
+        self.assertTrue(dated.is_file())
+        self.assertTrue((self.root / "tmp/a").is_file())
+        self.assertTrue((self.root / "work/a.txt").is_file())
+
+    def test_pending_google_restore_keeps_everything_until_resolved(self):
+        self.put("home/.agy-google-restore.pending", b"transaction fixture")
+        self.put("home/auth-google-antigravity.dat", b"encrypted fixture only")
+        before = self.snapshot()
+        with self.assertRaisesRegex(clean.Stop, "尚未完成"):
+            self.invoke(["y", "n", "n", "RESET"], {"--menu"})
+        self.assertEqual(self.snapshot(), before)
 
     def test_hardlink_rejected(self):
         source = self.outside / "external"

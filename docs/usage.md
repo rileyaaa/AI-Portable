@@ -49,11 +49,18 @@
 - **G → 1**：关闭或开启本地代理，默认地址为 `http://127.0.0.1:1080`。可只填端口（接受输入法全角数字）、主机:端口或完整 HTTP / HTTPS / SOCKS5 地址，不接受账号密码。若登录需要代理可在首次授权前设置。
 - **G → 2**：用官方 [agy models](https://antigravity.google/docs/cli/headless/) 查询当前账号可选项；按编号选择模型和实际列出的思考档位，不用查找或手填模型名称。独立型号直接选择，不虚构档位。模型有变或未能确认时，本次不套用旧选项。打印任务沿用已保存的模型时也会先核对清单；命令行已明确指定模型或思考强度时，不查询清单或混用旧选择。选「沿用官方设置」后也可在官方界面用 `/model` 或 `/effort`。
 - **G → 3**：执行模式。启动请求官方 `--sandbox`，实际权限由 CLI、账号和 Windows 决定。**G → 4**：继续上次、账号管理、工作目录和离线检查；可在官方界面用 `/resume` 选历史会话。确认本机没有会话时，「继续上次」不会要求重新登录或新开会话。已保存的工作目录失效时，仍可在更多菜单按 3 查看此便携包的本机历史；继续会话前按 W 重选项目，不会自动把会话切换至 work 根目录。
-- G 中按回车开始，0 返回。设置保存于 `antigravity/home/menu.json`；设置文件损坏时，只有在 G 明确保存才会替换设置，不会删除 Google 登录凭证。可用 `启动AI.bat --antigravity --antigravity-menu` 单独打开设置。仅 Google 官方账号，不接 API、第三方网关或导入账号。
+- G 中按回车开始，0 返回。设置保存于 `antigravity/home/menu.json`；设置文件损坏时，只有在 G 明确保存才会替换设置，不会删除 Google 登录凭证。可用 `启动AI.bat --antigravity --antigravity-menu` 单独打开设置。仅 Google 官方账号，不接 API、第三方网关或第三方账号文件。官方登录可用下方的同机受保护备份。
 
 Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。`--add-dir` 使用当前工作项目下已存在的相对目录，`--settings` 和 `--log-file` 使用该项目内的相对文件名。`--settings` 也接受单次界面显示设置：将参数与 JSON 对象分开传递，避免 PowerShell 把冒号拆成参数。交互启动只覆盖颜色而不指定 `altScreenMode` 时，沿用 G 已保存的终端显示模式；明确指定 `altScreenMode` 则以本次参数为准。内联内容和相对 JSON 文件都只允许 `colorScheme`、`altScreenMode`、`verbosity`、`runningLightSpeed`、`showTips`、`showFeedbackSurvey` 和 `usageIndicators`（文件最多 16 KiB）。启动器不会接受关闭所请求的沙箱或跳过权限确认的参数。`--json-schema` 可以是内联 JSON Schema 或项目内已有的相对文件。启动时检查 Google 个人目录中的链接。工作目录、账号配置和日志请勿用联接或硬链接指向包外。代理仅用于 CLI 及支持该设置的子程序，手动授权网页使用你所选浏览器自己的网络设置。关闭代理会清除继承的代理变量。
 
-登录时手动复制 `agy login --no-browser` 提供的网址，按官方提示把授权码粘贴回原终端。Ctrl+C 取消，最长等待 10 分钟。通过命令行明确运行 `启动AI.bat --antigravity login`（或附 `--no-browser`）时，取消返回退出码 `130`，不应当作登录成功。已登录时由 CLI 恢复和刷新。交互启动或继续会话时若确认尚未登录，会先进入上述手动授权；打印任务和重定向调用缺少登录时返回错误。专属用户目录为 `antigravity/home`，官方文件由 CLI 管理。启动时设置 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`，不导出或转换 Google 凭据。尚未用真实账号证实完全避开 Windows 凭据管理器，换机可能需要重新登录。切换或退出前应考虑同一 Windows 用户的其他 Google CLI 会话。菜单 6 切换账号时，若不是交互终端或无法关闭输入回显，会保留当前登录。确认切换并成功退出原账号后，取消新登录不会自动恢复原账号；菜单 7 仍可单独退出。
+登录时手动复制 `agy login --no-browser` 提供的网址，按官方提示把授权码粘贴回原终端。Ctrl+C 取消，最长等待 10 分钟。通过命令行明确运行 `启动AI.bat --antigravity login`（或附 `--no-browser`）时，取消返回退出码 `130`，不应当作登录成功。已登录时由 CLI 恢复和刷新。交互启动或继续会话时若确认尚未登录，会先进入上述手动授权；打印任务和重定向调用缺少登录时返回错误。专属用户目录为 `antigravity/home`，官方文件由 CLI 管理。启动时设置 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`，只使用官方凭证存储；不会自动导出或改变 Google 凭据。尚未用真实账号证实完全避开 Windows 凭据管理器，换机可能需要重新登录。切换或退出前应考虑同一 Windows 用户的其他 Google CLI 会话。菜单 6 切换账号时，若不是交互终端或无法关闭输入回显，会保留当前登录。确认切换并成功退出原账号后，取消新登录不会自动恢复原账号；菜单 7 仍可单独退出。
+
+### Google 登录单文件备份
+
+- 已登录时，在 **G → 4 → B → 1** 保存 `home/auth-google-antigravity.dat`。如文件已存在，先把旧备份移到自己受控的位置再备份，启动器不会覆盖。
+- 在同一台电脑、同一 Windows 用户的新包中，把这一个文件放到新包的 `home`，到 **G → 4 → B → 2** 还原。已有 Google 登录或本机登录状态不明时不会覆盖。其他 Windows 用户、重新安装系统、更换电脑或凭证失效时，直接按官方方式重新登录，不搬 Windows 凭据管理器。
+- 备份由 Windows DPAPI 加密，只包含此 Google CLI 使用的固定登录文件，和 Codex 的 `auth-browser.json` 分开；不包含浏览器 Cookie、偏好、历史或整个个人目录。勿上传到 GitHub、聊天、网盘共享目录。正常清理保留该文件。
+- 上次还原意外中断时，放回**同一个**备份后运行 `启动AI.bat --antigravity --antigravity-backup-restore` 完成。读取原版账号状态之前要先完成还原；不要手工删标记或覆盖原数据。旧版已发 ZIP 本身没有备份菜单；仅在已有单文件备份时，才使用这一流程。
 
 ### 更新与写入范围
 

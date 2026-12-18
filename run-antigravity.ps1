@@ -40,7 +40,7 @@ function Test-AntigravityNeedsSkillSync {
     }
 
     if ($Arguments.Count -eq 1) {
-        return ($Arguments[0] -cnotin @('--antigravity-check','--version','-v','--help','-h','login','logout'))
+        return ($Arguments[0] -cnotin @('--antigravity-check','--antigravity-backup-export','--antigravity-backup-restore','--version','-v','--help','-h','login','logout'))
     }
     if ($Arguments.Count -eq 2) {
         if ($Arguments[0] -ceq 'login') {

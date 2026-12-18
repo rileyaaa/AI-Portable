@@ -255,8 +255,11 @@ class ReleasePackageTests(unittest.TestCase):
         for before, after, error in (
             (b"contents: read", b"contents: write", "Expected reusable read-only"),
             (b"workflow_call:", b"workflow_run:", "Unexpected workflow trigger"),
-            (b"inputs.validation_scope != 'launchers'", b"inputs.validation_scope == 'launchers'",
+            (b"inputs.validation_scope == 'full'", b"inputs.validation_scope == 'launchers'",
              "Unexpected manual Windows job boundary"),
+            (b"inputs.validation_scope != 'agy-recovery'", b"inputs.validation_scope == 'agy-recovery'",
+             "Unexpected manual Windows job boundary"),
+            (b"steps.recovery-build.outputs.archive", b"steps build changed", "Unexpected private Windows recovery lane"),
             (b"github.event.repository.private", b"true", "Unexpected manual Windows job boundary"),
             (b"python -I -B -X utf8 tests/test_ai_dispatcher.py", b"Get-Content -LiteralPath .ac-trigger",
              "Retired Windows doorbell"),
@@ -297,7 +300,8 @@ class ReleasePackageTests(unittest.TestCase):
             self.assertEqual(set(wf["on"]), events, name)
             if name == "ai-windows.yml":
                 scope = wf["on"]["workflow_dispatch"]["inputs"]["validation_scope"]
-                self.assertEqual((scope["type"], scope["default"], scope["options"]), ("choice", "full", ["full", "launchers"]))
+                self.assertEqual((scope["type"], scope["default"], scope["options"]),
+                                 ("choice", "full", ["full", "launchers", "agy-recovery"]))
                 self.assertNotIn("validation_scope", wf["on"]["workflow_call"]["inputs"])
                 self.assertEqual(wf["permissions"], {"contents": "read"})
                 private = wf["jobs"]["windows"]
@@ -311,7 +315,13 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertIn("/tests/fixtures/codex-auth-startup.ps1", sparse)
                 build = next(step for step in private["steps"] if step.get("id") == "build")
                 self.assertEqual(build["env"]["OWNER_RELEASE_REVISION"], "${{ inputs.owner_release_revision || 'r1' }}")
-                self.assertIn("inputs.validation_scope != 'launchers'", private["if"])
+                self.assertIn("inputs.validation_scope == 'full'", private["if"])
+                recovery = wf["jobs"]["windows-agy-recovery"]
+                self.assertNotIn("write", str(recovery.get("permissions", {})))
+                self.assertIn("inputs.validation_scope == 'agy-recovery'", recovery["if"])
+                self.assertIn("github.event.repository.private == true", recovery["if"])
+                self.assertIn("github.actor_id == '122988789'", recovery["if"])
+                self.assertNotIn("upload-artifact", str(recovery["steps"]))
                 self.assertIn("inputs.validation_scope == 'launchers'", public["if"])
                 self.assertIn("github.event_name == 'workflow_dispatch'", public["if"])
                 self.assertNotIn(".ac-trigger", path.read_text(encoding="utf-8"))

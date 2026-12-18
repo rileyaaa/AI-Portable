@@ -1,0 +1,156 @@
+"""No account/network. Synthetic native files; optional real Windows DPAPI."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+B = runpy.run_path(str(ROOT / "tool/antigravity/backup.py"))
+Backup, Error = B["AccountBackup"], B["BackupError"]
+PROFILE, BOX, PENDING = (B[n] for n in ("PROFILE", "BOX", "PENDING"))
+SLOTS = B["SLOTS"]
+DEMOS = {SLOTS[0]: b"inert Google fixture - no account", SLOTS[1]: b"second inert native slot"}
+
+
+def synthetic(data, export):
+    if export:
+        return b"INERT-TEST:" + bytes(c ^ 147 for c in data)
+    if not data.startswith(b"INERT-TEST:"):
+        raise Error("wrong synthetic fixture")
+    return bytes(c ^ 147 for c in data[11:])
+
+
+def forbidden():
+    raise AssertionError("must not call official status while continuing a transaction")
+
+
+class AccountBackupTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="agy-account-backup-")
+        self.addCleanup(directory.cleanup)
+        self.temp = Path(directory.name)
+        self.src = self.tree("旧包")
+        self.dst = self.tree("新包")
+        self.source = Backup(self.src, protect=synthetic)
+        self.receiver = Backup(self.dst, protect=synthetic)
+        for name, raw in DEMOS.items():
+            (self.src / PROFILE / name).write_bytes(raw)
+
+    def tree(self, name):
+        root = self.temp / name
+        (root / PROFILE / "antigravity-cli").mkdir(parents=True)
+        (root / "home").mkdir()
+        (root / "tool").mkdir()
+        shutil.copyfile(ROOT / "tool/portable-reset.py", root / "tool/portable-reset.py")
+        return root
+
+    def carry(self, version="1.5.29"):
+        self.source.export(version, lambda: 0)
+        value = (self.src / BOX).read_bytes()
+        (self.dst / BOX).write_bytes(value)
+        return value
+
+    def test_one_file_transfers_both_supported_versions_without_other_state(self):
+        (self.src / PROFILE / "antigravity-cli/settings.json").write_bytes(b"other settings")
+        for version in sorted(B["VERSIONS"]):
+            with self.subTest(version=version):
+                raw = self.carry(version)
+                self.assertTrue(raw.startswith(B["MAGIC"]))
+                self.assertNotIn(b"inert Google", raw)
+                self.receiver.restore("1.6.0", lambda: 1)
+                self.assertFalse((self.dst / PENDING).exists())
+                self.assertFalse((self.dst / PROFILE / "antigravity-cli/settings.json").exists())
+                self.assertEqual((self.dst / BOX).read_bytes(), raw)
+                for slot, content in DEMOS.items():
+                    self.assertEqual((self.dst / PROFILE / slot).read_bytes(), content)
+                    (self.dst / PROFILE / slot).unlink()
+                (self.src / BOX).unlink()
+                (self.dst / BOX).unlink()
+
+    def test_export_never_overwrites_and_refuses_unknown_login(self):
+        with self.assertRaises(Error):
+            self.source.export("1.6.0", lambda: 2)
+        original = self.carry()
+        with self.assertRaises(Error):
+            self.source.export("1.6.0", lambda: 0)
+        self.assertEqual((self.src / BOX).read_bytes(), original)
+        self.assertEqual((self.src / PROFILE / SLOTS[0]).read_bytes(), DEMOS[SLOTS[0]])
+
+    def test_refuse_existing_keyring_login_or_any_local_native_slot(self):
+        self.carry()
+        with self.assertRaises(Error):
+            self.receiver.restore("1.6.0", lambda: 0)
+        self.assertFalse((self.dst / PROFILE / SLOTS[0]).exists())
+        for value in (b"", b"existing isolated account sample"):
+            fixture = self.dst / PROFILE / SLOTS[0]
+            fixture.write_bytes(value)
+            with self.assertRaises(Error):
+                self.receiver.restore("1.6.0", forbidden)
+            self.assertEqual(fixture.read_bytes(), value)
+        self.assertFalse((self.dst / PENDING).exists())
+
+    def test_missing_corrupt_wrong_schema_or_other_user_does_not_install(self):
+        with self.assertRaises(Error):
+            self.receiver.restore("1.6.0", forbidden)
+        for value in (b"not the format",
+                      B["MAGIC"] + synthetic(b'{"format":2}', True),
+                      B["MAGIC"] + synthetic(b'{"format":1,"core":"1.0.0","slots":{"bad":"NA=="}}', True)):
+            (self.dst / BOX).write_bytes(value)
+            with self.assertRaises(Error):
+                self.receiver.restore("1.6.0", forbidden)
+        with self.assertRaises(Error):
+            self.receiver.restore("unknown", forbidden)
+        (self.src / BOX).unlink(missing_ok=True)
+        self.carry()
+        new_account = Backup(self.dst, protect=lambda *_: (_ for _ in ()).throw(Error("different protector")))
+        with self.assertRaises(Error):
+            new_account.restore("1.6.0", forbidden)
+        self.assertFalse((self.dst / PROFILE / SLOTS[0]).exists())
+
+    def test_resume_a_crash_only_with_original_box_and_exact_slots(self):
+        raw = self.carry()
+        self.receiver.create(self.dst / PENDING, hashlib.sha256(raw).hexdigest().encode("ascii"))
+        self.receiver.create(self.dst / PROFILE / SLOTS[0], DEMOS[SLOTS[0]])
+        (self.dst / BOX).write_bytes(raw + b"x")
+        with self.assertRaises(Error):
+            self.receiver.restore("1.6.0", forbidden)
+        self.assertTrue((self.dst / PENDING).exists())
+        self.assertFalse((self.dst / PROFILE / SLOTS[1]).exists())
+        (self.dst / BOX).write_bytes(raw)
+        self.receiver.restore("1.6.0", forbidden)
+        self.assertFalse((self.dst / PENDING).exists())
+        self.assertEqual((self.dst / PROFILE / SLOTS[1]).read_bytes(), DEMOS[SLOTS[1]])
+
+    def test_install_failure_removes_only_this_transaction_writes(self):
+        data = self.carry()
+        create = self.receiver.create
+        def failing(dest, payload):
+            if dest == self.dst / PROFILE / SLOTS[1]:
+                raise OSError("synthetic access error")
+            return create(dest, payload)
+        with patch.object(self.receiver, "create", side_effect=failing), self.assertRaises(OSError):
+            self.receiver.restore("1.6.0", lambda: 1)
+        self.assertEqual((self.dst / BOX).read_bytes(), data)
+        self.assertFalse((self.dst / PROFILE / SLOTS[0]).exists())
+        self.assertFalse((self.dst / PENDING).exists())
+
+    @unittest.skipUnless(os.name == "nt", "actual Windows DPAPI / NTFS")
+    def test_real_windows_dpapi_roundtrip_private_slot_on_same_user(self):
+        source, dest = Backup(self.src), Backup(self.dst)
+        source.export("1.5.29", lambda: 0)
+        raw = (self.src / BOX).read_bytes()
+        self.assertNotIn(DEMOS[SLOTS[0]], raw)
+        (self.dst / BOX).write_bytes(raw)
+        dest.restore("1.6.0", lambda: 1)
+        self.assertEqual((self.dst / PROFILE / SLOTS[0]).read_bytes(), DEMOS[SLOTS[0]])
+        self.assertFalse((self.dst / PENDING).exists())
+        print("WINDOWS_GOOGLE_DPAPI_ROUNDTRIP=PASS (synthetic native slot, same account, no Google login)")
+
+
+if __name__ == "__main__":
+    unittest.main()

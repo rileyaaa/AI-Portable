@@ -22,13 +22,14 @@ on:
           - r1
           - r2
       validation_scope:
-        description: "驗證範圍：full 整包，launchers 只跑啟動器"
+        description: "驗證範圍：full 整包，launchers 只跑啟動器，agy-recovery Google 登入備份／隔離／清理"
         type: choice
         required: true
         default: full
         options:
           - full
           - launchers
+          - agy-recovery
 permissions:
   contents: read
 jobs:
@@ -38,7 +39,7 @@ jobs:
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
-      inputs.validation_scope != 'launchers'
+      (github.event_name == 'workflow_call' || inputs.validation_scope == 'full')
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     runs-on: windows-2022
@@ -236,6 +237,7 @@ jobs:
       github.repository_id == '1426337408' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
+      inputs.validation_scope != 'agy-recovery' &&
       (toJSON(github.event.repository.private) == 'false' || inputs.validation_scope == 'launchers')
     runs-on: windows-2022
     timeout-minutes: 12
@@ -341,3 +343,58 @@ jobs:
           if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }
           python -I -B -X utf8 ci/ai-windows/public-launchers.py --work-reset-link-diagnostics
           if ($LASTEXITCODE) { throw 'Interactive cleanup link diagnostics' }
+
+  windows-agy-recovery:
+    if: >-
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.event.repository.private == true &&
+      github.repository_owner_id == '122988789' &&
+      github.actor_id == '122988789' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.validation_scope == 'agy-recovery' &&
+      inputs.owner_release_revision == 'r2'
+    runs-on: windows-2022
+    timeout-minutes: 24
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - name: Verify exact LFS inputs and build the owner's ZIP locally only
+        id: recovery-build
+        run: |
+          git lfs fsck --pointers HEAD
+          if ($LASTEXITCODE) { throw 'LFS pointers' }
+          git lfs fsck --objects HEAD
+          if ($LASTEXITCODE) { throw 'LFS objects' }
+          $p = python -I -B -X utf8 tool/package-release.py --ai-development --version r2 --owner-only | ConvertFrom-Json
+          if ($LASTEXITCODE -or $p.source_commit -cne $env:GITHUB_SHA -or $p.file_count -ne 8726) { throw 'Candidate identity mismatch' }
+          "archive=$($p.archive)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Compare real Windows BAT paths against the already-published RC (no upload)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ steps.recovery-build.outputs.archive }}
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'ais-asset-0.179.0.zip'
+          try {
+            gh release download v0.179.0-portable.2-rc.1 --repo $env:GITHUB_REPOSITORY --pattern AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip --output $old
+            if ($LASTEXITCODE) { throw 'Cannot read the original private RC asset' }
+            Remove-Item Env:GH_TOKEN
+            python -I -B -X utf8 ci/ai-windows/google-account-recovery.py $old $env:CANDIDATE
+            if ($LASTEXITCODE) { throw 'Recovery Windows BAT comparison failed' }
+          } finally {
+            Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue
+          }
+      - name: Native Windows DPAPI (synthetic login files only) and focused regressions
+        run: |
+          foreach ($test in 'test_google_account_backup','test_portable_reset','test_antigravity_menu') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py" -v
+            if ($LASTEXITCODE) { throw $test }
+          }

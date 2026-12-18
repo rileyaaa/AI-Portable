@@ -213,6 +213,7 @@ function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
 foreach ($relative in @(
     'home\auth.json','home\auth-account-json.json','home\auth-browser.json','home\mode',
     'home\auth-transition.block','home\logout-account_json.block','home\logout-browser.block',
+    'home\auth-google-antigravity.dat',
     'env.local.ps1','home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token-unified',
@@ -243,6 +244,20 @@ foreach ($relative in @('home\.env','tool\node\install_tools.bat')) {
     $PackageWarnings = $true
     Write-Output ('PACKAGE_STATE_INVALID=' + $relative.Replace('\','/'))
     Write-Host "  警告：Codex 启动时要求此路径不存在，请检查：$relative" -ForegroundColor Yellow
+}
+
+# A pending local restore is a known incomplete login transaction. Never
+# open the backup, marker or native slots to diagnose it.
+$googlePending = 'home\.agy-google-restore.pending'
+try {
+    $googleRestoreUnfinished = $null -ne (Get-CheckedPackageFile -Relative $googlePending -Optional)
+} catch {
+    $googleRestoreUnfinished = $true
+}
+if ($googleRestoreUnfinished) {
+    $PackageWarnings = $true
+    Write-Output ('PACKAGE_STATE_INVALID=' + $googlePending.Replace('\','/'))
+    Write-Host '  Google 登录还原尚未完成；已保留备份与账号文件。' -ForegroundColor Yellow
 }
 
 Write-Host '离线核心校验（不启动 AI）：' -ForegroundColor Green

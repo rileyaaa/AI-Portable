@@ -3,6 +3,9 @@ env.local.ps1
 # Runtime credentials and generated state
 home/auth*.json
 home/auth*.json.*
+/home/auth-google-antigravity.dat
+/home/.agy-google-restore.pending
+/home/.agy-google-write-*
 home/mode
 
 # Imported account credentials and generated reports

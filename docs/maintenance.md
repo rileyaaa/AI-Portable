@@ -7,7 +7,7 @@
 | 项目 | 何时使用 |
 |---|---|
 | [1. 打包並發佈 AI Portable 私有測試版](../.github/workflows/owner-preview.yml) | 发版专用。仅私有仓库、唯一所有者手动输入本次精确 Tag 并确认授权。只从已验的固定源 SHA 重建，逐一比对 ZIP、文件清单与 Windows 收据；不会重用旧版或其他工作流的附件。当前固定 Tag 已发布，不能重跑来覆盖旧资产；下一版需要先核定新来源、新收据及新 Tag。普通检查用第 2 项。 |
-| [2. 驗證 Windows 便攜包與瀏覽器相容性](../.github/workflows/ai-windows.yml) | 核对当前源码的完整包选 `full` 并指定 `r1`／`r2` 打包规格；这不是选择 GitHub Release 已存的 ZIP。只改启动入口选 `launchers`，只检出源码及测试夹具，验证菜单与启动边界，不打包、不发布。 |
+| [2. 驗證 Windows 便攜包與瀏覽器相容性](../.github/workflows/ai-windows.yml) | 核对当前源码的完整包选 `full` 并指定 `r1`／`r2` 打包规格；这不是选择 GitHub Release 已存的 ZIP。只改启动入口选 `launchers`，只检出源码及测试夹具，验证菜单与启动边界，不打包、不发布。`agy-recovery` 和 `r2` 一起选，在私仓由所有者手动完成 Google 登录备份、隔离及清理复验；本地打包但不上传或发布。 |
 | [3. 匯入指定版本的 Google Antigravity](../.github/workflows/import-antigravity.yml) | 按官方版本及固定摘要更新 LFS 内的 Google CLI；必须在私仓由拥有授权的所有者手动确认。 |
 | [4. 更新 Cherry 模型資料庫到查詢 BAT](../.github/workflows/update-cherry-models.yml) | 仅更新 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 内的模型目录与别名；不发版。 |
 
