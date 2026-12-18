@@ -1,4 +1,4 @@
-name: "AI Portable 環境修補定向複驗（私庫、不發版）"
+name: "AI Portable 原生設定實效（私庫、不發版）"
 on:
   push:
     branches: [main]
@@ -30,16 +30,15 @@ jobs:
           sparse-checkout: |
             .ac-trigger
             ci/ai-windows/temporary-env-audit.py
-            ci/ai-windows/temporary-env-child.ps1
-            ci/ai-windows/temporary-env-native-tool.py
-            ci/ai-windows/temporary-env-ipv6.py
+            ci/ai-windows/temporary-env-native-config.py
+            ci/ai-windows/temporary-env-login-controls.ps1
           sparse-checkout-cone-mode: false
       - name: Private-only provenance and exact marker
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-fixtures-v4') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-effects-v5') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -53,29 +52,13 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-audit.py package
           if ($LASTEXITCODE) { throw 'Unverified package' }
-      - name: Real bundled Node child receives the exact browser environment in each proxy mode
+      - name: All listed standalone inherited removals and credential throttle selection
         if: always() && steps.package.outcome == 'success'
         run: |
-          powershell -NoProfile -NonInteractive -File ../control/ci/ai-windows/temporary-env-child.ps1 -Package "$env:AI_ROOT"
-          if ($LASTEXITCODE) { throw 'Child receipt mismatch' }
-      - name: Real Node compile cache and Tesseract data-path effects
+          powershell -NoProfile -NonInteractive -File ../control/ci/ai-windows/temporary-env-login-controls.ps1 -Package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Standalone inherited variables or throttle contract differs' }
+      - name: Native Codex applies configured paths, headers, model and explicit blank values
         if: always() && steps.package.outcome == 'success'
         run: |
-          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-native-tool.py
-          if ($LASTEXITCODE) { throw 'Native bundled environment behavior not established' }
-      - name: Verify the three migrated fixtures and ordinary Codex endpoint policy
-        if: always() && steps.package.outcome == 'success'
-        run: |
-          $failed = @()
-          foreach ($t in 'test_bootstrap_paths','test_portable_config') {
-            powershell -NoProfile -NonInteractive -File "tests/$t.ps1"
-            if ($LASTEXITCODE) { $failed += $t } else { Write-Host "ENV_AUDIT_TEST_PASS $t" }
-          }
-          powershell -NoProfile -NonInteractive -File tests/test_automation_paths.ps1 -VerifiedDisposablePackage "$env:AI_ROOT"
-          if ($LASTEXITCODE) { $failed += 'test_automation_paths' } else { Write-Host 'ENV_AUDIT_TEST_PASS test_automation_paths' }
-          if ($failed.Count) { throw ('Environment audit failed: ' + ($failed -join ', ')) }
-      - name: Real immutable Codex over system IPv6 loopback only
-        if: always() && steps.package.outcome == 'success'
-        run: |
-          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-ipv6.py
-          if ($LASTEXITCODE) { throw 'Native IPv6-only contract not established' }
+          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-native-config.py
+          if ($LASTEXITCODE) { throw 'Real native configuration effect not established' }
