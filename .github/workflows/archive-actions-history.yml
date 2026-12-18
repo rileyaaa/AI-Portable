@@ -1,0 +1,79 @@
+name: "6. 歸檔已審核的 Actions 試跑"
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview 只列名單；delete 只删 docs/actions-history.md 的 12 項"
+        required: true
+        type: choice
+        options:
+          - preview
+          - delete
+        default: preview
+      confirm_delete:
+        description: "我確認刪除這份固定清單內仍存在的試跑；不影響發版或驗收"
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: owner-preview-v0.179.0-portable.2-rc.1
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' && github.repository_owner_id == '122988789' &&
+      github.event.repository.private == true && github.ref == 'refs/heads/main' &&
+      github.actor_id == '122988789' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      plan: ${{ steps.scope.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: false
+          sparse-checkout: .github/maintenance/archive-action-runs.py
+          sparse-checkout-cone-mode: false
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B -X utf8 .github/maintenance/archive-action-runs.py preview
+
+  delete:
+    if: >-
+      needs.preview.result == 'success' && inputs.mode == 'delete' && inputs.confirm_delete == true &&
+      github.event_name == 'workflow_dispatch' && github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' && github.repository_owner_id == '122988789' &&
+      github.event.repository.private == true && github.ref == 'refs/heads/main' &&
+      github.actor_id == '122988789' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: false
+          sparse-checkout: .github/maintenance/archive-action-runs.py
+          sparse-checkout-cone-mode: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_MODE: ${{ inputs.mode }}
+          OWNER_CONFIRM: ${{ inputs.confirm_delete }}
+          OWNER_PLAN: ${{ needs.preview.outputs.plan }}
+        run: python3 -I -B -X utf8 .github/maintenance/archive-action-runs.py delete

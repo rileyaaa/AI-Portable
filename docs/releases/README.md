@@ -4,15 +4,27 @@
 
 ## 0.179.0 r2 RC1
 
-2026-12-18 发布的私有 Windows x64 测试版，内置 Codex **0.179.0**、Google Antigravity CLI **1.6.0**。[发布与下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.179.0-portable.2-rc.1) · [Windows 发版及读回复核](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) · [环境核验](../environment-audit.md) · [发版模板](v0.179.0-portable.2-rc.1.md)
+2026-12-18 发布并在同一 Tag 更新的私有 Windows x64 测试版，内置 Codex **0.179.0**、Google Antigravity CLI **1.6.0**。[发布与下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.179.0-portable.2-rc.1) · [Windows 只读预检](https://github.com/rileyaaa/AI-Portable/actions/runs/50259553416) · [换包与三件回读](https://github.com/rileyaaa/AI-Portable/actions/runs/50260520112) · [环境核验](../environment-audit.md)
 
-| 正式资产 | 字节 | SHA-256 |
-|---|---:|---|
-| `AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip` | 634,478,602 | `91638db1c13e467a47eaca00b97585907438fe87ba37491a55e2a9b5ee5b8f3f` |
-| `release-manifest.json` | 1,602,086 | `08372a6e5a1d928c99e05c43c14a2c2b231efd0916b79fceaa6f48a1c3862964` |
-| `SHA256SUMS` | 207 | `3a4e29086809dfb01edfc61cc95157fa88bf00b737412648c20465abb72569ee` |
+当前下载为下列三件标准名称资产，**不要混用 `.previous-91638db1`**。使用 `Get-FileHash -Algorithm SHA256` 与本次 `SHA256SUMS` 核对。GitHub 自动生成的源码 ZIP 不是便携发行包。
 
-打包产品固定在 [5072c018](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec)，Tag 指向 [ef5c9a4a](https://github.com/rileyaaa/AI-Portable/commit/ef5c9a4ac61e630b03c69add299993efc2192e55)。独立于旧 R1／R2，不替换旧资产。发布流程以 RC 创建且未指定 Latest；后续标记以 GitHub 发布页为准。Google 真人授权后的第二次按 `2`，以及放大后在聊天框输入文字或斜线是否仍有重影，均未验证。
+| 当前标准文件 | 资产 ID | 字节 | SHA-256 |
+|---|---:|---:|---|
+| `AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip` | 900232425 | 634,485,980 | `4dc970e0c1aab24517e45676b8265365e60ca9f724ce633391ccede32e14491a` |
+| `release-manifest.json` | 900234596 | 1,602,234 | `cb1d476138e8c703739db50355db0799f0ad5cfe8cabaeb2118adfe0f530466e` |
+| `SHA256SUMS` | 900234813 | 207 | `68a7d2b520caa177b8191cb884f788d7fc451070f9b1ea18d196b5c237099c29` |
+
+更换后的产品来源为 [`bdd2b0e6`](https://github.com/rileyaaa/AI-Portable/commit/bdd2b0e685f4caac5d25f821d8877d13ba0641de)，完整文件 **8,726**，实际文件映射 SHA-256 `404dc2664e2df811b7fb160cb43c400c2e49d9246cd91d0e7c33b91d968cbd72`；清洁包库存规则 pin 和实际文件映射是不同摘要。Release ID `487513976` 与原 [Tag 提交 `ef5c9a4a`](https://github.com/rileyaaa/AI-Portable/commit/ef5c9a4ac61e630b03c69add299993efc2192e55) 不变。Tag 对应历史确认入口，实际包源以当前清单的 `source_commit` 为准。
+
+原发版 [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 以 [`5072c018`](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec) 打包 8,725 文件，[当时的发版模板](v0.179.0-portable.2-rc.1.md) 留存作历史。原三件按同 ID 和原内容保留，只改成以下备份名。需要恢复时参见[第 5 项的 owner-only 手动回退](../maintenance.md#同-tag-换包与回退)。
+
+| 原版回退文件 | 原资产 ID | 字节 | SHA-256 |
+|---|---:|---:|---|
+| `AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip.previous-91638db1` | 899838702 | 634,478,602 | `91638db1c13e467a47eaca00b97585907438fe87ba37491a55e2a9b5ee5b8f3f` |
+| `release-manifest.json.previous-91638db1` | 899842105 | 1,602,086 | `08372a6e5a1d928c99e05c43c14a2c2b231efd0916b79fceaa6f48a1c3862964` |
+| `SHA256SUMS.previous-91638db1` | 899842264 | 207 | `3a4e29086809dfb01edfc61cc95157fa88bf00b737412648c20465abb72569ee` |
+
+独立的 0.177.3 R1／旧 R2 未变动。现行 ZIP 新增 Google 的同机同 Windows 用户单文件备份。真 Windows 已验证在删除拋弃式来源目录后还原仅携带的一份加密文件，以及不覆盖已有登录（合成登录样本）。真人 Google 登录后的续用、跨机器／跨账号迁移，以及聊天输入或斜线重影仍未验证。
 
 ## 较早版本
 

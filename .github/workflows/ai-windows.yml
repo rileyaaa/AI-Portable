@@ -80,7 +80,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_owner_package','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_owner_package','test_owner_refresh','test_archive_action_runs','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }

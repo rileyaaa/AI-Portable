@@ -233,6 +233,8 @@ class ReleasePackageTests(unittest.TestCase):
         maintenance = directory.parent / "maintenance"
         maintenance.mkdir(exist_ok=True)
         controllers = {"owner-preview": "owner-preview.py",
+                       "owner-refresh": "owner-refresh.py",
+                       "archive-actions-history": "archive-action-runs.py",
                        "update-cherry-models": "update-cherry-models.mjs"}
         for script in controllers.values():
             (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
@@ -290,7 +292,8 @@ class ReleasePackageTests(unittest.TestCase):
 
     def test_manual_entry_points_and_bound_release_receipt(self):
         import yaml
-        manual = {"owner-preview.yml", "import-antigravity.yml", "update-cherry-models.yml"}
+        manual = {"owner-preview.yml", "owner-refresh.yml", "import-antigravity.yml",
+                  "update-cherry-models.yml", "archive-actions-history.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
         self.assertEqual(set(paths), manual | {"ai-windows.yml"})
         callers = []
@@ -351,6 +354,18 @@ class ReleasePackageTests(unittest.TestCase):
         build = next(i for i, step in enumerate(steps) if step.get("id") == "build")
         self.assertIn("owner-preview.py prepare", steps[build]["run"])
         self.assertIn("owner-preview.py publish", steps[build + 1]["run"])
+        refresh = yaml.load(paths["owner-refresh.yml"].read_bytes(), Loader=yaml.BaseLoader)
+        self.assertEqual(refresh["jobs"]["preflight"]["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(refresh["jobs"]["replace"]["needs"], "preflight")
+        self.assertIn("inputs.mode == 'rollback'", refresh["jobs"]["rollback"]["if"])
+        archive = yaml.load(paths["archive-actions-history.yml"].read_bytes(), Loader=yaml.BaseLoader)
+        archive_inputs = archive["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(archive_inputs["mode"]["default"], "preview")
+        self.assertEqual(archive_inputs["confirm_delete"]["default"], "false")
+        self.assertEqual(archive["jobs"]["preview"]["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(archive["jobs"]["delete"]["permissions"], {"contents": "read", "actions": "write"})
+        self.assertEqual(archive["jobs"]["delete"]["needs"], "preview")
+        self.assertIn("inputs.confirm_delete == true", archive["jobs"]["delete"]["if"])
         self.assertEqual(steps[build + 1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
         self.assertEqual(steps[build + 1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
         for retired in (".github/maintenance/refresh-rc1.py", ".github/scripts/release-draft.ps1",

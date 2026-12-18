@@ -44,6 +44,24 @@ SEPARATOR = "\n\n## 原始發佈存檔\n\n"
 CONTROL_ONLY = {
     ".github/maintenance/owner-refresh.py", ".github/workflows/owner-refresh.yml",
     "tests/test_owner_refresh.py", "tests/test_google_backup_original_gone.py", "docs/development.md",
+    "README.md",
+    "docs/releases/README.md",
+    "docs/maintenance.md",
+    "docs/usage.md",
+    "docs/actions-history.md",
+    ".github/maintenance/02-compatibility.py",
+    ".github/maintenance/archive-action-runs.py",
+    ".github/workflows/archive-actions-history.yml",
+    ".github/workflows/ai-windows.yml",
+    "tests/test_archive_action_runs.py",
+    "tests/test_release_package.py",
+}
+RETIRED_CONTROLS = {
+    "ci/ai-windows/codex-startup-binary-choice-candidate.py",
+    "ci/ai-windows/google-native-auth-failure-handoff-candidate.py",
+    "ci/ai-windows/google-native-auth-repeat-enter-candidate.py",
+    "ci/ai-windows/google-native-provider-preference-candidate.py",
+    "ci/ai-windows/google-windows-alternate-handoff-candidate.py",
 }
 
 
@@ -148,8 +166,10 @@ def verify_context(read_only=False):
         guard(sha)
     diff = request(f"/compare/{SOURCE}...{sha}")
     require(diff["merge_base_commit"]["sha"] == SOURCE and diff["behind_by"] == 0 and diff["status"] == "ahead"
-            and diff.get("files") and all(f["filename"] in CONTROL_ONLY and f["status"] in ("added", "modified")
-                                         for f in diff["files"]), "Unreviewed changes since accepted product")
+            and diff.get("files") and all(
+                (f["filename"] in CONTROL_ONLY and f["status"] in ("added", "modified"))
+                or (f["filename"] in RETIRED_CONTROLS and f["status"] == "removed")
+                for f in diff["files"]), "Unreviewed changes since accepted product")
     return sha
 
 

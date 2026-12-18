@@ -1,14 +1,21 @@
 # 开发与维护记录
 
-## 2026-12-18：Google 登录备份与清理候选（未发布）
+## 2026-12-18：Google 登录备份与清理修正版（已在同 Tag 换包）
 
 - 已发 Windows RC 会对 `antigravity/home/.gemini/antigravity-cli/cli.log` 的硬链接在清理清单阶段停止。候选只处理当前包内同一份日期日志的两个普通 NTFS 文件名：两边文件身份相同，链接数确为 2，名称和目录匹配，且并非包文件／保留文件；不读取日志内容。仍需最后输入 `RESET`，其他链接保持拦截。
 - 官方短命子命令也生效包内会话日志设置。Google 登录备份为当前 Windows 使用者 DPAPI 加密的 `home/auth-google-antigravity.dat`，读取／还原只限包内原生固定文件。还原异常保留恢复记录；有真实登录或无法判断时不覆盖。隔离入口只检查备份路径与未完成标志，不打开凭据。
 - Linux 的合成数据结果：28 项清理、115 项 Google 菜单、6 项单文件备份、19 项离线打包兼容与手动检查通过。
 - [真 Windows 只读验收 #50251555883](https://github.com/rileyaaa/AI-Portable/actions/runs/50251555883)：所有者手动在 `main / r2 / agy-recovery` 运行，只执行私仓定向任务。两核心 LFS 校验、8,726 个候选成员和包内恢复清单通过（库存摘要 `9988bb1dafba73a432a9567d9612b625cf662800ba8ded29bf0a4ce9426a9992`），旧正式 ZIP 先按原 SHA-256 验证；没有上传包、附件或凭证，也没有发布。
 - **通过**：同一份受控 NTFS 日期日志的两个文件名，旧正式包真实 `清理缓存.bat` 的 Y/N/N 停在清单；候选取消后不变，输入 `RESET` 后清掉 work、tmp 和两份日志名称，插件、技能、PS1、两家凭证样本及单文件备份不变。真实 `检查隔离.bat -PackageOnly` 的 Unicode 搬移包报告 OK，备份路径类型错误或存在未完成标记报告 WARN，不读宿主；真实 `启动AI.bat` 拒绝未登录匯出、缺档／坏档还原，并阻止在未完成还原时访问原生账号。真正 Windows DPAPI 用同一用户两个独立便携目录完成合成登录文件往返，备份与还原文件均仅授权该用户和 SYSTEM，备份 7/7、清理 28/28、Google 菜单 115/115。
-- **未验证**：旧、新两份官方 agy 1.6.0 在未登录状态下各重新检查账号两次，且读取本机历史通过，都没有自然生成 `cli.log`。已证明用户报告的硬链接形态可以清理，不等于已在真人登录后找到该文件形成的精确步骤。仍须用真实账号确认旧凭证还原后的登入续用及放大后聊天重影；跨机或不同 Windows 用户不在此功能支持范围。新旧 Releases 均未修改。
+- **未验证**：旧、新两份官方 agy 1.6.0 在未登录状态下各重新检查账号两次，且读取本机历史通过，都没有自然生成 `cli.log`。已证明用户报告的硬链接形态可以清理，不等于已在真人登录后找到该文件形成的精确步骤。仍须用真实账号确认旧凭证还原后的登入续用及放大后聊天重影；跨机或不同 Windows 用户不在此功能支持范围。此处记录的是只读验收，当时没有修改 Releases。
 
+
+## 2026-12-18：同 Tag 换包与最终归档
+
+- [#50259553416](https://github.com/rileyaaa/AI-Portable/actions/runs/50259553416) 在真 Windows 删除拋弃式原目录后，只携带一份 DPAPI 加密文件；同帐号的合成槽可还原，现有登入不覆盖。完整重新构建 **8,726** 个文件，ZIP 和两份校验文件一致，只读预检不上传资产。
+- [#50260520112](https://github.com/rileyaaa/AI-Portable/actions/runs/50260520112) 由所有者手动运行，第 5 项又一次预检并独立重建，同一 ZIP SHA-256 `4dc970e0c1aab24517e45676b8265365e60ca9f724ce633391ccede32e14491a`；三份新资产上传后逐件回读。同一 Release `487513976`、Tag `ef5c9a4a` 不变；新包来源 `bdd2b0e6`，旧三件保留原 ID、长度和摘要。完整资产表及可回退路径见 [版本记录](releases/README.md#01790-r2-rc1)。0.177.3 的 R1 与旧 R2 保持原样。
+- 仅移除五个固定历史差异的一次性 `*-candidate.py`；原生验证脚本、功能回归、打包输入与发布证据不动。根目录仍只有简短项目 README，包内模板和第三方文档留在必要路径。不重新做已验的包装，也不新增自动触发。
+- [Actions 保留及固定清理清单](actions-history.md)：全量检查 **333** 条及 **7** 个有效附件，只有 12 条已经结束、无工件、后续证据完整覆盖的试跑可删。状态以每项实际读回为准；不把待删写成已删。
 
 ## 2026-12-18：0.179.0 私有 RC1 发布后归档
 
@@ -17,17 +24,7 @@
 - 移除只用于早期 R1 原地换包和已撤销旧发布入口的脚本／配套测试。四个现有 Actions 继续只手动；Windows 工作流的 `workflow_call` 不能自行触发。普通打包、启动、开发工具和可重复使用的验证脚本均保留。
 - 此前的清理任务 [#50202907724](https://github.com/rileyaaa/AI-Portable/actions/runs/50202907724) 已记载旧 R1 定向核验 `49451487942` 被删除；现在 API 也确认已不存在，可从 [R1 版本说明](releases/v0.177.3-portable.1-rc.1.md) 及原发布资产查核现有证据。本轮未恢复批量删除。
 
-### 已确认可逐条清理的试跑
-
-这五条已结束、无附件，且不属于发布、正式校验、双核心入库或独有故障证据。后继运行、发布资产及其校验须保留；是否确实删除，以 GitHub 当时状态为准。
-
-| 可清理运行 | 原因 | 应保留的后续证据 |
-|---|---|---|
-| [50223886385](https://github.com/rileyaaa/AI-Portable/actions/runs/50223886385) | 临时子程序环境收据夹具不匹配，没有独立成果 | [#50224719909](https://github.com/rileyaaa/AI-Portable/actions/runs/50224719909) 的真实 BAT／Python、[#50225822307](https://github.com/rileyaaa/AI-Portable/actions/runs/50225822307) 的浏览器及 [#50226620229](https://github.com/rileyaaa/AI-Portable/actions/runs/50226620229) 的原版环境实效 |
-| [49951880283](https://github.com/rileyaaa/AI-Portable/actions/runs/49951880283) | 浅检出时测试脚本找不到 `HEAD^`，未开始包体验收 | [#49952017710](https://github.com/rileyaaa/AI-Portable/actions/runs/49952017710) 在相同产品树完成 Windows 实际 BAT 与文件核验 |
-| [49948470831](https://github.com/rileyaaa/AI-Portable/actions/runs/49948470831) | Windows 终端观察夹具漏检出脚本，在观测前停止 | [#49948659817](https://github.com/rileyaaa/AI-Portable/actions/runs/49948659817)、[#49949089563](https://github.com/rileyaaa/AI-Portable/actions/runs/49949089563) 完成实际保护输入与取消交接 |
-| [49939749720](https://github.com/rileyaaa/AI-Portable/actions/runs/49939749720) | 夹具误依赖验证副本不随包发出的旧模式文件，未执行验证 | [#49939849250](https://github.com/rileyaaa/AI-Portable/actions/runs/49939849250) 用真正随包的 Codex 入口重验 |
-| [49920388142](https://github.com/rileyaaa/AI-Portable/actions/runs/49920388142) | 无法辨识原生菜单焦点，未取得输入重绘观察 | [#49920577301](https://github.com/rileyaaa/AI-Portable/actions/runs/49920577301) 已确认焦点并观察授权前编辑；不等于真人聊天重影通过 |
+早期逐条试跑表已合并到[最终归档的固定清理名单](actions-history.md)，包括新的等效复验和前置失败说明。
 
 ## 2026-12-18：Windows 临时定稿验收（不发布）
 
