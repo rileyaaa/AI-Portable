@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -141,15 +143,51 @@ class AccountBackupTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "actual Windows DPAPI / NTFS")
     def test_real_windows_dpapi_roundtrip_private_slot_on_same_user(self):
-        source, dest = Backup(self.src), Backup(self.dst)
-        source.export("1.5.29", lambda: 0)
+        code = """
+import runpy, sys
+from pathlib import Path
+from os import environ
+helper, package, operation = sys.argv[1:]
+data = runpy.run_path(helper)
+caller = data['AccountBackup'](Path(package))
+assert Path(environ['USERPROFILE']) == Path(package) / 'antigravity/home'
+if operation == 'export':
+    caller.export('1.5.29', lambda: 0)
+else:
+    caller.restore('1.6.0', lambda: 1)
+"""
+        def run_in_portable_home(package, operation):
+            private = package / "antigravity"
+            local = dict(os.environ)
+            for key, relative in {"HOME": "home", "USERPROFILE": "home", "APPDATA": "appdata/roaming",
+                                  "LOCALAPPDATA": "appdata/local", "PROGRAMDATA": "appdata/program",
+                                  "GEMINI_HOME": "home/.gemini", "TEMP": "tmp/session", "TMP": "tmp/session"}.items():
+                chosen = private / relative
+                chosen.mkdir(parents=True, exist_ok=True)
+                local[key] = str(chosen)
+            run = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code,
+                                  str(ROOT / "tool/antigravity/backup.py"), str(package), operation],
+                                 env=local, stdin=subprocess.DEVNULL, capture_output=True, timeout=35)
+            self.assertEqual(run.returncode, 0, "DPAPI operation failed in separate projected portable home: " + operation)
+        run_in_portable_home(self.src, "export")
         raw = (self.src / BOX).read_bytes()
         self.assertNotIn(DEMOS[SLOTS[0]], raw)
         (self.dst / BOX).write_bytes(raw)
-        dest.restore("1.6.0", lambda: 1)
+        run_in_portable_home(self.dst, "restore")
         self.assertEqual((self.dst / PROFILE / SLOTS[0]).read_bytes(), DEMOS[SLOTS[0]])
         self.assertFalse((self.dst / PENDING).exists())
-        print("WINDOWS_GOOGLE_DPAPI_ROUNDTRIP=PASS (synthetic native slot, same account, no Google login)")
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        args = "$a=Get-Acl -LiteralPath $env:AGY_TEST_OWNED_FILE; " \
+               "$u=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; " \
+               "$s=@($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])" \
+               " | ForEach-Object { $_.IdentityReference.Value } | Sort-Object); " \
+               "if (!$a.AreAccessRulesProtected -or $s.Count -ne 2 -or 'S-1-5-18' -cnotin $s -or $u -cnotin $s) { exit 2 }"
+        for path in (self.src / BOX, self.dst / PROFILE / SLOTS[0]):
+            got = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", args],
+                                 env=dict(os.environ, AGY_TEST_OWNED_FILE=str(path)),
+                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
+            self.assertEqual(got.returncode, 0, "new backup/native file ACL is not exactly current user + SYSTEM")
+        print("WINDOWS_GOOGLE_DPAPI_ROUNDTRIP=PASS same Windows user across two projected homes, restricted ACL; no account")
 
 
 if __name__ == "__main__":

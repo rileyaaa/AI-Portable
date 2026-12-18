@@ -41,6 +41,18 @@ class GoogleMenuTest(unittest.TestCase):
         self.native_history_probe = self.session.known_empty_history
         self.history_empty = self.enterContext(patch.object(menu.Session, "known_empty_history", return_value=False))
 
+    def test_google_backup_is_an_explicit_settings_action_not_a_login(self):
+        with (patch.object(self.session, "backup_action", return_value=0) as backup,
+              patch.object(self.session, "native", side_effect=AssertionError("unexpected native process")),
+              patch("builtins.input", side_effect=["4", "b", "1", "b", "2", "0"])):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        self.assertEqual(backup.call_args_list, [call("export"), call("restore")])
+        self.assertIn("home/auth-google-antigravity.dat", self.output.getvalue())
+        with patch.object(self.session, "backup_action", return_value=0) as direct:
+            self.assertEqual(self.session.dispatch(["--antigravity-backup-restore"]), 0)
+            direct.assert_called_once_with("restore")
+        self.assertFalse(self.session.config.exists())
+
     def test_google_settings_can_be_saved_while_session_skill_sync_is_unavailable(self):
         self.skill_sync.side_effect = menu.PortableError("skills unavailable [AGY-SKILLS-START]")
         with (patch.object(self.session, "authorized", side_effect=AssertionError("no auth on blocked start")),
