@@ -341,7 +341,9 @@ def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
     def test_explicit_packaged_cache_mode_and_stdout_are_preserved(self):
         cache = self.package / "explicit-cache"
         text, _ = self.real_pip("--isolated", "--cache-dir", cache, "cache", "dir", mode="pip3.14")
-        self.assertIn(str(cache).encode(), text)
+        reported = [os.path.normcase(os.path.normpath(line))
+                    for line in text.decode("utf-8").splitlines() if not line.startswith("QA_ENV=")]
+        self.assertIn(os.path.normcase(os.path.normpath(cache)), reported)
         text, _ = self.real_pip("install", *RESTRICTIONS, "--target", self.package / "report-test",
                                 "--report", "-", self.wheel)
         self.assertIn(b'"portable-qa-marker"', text)

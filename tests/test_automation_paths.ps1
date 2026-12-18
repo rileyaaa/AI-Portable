@@ -77,31 +77,48 @@ try {
         $threw = $false
         try { $unexpected = Open-AutomationBrowserLock -Root $fixture; $unexpected.Dispose() } catch { $threw = $true }
         Assert-Test $threw 'A second browser must not open an active profile.'
-        # Execute the actual cache-cleaner lock acquisition, without running deletion
-        # or inspecting real package user data. Its helper is copied into this fixture.
-        $helperDirectory = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'tool/automation')
-        Copy-Item -LiteralPath (Join-Path $root 'tool/automation/portable-automation.ps1') -Destination $helperDirectory
-        $tokens=$null; $errors=$null
-        $cleanupAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root '清理缓存.ps1'),[ref]$tokens,[ref]$errors)
-        Assert-Test ($errors.Count -eq 0) 'Cache cleaner must parse.'
-        $acquisition = $cleanupAst.Find({
-            param($node)
-            $node -is [Management.Automation.Language.AssignmentStatementAst] -and
-            $node.Left.Extent.Text -eq '$CleanupBrowserFileLock' -and $node.Right.Extent.Text.StartsWith('& {')
-        }, $true)
-        Assert-Test ($null -ne $acquisition) 'Cache cleaner must acquire the browser lock before clearing state.'
-        $acquireForCleanup = [ScriptBlock]::Create('param([string]$Root)' + "`n" + $acquisition.Extent.Text + "`n" + '$CleanupBrowserFileLock')
-        $threw = $false
-        try { $unexpected = & $acquireForCleanup $fixture; $unexpected.Dispose() } catch { $threw = $true }
-        Assert-Test $threw 'Actual cleanup guard must refuse an active browser session.'
+        # Use the production Python lock implementation and real filesystem locks
+        # on the disposable fixture, without running a cleanup or browser process.
+        $lockProbe = Join-Path $fixture 'audit-browser-lock.py'
+        $probeSource = @'
+from pathlib import Path
+import runpy
+import sys
+
+module = runpy.run_path(sys.argv[1])
+try:
+    with module["package_locks"](Path(sys.argv[2])):
+        print("CLEANUP_LOCKS_HELD", flush=True)
+        sys.stdin.readline()
+except (module["Stop"], OSError) as error:
+    module["stopped"](error)
+    raise SystemExit(17)
+'@
+        [IO.File]::WriteAllText($lockProbe, $probeSource, [Text.UTF8Encoding]::new($false))
+        $python = Join-Path $root 'tool/python/python.exe'
+        $scriptPath = Join-Path $root 'tool/portable-reset.py'
+        $lockStart = New-AutomationStartInfo -Root $root -FilePath $python -WorkingDirectory $fixture -SessionDirectory $session -CaptureOutput -Arguments @('-I','-B','-X','utf8',$lockProbe,$scriptPath,$fixture)
+        $attempt = [Diagnostics.Process]::Start($lockStart)
+        try {
+            $attempt.StandardInput.Close()
+            $result = $attempt.StandardOutput.ReadToEndAsync()
+            if (-not $attempt.WaitForExit(15000)) { $attempt.Kill(); throw 'Cleanup lock rejection timed out.' }
+            Assert-Test ($attempt.ExitCode -eq 17 -and $result.Result -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Actual cleanup guard must refuse an active browser session.'
+        } finally { $attempt.Dispose() }
         Assert-Test ([IO.File]::Exists($stateFile)) 'A rejected cleanup must retain the profile.'
     } finally { $browserLock.Dispose() }
-    $cleanupLock = & $acquireForCleanup $fixture
+    $cleanup = [Diagnostics.Process]::Start($lockStart)
     try {
+        $ready=$cleanup.StandardOutput.ReadLineAsync()
+        Assert-Test ($ready.Wait(15000) -and $ready.Result -ceq 'CLEANUP_LOCKS_HELD') 'Production cleanup never acquired its locks.'
         $threw = $false
         try { $unexpected = Open-AutomationBrowserLock -Root $fixture; $unexpected.Dispose() } catch { $threw = $true }
         Assert-Test $threw 'A browser must not start during cache cleanup.'
-    } finally { $cleanupLock.Dispose() }
+    } finally {
+        $cleanup.StandardInput.Close()
+        if (-not $cleanup.WaitForExit(10000)) { $cleanup.Kill() }
+        $cleanup.Dispose()
+    }
     $stateLockPath = Join-Path $fixture '.codex-browser.instance.lock'
     Remove-Item -LiteralPath $stateLockPath -Force
     $null = New-Item -ItemType HardLink -Path $stateLockPath -Target $stateFile

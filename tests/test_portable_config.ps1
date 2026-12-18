@@ -222,7 +222,7 @@ try {
         foreach ($url in @('https://example.invalid/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:11434/v1')) {
             Assert-Equal (Resolve-HttpBaseUrl 'CODEX_BASE_URL' $url -RequireSecureTransport) $url 'Safe endpoint'
         }
-        foreach ($url in @('http://example.invalid/v1', 'http://192.0.2.8/v1',
+        foreach ($url in @('http://example.invalid/v1', 'http://192.0.2.8/v1', 'http://[2001:db8::2]/v1',
                            'https://alice:synthetic-secret@example.invalid/v1',
                            'https://example.invalid/v1?key=synthetic-secret')) {
             $Rejected = $false

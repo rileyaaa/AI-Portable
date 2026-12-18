@@ -12,7 +12,15 @@ $FixtureCreated = $false
 $Junctions = New-Object 'System.Collections.Generic.List[string]'
 $CmdPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
 $BatFiles = @(Get-ChildItem -LiteralPath $RepositoryRoot -Filter '*.bat' -File)
-if ($BatFiles.Count -ne 5) { throw 'Expected exactly five root BAT entry points' }
+$ExpectedBat = @(
+    ((-join ([char[]]@(0x542f,0x52a8))) + 'AI.bat'),
+    ((-join ([char[]]@(0x68c0,0x67e5))) + 'login_json.bat'),
+    ((-join ([char[]]@(0x68c0,0x67e5,0x9694,0x79bb))) + '.bat'),
+    ((-join ([char[]]@(0x6e05,0x7406,0x7f13,0x5b58))) + '.bat')
+)
+if ($BatFiles.Count -ne $ExpectedBat.Count -or @(Compare-Object ($BatFiles.Name | Sort-Object) ($ExpectedBat | Sort-Object)).Count) {
+    throw 'Expected only the four shipped root BAT entry points'
+}
 $Passed = 0
 
 # Run only copied BAT files and this synthetic target. No real launcher,

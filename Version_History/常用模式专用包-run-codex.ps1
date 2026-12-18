@@ -3288,8 +3288,9 @@ function Resolve-HttpBaseUrl {
     }
     if ($RequireSecureTransport -and $uri.Scheme -eq "http") {
         # Keep the allowlist identical to the literal IPs always in NO_PROXY.
-        $hostText = $uri.DnsSafeHost.Trim([char[]]'[]')
-        if ($hostText -notin @("127.0.0.1", "::1")) {
+        # .NET Framework may expand the parsed IPv6 name. Compare only the
+        # allowed literal authority at the original URL boundary instead.
+        if ($Value.Trim() -notmatch '\Ahttp://(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)') {
             throw "$Name 使用 API Key 時必須是 HTTPS；只有本機迴路 IP 可使用 HTTP。"
         }
     }
