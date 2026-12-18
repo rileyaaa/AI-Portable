@@ -91,8 +91,6 @@ def check_workflows(root: Path) -> None:
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
         "maintenance/owner-refresh.py": "e83d219a7ebcc17068c728af91af9694ab4bdef733af366ec4df19c398c343ca",
-        "workflows/archive-actions-history.yml": "e6410c7e621812a89f95108610d1a8fc4dc867358a83f24ca92b786a3c458276",
-        "maintenance/archive-action-runs.py": "8a06985ad7640a7e28019b6aae854028b74fbdd2145aa1cd6a2e98a6682ceb50",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }
@@ -104,14 +102,11 @@ def check_workflows(root: Path) -> None:
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    # All visible entry points are manual. The read-only Windows verifier
-    # still supports internal reuse, but publication now only rebuilds the exact accepted ZIP.
+    # No automatic or reusable entry remains. Publication rebuilds the exact accepted ZIP.
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
         events = ["workflow_dispatch"]
-        if name == "ai-windows.yml":
-            events = ["workflow_call", "workflow_dispatch"]
         check(sep and header.count("\non:\n") == 1
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)
@@ -131,7 +126,7 @@ def check_workflows(root: Path) -> None:
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_call' || inputs.validation_scope == 'full')
+      github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'full'
     outputs:
 """
     public_job = """  windows-public:
@@ -175,7 +170,7 @@ def check_workflows(root: Path) -> None:
               for name in sparse), "Unexpected public Windows sparse source selection")
     check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
           and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
-          "Expected reusable read-only development workflow")
+          "Expected manual read-only development workflow")
 
 
 def source_check(root: Path) -> dict:

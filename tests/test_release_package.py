@@ -234,7 +234,6 @@ class ReleasePackageTests(unittest.TestCase):
         maintenance.mkdir(exist_ok=True)
         controllers = {"owner-preview": "owner-preview.py",
                        "owner-refresh": "owner-refresh.py",
-                       "archive-actions-history": "archive-action-runs.py",
                        "update-cherry-models": "update-cherry-models.mjs"}
         for script in controllers.values():
             (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
@@ -246,7 +245,7 @@ class ReleasePackageTests(unittest.TestCase):
                 with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
                     check(self.root)
                 script.write_bytes(before)
-        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml", "owner-history.yml"):
+        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml", "owner-history.yml", "archive-actions-history.yml"):
             old = directory / retired
             old.write_bytes(b"name: retired\n")
             with self.subTest(retired=retired), self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
@@ -255,8 +254,8 @@ class ReleasePackageTests(unittest.TestCase):
         windows = directory / "ai-windows.yml"
         source = windows.read_bytes()
         for before, after, error in (
-            (b"contents: read", b"contents: write", "Expected reusable read-only"),
-            (b"workflow_call:", b"workflow_run:", "Unexpected workflow trigger"),
+            (b"contents: read", b"contents: write", "Expected manual read-only"),
+            (b"workflow_dispatch:", b"workflow_call:", "Unexpected workflow trigger"),
             (b"inputs.validation_scope == 'full'", b"inputs.validation_scope == 'launchers'",
              "Unexpected manual Windows job boundary"),
             (b"inputs.validation_scope != 'agy-recovery'", b"inputs.validation_scope == 'agy-recovery'",
@@ -293,25 +292,22 @@ class ReleasePackageTests(unittest.TestCase):
     def test_manual_entry_points_and_bound_release_receipt(self):
         import yaml
         manual = {"owner-preview.yml", "owner-refresh.yml", "import-antigravity.yml",
-                  "update-cherry-models.yml", "archive-actions-history.yml"}
+                  "update-cherry-models.yml", "ai-windows.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
-        self.assertEqual(set(paths), manual | {"ai-windows.yml"})
+        self.assertEqual(set(paths), manual)
         callers = []
         for name, path in paths.items():
             wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
-            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call"}
-            self.assertEqual(set(wf["on"]), events, name)
+            self.assertEqual(set(wf["on"]), {"workflow_dispatch"}, name)
             if name == "ai-windows.yml":
                 scope = wf["on"]["workflow_dispatch"]["inputs"]["validation_scope"]
                 self.assertEqual((scope["type"], scope["default"], scope["options"]),
                                  ("choice", "full", ["full", "launchers", "agy-recovery"]))
-                self.assertNotIn("validation_scope", wf["on"]["workflow_call"]["inputs"])
                 self.assertEqual(wf["permissions"], {"contents": "read"})
                 private = wf["jobs"]["windows"]
                 public = wf["jobs"]["windows-public"]
                 self.assertIn("github.event.repository.private == true", private["if"])
                 self.assertIn("toJSON(github.event.repository.private) == 'false'", public["if"])
-                self.assertEqual(wf["on"]["workflow_call"]["outputs"]["digest"]["value"], "${{ jobs.windows.outputs.digest }}")
                 self.assertEqual(len(public["steps"]), 2)
                 self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
                 sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
@@ -328,8 +324,8 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertIn("inputs.validation_scope == 'launchers'", public["if"])
                 self.assertIn("github.event_name == 'workflow_dispatch'", public["if"])
                 self.assertNotIn(".ac-trigger", path.read_text(encoding="utf-8"))
-                for event in ("workflow_call", "workflow_dispatch"):
-                    self.assertEqual(wf["on"][event]["inputs"]["owner_release_revision"]["default"], "r1")
+                self.assertIn("github.event_name == 'workflow_dispatch'", private["if"])
+                self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["owner_release_revision"]["default"], "r1")
 
                 self.assertEqual({name for name in sparse if
                                   name.startswith(("/cores/", "/b01/", "/tool/python/"))},
@@ -358,14 +354,8 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(refresh["jobs"]["preflight"]["permissions"], {"contents": "read", "actions": "read"})
         self.assertEqual(refresh["jobs"]["replace"]["needs"], "preflight")
         self.assertIn("inputs.mode == 'rollback'", refresh["jobs"]["rollback"]["if"])
-        archive = yaml.load(paths["archive-actions-history.yml"].read_bytes(), Loader=yaml.BaseLoader)
-        archive_inputs = archive["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual(archive_inputs["mode"]["default"], "preview")
-        self.assertEqual(archive_inputs["confirm_delete"]["default"], "false")
-        self.assertEqual(archive["jobs"]["preview"]["permissions"], {"contents": "read", "actions": "read"})
-        self.assertEqual(archive["jobs"]["delete"]["permissions"], {"contents": "read", "actions": "write"})
-        self.assertEqual(archive["jobs"]["delete"]["needs"], "preview")
-        self.assertIn("inputs.confirm_delete == true", archive["jobs"]["delete"]["if"])
+        self.assertFalse((ROOT / ".github/maintenance/archive-action-runs.py").exists())
+        self.assertFalse((ROOT / "tests/test_archive_action_runs.py").exists())
         self.assertEqual(steps[build + 1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
         self.assertEqual(steps[build + 1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
         for retired in (".github/maintenance/refresh-rc1.py", ".github/scripts/release-draft.ps1",

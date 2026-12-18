@@ -1,16 +1,5 @@
 name: "2. 驗證 Windows 便攜包與瀏覽器相容性"
 on:
-  workflow_call:
-    inputs:
-      owner_release_revision:
-        description: Revision of the local-only owner package whose receipt is required
-        type: string
-        required: false
-        default: r1
-    outputs:
-      digest:
-        description: SHA-256 of the checksum receipt for the tested ZIP and manifest
-        value: ${{ jobs.windows.outputs.digest }}
   workflow_dispatch:
     inputs:
       owner_release_revision:
@@ -39,7 +28,7 @@ jobs:
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_call' || inputs.validation_scope == 'full')
+      github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'full'
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     runs-on: windows-2022
@@ -80,7 +69,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_owner_package','test_owner_refresh','test_archive_action_runs','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_owner_package','test_owner_refresh','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
