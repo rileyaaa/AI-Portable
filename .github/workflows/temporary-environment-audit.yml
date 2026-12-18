@@ -1,4 +1,4 @@
-name: "AI Portable 原生設定實效（私庫、不發版）"
+name: "AI Portable 瀏覽器互斥與清理入口（私庫、不發版）"
 on:
   push:
     branches: [main]
@@ -30,20 +30,18 @@ jobs:
           sparse-checkout: |
             .ac-trigger
             ci/ai-windows/temporary-env-audit.py
-            ci/ai-windows/temporary-env-native-config.py
-            ci/ai-windows/temporary-env-login-controls.ps1
           sparse-checkout-cone-mode: false
       - name: Private-only provenance and exact marker
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-effects-v5') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-cleanup-v6') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: fbc4c0d7c90f9438c6c0c018a43497a176c1585a
+          ref: 5072c01879bb18cd3301c51a718e03d15c4a87ec
           lfs: true
           persist-credentials: false
           path: qa-source
@@ -52,13 +50,7 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-audit.py package
           if ($LASTEXITCODE) { throw 'Unverified package' }
-      - name: All listed standalone inherited removals and credential throttle selection
-        if: always() && steps.package.outcome == 'success'
+      - name: Browser lock, packaged BAT preview and no implicit legacy confirmation
         run: |
-          powershell -NoProfile -NonInteractive -File ../control/ci/ai-windows/temporary-env-login-controls.ps1 -Package "$env:AI_ROOT"
-          if ($LASTEXITCODE) { throw 'Standalone inherited variables or throttle contract differs' }
-      - name: Native Codex applies configured paths, headers, model and explicit blank values
-        if: always() && steps.package.outcome == 'success'
-        run: |
-          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-native-config.py
-          if ($LASTEXITCODE) { throw 'Real native configuration effect not established' }
+          powershell -NoProfile -NonInteractive -File tests/test_automation_paths.ps1 -VerifiedDisposablePackage "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Packaged cleanup BAT fixture did not meet its documented boundary' }
