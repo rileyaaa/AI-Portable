@@ -88,7 +88,7 @@ def check_workflows(root: Path) -> None:
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
         "workflows/owner-preview.yml": "fa4178e2533328a5bb8c2509aa5268de8ad5353c172e7eede39d9b7e73e50502",
-        "maintenance/owner-preview.py": "72398c2b5c03d3bd8b8a9752fd55691b08ad62a6e88fb0b16bdd1eda620d1204",
+        "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }

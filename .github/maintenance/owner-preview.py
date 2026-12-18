@@ -65,8 +65,24 @@ def request(path, *, method="GET", body=None, upload=None, absent=False):
         response = conn.getresponse()
         if absent and response.status == 404:
             return None
-        require(response.status == (201 if method == "POST" else 200),
-                f"GitHub {method} {path}: HTTP {response.status}")
+        if response.status != (201 if method == "POST" else 200):
+            # Report only recognized classes and a validated correlation ID.
+            # Do not log the body, authorization header, upload URL or tokens.
+            try:
+                message = json.loads(response.read(4096)).get("message", "")
+            except (ValueError, AttributeError):
+                message = ""
+            hint = ""
+            for prefix in ("Resource not accessible by integration", "API rate limit exceeded",
+                           "You have exceeded a secondary rate limit", "Bad credentials",
+                           "Repository rule violations"):
+                if isinstance(message, str) and message.startswith(prefix):
+                    hint = " (" + prefix + ")"
+                    break
+            request_id = response.getheader("X-GitHub-Request-Id", "")
+            if re.fullmatch(r"[0-9a-fA-F:]{8,64}", request_id):
+                hint += " [request " + request_id + "]"
+            raise ValueError(f"GitHub {method} {path}: HTTP {response.status}{hint}")
         require('rel="next"' not in response.getheader("Link", ""), "Incomplete paginated result")
         return json.loads(response.read())
     finally:
@@ -189,10 +205,11 @@ def inputs(root, folder, fingerprint=None):
     return files, hashes
 
 
-def notes(sha, run, checksum):
+def notes(sha, tag_commit, run, checksum):
     template = ROOT / "docs/releases" / (TAG + ".md")
     text = template.read_text(encoding="utf-8")
-    for key, value in {"@SHA@": sha, "@RUN@": run, "@ZIP_SHA@": checksum, "@ARCHIVE@": ZIP}.items():
+    for key, value in {"@SHA@": sha, "@TAG_SHA@": tag_commit, "@RUN@": run,
+                       "@ZIP_SHA@": checksum, "@ARCHIVE@": ZIP}.items():
         require(key in text, "Missing release-note field")
         text = text.replace(key, value)
     require(not re.search("@[A-Z_]+@", text), "Unexpected release-note field")
@@ -222,17 +239,24 @@ def readback(item, expected):
 
 
 def publish(dispatch, run, files, hashes):
-    body = notes(SOURCE, run, hashes[ZIP])
+    body = notes(SOURCE, dispatch, run, hashes[ZIP])
     guard(dispatch)
     verify_control_source(dispatch)
     verified_windows_run()
     fresh()
+    # The Actions token cannot tag a historical revision whose workflow
+    # differs from the default branch. Tag the verified current main commit
+    # using GitHub's normal contents-write permission. The bundle still comes
+    # only from immutable SOURCE and must match its already accepted receipt.
+    # Using the exact SHA, not a floating "main", prevents tagging a newer
+    # commit if another push races this request.
+    guard(dispatch)
     draft = request("/releases", method="POST",
-                    body=dict(tag_name=TAG, target_commitish=SOURCE, name=LABEL, body=body,
+                    body=dict(tag_name=TAG, target_commitish=dispatch, name=LABEL, body=body,
                               draft=True, prerelease=True, make_latest="false"))
     ident = int(draft["id"])
     require(ident > 0 and draft["draft"] is True and draft["tag_name"] == TAG
-            and not draft["assets"] and draft["target_commitish"] == SOURCE, "Unexpected draft identity")
+            and not draft["assets"] and draft["target_commitish"] == dispatch, "Unexpected draft identity")
     path = f"/releases/{ident}"
     for name, file in files.items():
         guard(dispatch)
@@ -241,19 +265,20 @@ def publish(dispatch, run, files, hashes):
         require(item["name"] == name and item["digest"] == "sha256:" + hashes[name], "Upload differs")
         readback(item, hashes[name])
     private = request(path)
-    assets(private, ident, SOURCE, files, hashes, True)
+    assets(private, ident, dispatch, files, hashes, True)
     require(private["body"].replace("\r\n", "\n").strip() == body.strip(), "Release notes changed")
     guard(dispatch)
     require(request("/git/ref/tags/" + TAG, absent=True) is None, "Tag created by another operation")
     # Only finish the draft returned by this invocation, and only after every byte was read back.
     request(path, method="PATCH", body=dict(draft=False, prerelease=True, make_latest="false"))
     actual = request("/releases/tags/" + TAG)
-    assets(actual, ident, SOURCE, files, hashes, False)
+    assets(actual, ident, dispatch, files, hashes, False)
     ref = request("/git/ref/tags/" + TAG)["object"]
-    require(ref["type"] == "commit" and ref["sha"] == SOURCE, "Tag does not match tested commit")
+    require(ref["type"] == "commit" and ref["sha"] == dispatch, "Tag does not match the guarded main commit")
     require(request("/releases/latest")["id"] != ident, "Prerelease incorrectly marked latest")
     guard(dispatch)
-    print(f"Verified https://github.com/{REPO}/releases/tag/{TAG} ZIP SHA256={hashes[ZIP]}")
+    print(f"Verified https://github.com/{REPO}/releases/tag/{TAG} tag_commit={dispatch} "
+          f"package_source={SOURCE} ZIP SHA256={hashes[ZIP]}")
 
 
 def source_checkout(root):

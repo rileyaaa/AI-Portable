@@ -96,6 +96,29 @@ class OwnerTest(unittest.TestCase):
         with patch.object(ctl, "request", side_effect=[[], None, None]):
             ctl.fresh()
 
+    def test_release_error_only_discloses_a_recognized_class_and_request_id(self):
+        from unittest.mock import Mock
+
+        def response(message, request_id):
+            reply = Mock(status=403)
+            reply.read.return_value = json.dumps({"message": message, "token": "hidden-marker"}).encode()
+            reply.getheader.return_value = request_id
+            return reply
+
+        for message, request_id, suffix in (
+            ("Resource not accessible by integration secret-in-body", "B578:AB12:CD9F",
+             " (Resource not accessible by integration) [request B578:AB12:CD9F]"),
+            ("secret-in-body", "unexpected secret-in-header", ""),
+        ):
+            conn = Mock()
+            conn.getresponse.return_value = response(message, request_id)
+            with self.subTest(message=message), patch.object(ctl.http.client, "HTTPSConnection", return_value=conn), \
+                    patch.dict(os.environ, {"GH_TOKEN": "synthetic-only"}):
+                with self.assertRaises(ValueError) as caught:
+                    ctl.request("/releases", method="POST", body={"synthetic": True})
+                self.assertEqual(str(caught.exception), "GitHub POST /releases: HTTP 403" + suffix)
+                conn.close.assert_called_once()
+
     def test_staged_preview_and_readback_before_visibility(self):
         with tempfile.TemporaryDirectory() as directory:
             files = {name: Path(directory) / name for name in (ctl.ZIP, ctl.MANIFEST, ctl.SUMS)}
@@ -110,10 +133,13 @@ class OwnerTest(unittest.TestCase):
                     if method == "POST" and path == "/releases":
                         self.assertTrue(body["draft"] and body["prerelease"])
                         self.assertEqual(body["make_latest"], "false")
-                        self.assertEqual(body["target_commitish"], ctl.SOURCE)
-                        self.assertNotEqual(body["target_commitish"], SHA)
+                        self.assertEqual(body["target_commitish"], SHA)
+                        self.assertNotEqual(body["target_commitish"], ctl.SOURCE)
                         self.assertIn(hashes[ctl.ZIP], body["body"])
+                        self.assertIn(ctl.SOURCE, body["body"])
+                        self.assertIn(SHA, body["body"])
                         self.assertNotIn("@RUN@", body["body"])
+                        self.assertNotIn("@TAG_SHA@", body["body"])
                         draft.update(body, id=23, assets=sent)
                         return draft
                     if method == "POST" and upload:
@@ -130,7 +156,7 @@ class OwnerTest(unittest.TestCase):
                         draft.update(body)
                         return draft
                     if path == "/git/ref/tags/" + ctl.TAG:
-                        return None if absent else {"object": {"sha": ctl.SOURCE, "type": "commit"}}
+                        return None if absent else {"object": {"sha": SHA, "type": "commit"}}
                     if path == "/releases/latest":
                         return {"id": 22}
                     self.assertIn(path, ["/releases/23", "/releases/tags/" + ctl.TAG])
@@ -142,9 +168,9 @@ class OwnerTest(unittest.TestCase):
                     self.assertEqual(digest, hashes[item["name"]])
                     read.append(item["name"])
 
-                with patch.object(ctl, "request", side_effect=request), patch.object(ctl, "guard"), \
+                with patch.object(ctl, "request", side_effect=request), patch.object(ctl, "guard") as guard, \
                         patch.object(ctl, "fresh"), patch.object(ctl, "verified_windows_run"), \
-                        patch.object(ctl, "verify_control_source"), \
+                        patch.object(ctl, "verify_control_source") as compare_source, \
                         patch.object(ctl, "readback", side_effect=compare), \
                         patch("sys.stdout", new=io.StringIO()):
                     if failed:
@@ -154,6 +180,8 @@ class OwnerTest(unittest.TestCase):
                     else:
                         ctl.publish(SHA, "200", files, hashes)
                         self.assertFalse(draft["draft"])
+                    compare_source.assert_called_once_with(SHA)
+                    self.assertTrue(all(call.args == (SHA,) for call in guard.call_args_list))
                 self.assertTrue(draft["prerelease"])
             simulate(True)
             simulate(False)
