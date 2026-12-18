@@ -148,27 +148,47 @@ except (module["Stop"], OSError) as error:
         $qaHome = New-AutomationDirectory -Root $qaRoot -Path (Join-Path $qaRoot 'home')
         $qaAuth = Join-Path $qaHome 'auth.json'
         $qaNote = Join-Path $qaWork 'cleanup-browser-fixture.txt'
-        $qaCleaner = Assert-AutomationPath -Root $qaRoot -Path (Join-Path $qaRoot '清理缓存.ps1')
+        $qaCleaner = Assert-AutomationPath -Root $qaRoot -Path (Join-Path $qaRoot '清理缓存.bat')
+        $systemCmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+        function Invoke-QaCleaner([string[]]$Options) {
+            # Use the same shipped entry, working directory and guard checks
+            # as the real user and the existing factory-reset Windows suite.
+            Push-Location -LiteralPath $qaRoot
+            try {
+                $ErrorActionPreference = 'Continue'
+                $lines = @(& $systemCmd /d /v:off /c (Split-Path -Leaf $qaCleaner) @Options 2>&1 |
+                    ForEach-Object { [string]$_ })
+                $code = $LASTEXITCODE
+                return [pscustomobject]@{ Code=$code; Text=($lines -join "`n") }
+            } finally { Pop-Location }
+        }
+        function Report-QACleanStatus($Result, [string]$Purpose) {
+            $marks = [regex]::Matches($Result.Text, 'CLEANUP_[A-Z_]+(?: stage=[A-Z_]+)?') |
+                ForEach-Object {$_.Value}
+            Write-Output ("QA_CLEANUP_RECEIPT " + $Purpose + " rc=" + $Result.Code + " " + ($marks -join ','))
+        }
         Assert-Test (-not (Test-Path -LiteralPath $qaAuth) -and -not (Test-Path -LiteralPath $qaNote) -and
             -not (Test-Path -LiteralPath (Join-Path $qaRoot 'cache/browser'))) 'Complete QA requires a pristine portable package.'
         [IO.File]::WriteAllText($qaNote, 'synthetic work')
         [IO.File]::WriteAllText($qaAuth, '{"synthetic":true}')
-        $shell = (Get-Process -Id $PID).Path
         $qaLock = Open-AutomationBrowserLock -Root $qaRoot
         try {
             $qaState = Initialize-AutomationBrowserState -Root $qaRoot
             $qaStateFile = Join-Path $qaState.profile 'synthetic-state.txt'
             [IO.File]::WriteAllText($qaStateFile, 'retained between tasks')
-            $rejected = (& $shell -NoProfile -NonInteractive -File $qaCleaner -WhatIf | Out-String)
-            Assert-Test ($LASTEXITCODE -eq 2 -and $rejected -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Complete cleanup must reject the active browser lock.'
+            $rejected = Invoke-QaCleaner @('-WhatIf')
+            Report-QACleanStatus $rejected 'active-browser'
+            Assert-Test ($rejected.Code -eq 2 -and $rejected.Text -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Complete cleanup must reject the active browser lock.'
             Assert-Test ([IO.File]::Exists($qaStateFile)) 'Rejected full cleanup must retain browser state.'
         } finally { $qaLock.Dispose() }
-        $preview = (& $shell -NoProfile -NonInteractive -File $qaCleaner -WhatIf | Out-String)
-        Assert-Test ($LASTEXITCODE -eq 0 -and $preview -match 'CLEANUP_PREVIEW' -and
-            $preview -match 'cache/browser/profile/synthetic-state\.txt' -and
-            $preview -notmatch 'cleanup-browser-fixture\.txt|home/auth\.json') 'Confirmed intent: preview must plan stale browser cleanup but preserve work and AI authentication.'
-        $declined = (& $shell -NoProfile -NonInteractive -File $qaCleaner -CleanAll -PreserveWork -Yes | Out-String)
-        Assert-Test ($LASTEXITCODE -eq 0 -and $declined -match 'CLEANUP_CANCELLED') 'A historical -Yes must not authorize a destructive reset.'
+        $preview = Invoke-QaCleaner @('-WhatIf')
+        Report-QACleanStatus $preview 'browser-closed'
+        Assert-Test ($preview.Code -eq 0 -and $preview.Text -match 'CLEANUP_PREVIEW' -and
+            $preview.Text -match 'cache/browser/profile/synthetic-state\.txt' -and
+            $preview.Text -notmatch 'cleanup-browser-fixture\.txt|home/auth\.json') 'Confirmed intent: preview must plan stale browser cleanup but preserve work and AI authentication.'
+        $declined = Invoke-QaCleaner @('-CleanAll','-PreserveWork','-Yes')
+        Report-QACleanStatus $declined 'legacy-yes'
+        Assert-Test ($declined.Code -eq 0 -and $declined.Text -match 'CLEANUP_CANCELLED') 'A historical -Yes must not authorize a destructive reset.'
         Assert-Test ([IO.File]::ReadAllText($qaStateFile) -ceq 'retained between tasks') 'Preview or cancellation changed browser state.'
         Assert-Test ([IO.File]::ReadAllText($qaNote) -ceq 'synthetic work') 'Preview or cancellation changed work.'
         Assert-Test ([IO.File]::ReadAllText($qaAuth) -ceq '{"synthetic":true}') 'Preview or cancellation changed Codex authentication.'
