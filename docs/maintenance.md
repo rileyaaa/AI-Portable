@@ -11,7 +11,7 @@
 | [3. 匯入指定版本的 Google Antigravity](../.github/workflows/import-antigravity.yml) | 按官方版本及固定摘要更新 LFS 内的 Google CLI；必须在私仓由拥有授权的所有者手动确认。 |
 | [4. 更新 Cherry 模型資料庫到查詢 BAT](../.github/workflows/update-cherry-models.yml) | 仅更新 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 内的模型目录与别名；不发版。 |
 | [5. 私有 RC 同 Tag 替換（預檢／替換／恢復）](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-refresh.yml) | 保留给已发布的 `v0.179.0-portable.2-rc.1` 安全回退；已完成替换，不再日常执行。 |
-| [6. 歸檔已審核的 Actions 試跑](https://github.com/rileyaaa/AI-Portable/actions/workflows/archive-actions-history.yml) | 一次性所有者维护，默认唯读，仅可选删 [12 项审核清单](actions-history.md)，不影响发版、验证链或其他历史。 |
+| [6. 清理不影響打包換包的 Actions 紀錄](https://github.com/rileyaaa/AI-Portable/actions/workflows/archive-actions-history.yml) | 一次性所有者维护，默认只读；按 [当前全库清理范围](actions-history.md) 清理已结束且没有真实依赖的成功或失败记录，不碰打包证据、发版资产或未结束运行。 |
 
 诊断从 Git 记录可追溯以前的临时测试脚本。仍可在 Windows 的一次性副本中调用 [ci/ai-windows](../ci/ai-windows) 内的定向脚本，例如 `python -I -B -X utf8 ci/ai-windows/public-launchers.py --resize-stream-only` 验证合成终端重绘；其他模式见脚本入口；不再通过往仓库写门铃文件触发。测试夹具及项目回归仍在 [tests/](../tests)。
 
@@ -27,4 +27,4 @@
 
 ## 发布记录与 Actions 保留
 
-以 [版本记录](releases/README.md) 和发布页为索引，保留发版、LFS 入库、验收、校验和独有故障证据。仅清理 [本轮固定动作记录白名单](actions-history.md) 中逐条核对的、已被替代且无附件及独有验收证据的试跑。原来按时间批量清历史的入口仍然撤销；没有白名单的运行原样保留。新发布、标签及 ZIP 替换须另行明确授权。
+以 [版本记录](releases/README.md) 和发布页为索引，保留发版、LFS 入库、验收、校验和独有故障证据。[本轮历史清理范围](actions-history.md) 以当前打包、换包和必要工件的依赖为准。默认仅列名单；所有者确认后才处理合格的历史。新发布、标签及 ZIP 替换须另行明确授权。

@@ -1,9 +1,9 @@
-name: "6. 歸檔已審核的 Actions 試跑"
+name: "6. 清理不影響打包換包的 Actions 紀錄"
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "preview 只列名單；delete 只删 docs/actions-history.md 的 12 項"
+        description: "preview 只列現況；delete 刪未保留的已結束紀錄，工件將連帶刪除"
         required: true
         type: choice
         options:
@@ -11,7 +11,7 @@ on:
           - delete
         default: preview
       confirm_delete:
-        description: "我確認刪除這份固定清單內仍存在的試跑；不影響發版或驗收"
+        description: "我確認刪除全部符合條件的已結束紀錄（含成功／失敗及可替代工件），保留包與回退需要的紀錄"
         required: true
         type: boolean
         default: false
@@ -59,7 +59,7 @@ jobs:
       github.triggering_actor == github.repository_owner
     needs: preview
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 100
     permissions:
       contents: read
       actions: write
