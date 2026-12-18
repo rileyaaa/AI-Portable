@@ -24,7 +24,9 @@ if not (session.is_relative_to(private / "tmp") and sys.executable.casefold() ==
 def prove(env, expected, lane):
     broken = []
     for name, value in sorted(expected.items()):
-        if env.get(name) != value:
+        got = env.get(name)
+        same = os.path.normcase(got or "") == os.path.normcase(value or "") if name in {"COMSPEC","WINDIR","SYSTEMDRIVE"} else got == value
+        if not same:
             broken.append(name)
             print("ENV_CHILD_DIFF", lane, name)
         else:

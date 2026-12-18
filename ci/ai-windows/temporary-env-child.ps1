@@ -17,11 +17,16 @@ function Assert-Audit([bool]$Ok, [string]$Purpose) { if (-not $Ok) { throw $Purp
 $src = @'
 from pathlib import Path
 import json, os, sys
+from ntpath import normcase
 d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 ok = True
 for name, val in d["expected"].items():
-    same = os.environ.get(name) == val
-    print(("ENV_CHILD_RECEIPT " if same else "ENV_CHILD_DIFF ") + d["lane"] + " " + name)
+    seen = os.environ.get(name)
+    same = normcase(seen or "") == normcase(val or "") if name.upper() in {"COMSPEC","SYSTEMROOT","WINDIR","SYSTEMDRIVE"} else seen == val
+    os_baseline = name.upper() == "NUMBER_OF_PROCESSORS"
+    if os_baseline:
+        same = bool(seen and seen.isdecimal() and int(seen) > 0)
+    print((("ENV_OS_BASELINE_RECEIPT " if os_baseline else "ENV_CHILD_RECEIPT ") if same else "ENV_CHILD_DIFF ") + d["lane"] + " " + name)
     ok &= same
 raise SystemExit(0 if ok else 1)
 '@
@@ -73,6 +78,8 @@ try {
     $expected.SystemDrive=[IO.Path]::GetPathRoot($PortableWindowsRoot).TrimEnd('\')
     $expected.ComSpec=Join-Path $PortableWindowsRoot 'System32\cmd.exe'
     $expected.PATHEXT='.COM;.EXE;.BAT;.CMD'
+    $expected.NUMBER_OF_PROCESSORS = [string][Environment]::ProcessorCount
+    Put 'NUMBER_OF_PROCESSORS' $expected.NUMBER_OF_PROCESSORS
     $expected.NoDefaultCurrentDirectoryInExePath='1'
     $expected.PSModulePath=$PortablePsModules
     # An absent optional tool must remain absent, rather than resolving a host installation.
@@ -97,7 +104,10 @@ try {
 const r=JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
 let ok=true;
 for (const [key,value] of Object.entries(r.expected)) {
-  const result=(process.env[key] ?? null) === value;
+  const received=process.env[key] ?? null;
+  const paths=["COMSPEC","SYSTEMROOT","WINDIR","SYSTEMDRIVE"];
+  const osBaseline=key.toUpperCase() === "NUMBER_OF_PROCESSORS";
+  const result=osBaseline ? /^[1-9][0-9]*$/.test(received || "") : paths.includes(key.toUpperCase()) ? received?.toLowerCase() === value?.toLowerCase() : received === value;
   process.stdout.write((result ? "ENV_CHILD_RECEIPT " : "ENV_CHILD_DIFF ") + r.lane + " " + key + "\n");
   ok &&= result;
 }

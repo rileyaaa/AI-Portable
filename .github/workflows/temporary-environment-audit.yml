@@ -1,4 +1,4 @@
-name: "AI Portable 子程序環境收據（私庫、不發版）"
+name: "AI Portable 環境修補定向複驗（私庫、不發版）"
 on:
   push:
     branches: [main]
@@ -32,18 +32,19 @@ jobs:
             ci/ai-windows/temporary-env-audit.py
             ci/ai-windows/temporary-env-child.ps1
             ci/ai-windows/temporary-env-google.py
+            ci/ai-windows/temporary-env-ipv6.py
           sparse-checkout-cone-mode: false
       - name: Private-only provenance and exact marker
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-child-receipts-v2') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-fixtures-v3') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e5f890ec95302e830052a8751a253f7fb09d86b0
+          ref: dbdc04a76fd0b274ed62e94d1e05822a04523567
           lfs: true
           persist-credentials: false
           path: qa-source
@@ -62,3 +63,19 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-google.py
           if ($LASTEXITCODE) { throw 'Google BAT child receipt mismatch' }
+      - name: Verify the three migrated fixtures and ordinary Codex endpoint policy
+        if: always() && steps.package.outcome == 'success'
+        run: |
+          $failed = @()
+          foreach ($t in 'test_bootstrap_paths','test_automation_paths','test_portable_config') {
+            powershell -NoProfile -NonInteractive -File "tests/$t.ps1"
+            if ($LASTEXITCODE) { $failed += $t } else { Write-Host "ENV_AUDIT_TEST_PASS $t" }
+          }
+          .\tool\python\python.exe -I -B -X utf8 tests/test_portable_pip_paths.py PackagedPipPathTests.test_explicit_packaged_cache_mode_and_stdout_are_preserved
+          if ($LASTEXITCODE) { $failed += 'test_portable_pip_paths' } else { Write-Host 'ENV_AUDIT_TEST_PASS explicit pip cache' }
+          if ($failed.Count) { throw ('Environment audit failed: ' + ($failed -join ', ')) }
+      - name: Real immutable Codex over system IPv6 loopback only
+        if: always() && steps.package.outcome == 'success'
+        run: |
+          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-ipv6.py
+          if ($LASTEXITCODE) { throw 'Native IPv6-only contract not established' }
