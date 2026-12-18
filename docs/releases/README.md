@@ -12,7 +12,7 @@
 | `release-manifest.json` | 1,602,086 | `08372a6e5a1d928c99e05c43c14a2c2b231efd0916b79fceaa6f48a1c3862964` |
 | `SHA256SUMS` | 207 | `3a4e29086809dfb01edfc61cc95157fa88bf00b737412648c20465abb72569ee` |
 
-打包产品固定在 [5072c018](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec)，Tag 指向 [ef5c9a4a](https://github.com/rileyaaa/AI-Portable/commit/ef5c9a4ac61e630b03c69add299993efc2192e55)。独立于旧 R1／R2，不替换旧资产，也不设为 Latest。Google 真人授权后的第二次按 `2`，以及放大后在聊天框输入文字或斜线是否仍有重影，均未验证。
+打包产品固定在 [5072c018](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec)，Tag 指向 [ef5c9a4a](https://github.com/rileyaaa/AI-Portable/commit/ef5c9a4ac61e630b03c69add299993efc2192e55)。独立于旧 R1／R2，不替换旧资产。发布流程以 RC 创建且未指定 Latest；后续标记以 GitHub 发布页为准。Google 真人授权后的第二次按 `2`，以及放大后在聊天框输入文字或斜线是否仍有重影，均未验证。
 
 ## 较早版本
 

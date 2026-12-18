@@ -2,7 +2,7 @@
 
 ## 2026-12-18：0.179.0 私有 RC1 发布后归档
 
-- [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 由所有者手动发布。Windows 按固定产品提交 `5072c01879bb18cd3301c51a718e03d15c4a87ec` 重建，8,725 个成员；Tag 指向独立发版控制提交 `ef5c9a4ac61e630b03c69add299993efc2192e55`。原 ZIP 和两份校验文件逐一读回一致，R1／旧 R2 未改，旧 R2 仍是 Latest。资产、校验值及仍待真人实测项目见 [版本索引](releases/README.md#01790-r2-rc1)。
+- [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 由所有者手动发布。Windows 按固定产品提交 `5072c01879bb18cd3301c51a718e03d15c4a87ec` 重建，8,725 个成员；Tag 指向独立发版控制提交 `ef5c9a4ac61e630b03c69add299993efc2192e55`。原 ZIP 和两份校验文件逐一读回一致，R1／旧 R2 的 Tag 与资产未改。发布流程未指定 Latest；GitHub 目前的版本徽章以发布页为准。资产、校验值及仍待真人实测项目见 [版本索引](releases/README.md#01790-r2-rc1)。
 - 保留正式发布、Windows 母本 [#50226943303](https://github.com/rileyaaa/AI-Portable/actions/runs/50226943303)、只读收据交接 [#50228116860](https://github.com/rileyaaa/AI-Portable/actions/runs/50228116860)、环境实效 [#50226620229](https://github.com/rileyaaa/AI-Portable/actions/runs/50226620229)、双核心入库和旧 R2 验证链。[#50242170621](https://github.com/rileyaaa/AI-Portable/actions/runs/50242170621) 是最初发布尝试的独有 GitHub 403 证据；不会因后续发布成功就删除。
 - 移除只用于早期 R1 原地换包和已撤销旧发布入口的脚本／配套测试。四个现有 Actions 继续只手动；Windows 工作流的 `workflow_call` 不能自行触发。普通打包、启动、开发工具和可重复使用的验证脚本均保留。
 - 此前的清理任务 [#50202907724](https://github.com/rileyaaa/AI-Portable/actions/runs/50202907724) 已记载旧 R1 定向核验 `49451487942` 被删除；现在 API 也确认已不存在，可从 [R1 版本说明](releases/v0.177.3-portable.1-rc.1.md) 及原发布资产查核现有证据。本轮未恢复批量删除。
