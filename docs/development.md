@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-18：清理诊断与官方核心升级候选（未发布）
+
+- [Windows 正式 R2 对照 #50209526223](https://github.com/rileyaaa/AI-Portable/actions/runs/50209526223)：下载并解压正式 R2，8,725 个成员逐一校验。包内隔离检查的正常包和错误配置负例通过，不扫描宿主。原版清理 BAT 的 `Y/N/N` 遇到测试联接点时在确认前停止；新版报告类型与包内相对位置，普通工作区、tmp、log 仅在 `RESET` 后清理，保留插件、技能、PS1、登录文件和包外数据。真实用户触发的是哪个项目尚无证据。
+- [核心检查及候选构建 #50210417621](https://github.com/rileyaaa/AI-Portable/actions/runs/50210417621)：固定 [Codex 0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0) 与 [Antigravity CLI 1.6.0](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.6.0) 官方摘要。Windows 原生核心与参数、45 项管理变量（另有 2 项计算值）、包内隔离、HTTP／SOCKS5／HTTPS 代理、两种顺序的手动授权等待，以及已知相对／绝对旧日志符号链接测试通过。初跑的双开补验未开始，因为夹具没有收到已校验 ZIP 的路径。
+- [同内容 Windows 补验 #50212127670](https://github.com/rileyaaa/AI-Portable/actions/runs/50212127670)：重建的 8,725 个成员与前一候选逐文件 SHA-256 一致；相对正式 R2，文件路径完全相同，17 个成员更新。Windows 已验证启动版本、包内隔离、四种双开与关闭顺序、共用 Chromium 158.0.8127.88 及两次中文终端启动。实际程序把拒绝后台模式的 `[AGY-STANDALONE]` 输出到 stderr，临时检查只匹配 stdout，故该轮原始状态仍是失败，不能记为整轮全绿。
+- 最后一个候选 ZIP 为 634,478,516 字节，SHA-256 `e1c3567d75dfffe3634c523cf11ef68da29e558dbd20218d2fb10a95bc9aedd6`。仅在私有 Windows runner 制作；保留校验收据与源差异，不上传整包。新版核心没有写入主线 Git LFS，R1／R2 不变。未使用真人账号，也未验证真实授权后的会话重开和重影。
+
 ## 2026-12-15 私人 Windows 双 AI 预览与历史维护
 
 - 仅为仓库所有者提供 `v0.177.3-portable.1-rc.1`。个人包由 `tool/package-release.py --ai-development --version r1 --owner-only` 从干净 main、固定 LFS 和项目内离线输入构建。与开发 ZIP 分离，保留双核心、Chrome for Testing、共用工具和迁移所需的模板；不带个人授权、第三方插件缓存或旧版 Office 脚本。6 项项目技能、4 项自编文档指南，Google 按适用范围生成 9 份；来源见 `ci/ai-release/sources.md`。PDF 手册库已移除对未交付脚本的依赖。
