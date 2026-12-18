@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-18：Windows 临时定稿验收（不发布）
+
+- [整轮私库 Windows QA #50218194385](https://github.com/rileyaaa/AI-Portable/actions/runs/50218194385)：基于 `781cd606` 重建和解压，8,725 个成员逐一对上当前已验候选，ZIP 634,478,516 字节。20 组 Python／PowerShell 通过，覆盖 Codex 登录交易、保存模型与思考强度、Google 偏好、参数、移动后边界、清理八组保留组合、链接、锁及中断恢复。保留既有 R2 签证与源码快照。
+- 实际 BAT、宿主观察、Google／Codex 两种等待顺序、HTTP／SOCKS5／HTTPS 本地代理、双窗口退出、共享 Chromium 158.0.8127.88、包内 Python／Node 与 CP936 菜单重开已验。真实读取仅限合成测试树和本地回环；用户原 R2 触发拦截的具体路径未知，两家真人账号均未用于本轮。
+- 整轮原始状态保留为失败：唯一红项是测试治具把 Google 离线检查的成功标记误写成版本字符串，当时实际退出码为 0。[只补此项的 Windows #50220680127](https://github.com/rileyaaa/AI-Portable/actions/runs/50220680127) 通过：同一 ZIP、实际 BAT 退出 0，且输出 `ANTIGRAVITY_OFFLINE_CHECK=OK`。没有重跑其他通过项目。两轮均未上传 ZIP、私有附件或凭证。
+- 验收结论：可暂定稿制作私有测试 RC，不等于已发版或真人 Google 验收。Google 成功登录后再次按 2 的续用，以及聊天输入／斜线时重影仍未验证。R1、R2 与发版授权闸门不改；临时验收入口已清理。
+
 ## 2026-12-18：官方双核心私有入库（未发布）
 
 - [首次输入及实测 #50214533290](https://github.com/rileyaaa/AI-Portable/actions/runs/50214533290)：Windows 重建及成员核对通过，五个 Git LFS 对象从独立缓存读回复核后，GitHub 拒绝在同一推送内修改工作流。主线没有半更新；没有提高凭证权限。
