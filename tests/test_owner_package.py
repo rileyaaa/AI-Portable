@@ -1,6 +1,9 @@
 """Offline-only controls: private owner, explicit rights, complete ZIP, immutable prerelease."""
+import hashlib
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -59,7 +62,7 @@ class OwnerTest(unittest.TestCase):
         env = dict(GITHUB_SHA=SHA, GITHUB_REPOSITORY=ctl.REPO, GITHUB_EVENT_NAME="workflow_dispatch",
                    GITHUB_REPOSITORY_ID=str(ctl.REPO_ID), GITHUB_REF="refs/heads/main",
                    GITHUB_ACTOR=ctl.OWNER, GITHUB_TRIGGERING_ACTOR=ctl.OWNER, GITHUB_ACTOR_ID=str(ctl.OWNER_ID),
-                   GITHUB_RUN_ID="200", VERIFIED_RUN="200", RECEIPT_DIGEST="a" * 64, OWNER_CONFIRM="true")
+                   GITHUB_RUN_ID="200", RECEIPT_DIGEST="a" * 64, OWNER_CONFIRM="true", REQUESTED_TAG=ctl.TAG)
         self.assertEqual(ctl.context(env), SHA)
         for key in env:
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -107,6 +110,8 @@ class OwnerTest(unittest.TestCase):
                     if method == "POST" and path == "/releases":
                         self.assertTrue(body["draft"] and body["prerelease"])
                         self.assertEqual(body["make_latest"], "false")
+                        self.assertEqual(body["target_commitish"], ctl.SOURCE)
+                        self.assertNotEqual(body["target_commitish"], SHA)
                         self.assertIn(hashes[ctl.ZIP], body["body"])
                         self.assertNotIn("@RUN@", body["body"])
                         draft.update(body, id=23, assets=sent)
@@ -125,7 +130,7 @@ class OwnerTest(unittest.TestCase):
                         draft.update(body)
                         return draft
                     if path == "/git/ref/tags/" + ctl.TAG:
-                        return None if absent else {"object": {"sha": SHA, "type": "commit"}}
+                        return None if absent else {"object": {"sha": ctl.SOURCE, "type": "commit"}}
                     if path == "/releases/latest":
                         return {"id": 22}
                     self.assertIn(path, ["/releases/23", "/releases/tags/" + ctl.TAG])
@@ -138,7 +143,9 @@ class OwnerTest(unittest.TestCase):
                     read.append(item["name"])
 
                 with patch.object(ctl, "request", side_effect=request), patch.object(ctl, "guard"), \
-                        patch.object(ctl, "fresh"), patch.object(ctl, "readback", side_effect=compare), \
+                        patch.object(ctl, "fresh"), patch.object(ctl, "verified_windows_run"), \
+                        patch.object(ctl, "verify_control_source"), \
+                        patch.object(ctl, "readback", side_effect=compare), \
                         patch("sys.stdout", new=io.StringIO()):
                     if failed:
                         with self.assertRaisesRegex(ValueError, "bad download"):
@@ -153,17 +160,13 @@ class OwnerTest(unittest.TestCase):
 
 
     def test_r2_owner_revision_and_legacy_receipt_line_are_separate(self):
-        self.assertEqual(set(pkg.OWNER_TAGS), {"r1", "r2"})
-        self.assertEqual(pkg.OWNER_TAGS["r1"], "v0.177.3-portable.1-rc.1")
-        self.assertEqual(pkg.OWNER_TAGS["r2"], f"v{pkg.AI_CODEX_VERSION}-portable.2-rc.1")
+        self.assertEqual(pkg.OWNER_TAGS, {
+            "r1": "v0.177.3-portable.1-rc.1",
+            "r2": "v0.179.0-portable.2-rc.1",
+        })
         self.assertEqual(ctl.REVISION, "r2")
-        # Main may advance the next package before the owner approves a new release route.
-        # A controller pinned to a historical RC must reject the new candidate by identity.
-        self.assertEqual(ctl.ZIP, f"AI-Portable-{ctl.TAG}-windows-x64.zip")
-        if ctl.TAG != pkg.OWNER_TAGS[ctl.REVISION]:
-            self.assertEqual(ctl.TAG, "v0.177.3-portable.2-rc.1")
-            self.assertEqual(pkg.OWNER_TAGS[ctl.REVISION], "v0.179.0-portable.2-rc.1")
-            self.assertNotEqual(ctl.ZIP, f"AI-Portable-{pkg.OWNER_TAGS[ctl.REVISION]}-windows-x64.zip")
+        self.assertEqual(ctl.TAG, pkg.OWNER_TAGS[ctl.REVISION])
+        self.assertEqual(ctl.ZIP, "AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip")
         class StopAfterInputs(Exception):
             pass
 
@@ -187,13 +190,22 @@ class OwnerTest(unittest.TestCase):
         self.assertEqual(list(wf["on"]), ["workflow_dispatch"])
         self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["authorized"]["default"], "false")
         self.assertEqual(wf["permissions"], {})
-        self.assertEqual(wf["jobs"]["preflight"]["permissions"], {"contents": "read"})
-        self.assertEqual(wf["jobs"]["preflight"]["uses"], "./.github/workflows/ai-windows.yml")
-        self.assertEqual(wf["jobs"]["preflight"]["with"], {"owner_release_revision": ctl.REVISION})
-        publish_build = next(s["run"] for s in wf["jobs"]["publish"]["steps"] if s.get("id") == "build")
-        self.assertIn("--version r2 --owner-only", publish_build)
-        self.assertEqual(wf["jobs"]["publish"]["permissions"], {"contents": "write"})
-        self.assertEqual(wf["jobs"]["publish"]["needs"], "preflight")
+        self.assertEqual(set(wf["jobs"]), {"publish"})
+        pub = wf["jobs"]["publish"]
+        self.assertIn("inputs.release_tag == '" + ctl.TAG + "'", pub["if"])
+        self.assertIn("github.actor_id == '" + str(ctl.OWNER_ID) + "'", pub["if"])
+        self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["release_tag"]["type"], "string")
+        self.assertEqual(pub["steps"][-1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
+        self.assertEqual(pub["steps"][-1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
+        checkouts = {s["with"]["path"]: s["with"] for s in pub["steps"] if "uses" in s}
+        self.assertEqual(checkouts["release-source"]["ref"], ctl.SOURCE)
+        self.assertEqual(checkouts["release-source"]["lfs"], "true")
+        self.assertEqual(checkouts["release-control"]["lfs"], "false")
+        self.assertTrue(all(s["persist-credentials"] == "false" for s in checkouts.values()))
+        build = next(s for s in pub["steps"] if s.get("id") == "build")
+        self.assertIn("owner-preview.py prepare", build["run"])
+        self.assertNotIn("GH_TOKEN", str(pub["steps"][:-1]))
+        self.assertEqual(pub["permissions"], {"contents": "write", "actions": "read"})
         for job in wf["jobs"].values():
             for condition in ("inputs.authorized", "github.event.repository.private", "github.triggering_actor",
                               "github.actor", "refs/heads/main", str(ctl.REPO_ID), ctl.REPO):
@@ -221,6 +233,95 @@ class OwnerTest(unittest.TestCase):
         paths = [x["with"]["path"] for x in source["jobs"]["windows"]["steps"] if x.get("id") == "upload"]
         self.assertEqual(len(paths), 1)
         self.assertEqual([x.rsplit("/", 1)[-1] for x in paths[0].splitlines()], [ctl.MANIFEST, ctl.SUMS])
+
+    def test_prior_windows_identity_cannot_be_replaced_by_a_different_success(self):
+        result = {"id": ctl.WINDOWS_RUN, "workflow_id": ctl.WINDOWS_WORKFLOW, "head_sha": ctl.WINDOWS_CONTROL,
+                  "head_branch": "main", "event": "push", "status": "completed", "run_attempt": 1,
+                  "path": ctl.WINDOWS_WORKFLOW_PATH, "conclusion": "success",
+                  "actor": {"id": ctl.OWNER_ID, "login": ctl.OWNER},
+                  "triggering_actor": {"id": ctl.OWNER_ID},
+                  "repository": {"id": ctl.REPO_ID, "private": True},
+                  "head_repository": {"id": ctl.REPO_ID, "private": True}}
+        job = {"id": ctl.WINDOWS_JOB, "run_id": ctl.WINDOWS_RUN, "status": "completed", "conclusion": "success",
+               "steps": [{"name": n, "conclusion": "success"} for n in ctl.WINDOWS_STEPS]}
+        with patch.object(ctl, "request", side_effect=[result, {"total_count": 1, "jobs": [job]}]) as request:
+            ctl.verified_windows_run()
+            self.assertEqual([c.args[0] for c in request.call_args_list],
+                             [f"/actions/runs/{ctl.WINDOWS_RUN}",
+                              f"/actions/runs/{ctl.WINDOWS_RUN}/jobs?filter=latest&per_page=100"])
+        for key, value in (("head_sha", SHA), ("conclusion", "failure"), ("run_attempt", 2),
+                           ("repository", {"id": ctl.REPO_ID, "private": False}),
+                           ("triggering_actor", {"id": 1}), ("id", 12)):
+            with self.subTest(key=key), patch.object(ctl, "request", return_value={**result, key: value}):
+                with self.assertRaisesRegex(ValueError, "Windows receipt"):
+                    ctl.verified_windows_run()
+        for bad in ({"total_count": 2, "jobs": [job]},
+                    {"total_count": 1, "jobs": [{**job, "id": 0}]},
+                    {"total_count": 1, "jobs": [{**job, "steps": []}]}):
+            with self.subTest(job=bad), patch.object(ctl, "request", side_effect=[result, bad]):
+                with self.assertRaisesRegex(ValueError, "Windows receipt"):
+                    ctl.verified_windows_run()
+
+    def test_current_control_does_not_release_unreviewed_product_changes(self):
+        comparison = {"merge_base_commit": {"sha": ctl.SOURCE}, "behind_by": 0,
+                      "status": "ahead", "files": [{"filename": "docs/environment-audit.md", "status": "added"}]}
+        with patch.object(ctl, "request", return_value=comparison) as request:
+            ctl.verify_control_source(SHA)
+            request.assert_called_once_with(f"/compare/{ctl.SOURCE}...{SHA}")
+        for changed in ({"merge_base_commit": {"sha": SHA}}, {"behind_by": 1}, {"status": "diverged"},
+                        {"files": [{"filename": "run-codex.ps1", "status": "modified"}]},
+                        {"files": [{"filename": "docs/environment-audit.md", "status": "deleted"}]}):
+            with self.subTest(changed=changed), patch.object(ctl, "request", return_value={**comparison, **changed}):
+                with self.assertRaisesRegex(ValueError, "untested product paths"):
+                    ctl.verify_control_source(SHA)
+
+    def test_exact_windows_source_zip_receipt_and_complete_map(self):
+        members = {f"synthetic{i}": {"size": i, "sha256": "a" * 64} for i in range(8725)}
+        member_sha = hashlib.sha256(json.dumps(members, sort_keys=True, separators=(",", ":"))
+                                    .encode("ascii")).hexdigest()
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "tmp/release-receipt"
+            folder.mkdir(parents=True)
+            archive = folder / ctl.ZIP
+            manifest = folder / ctl.MANIFEST
+            sums = folder / ctl.SUMS
+            archive.write_bytes(b"synthetic archive")
+            zip_hash = ctl.digest(archive)
+            record = {"source_commit": ctl.SOURCE, "package_kind": "owner-local",
+                      "codex_version": "0.179.0", "release_version": ctl.TAG, "archive": ctl.ZIP,
+                      "browser_version": "158.0.8127.88", "target": "x86_64-pc-windows-msvc",
+                      "google_input": "git-lfs", "antigravity": {"version": "1.6.0", "delivery": "bundled"},
+                      "files": members, "file_count": len(members), "inventory_sha256": member_sha}
+
+            def write(payload):
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
+                sums.write_bytes(f"{ctl.digest(archive)}  {ctl.ZIP}\n{ctl.digest(manifest)}  {ctl.MANIFEST}\n".encode())
+
+            def verify_inputs(root, inventory):
+                self.assertEqual(os.environ["GITHUB_SHA"], ctl.SOURCE)
+                self.assertEqual(inventory, members)
+                return member_sha
+
+            packager = {"check_root": lambda _: None, "package_file": lambda d, p: d / p,
+                        "OWNER_TAGS": {ctl.REVISION: ctl.TAG}, "AGY_PIN": {"version": "1.6.0"},
+                        "verify_owner": verify_inputs}
+            with (patch.object(ctl.runpy, "run_path", return_value=packager),
+                  patch.object(ctl, "WINDOWS_ZIP", zip_hash), patch.object(ctl, "WINDOWS_MEMBERS", member_sha),
+                  patch.dict(os.environ, {"GITHUB_SHA": SHA})):
+                write(record)
+                self.assertEqual(ctl.inputs(root, folder, ctl.digest(sums))[1][ctl.ZIP], zip_hash)
+                self.assertEqual(os.environ["GITHUB_SHA"], SHA)
+                for key, value in (("source_commit", SHA), ("release_version", "v0.177.3-portable.2-rc.1"),
+                                   ("file_count", 8724), ("files", {**members, "synthetic0": {}})):
+                    with self.subTest(key=key):
+                        write({**record, key: value})
+                        with self.assertRaisesRegex(ValueError, "Unverified"):
+                            ctl.inputs(root, folder, ctl.digest(sums))
+                archive.write_bytes(b"different but self-consistent archive")
+                write(record)
+                with self.assertRaisesRegex(ValueError, "differ"):
+                    ctl.inputs(root, folder, ctl.digest(sums))
 
 
 if __name__ == "__main__":
