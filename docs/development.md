@@ -1,5 +1,12 @@
 # 开发与维护记录
 
+## 2026-12-18：Google 登录备份与清理候选（未发布）
+
+- 已发 Windows RC 会对 `antigravity/home/.gemini/antigravity-cli/cli.log` 的硬链接在清理清单阶段停止。候选只处理当前包内同一份日期日志的两个普通 NTFS 文件名：两边文件身份相同，链接数确为 2，名称和目录匹配，且并非包文件／保留文件；不读取日志内容。仍需最后输入 `RESET`，其他链接保持拦截。
+- 官方短命子命令也生效包内会话日志设置。Google 登录备份为当前 Windows 使用者 DPAPI 加密的 `home/auth-google-antigravity.dat`，读取／还原只限包内原生固定文件。还原异常保留恢复记录；有真实登录或无法判断时不覆盖。隔离入口只检查备份路径与未完成标志，不打开凭据。
+- Linux 的合成数据结果：28 项清理、115 项 Google 菜单、6 项单文件备份、19 项离线打包兼容与手动检查通过。真实 Windows 的 BAT、NTFS 双名称、DPAPI 与权限以及授权后真人验证不包含在内。第 2 项手动 `main / r2 / agy-recovery` 是只读定向 Windows 验证，不上传文件或发布。
+
+
 ## 2026-12-18：0.179.0 私有 RC1 发布后归档
 
 - [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 由所有者手动发布。Windows 按固定产品提交 `5072c01879bb18cd3301c51a718e03d15c4a87ec` 重建，8,725 个成员；Tag 指向独立发版控制提交 `ef5c9a4ac61e630b03c69add299993efc2192e55`。原 ZIP 和两份校验文件逐一读回一致，R1／旧 R2 的 Tag 与资产未改。发布流程未指定 Latest；GitHub 目前的版本徽章以发布页为准。资产、校验值及仍待真人实测项目见 [版本索引](releases/README.md#01790-r2-rc1)。

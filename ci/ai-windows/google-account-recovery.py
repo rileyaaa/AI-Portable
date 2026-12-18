@@ -151,6 +151,29 @@ def isolation(root, host, harness):
     print("WINDOWS_ISOLATION_BAT plain_copy=ok wrong_type=warn pending=warn host_scan=off", flush=True)
 
 
+def backup_entry(root, host, harness):
+    command = ("启动AI.bat", "--antigravity")
+    backup = root / BOX
+    check(not backup.exists(), "clean candidate does not ship a Google backup")
+    for op, tag in (("--antigravity-backup-export", b"AGY-BACKUP-STATUS"),
+                    ("--antigravity-backup-restore", b"AGY-BACKUP-MISSING")):
+        rc, text = call(root, host, harness, (*command, op))
+        check(rc == 2 and tag in text and not backup.exists(),
+              f"actual backup launcher should refuse unavailable input, rc={rc}")
+    backup.write_bytes(b"inert invalid backup file")
+    rc, text = call(root, host, harness, (*command, "--antigravity-backup-restore"))
+    check(rc == 2 and b"AGY-BACKUP-FORMAT" in text and not (root / GOOGLE_SLOT).exists(),
+          "actual launcher rejects an invalid backup without writing a native slot")
+    backup.unlink()
+    pending = root / MARKER
+    pending.write_bytes(b"inert transaction marker")
+    rc, text = call(root, host, harness, (*command, "login", "--status"))
+    check(rc == 2 and b"AGY-BACKUP-PENDING" in text and pending.is_file(),
+          "actual Google launcher stops on an incomplete restore before account operations")
+    pending.unlink()
+    print("WINDOWS_GOOGLE_BACKUP_BAT empty_export=refused missing_restore=refused invalid=refused pending=blocked", flush=True)
+
+
 def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "private Windows runner only")
     harness = runpy.run_path(str(HERE.with_name("public-launchers.py")))
@@ -164,6 +187,7 @@ def main():
         observe(old, host, harness, after=False)
         observe(new, host, harness, after=True)
         isolation(new, host, harness)
+        backup_entry(new, host, harness)
         drive(old, host, harness, witness(old, candidate=False), refusal=True)
         new_samples = witness(new, candidate=True)
         drive(new, host, harness, new_samples, refusal=False)
