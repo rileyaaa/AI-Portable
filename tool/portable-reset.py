@@ -101,12 +101,13 @@ def status(path, *, legacy_log_alias=False, relative=None):
                 bool(attrs & READONLY))
     if (legacy_log_alias and stat.S_ISLNK(info.st_mode) and not attrs & 16
             and (os.name != "nt" or getattr(info, "st_reparse_tag", 0) == SYMLINK_TAG)):
-        # The old agy CLI created exactly this relative alias to a dated log.
-        # Read its link text only, never resolve it, read it or follow it.
+        # Match the two verified forms of agy's own legacy dated-log symlink:
+        # a relative sibling or the exact absolute path under this profile.
+        # Read link metadata only; never resolve, read or follow its target.
         raw = os.readlink(path)
-        reference = Path(raw)
+        reference = Path(raw[4:] if os.name == "nt" and raw.startswith("\\\\?\\") else raw)
         if (re.fullmatch(r"cli-[0-9]{8}_[0-9]{6}\.log", reference.name)
-                and reference == Path("log") / reference.name):
+                and reference in (Path("log") / reference.name, path.parent / "log" / reference.name)):
             return (*snapshot, raw)
     if (attrs & REPARSE or not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
         tag = getattr(info, "st_reparse_tag", 0)

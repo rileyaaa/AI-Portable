@@ -1,14 +1,12 @@
 name: "Temporary AI Portable preflight (never publishes)"
 on:
   push:
-    branches:
-      - main
-    paths:
-      - '.ac-trigger'
+    branches: [main]
+    paths: ['.ac-trigger']
 permissions:
   contents: read
 jobs:
-  r2-baseline:
+  private-candidate:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'rileyaaa/AI-Portable' &&
@@ -17,45 +15,100 @@ jobs:
       github.event.repository.private == true &&
       github.ref == 'refs/heads/main'
     runs-on: windows-2022
-    timeout-minutes: 22
+    timeout-minutes: 42
     defaults:
       run:
         shell: powershell
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          lfs: false
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.ac-trigger
-            /ci/ai-windows/temporary-r2-baseline.py
-            /ci/ai-windows/public-launchers.py
-            /清理缓存.bat
-            /清理缓存.ps1
-            /tool/portable-reset.py
-      - name: Admit only the named preflight payload
-        id: scope
+          lfs: true
+      - name: Admit only this exact preflight request
         run: |
-          if ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'ai-portable-r2-baseline-v1') {
-            'run=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          }
-      - name: Download immutable private R2 baseline into the runner only
-        if: steps.scope.outputs.run == 'true'
+          if ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -cne 'ai-portable-candidate-1790-160-v1') { throw 'Wrong trigger payload' }
+      - name: First verify known old Google log links on the actual Windows cleanup BAT
+        run: |
+          python -I -B -X utf8 ci/ai-windows/public-launchers.py --old-agy-log-reset
+          if ($LASTEXITCODE) { throw 'Legacy Google log and outside/unknown link separation failed' }
+      - name: Obtain official inputs and the immutable private baseline manifest
         env:
           GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 12
         run: |
-          $download = Join-Path $env:RUNNER_TEMP 'private-r2-baseline'
+          $download = Join-Path $env:RUNNER_TEMP 'ai-candidate-inputs'
           New-Item -ItemType Directory -Path $download | Out-Null
-          "R2_DOWNLOAD=$download" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          gh release download v0.177.3-portable.2-rc.1 --repo rileyaaa/AI-Portable --dir "$download" --pattern 'AI-Portable-v0.177.3-portable.2-rc.1-windows-x64.zip' --pattern 'release-manifest.json'
-          if ($LASTEXITCODE) { throw 'Cannot fetch exact existing R2 assets' }
-      - name: Extract and independently verify every R2 member; run the focused BAT tests
-        if: steps.scope.outputs.run == 'true'
+          "CANDIDATE_INPUTS=$download" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          gh release download v0.177.3-portable.2-rc.1 --repo rileyaaa/AI-Portable --pattern release-manifest.json --dir "$download"
+          if ($LASTEXITCODE) { throw 'Cannot fetch exact R2 receipt' }
+          gh release download rust-v0.179.0 --repo openai/codex --pattern codex-package-x86_64-pc-windows-msvc.tar.gz --dir "$download"
+          if ($LASTEXITCODE) { throw 'Cannot fetch official Codex archive' }
+          curl.exe -fsS --proto '=https' --max-redirs 0 --max-time 60 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json' -o "$download/google.json"
+          if ($LASTEXITCODE) { throw 'Cannot fetch Google official Windows manifest' }
+          curl.exe -fsS --proto '=https' --max-redirs 0 --max-time 360 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.0-6289397793030144/windows-x64/cli_windows_x64.exe' -o "$download/agy-1.6.0.exe"
+          if ($LASTEXITCODE) { throw 'Cannot fetch official Google CLI' }
+      - name: Prepare verified official cores and build a local-only, same-structure candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPGRADE_CHANGELOG_DATE: '2026-12-18'
+        timeout-minutes: 19
         run: |
-          python -I -B -X utf8 ci/ai-windows/temporary-r2-baseline.py
-          if ($LASTEXITCODE) { throw 'R2 package or focused BAT preflight' }
-      - name: Remove private download from runner
-        if: always() && steps.scope.outputs.run == 'true'
+          $driver = Join-Path $env:CANDIDATE_INPUTS 'prepare.py'
+          Copy-Item -LiteralPath ci/ai-windows/temporary-upgrade-preflight.py -Destination $driver
+          python -I -B -X utf8 "$driver"
+          if ($LASTEXITCODE) { throw 'Candidate prep/build failed' }
+      - name: Native and offline compatibility of the exact new packaged versions
+        id: core
+        timeout-minutes: 9
         run: |
-          if ($env:R2_DOWNLOAD) { Remove-Item -LiteralPath $env:R2_DOWNLOAD -Recurse -Force }
+          python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
+          if ($LASTEXITCODE) { throw 'Native core compatibility' }
+          foreach ($fixture in 'test_antigravity_menu','test_portable_reset') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$fixture.py"
+            if ($LASTEXITCODE) { throw $fixture }
+          }
+          .\ci\ai-windows\host-writes.ps1
+          if ($LASTEXITCODE) { throw 'Native isolation watcher failed' }
+      - name: Windows packaged launcher, proxy, parallel, encoding and manual login boundary
+        if: always() && steps.core.outcome == 'success'
+        timeout-minutes: 11
+        run: |
+          python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Parallel native portable app check' }
+          .\ci\ai-windows\observe.ps1
+          if ($LASTEXITCODE) { throw 'Native manual login boundary' }
+          $root = $env:AI_ROOT
+          Push-Location -LiteralPath $root
+          try {
+            $entry = [string][char]0x542f + [char]0x52a8 + 'AI.bat'
+            foreach ($params in @('--codex --version','--antigravity --version','--antigravity --antigravity-check')) {
+              $actual = & cmd.exe /d /c "$entry $params"
+              if ($LASTEXITCODE) { throw "Portable launch failed: $params" }
+              if ($params -like '*--version') {
+                $expected = if ($params -like '--codex*') { '0[.]179[.]0' } else { '1[.]6[.]0' }
+                $match = $actual | Where-Object { $_ -match $expected }
+                if (-not $match) { throw "Wrong portable core version: $params" }
+                Write-Host "$params : $match"
+              }
+            }
+            $isolation = [string][char]0x68c0 + [char]0x67e5 + [char]0x9694 + [char]0x79bb + '.bat'
+            $report = & cmd.exe /d /c "$isolation -PackageOnly"
+            if ($LASTEXITCODE -or $report -cnotcontains 'PACKAGE_CHECK=OK' -or $report -cnotcontains 'HOST_RESIDUE_SCOPE=NOT_SCANNED') {
+              throw 'Packaged isolation BAT not OK'
+            }
+            Write-Host 'PACKAGED_ISOLATION_PASS exact candidate, package only'
+          } finally { Pop-Location }
+      - name: Keep only private build receipt and source proposal (never the ZIP)
+        if: always() && env.AI_ROOT != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AI-Portable-candidate-receipt
+          path: ${{ env.CANDIDATE_INPUTS }}/receipt/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove ephemeral packages and source downloads
+        if: always()
+        run: |
+          if ($env:CANDIDATE_INPUTS) { Remove-Item -LiteralPath $env:CANDIDATE_INPUTS -Recurse -Force }
+          # The private ZIP, if built, remains on this disposable runner only.

@@ -254,7 +254,8 @@ class TestReset(unittest.TestCase):
         profile, log = self.old_agy_log()
         log.write_bytes(b"an old Google CLI log")
         live, expired = profile / "cli.log", profile / "cli.log.tmp"
-        live.symlink_to(Path("log") / log.name)
+        # Windows agy versions have emitted both fully qualified and relative links.
+        live.symlink_to(log)
         expired.symlink_to(Path("log/cli-20261007_010203.log"))
         self.put(AGY, b"inert Google state; not a credential")
         self.put("home/auth-browser.json", b"inert Codex state; not a credential")

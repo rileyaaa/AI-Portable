@@ -1341,7 +1341,7 @@ def verify_old_agy_log_reset(root, host):
     dated = put(private + "log/cli-20261008_121314.log", b"old ordinary CLI log")
     alias = dated.parent.parent / "cli.log"
     dangling = dated.parent.parent / "cli.log.tmp"
-    alias.symlink_to(Path("log") / dated.name)
+    alias.symlink_to(dated)
     dangling.symlink_to(Path("log/cli-20261007_010203.log"))
     check(alias.is_symlink() and alias.is_file() and dangling.is_symlink() and not dangling.exists(),
           "NTFS fixtures must include live and dangling file symlinks")
