@@ -196,7 +196,22 @@ def windows_case(root, host, helpers):
                   f"turn_completed={b'turn.completed' in visible}", flush=True)
             check(captured == [(MODELS[index], (prompt,), True, True)],
                   "single original stream request must use the configured model and API-key source")
-            check(config.get("model") == MODELS[index] and config.get("model_providers", {}).get("myproxy", {}).get("base_url") == base,
+            actual_base = config.get("model_providers", {}).get("myproxy", {}).get("base_url")
+            # .NET Framework may expand the portable URI's IPv6 loopback.
+            # Require the original address, port and request path nevertheless.
+            if str(base).startswith("http://[::1]:") and isinstance(actual_base, str):
+                from ipaddress import IPv6Address
+                from urllib.parse import urlsplit
+
+                actual_url, expected_url = urlsplit(actual_base), urlsplit(base)
+                matched_base = (actual_url.scheme == "http" and actual_url.username is None and
+                                actual_url.password is None and actual_url.hostname is not None and
+                                IPv6Address(actual_url.hostname) == IPv6Address("::1") and
+                                actual_url.port == expected_url.port and actual_url.path == expected_url.path and
+                                actual_url.query == actual_url.fragment == "")
+            else:
+                matched_base = actual_base == base
+            check(config.get("model") == MODELS[index] and matched_base,
                   "generated launch config did not match the actual provider/model")
             check((child.returncode == 0) == want_success, "managed launcher did not preserve the native exit outcome")
             assert_receipts(visible, work / file, want_success=want_success)

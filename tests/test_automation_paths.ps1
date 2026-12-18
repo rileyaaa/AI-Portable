@@ -1,4 +1,5 @@
-﻿# Offline production-helper tests; never launch Windows or browser processes.
+﻿# Offline production-helper tests; complete cleanup only in a disposable, verified CI ZIP.
+param([string]$VerifiedDisposablePackage = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'tool/automation/portable-automation.ps1')
@@ -136,34 +137,43 @@ except (module["Stop"], OSError) as error:
         Assert-Test (-not [IO.Directory]::Exists((Join-Path $session 'browser'))) 'State initialization must not follow a linked ancestor.'
     } finally { Remove-Item -LiteralPath $unsafeCache -Force }
     Write-Output 'PASS persistent browser data, browser/cleanup mutual exclusion and unsafe state rejection'
-    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
-        # Run the complete real cache cleaner only against synthetic Windows state.
-        foreach ($marker in @('run-ai.ps1','run-codex.ps1','env.ps1')) {
-            [IO.File]::WriteAllText((Join-Path $fixture $marker), 'synthetic fixture')
-        }
-        $fixtureWork = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'work')
-        $fixtureHome = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'home')
-        [IO.File]::WriteAllText((Join-Path $fixtureWork 'keep.txt'), 'synthetic work')
-        [IO.File]::WriteAllText((Join-Path $fixtureHome 'auth.json'), '{"synthetic":true}')
-        $cleaner = Join-Path $fixture '清理缓存.ps1'
-        Copy-Item -LiteralPath (Join-Path $root '清理缓存.ps1') -Destination $cleaner
+    if ($VerifiedDisposablePackage) {
+        # This second phase deliberately uses a freshly extracted complete ZIP.
+        # Never run a destructive reset in a real installed package or source tree.
+        Assert-Test ($env:GITHUB_ACTIONS -ceq 'true' -and $env:OS -eq 'Windows_NT' -and
+            -not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) 'Complete browser/reset integration is for disposable Windows CI only.'
+        $qaRoot = Assert-AutomationPath -Root $env:RUNNER_TEMP -Path $VerifiedDisposablePackage -Directory
+        Assert-Test ($qaRoot -ine [IO.Path]::GetFullPath($env:RUNNER_TEMP)) 'Cleanup fixture must be a child of Runner.Temp.'
+        $qaWork = New-AutomationDirectory -Root $qaRoot -Path (Join-Path $qaRoot 'work')
+        $qaHome = New-AutomationDirectory -Root $qaRoot -Path (Join-Path $qaRoot 'home')
+        $qaAuth = Join-Path $qaHome 'auth.json'
+        $qaNote = Join-Path $qaWork 'cleanup-browser-fixture.txt'
+        $qaCleaner = Assert-AutomationPath -Root $qaRoot -Path (Join-Path $qaRoot '清理缓存.ps1')
+        Assert-Test (-not (Test-Path -LiteralPath $qaAuth) -and -not (Test-Path -LiteralPath $qaNote) -and
+            -not (Test-Path -LiteralPath (Join-Path $qaRoot 'cache/browser'))) 'Complete QA requires a pristine portable package.'
+        [IO.File]::WriteAllText($qaNote, 'synthetic work')
+        [IO.File]::WriteAllText($qaAuth, '{"synthetic":true}')
         $shell = (Get-Process -Id $PID).Path
-        $browserLock = Open-AutomationBrowserLock -Root $fixture
+        $qaLock = Open-AutomationBrowserLock -Root $qaRoot
         try {
-            & $shell -NoProfile -NonInteractive -File $cleaner -Yes | Out-Null
-            Assert-Test ($LASTEXITCODE -eq 2) 'Full cache cleaner must reject an active browser.'
-            Assert-Test ([IO.File]::Exists($stateFile)) 'Rejected full cleanup must retain browser state.'
-        } finally { $browserLock.Dispose() }
-        & $shell -NoProfile -NonInteractive -File $cleaner -Yes | Out-Null
-        Assert-Test ($LASTEXITCODE -eq 0) 'Default cleanup must succeed when the browser exits.'
-        Assert-Test ([IO.File]::ReadAllText($stateFile) -ceq 'retained between tasks') 'Default cleanup changed browser state.'
-        & $shell -NoProfile -NonInteractive -File $cleaner -CleanAll -PreserveWork -Yes | Out-Null
-        Assert-Test ($LASTEXITCODE -eq 0) 'Explicit reset failed.'
-        Assert-Test (-not [IO.Directory]::Exists($state.Root)) 'Explicit reset must remove persistent browser data.'
-        Assert-Test ([IO.File]::Exists((Join-Path $fixtureWork 'keep.txt'))) 'PreserveWork must retain work.'
-        Assert-Test ([IO.File]::Exists((Join-Path $fixtureHome 'auth.json'))) 'Reset must preserve Codex authentication.'
-        Write-Output 'PASS complete Windows cache cleanup and protected user state'
-    } else { Write-Output 'SKIP complete cache-cleaner execution: requires Windows path semantics' }
+            $qaState = Initialize-AutomationBrowserState -Root $qaRoot
+            $qaStateFile = Join-Path $qaState.profile 'synthetic-state.txt'
+            [IO.File]::WriteAllText($qaStateFile, 'retained between tasks')
+            $rejected = (& $shell -NoProfile -NonInteractive -File $qaCleaner -WhatIf | Out-String)
+            Assert-Test ($LASTEXITCODE -eq 2 -and $rejected -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Complete cleanup must reject the active browser lock.'
+            Assert-Test ([IO.File]::Exists($qaStateFile)) 'Rejected full cleanup must retain browser state.'
+        } finally { $qaLock.Dispose() }
+        $preview = (& $shell -NoProfile -NonInteractive -File $qaCleaner -WhatIf | Out-String)
+        Assert-Test ($LASTEXITCODE -eq 0 -and $preview -match 'CLEANUP_PREVIEW' -and
+            $preview -match 'cache/browser/profile/synthetic-state\.txt' -and
+            $preview -notmatch 'cleanup-browser-fixture\.txt|home/auth\.json') 'Confirmed intent: preview must plan stale browser cleanup but preserve work and AI authentication.'
+        $declined = (& $shell -NoProfile -NonInteractive -File $qaCleaner -CleanAll -PreserveWork -Yes | Out-String)
+        Assert-Test ($LASTEXITCODE -eq 0 -and $declined -match 'CLEANUP_CANCELLED') 'A historical -Yes must not authorize a destructive reset.'
+        Assert-Test ([IO.File]::ReadAllText($qaStateFile) -ceq 'retained between tasks') 'Preview or cancellation changed browser state.'
+        Assert-Test ([IO.File]::ReadAllText($qaNote) -ceq 'synthetic work') 'Preview or cancellation changed work.'
+        Assert-Test ([IO.File]::ReadAllText($qaAuth) -ceq '{"synthetic":true}') 'Preview or cancellation changed Codex authentication.'
+        Write-Output 'PASS complete Windows cache preview, lock guard, and explicit-reset cancellation'
+    } else { Write-Output 'SKIP complete cache-cleaner execution: pass a disposable Windows CI ZIP explicitly' }
     foreach ($name in @('desktop.ps1','desktop-worker.ps1','start-browser.ps1')) {
         $callArguments = @{}
         if ($name -ne 'start-browser.ps1') { $callArguments['TargetProcessId'] = 123456 }

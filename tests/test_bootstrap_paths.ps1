@@ -141,13 +141,13 @@ try {
             $MarkerPath = Join-Path $PackageRoot 'target-ran.marker'
             $CopiedBat = Join-Path $PackageRoot $BatFile.Name
             [IO.File]::Copy($BatFile.FullName, $CopiedBat)
-            # The two launcher BATs use run-codex.ps1; the login checker uses
-            # login-json.ps1; other entry points use their matching basename.
-            $TargetNames = @(
-                'run-codex.ps1',
-                'login-json.ps1',
-                [IO.Path]::ChangeExtension($BatFile.Name, '.ps1')
-            ) | Select-Object -Unique
+            # Mirror the target of each shipped launcher; this probe never
+            # executes the real launcher or product cleanup.
+            $TargetNames = switch ($BatFile.Name) {
+                { $_ -ceq $ExpectedBat[0] } { 'run-ai.ps1' }
+                { $_ -ceq $ExpectedBat[1] } { 'login-json.ps1' }
+                default { [IO.Path]::ChangeExtension($BatFile.Name, '.ps1') }
+            }
             foreach ($TargetName in $TargetNames) {
                 [IO.File]::WriteAllText(
                     (Join-Path $PackageRoot $TargetName),
