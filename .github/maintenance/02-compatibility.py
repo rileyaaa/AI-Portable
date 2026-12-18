@@ -87,8 +87,8 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/owner-preview.yml": "5537a746034c984939318f98d4b5beba197fd266ce6e529d55fd7e3ecac63660",
-        "maintenance/owner-preview.py": "0c0723d3a84792c3ce94fd0d9272e2aafb4f40a480e73a7ec2c0c510f58f7618",
+        "workflows/owner-preview.yml": "fa4178e2533328a5bb8c2509aa5268de8ad5353c172e7eede39d9b7e73e50502",
+        "maintenance/owner-preview.py": "72398c2b5c03d3bd8b8a9752fd55691b08ad62a6e88fb0b16bdd1eda620d1204",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }
@@ -100,8 +100,8 @@ def check_workflows(root: Path) -> None:
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    # All visible entry points are manual. Only the owner release may call
-    # the separate read-only Windows verifier as a reusable workflow.
+    # All visible entry points are manual. The read-only Windows verifier
+    # still supports internal reuse, but publication now only rebuilds the exact accepted ZIP.
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
@@ -112,7 +112,7 @@ def check_workflows(root: Path) -> None:
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)
         callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
-        check(callers == (["./.github/workflows/ai-windows.yml"] if name == "owner-preview.yml" else []),
+        check(not callers,
               "Unexpected reusable workflow reference: " + name)
     importer = sources["import-antigravity.yml"]
     check(all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
