@@ -69,13 +69,12 @@ def call(root, checkout, op):
         raise RuntimeError(f"Native backup unit operation {op!r} failed: {r.stderr.decode('utf-8', errors='replace')}")
 
 
-def main(checkout):
-    assert os.name == "nt", "Real Windows is required; this is not a portable stub"
+def exercise(checkout, operation):
     with tempfile.TemporaryDirectory(prefix="agy-original-removed-") as d:
         temp = Path(d)
         source = fixture(temp, "拋棄原包", checkout)
         (source / PROFILE / SLOT).write_bytes(INERT)
-        call(source, checkout, "export")
+        operation(source, checkout, "export")
         # Move exactly one encrypted file out; do not keep the old profile,
         # old home/session/cache or any duplicate ciphertext in the old tree.
         staged = temp / "carry"
@@ -91,16 +90,21 @@ def main(checkout):
         target = fixture(temp, "乾淨新版", checkout)
         os.replace(isolated_file, target / BOX)
         assert not list(staged.iterdir())
-        call(target, checkout, "active")
+        operation(target, checkout, "active")
         assert not (target / PROFILE / SLOT).exists()
         (target / PROFILE / SLOT).write_bytes(EXISTING)
-        call(target, checkout, "on_disk")
+        operation(target, checkout, "on_disk")
         assert (target / PROFILE / SLOT).read_bytes() == EXISTING
         (target / PROFILE / SLOT).unlink()
-        call(target, checkout, "restore")
+        operation(target, checkout, "restore")
         assert (target / PROFILE / SLOT).read_bytes() == INERT
         assert not (target / "home/.agy-google-restore.pending").exists()
         assert not source.exists()
+
+
+def main(checkout):
+    assert os.name == "nt", "Real Windows is required; this is not a portable stub"
+    exercise(checkout, call)
     print("WINDOWS_GOOGLE_BACKUP_ORIGINAL_GONE=PASS original_absent=true carried_files=1"
           " current_user_dpapi=true existing_login_preserved=true no_real_account=true")
 

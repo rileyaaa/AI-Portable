@@ -28,6 +28,7 @@ TAG_COMMIT = "ef5c9a4ac61e630b03c69add299993efc2192e55"
 RELEASE_ID = 487513976
 TITLE = "AI Portable 0.179.0 - Portable r2"
 POLICY_PIN = "9988bb1dafba73a432a9567d9612b625cf662800ba8ded29bf0a4ce9426a9992"
+MEMBER_DIGEST = "404dc2664e2df811b7fb160cb43c400c2e49d9246cd91d0e7c33b91d968cbd72"
 OLD_NOTES = "03b61f400d29f29eeb07ea7cb3815b2eabdbd5a56fc848a21098cc16d732dc19"
 OLD = {
     ZIP: (899838702, 634478602, "91638db1c13e467a47eaca00b97585907438fe87ba37491a55e2a9b5ee5b8f3f"),
@@ -84,7 +85,7 @@ def checked_files(root, folder):
     mapped = sha_bytes(json.dumps(files, sort_keys=True, separators=(",", ":")).encode("ascii"))
     require(rec["source_commit"] == SOURCE and rec["release_version"] == TAG
             and rec["package_kind"] == "owner-local" and rec["archive"] == ZIP
-            and rec["inventory_sha256"] == mapped and len(files) == rec["file_count"] == 8726
+            and rec["inventory_sha256"] == mapped == MEMBER_DIGEST and len(files) == rec["file_count"] == 8726
             and rec["codex_version"] == "0.179.0" and rec["antigravity"]["version"] == "1.6.0"
             and rec["antigravity"] == {**pkg["AGY_PIN"], "delivery": "bundled"}
             and rec["google_input"] == "git-lfs" and rec["target"] == "x86_64-pc-windows-msvc"

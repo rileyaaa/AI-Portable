@@ -191,6 +191,12 @@ class RefreshTests(unittest.TestCase):
         self.assertNotIn("\n  schedule:", yml)
         readonly = yml.split("\n  preflight:", 1)[1].split("\n  replace:", 1)[0]
         self.assertNotIn("contents: write", readonly)
+        checkout = readonly.split("          sparse-checkout: |\n", 1)[1].split("\n          sparse-checkout-cone-mode:", 1)[0]
+        expected = {".github/maintenance/owner-preview.py", ".github/maintenance/owner-refresh.py",
+                    ".github/workflows/owner-refresh.yml", "tests/test_owner_refresh.py",
+                    "tests/test_google_backup_original_gone.py"}
+        self.assertEqual({p.strip() for p in checkout.splitlines()}, expected)
+        self.assertIn("needs.preflight.result == 'success'", yml)
         before_mutations = yml.split("\n  replace:", 1)[0]
         self.assertIn("test_google_backup_original_gone.py refresh-source", before_mutations)
 

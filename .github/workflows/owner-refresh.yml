@@ -57,6 +57,7 @@ jobs:
           sparse-checkout: |
             .github/maintenance/owner-preview.py
             .github/maintenance/owner-refresh.py
+            .github/workflows/owner-refresh.yml
             tests/test_owner_refresh.py
             tests/test_google_backup_original_gone.py
           sparse-checkout-cone-mode: false
@@ -67,6 +68,7 @@ jobs:
           persist-credentials: false
           lfs: true
       - name: Verify fixed private release, source, Tag and prior Windows acceptance
+        id: identity
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER_CONFIRM: ${{ inputs.authorized }}
@@ -74,14 +76,18 @@ jobs:
         run: |
           python -I -B -X utf8 refresh-control/.github/maintenance/owner-refresh.py preflight
           if ($LASTEXITCODE) { throw 'Private release or provenance does not match. No Release changed.' }
-      - name: Run offline asset-transaction tests and original-package-absent Windows DPAPI
+      - name: Run offline asset-transaction tests
         run: |
           python -I -B -X utf8 refresh-control/tests/test_owner_refresh.py
           if ($LASTEXITCODE) { throw 'Offline release transaction tests failed' }
+      - name: Restore the Windows DPAPI file with the original package gone
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
+        run: |
           python -I -B -X utf8 refresh-control/tests/test_google_backup_original_gone.py refresh-source
           if ($LASTEXITCODE) { throw 'Windows DPAPI original-package-absent tests failed' }
       - name: Build clean candidate and verify all three files without uploading
         id: build
+        if: ${{ !cancelled() && steps.identity.outcome == 'success' }}
         run: |
           python -I -B -X utf8 refresh-control/.github/maintenance/owner-refresh.py build
           if ($LASTEXITCODE) { throw 'Verified package rebuild failed' }
