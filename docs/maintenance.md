@@ -1,13 +1,13 @@
 # AI Portable 维护与发版
 
-目前维护已暂停。仓库只维护 `main`。这里列的是维护入口，不是定时作业；普通提交不会触发构建、检查或发布。使用指南见 [usage.md](usage.md)，历史证据见 [development.md](development.md)。
+0.179.0 私有 RC1 已完成本轮维护和归档；自动化保持停用。仓库只维护 `main`。普通提交不会触发构建、检查或发布。使用说明见 [使用指南](usage.md)，验收和归档证据见 [开发记录](development.md)。
 
 ## GitHub Actions 只手动启动
 
 | 项目 | 何时使用 |
 |---|---|
-| [1. 打包並發佈 AI Portable 私有測試版](../.github/workflows/owner-preview.yml) | 发版专用。仅私有仓库、唯一所有者手动输入本次精确 Tag 并确认授权。只从已验的固定源 SHA 重建，逐一比对 ZIP、文件清单与 Windows 收据；不会重用旧版或其他工作流的附件。不要拿它做普通检查。 |
-| [2. 驗證 Windows 便攜包與瀏覽器相容性](../.github/workflows/ai-windows.yml) | 核对完整包选 `full` 和明确版本 `r1`／`r2`。只改启动入口选 `launchers`，只检出源码及测试夹具，验证菜单与启动边界，不打包、不发布。 |
+| [1. 打包並發佈 AI Portable 私有測試版](../.github/workflows/owner-preview.yml) | 发版专用。仅私有仓库、唯一所有者手动输入本次精确 Tag 并确认授权。只从已验的固定源 SHA 重建，逐一比对 ZIP、文件清单与 Windows 收据；不会重用旧版或其他工作流的附件。当前固定 Tag 已发布，不能重跑来覆盖旧资产；下一版需要先核定新来源、新收据及新 Tag。普通检查用第 2 项。 |
+| [2. 驗證 Windows 便攜包與瀏覽器相容性](../.github/workflows/ai-windows.yml) | 核对当前源码的完整包选 `full` 并指定 `r1`／`r2` 打包规格；这不是选择 GitHub Release 已存的 ZIP。只改启动入口选 `launchers`，只检出源码及测试夹具，验证菜单与启动边界，不打包、不发布。 |
 | [3. 匯入指定版本的 Google Antigravity](../.github/workflows/import-antigravity.yml) | 按官方版本及固定摘要更新 LFS 内的 Google CLI；必须在私仓由拥有授权的所有者手动确认。 |
 | [4. 更新 Cherry 模型資料庫到查詢 BAT](../.github/workflows/update-cherry-models.yml) | 仅更新 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 内的模型目录与别名；不发版。 |
 
@@ -21,4 +21,4 @@
 
 ## 发布记录与 Actions 保留
 
-以 [版本记录](releases/README.md) 和发布页为索引，保留 R1／R2 发布运行、验证和关联校验。Actions 只清理能确认不承担发布或故障取证作用的单笔重复、取消或废弃任务。停止使用会删除全部已结束记录的旧入口；不要因为记录较旧或尚未读过就删除。新发布、标签及 ZIP 替换须另行明确授权。
+以 [版本记录](releases/README.md) 和发布页为索引，保留发版、LFS 入库、验收、校验和独有故障证据。只逐条清理能证明已被替代、且没有附件或独有证据的已结束运行；不恢复批量清历史入口，也不把未读记录当作可删。新发布、标签及 ZIP 替换须另行明确授权。

@@ -1,5 +1,24 @@
 # 开发与维护记录
 
+## 2026-12-18：0.179.0 私有 RC1 发布后归档
+
+- [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 由所有者手动发布。Windows 按固定产品提交 `5072c01879bb18cd3301c51a718e03d15c4a87ec` 重建，8,725 个成员；Tag 指向独立发版控制提交 `ef5c9a4ac61e630b03c69add299993efc2192e55`。原 ZIP 和两份校验文件逐一读回一致，R1／旧 R2 未改，旧 R2 仍是 Latest。资产、校验值及仍待真人实测项目见 [版本索引](releases/README.md#01790-r2-rc1)。
+- 保留正式发布、Windows 母本 [#50226943303](https://github.com/rileyaaa/AI-Portable/actions/runs/50226943303)、只读收据交接 [#50228116860](https://github.com/rileyaaa/AI-Portable/actions/runs/50228116860)、环境实效 [#50226620229](https://github.com/rileyaaa/AI-Portable/actions/runs/50226620229)、双核心入库和旧 R2 验证链。[#50242170621](https://github.com/rileyaaa/AI-Portable/actions/runs/50242170621) 是最初发布尝试的独有 GitHub 403 证据；不会因后续发布成功就删除。
+- 移除只用于早期 R1 原地换包和已撤销旧发布入口的脚本／配套测试。四个现有 Actions 继续只手动；Windows 工作流的 `workflow_call` 不能自行触发。普通打包、启动、开发工具和可重复使用的验证脚本均保留。
+- 此前的清理任务 [#50202907724](https://github.com/rileyaaa/AI-Portable/actions/runs/50202907724) 已记载旧 R1 定向核验 `49451487942` 被删除；现在 API 也确认已不存在，可从 [R1 版本说明](releases/v0.177.3-portable.1-rc.1.md) 及原发布资产查核现有证据。本轮未恢复批量删除。
+
+### 已确认可逐条清理的试跑
+
+这五条已结束、无附件，且不属于发布、正式校验、双核心入库或独有故障证据。后继运行、发布资产及其校验须保留；是否确实删除，以 GitHub 当时状态为准。
+
+| 可清理运行 | 原因 | 应保留的后续证据 |
+|---|---|---|
+| [50223886385](https://github.com/rileyaaa/AI-Portable/actions/runs/50223886385) | 临时子程序环境收据夹具不匹配，没有独立成果 | [#50224719909](https://github.com/rileyaaa/AI-Portable/actions/runs/50224719909) 的真实 BAT／Python、[#50225822307](https://github.com/rileyaaa/AI-Portable/actions/runs/50225822307) 的浏览器及 [#50226620229](https://github.com/rileyaaa/AI-Portable/actions/runs/50226620229) 的原版环境实效 |
+| [49951880283](https://github.com/rileyaaa/AI-Portable/actions/runs/49951880283) | 浅检出时测试脚本找不到 `HEAD^`，未开始包体验收 | [#49952017710](https://github.com/rileyaaa/AI-Portable/actions/runs/49952017710) 在相同产品树完成 Windows 实际 BAT 与文件核验 |
+| [49948470831](https://github.com/rileyaaa/AI-Portable/actions/runs/49948470831) | Windows 终端观察夹具漏检出脚本，在观测前停止 | [#49948659817](https://github.com/rileyaaa/AI-Portable/actions/runs/49948659817)、[#49949089563](https://github.com/rileyaaa/AI-Portable/actions/runs/49949089563) 完成实际保护输入与取消交接 |
+| [49939749720](https://github.com/rileyaaa/AI-Portable/actions/runs/49939749720) | 夹具误依赖验证副本不随包发出的旧模式文件，未执行验证 | [#49939849250](https://github.com/rileyaaa/AI-Portable/actions/runs/49939849250) 用真正随包的 Codex 入口重验 |
+| [49920388142](https://github.com/rileyaaa/AI-Portable/actions/runs/49920388142) | 无法辨识原生菜单焦点，未取得输入重绘观察 | [#49920577301](https://github.com/rileyaaa/AI-Portable/actions/runs/49920577301) 已确认焦点并观察授权前编辑；不等于真人聊天重影通过 |
+
 ## 2026-12-18：Windows 临时定稿验收（不发布）
 
 - [整轮私库 Windows QA #50218194385](https://github.com/rileyaaa/AI-Portable/actions/runs/50218194385)：基于 `781cd606` 重建和解压，8,725 个成员逐一对上当前已验候选，ZIP 634,478,516 字节。20 组 Python／PowerShell 通过，覆盖 Codex 登录交易、保存模型与思考强度、Google 偏好、参数、移动后边界、清理八组保留组合、链接、锁及中断恢复。保留既有 R2 签证与源码快照。
@@ -22,10 +41,10 @@
 
 ## 2026-12-15 私人 Windows 双 AI 预览与历史维护
 
-- 仅为仓库所有者提供 `v0.177.3-portable.1-rc.1`。个人包由 `tool/package-release.py --ai-development --version r1 --owner-only` 从干净 main、固定 LFS 和项目内离线输入构建。与开发 ZIP 分离，保留双核心、Chrome for Testing、共用工具和迁移所需的模板；不带个人授权、第三方插件缓存或旧版 Office 脚本。6 项项目技能、4 项自编文档指南，Google 按适用范围生成 9 份；来源见 `ci/ai-release/sources.md`。PDF 手册库已移除对未交付脚本的依赖。
+- 仅为仓库所有者提供 `v0.177.3-portable.1-rc.1`。个人包由 `tool/package-release.py --ai-development --version r1 --owner-only` 从干净 main、固定 LFS 和项目内离线输入构建。与开发 ZIP 分离，保留双核心、Chrome for Testing、共用工具和迁移所需的模板；不带个人授权、第三方插件缓存或旧版 Office 脚本。6 项项目技能、4 项自编文档指南，Google 按适用范围生成 9 份；来源见 [发布包组件来源](package/sources.md)。PDF 手册库已移除对未交付脚本的依赖。
 - `ci/ai-release/inventory.sha256` 校验每个解压成员的名称、字节数和 SHA-256，不等于 ZIP 本身的哈希。第一轮离线样本独立复核 8,721 项、1,610,300,252 字节；修改交付内容须重新审核清单、技能、授权和真实解压行为，不要直接重算后跳过审核。
-- 两个维护入口都仅限本人手动在私有仓库 main 启动，默认不授权。先在 `Owner • clear earlier Actions runs` 预览；勾选才会重新核对并永久清除本次之前全部已结束的运行记录、日志和关联附件，包括成功及旧发布记录。较早运行尚未结束则中止，不自动取消，当前及后续运行保留。不删除工作流、源码、标签或 Release。确认已完成后可在 Actions 页面另删清理任务本身。
-- 确认自己有权将各组件存为私有整包且仓库仅本人可读后，手动运行 `AI Portable｜本人手動發布測試版` 并勾选确认。先在同一次运行重新执行只读 Windows 验收，只传清单与校验文件作为验证附件；另一个作业重建比对，仅读回无误后把本次新草稿改成预发布。拒绝同名标签、历史版本、其他读者或 main 变化；不设为 Latest。中断留下草稿时先检查，不自动覆盖。发布说明模板见 `.github/release-notes`。
+- 当时有手动 `Owner • clear earlier Actions runs` 入口。该入口会删除截至运行时的已结束记录且范围过大，现已撤销；此段仅作历史说明，不是操作指引。
+- 确认自己有权将各组件存为私有整包且仓库仅本人可读后，手动运行 `AI Portable｜本人手動發布測試版` 并勾选确认。先在同一次运行重新执行只读 Windows 验收，只传清单与校验文件作为验证附件；另一个作业重建比对，仅读回无误后把本次新草稿改成预发布。拒绝同名标签、历史版本、其他读者或 main 变化；不设为 Latest。中断留下草稿时先检查，不自动覆盖。当时的发布说明现归档于 [版本记录](releases/README.md)。
 - Windows CI 不能证明真实账号/原生界面重新登录、标准用户跨机、ADB 设备或干净系统的 MSVCP140 能力。本人下载测试后再决定正式版本。
 
 ## 2026-12-14 Chromium Simple 缓存残缺记录保留

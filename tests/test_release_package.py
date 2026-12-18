@@ -285,7 +285,7 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
 
-    def test_manual_entry_points_and_only_local_release_caller(self):
+    def test_manual_entry_points_and_bound_release_receipt(self):
         import yaml
         manual = {"owner-preview.yml", "import-antigravity.yml", "update-cherry-models.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
@@ -335,7 +335,17 @@ class ReleasePackageTests(unittest.TestCase):
         for member in markers:
             with self.assertRaisesRegex(ValueError, "Development control"):
                 release.reject_development_archive_member(member)
-        self.assertEqual(callers, [("owner-preview.yml", "preflight", "./.github/workflows/ai-windows.yml")])
+        self.assertEqual(callers, [])
+        owner = yaml.load(paths["owner-preview.yml"].read_bytes(), Loader=yaml.BaseLoader)
+        steps = owner["jobs"]["publish"]["steps"]
+        build = next(i for i, step in enumerate(steps) if step.get("id") == "build")
+        self.assertIn("owner-preview.py prepare", steps[build]["run"])
+        self.assertIn("owner-preview.py publish", steps[build + 1]["run"])
+        self.assertEqual(steps[build + 1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
+        self.assertEqual(steps[build + 1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
+        for retired in (".github/maintenance/refresh-rc1.py", ".github/scripts/release-draft.ps1",
+                        "tests/test_refresh_rc1.py", "tests/test_release_publish_guard.ps1"):
+            self.assertFalse((ROOT / retired).exists(), retired)
 
     def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
         # cyaml and its native accelerator are optional for safe_load.
