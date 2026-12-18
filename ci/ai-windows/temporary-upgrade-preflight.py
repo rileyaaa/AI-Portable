@@ -221,6 +221,28 @@ def main():
             "packaged diff exceeds reviewed delta")
     zipped = Path(pack["archive"])
     require(sha(zipped)==pack["archive_sha256"], "candidate ZIP sha")
+    # The prior private job already validated native core/model schema,
+    # environment isolation, and three proxy/authorization boundaries. Test
+    # the remaining flows only after the current extracted bytes match it.
+    prior_folder = Path(os.environ["PRIOR_PRIVATE_RECEIPT"])
+    receipts = [p for p in prior_folder.rglob("*.zip") if p.is_file()]
+    require(len(receipts)==1 and sha(receipts[0])==
+            "f6cb1f5b9e11e6ed22916282c95c3abaeb777dec9a1a394d33ce51c90bb6f69b",
+            "unexpected prior CI artifact fingerprint")
+    with zipfile.ZipFile(receipts[0]) as z:
+        require(set(z.namelist())=={"candidate-source.json","candidate.patch","SHA256SUMS","release-manifest.json"},
+                "unexpected prior CI receipt members")
+        prior_manifest = z.read("release-manifest.json")
+        sums = z.read("SHA256SUMS").decode("ascii")
+        earlier = json.loads(prior_manifest)
+        require(sums == "c34ff463471e69d07398f823a7a261bcb6c332b55f7e6bb6abee688186790d15  "
+                        "AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip\n"
+                        + hashlib.sha256(prior_manifest).hexdigest() + "  release-manifest.json\n",
+                "unexpected prior CI release checksum receipt")
+    require(package["files"] == earlier["files"] and len(package["files"]) == 8725,
+            "fresh staged ZIP members differ from native preflight evidence")
+    print("SAME_PREVIOUS_NATIVE_PREFLIGHT=50210417621 EXACT_MEMBER_SHA256_MATCH=8725", flush=True)
+
     package_root = inputs / "便携移位验收"
     with zipfile.ZipFile(zipped) as z:
         z.extractall(package_root)  # built and fully checked by package-release.py
@@ -238,7 +260,7 @@ def main():
         "google": GOOGLE, "google_sha256": AGY_SHA, "codex_archive_sha256": CODEX_SHA,
     }, indent=2)+"\n", encoding="utf-8")
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as f:
-        f.write(f"AI_ROOT={ai}\nAI_BASE_TEST_SOURCE={local_commit}\n")
+        f.write(f"AI_ROOT={ai}\nAI_BASE_TEST_SOURCE={local_commit}\nAI_VERIFIED_ARCHIVE={zipped}\n")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ on:
     paths: ['.ac-trigger']
 permissions:
   contents: read
+  actions: read
 jobs:
   private-candidate:
     if: >-
@@ -27,11 +28,17 @@ jobs:
           lfs: true
       - name: Admit only this exact preflight request
         run: |
-          if ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -cne 'ai-portable-candidate-1790-160-v1') { throw 'Wrong trigger payload' }
-      - name: First verify known old Google log links on the actual Windows cleanup BAT
-        run: |
-          python -I -B -X utf8 ci/ai-windows/public-launchers.py --old-agy-log-reset
-          if ($LASTEXITCODE) { throw 'Legacy Google log and outside/unknown link separation failed' }
+          if ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -cne 'ai-portable-candidate-1790-160-v2') { throw 'Wrong trigger payload' }
+      - name: Download only the prior private native verification receipt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          repository: rileyaaa/AI-Portable
+          run-id: 50210417621
+          artifact-ids: 17190170084
+          path: ${{ runner.temp }}/ai-private-previous-receipt
+          skip-decompress: true
+          digest-mismatch: error
       - name: Obtain official inputs and the immutable private baseline manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,39 +55,31 @@ jobs:
           if ($LASTEXITCODE) { throw 'Cannot fetch Google official Windows manifest' }
           curl.exe -fsS --proto '=https' --max-redirs 0 --max-time 360 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.0-6289397793030144/windows-x64/cli_windows_x64.exe' -o "$download/agy-1.6.0.exe"
           if ($LASTEXITCODE) { throw 'Cannot fetch official Google CLI' }
-      - name: Prepare verified official cores and build a local-only, same-structure candidate
+      - name: Rebuild locally and require every file to match the prior tested candidate
+        id: build
         env:
           GH_TOKEN: ${{ github.token }}
           UPGRADE_CHANGELOG_DATE: '2026-12-18'
+          PRIOR_PRIVATE_RECEIPT: ${{ runner.temp }}/ai-private-previous-receipt
         timeout-minutes: 19
         run: |
           $driver = Join-Path $env:CANDIDATE_INPUTS 'prepare.py'
           Copy-Item -LiteralPath ci/ai-windows/temporary-upgrade-preflight.py -Destination $driver
           python -I -B -X utf8 "$driver"
           if ($LASTEXITCODE) { throw 'Candidate prep/build failed' }
-      - name: Native and offline compatibility of the exact new packaged versions
-        id: core
-        timeout-minutes: 9
+      - name: Fresh candidate Windows startup and isolation check
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 5
         run: |
-          python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
-          if ($LASTEXITCODE) { throw 'Native core compatibility' }
-          foreach ($fixture in 'test_antigravity_menu','test_portable_reset') {
-            .\tool\python\python.exe -I -B -X utf8 "tests/$fixture.py"
-            if ($LASTEXITCODE) { throw $fixture }
-          }
-          .\ci\ai-windows\host-writes.ps1
-          if ($LASTEXITCODE) { throw 'Native isolation watcher failed' }
-      - name: Windows packaged launcher, proxy, parallel, encoding and manual login boundary
-        if: always() && steps.core.outcome == 'success'
-        timeout-minutes: 11
-        run: |
-          python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
-          if ($LASTEXITCODE) { throw 'Parallel native portable app check' }
-          .\ci\ai-windows\observe.ps1
-          if ($LASTEXITCODE) { throw 'Native manual login boundary' }
-          $root = $env:AI_ROOT
-          Push-Location -LiteralPath $root
+          Push-Location -LiteralPath $env:AI_ROOT
           try {
+            $isolation = [string][char]0x68c0 + [char]0x67e5 + [char]0x9694 + [char]0x79bb + '.bat'
+            $report = & cmd.exe /d /c "$isolation -PackageOnly"
+            if ($LASTEXITCODE -or $report -cnotcontains 'PACKAGE_CHECK=OK' -or $report -cnotcontains 'HOST_RESIDUE_SCOPE=NOT_SCANNED') {
+              Write-Host ($report | Where-Object { $_ -match '^(PACKAGE_|HOST_|CODEX_|ANTIGRAVITY_|SHARED_)' } | Out-String)
+              throw 'Packaged isolation BAT not OK'
+            }
+            Write-Host 'PACKAGED_ISOLATION_PASS exact candidate, package only'
             $entry = [string][char]0x542f + [char]0x52a8 + 'AI.bat'
             foreach ($params in @('--codex --version','--antigravity --version','--antigravity --antigravity-check')) {
               $actual = & cmd.exe /d /c "$entry $params"
@@ -92,18 +91,30 @@ jobs:
                 Write-Host "$params : $match"
               }
             }
-            $isolation = [string][char]0x68c0 + [char]0x67e5 + [char]0x9694 + [char]0x79bb + '.bat'
-            $report = & cmd.exe /d /c "$isolation -PackageOnly"
-            if ($LASTEXITCODE -or $report -cnotcontains 'PACKAGE_CHECK=OK' -or $report -cnotcontains 'HOST_RESIDUE_SCOPE=NOT_SCANNED') {
-              throw 'Packaged isolation BAT not OK'
+            foreach ($mode in @('--server','--hub','server start')) {
+              $actual = & cmd.exe /d /c "$entry --antigravity $mode"
+              if ($LASTEXITCODE -ne 2 -or -not ($actual -match 'AGY-STANDALONE')) { throw 'Google managed-session isolation regression' }
             }
-            Write-Host 'PACKAGED_ISOLATION_PASS exact candidate, package only'
+            Write-Host 'PACKAGED_STARTUP_STANDALONE_PASS'
           } finally { Pop-Location }
+      - name: Real dual native launch and Chromium from an independently fresh extraction
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 11
+        run: |
+          if (-not (Test-Path -LiteralPath $env:AI_VERIFIED_ARCHIVE -PathType Leaf)) { throw 'Missing locally verified candidate ZIP' }
+          python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Parallel native portable app check' }
+      - name: Windows packaged Google Chinese console startup twice
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 3
+        run: |
+          python -I -B -X utf8 ci/ai-windows/google-proxy.py --settings-only
+          if ($LASTEXITCODE) { throw 'Actual Windows console UTF-8 regression' }
       - name: Keep only private build receipt and source proposal (never the ZIP)
         if: always() && env.AI_ROOT != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: AI-Portable-candidate-receipt
+          name: AI-Portable-candidate-complement-receipt
           path: ${{ env.CANDIDATE_INPUTS }}/receipt/
           if-no-files-found: error
           retention-days: 7
