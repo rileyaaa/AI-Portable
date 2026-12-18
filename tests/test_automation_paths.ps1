@@ -1,4 +1,5 @@
-﻿# Offline production-helper tests; never launch Windows or browser processes.
+﻿# Offline production-helper tests; complete cleanup only in a disposable, verified CI ZIP.
+param([string]$VerifiedDisposablePackage = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'tool/automation/portable-automation.ps1')
@@ -77,31 +78,48 @@ try {
         $threw = $false
         try { $unexpected = Open-AutomationBrowserLock -Root $fixture; $unexpected.Dispose() } catch { $threw = $true }
         Assert-Test $threw 'A second browser must not open an active profile.'
-        # Execute the actual cache-cleaner lock acquisition, without running deletion
-        # or inspecting real package user data. Its helper is copied into this fixture.
-        $helperDirectory = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'tool/automation')
-        Copy-Item -LiteralPath (Join-Path $root 'tool/automation/portable-automation.ps1') -Destination $helperDirectory
-        $tokens=$null; $errors=$null
-        $cleanupAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root '清理缓存.ps1'),[ref]$tokens,[ref]$errors)
-        Assert-Test ($errors.Count -eq 0) 'Cache cleaner must parse.'
-        $acquisition = $cleanupAst.Find({
-            param($node)
-            $node -is [Management.Automation.Language.AssignmentStatementAst] -and
-            $node.Left.Extent.Text -eq '$CleanupBrowserFileLock' -and $node.Right.Extent.Text.StartsWith('& {')
-        }, $true)
-        Assert-Test ($null -ne $acquisition) 'Cache cleaner must acquire the browser lock before clearing state.'
-        $acquireForCleanup = [ScriptBlock]::Create('param([string]$Root)' + "`n" + $acquisition.Extent.Text + "`n" + '$CleanupBrowserFileLock')
-        $threw = $false
-        try { $unexpected = & $acquireForCleanup $fixture; $unexpected.Dispose() } catch { $threw = $true }
-        Assert-Test $threw 'Actual cleanup guard must refuse an active browser session.'
+        # Use the production Python lock implementation and real filesystem locks
+        # on the disposable fixture, without running a cleanup or browser process.
+        $lockProbe = Join-Path $fixture 'audit-browser-lock.py'
+        $probeSource = @'
+from pathlib import Path
+import runpy
+import sys
+
+module = runpy.run_path(sys.argv[1])
+try:
+    with module["package_locks"](Path(sys.argv[2])):
+        print("CLEANUP_LOCKS_HELD", flush=True)
+        sys.stdin.readline()
+except (module["Stop"], OSError) as error:
+    module["stopped"](error)
+    raise SystemExit(17)
+'@
+        [IO.File]::WriteAllText($lockProbe, $probeSource, [Text.UTF8Encoding]::new($false))
+        $python = Join-Path $root 'tool/python/python.exe'
+        $scriptPath = Join-Path $root 'tool/portable-reset.py'
+        $lockStart = New-AutomationStartInfo -Root $root -FilePath $python -WorkingDirectory $fixture -SessionDirectory $session -CaptureOutput -Arguments @('-I','-B','-X','utf8',$lockProbe,$scriptPath,$fixture)
+        $attempt = [Diagnostics.Process]::Start($lockStart)
+        try {
+            $attempt.StandardInput.Close()
+            $result = $attempt.StandardOutput.ReadToEndAsync()
+            if (-not $attempt.WaitForExit(15000)) { $attempt.Kill(); throw 'Cleanup lock rejection timed out.' }
+            Assert-Test ($attempt.ExitCode -eq 17 -and $result.Result -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Actual cleanup guard must refuse an active browser session.'
+        } finally { $attempt.Dispose() }
         Assert-Test ([IO.File]::Exists($stateFile)) 'A rejected cleanup must retain the profile.'
     } finally { $browserLock.Dispose() }
-    $cleanupLock = & $acquireForCleanup $fixture
+    $cleanup = [Diagnostics.Process]::Start($lockStart)
     try {
+        $ready=$cleanup.StandardOutput.ReadLineAsync()
+        Assert-Test ($ready.Wait(15000) -and $ready.Result -ceq 'CLEANUP_LOCKS_HELD') 'Production cleanup never acquired its locks.'
         $threw = $false
         try { $unexpected = Open-AutomationBrowserLock -Root $fixture; $unexpected.Dispose() } catch { $threw = $true }
         Assert-Test $threw 'A browser must not start during cache cleanup.'
-    } finally { $cleanupLock.Dispose() }
+    } finally {
+        $cleanup.StandardInput.Close()
+        if (-not $cleanup.WaitForExit(10000)) { $cleanup.Kill() }
+        $cleanup.Dispose()
+    }
     $stateLockPath = Join-Path $fixture '.codex-browser.instance.lock'
     Remove-Item -LiteralPath $stateLockPath -Force
     $null = New-Item -ItemType HardLink -Path $stateLockPath -Target $stateFile
@@ -119,34 +137,63 @@ try {
         Assert-Test (-not [IO.Directory]::Exists((Join-Path $session 'browser'))) 'State initialization must not follow a linked ancestor.'
     } finally { Remove-Item -LiteralPath $unsafeCache -Force }
     Write-Output 'PASS persistent browser data, browser/cleanup mutual exclusion and unsafe state rejection'
-    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
-        # Run the complete real cache cleaner only against synthetic Windows state.
-        foreach ($marker in @('run-ai.ps1','run-codex.ps1','env.ps1')) {
-            [IO.File]::WriteAllText((Join-Path $fixture $marker), 'synthetic fixture')
+    if ($VerifiedDisposablePackage) {
+        # This second phase deliberately uses a freshly extracted complete ZIP.
+        # Never run a destructive reset in a real installed package or source tree.
+        Assert-Test ($env:GITHUB_ACTIONS -ceq 'true' -and $env:OS -eq 'Windows_NT' -and
+            -not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) 'Complete browser/reset integration is for disposable Windows CI only.'
+        $qaRoot = Assert-AutomationPath -Root $env:RUNNER_TEMP -Path $VerifiedDisposablePackage -Directory
+        Assert-Test ($qaRoot -ine [IO.Path]::GetFullPath($env:RUNNER_TEMP)) 'Cleanup fixture must be a child of Runner.Temp.'
+        $qaWork = New-AutomationDirectory -Root $qaRoot -Path (Join-Path $qaRoot 'work')
+        $qaHome = New-AutomationDirectory -Root $qaRoot -Path (Join-Path $qaRoot 'home')
+        $qaAuth = Join-Path $qaHome 'auth.json'
+        $qaNote = Join-Path $qaWork 'cleanup-browser-fixture.txt'
+        $qaCleaner = Assert-AutomationPath -Root $qaRoot -Path (Join-Path $qaRoot '清理缓存.bat')
+        $systemCmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+        function Invoke-QaCleaner([string[]]$Options) {
+            # Use the same shipped entry, working directory and guard checks
+            # as the real user and the existing factory-reset Windows suite.
+            Push-Location -LiteralPath $qaRoot
+            try {
+                $ErrorActionPreference = 'Continue'
+                $lines = @(& $systemCmd /d /v:off /c (Split-Path -Leaf $qaCleaner) @Options 2>&1 |
+                    ForEach-Object { [string]$_ })
+                $code = $LASTEXITCODE
+                return [pscustomobject]@{ Code=$code; Text=($lines -join "`n") }
+            } finally { Pop-Location }
         }
-        $fixtureWork = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'work')
-        $fixtureHome = New-AutomationDirectory -Root $fixture -Path (Join-Path $fixture 'home')
-        [IO.File]::WriteAllText((Join-Path $fixtureWork 'keep.txt'), 'synthetic work')
-        [IO.File]::WriteAllText((Join-Path $fixtureHome 'auth.json'), '{"synthetic":true}')
-        $cleaner = Join-Path $fixture '清理缓存.ps1'
-        Copy-Item -LiteralPath (Join-Path $root '清理缓存.ps1') -Destination $cleaner
-        $shell = (Get-Process -Id $PID).Path
-        $browserLock = Open-AutomationBrowserLock -Root $fixture
+        function Report-QACleanStatus($Result, [string]$Purpose) {
+            $marks = [regex]::Matches($Result.Text, 'CLEANUP_[A-Z_]+(?: stage=[A-Z_]+)?') |
+                ForEach-Object {$_.Value}
+            Write-Output ("QA_CLEANUP_RECEIPT " + $Purpose + " rc=" + $Result.Code + " " + ($marks -join ','))
+        }
+        Assert-Test (-not (Test-Path -LiteralPath $qaAuth) -and -not (Test-Path -LiteralPath $qaNote) -and
+            -not (Test-Path -LiteralPath (Join-Path $qaRoot 'cache/browser'))) 'Complete QA requires a pristine portable package.'
+        [IO.File]::WriteAllText($qaNote, 'synthetic work')
+        [IO.File]::WriteAllText($qaAuth, '{"synthetic":true}')
+        $qaLock = Open-AutomationBrowserLock -Root $qaRoot
         try {
-            & $shell -NoProfile -NonInteractive -File $cleaner -Yes | Out-Null
-            Assert-Test ($LASTEXITCODE -eq 2) 'Full cache cleaner must reject an active browser.'
-            Assert-Test ([IO.File]::Exists($stateFile)) 'Rejected full cleanup must retain browser state.'
-        } finally { $browserLock.Dispose() }
-        & $shell -NoProfile -NonInteractive -File $cleaner -Yes | Out-Null
-        Assert-Test ($LASTEXITCODE -eq 0) 'Default cleanup must succeed when the browser exits.'
-        Assert-Test ([IO.File]::ReadAllText($stateFile) -ceq 'retained between tasks') 'Default cleanup changed browser state.'
-        & $shell -NoProfile -NonInteractive -File $cleaner -CleanAll -PreserveWork -Yes | Out-Null
-        Assert-Test ($LASTEXITCODE -eq 0) 'Explicit reset failed.'
-        Assert-Test (-not [IO.Directory]::Exists($state.Root)) 'Explicit reset must remove persistent browser data.'
-        Assert-Test ([IO.File]::Exists((Join-Path $fixtureWork 'keep.txt'))) 'PreserveWork must retain work.'
-        Assert-Test ([IO.File]::Exists((Join-Path $fixtureHome 'auth.json'))) 'Reset must preserve Codex authentication.'
-        Write-Output 'PASS complete Windows cache cleanup and protected user state'
-    } else { Write-Output 'SKIP complete cache-cleaner execution: requires Windows path semantics' }
+            $qaState = Initialize-AutomationBrowserState -Root $qaRoot
+            $qaStateFile = Join-Path $qaState.profile 'synthetic-state.txt'
+            [IO.File]::WriteAllText($qaStateFile, 'retained between tasks')
+            $rejected = Invoke-QaCleaner @('-WhatIf')
+            Report-QACleanStatus $rejected 'active-browser'
+            Assert-Test ($rejected.Code -eq 2 -and $rejected.Text -match 'CLEANUP_STOPPED stage=LOCK_BROWSER') 'Complete cleanup must reject the active browser lock.'
+            Assert-Test ([IO.File]::Exists($qaStateFile)) 'Rejected full cleanup must retain browser state.'
+        } finally { $qaLock.Dispose() }
+        $preview = Invoke-QaCleaner @('-WhatIf')
+        Report-QACleanStatus $preview 'browser-closed'
+        Assert-Test ($preview.Code -eq 0 -and $preview.Text -match 'CLEANUP_PREVIEW' -and
+            $preview.Text -match 'cache/browser/profile/synthetic-state\.txt' -and
+            $preview.Text -notmatch 'cleanup-browser-fixture\.txt|home/auth\.json') 'Confirmed intent: preview must plan stale browser cleanup but preserve work and AI authentication.'
+        $declined = Invoke-QaCleaner @('-CleanAll','-PreserveWork','-Yes')
+        Report-QACleanStatus $declined 'legacy-yes'
+        Assert-Test ($declined.Code -eq 0 -and $declined.Text -match 'CLEANUP_CANCELLED') 'A historical -Yes must not authorize a destructive reset.'
+        Assert-Test ([IO.File]::ReadAllText($qaStateFile) -ceq 'retained between tasks') 'Preview or cancellation changed browser state.'
+        Assert-Test ([IO.File]::ReadAllText($qaNote) -ceq 'synthetic work') 'Preview or cancellation changed work.'
+        Assert-Test ([IO.File]::ReadAllText($qaAuth) -ceq '{"synthetic":true}') 'Preview or cancellation changed Codex authentication.'
+        Write-Output 'PASS complete Windows cache preview, lock guard, and explicit-reset cancellation'
+    } else { Write-Output 'SKIP complete cache-cleaner execution: pass a disposable Windows CI ZIP explicitly' }
     foreach ($name in @('desktop.ps1','desktop-worker.ps1','start-browser.ps1')) {
         $callArguments = @{}
         if ($name -ne 'start-browser.ps1') { $callArguments['TargetProcessId'] = 123456 }

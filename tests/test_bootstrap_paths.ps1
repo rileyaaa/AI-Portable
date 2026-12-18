@@ -12,7 +12,15 @@ $FixtureCreated = $false
 $Junctions = New-Object 'System.Collections.Generic.List[string]'
 $CmdPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
 $BatFiles = @(Get-ChildItem -LiteralPath $RepositoryRoot -Filter '*.bat' -File)
-if ($BatFiles.Count -ne 5) { throw 'Expected exactly five root BAT entry points' }
+$ExpectedBat = @(
+    ((-join ([char[]]@(0x542f,0x52a8))) + 'AI.bat'),
+    ((-join ([char[]]@(0x68c0,0x67e5))) + 'login_json.bat'),
+    ((-join ([char[]]@(0x68c0,0x67e5,0x9694,0x79bb))) + '.bat'),
+    ((-join ([char[]]@(0x6e05,0x7406,0x7f13,0x5b58))) + '.bat')
+)
+if ($BatFiles.Count -ne $ExpectedBat.Count -or @(Compare-Object ($BatFiles.Name | Sort-Object) ($ExpectedBat | Sort-Object)).Count) {
+    throw 'Expected only the four shipped root BAT entry points'
+}
 $Passed = 0
 
 # Run only copied BAT files and this synthetic target. No real launcher,
@@ -133,13 +141,13 @@ try {
             $MarkerPath = Join-Path $PackageRoot 'target-ran.marker'
             $CopiedBat = Join-Path $PackageRoot $BatFile.Name
             [IO.File]::Copy($BatFile.FullName, $CopiedBat)
-            # The two launcher BATs use run-codex.ps1; the login checker uses
-            # login-json.ps1; other entry points use their matching basename.
-            $TargetNames = @(
-                'run-codex.ps1',
-                'login-json.ps1',
-                [IO.Path]::ChangeExtension($BatFile.Name, '.ps1')
-            ) | Select-Object -Unique
+            # Mirror the target of each shipped launcher; this probe never
+            # executes the real launcher or product cleanup.
+            $TargetNames = switch ($BatFile.Name) {
+                { $_ -ceq $ExpectedBat[0] } { 'run-ai.ps1' }
+                { $_ -ceq $ExpectedBat[1] } { 'login-json.ps1' }
+                default { [IO.Path]::ChangeExtension($BatFile.Name, '.ps1') }
+            }
             foreach ($TargetName in $TargetNames) {
                 [IO.File]::WriteAllText(
                     (Join-Path $PackageRoot $TargetName),

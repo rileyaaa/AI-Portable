@@ -220,9 +220,20 @@ try {
     }
     Test-Case 'API key endpoints require HTTPS except for loopback IPs' {
         foreach ($url in @('https://example.invalid/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:11434/v1')) {
-            Assert-Equal (Resolve-HttpBaseUrl 'CODEX_BASE_URL' $url -RequireSecureTransport) $url 'Safe endpoint'
+            $resolved = Resolve-HttpBaseUrl 'CODEX_BASE_URL' $url -RequireSecureTransport
+            if ($url.Contains('[::1]')) {
+                # Windows PowerShell's .NET Framework can expand ::1 when
+                # building the URI. Compare the identity, not its spelling.
+                $actual = [Uri]$resolved
+                Assert-Equal $actual.Scheme 'http' 'IPv6 protocol'
+                Assert-True (([Net.IPAddress]::Parse($actual.DnsSafeHost.Trim('[',']'))).Equals([Net.IPAddress]::IPv6Loopback)) 'Exact IPv6 loopback'
+                Assert-Equal $actual.Port 11434 'IPv6 port'
+                Assert-Equal $actual.PathAndQuery '/v1' 'IPv6 path'
+            } else {
+                Assert-Equal $resolved $url 'Safe endpoint'
+            }
         }
-        foreach ($url in @('http://example.invalid/v1', 'http://192.0.2.8/v1',
+        foreach ($url in @('http://example.invalid/v1', 'http://192.0.2.8/v1', 'http://[2001:db8::2]/v1',
                            'https://alice:synthetic-secret@example.invalid/v1',
                            'https://example.invalid/v1?key=synthetic-secret')) {
             $Rejected = $false
