@@ -23,6 +23,11 @@ class Server:
         self.bad_page = None
         self.foreign = None
         self.list_calls = 0
+        self.lag_after = None
+        self.lag_once = False
+        self.lag_reads = 0
+        self.external_after = None
+        self.unlink_artifact = False
         for i in RUNS | KEEP | {OURS}:
             r = {"id":i,"head_sha":SHA,"workflow_id":1234,"status":"completed","conclusion":"success",
                  "run_attempt":1,"repository":{"id":1426337408},"event":"workflow_dispatch","path":"a.yml"}
@@ -45,7 +50,11 @@ class Server:
             self.removed.append(i)
             self.rows.pop(i)
             for k,a in list(self.files.items()):
-                if (a["workflow_run"] or {}).get("id")==i: self.files.pop(k)
+                if (a["workflow_run"] or {}).get("id")==i:
+                    if self.unlink_artifact:
+                        a["workflow_run"] = None
+                    else:
+                        self.files.pop(k)
             return 204,None
         assert method=="GET"
         if path=="":
@@ -63,6 +72,12 @@ class Server:
             total=len(data)
             if is_runs and page==self.bad_page:
                 total+=1
+            if is_runs and page==2 and self.lag_after is not None and len(self.removed)>=self.lag_after:
+                if not self.lag_once or not self.lag_reads:
+                    self.lag_reads+=1
+                    total+=1
+            if is_runs and page==2 and self.external_after is not None and len(self.removed)>=self.external_after:
+                cut[0]["id"]=7777
             return 200,{"total_count":total, "workflow_runs" if is_runs else "artifacts":cut}
         i=int(path.rsplit("/",1)[1])
         if self.foreign==i:
@@ -86,6 +101,39 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(set(api.rows),KEEP|{OURS})
         self.assertEqual(set(api.files),set(STABLE)|{10000})
         self.assertGreater(api.list_calls,8)
+
+    def test_second_batch_inconsistent_count_uses_only_readback_retry(self):
+        api, h = self.setup()
+        api.lag_after, api.lag_once = 72, True
+        h.delete(h.plan()[-1])
+        self.assertEqual(api.lag_reads, 1)
+        self.assertEqual(api.removed, sorted(RUNS))
+        self.assertEqual(h.removed, sorted(RUNS))
+
+    def test_unrelated_run_during_readback_is_not_treated_as_cache_lag(self):
+        api, h = self.setup()
+        api.external_after = 36
+        with self.assertRaisesRegex(ValueError, "outside the acknowledged batch"):
+            h.delete(h.plan()[-1])
+        self.assertEqual(api.removed, sorted(RUNS)[:36])
+
+    def test_keeps_deletion_bounded_if_readback_never_converges(self):
+        api, h = self.setup()
+        api.lag_after = 36
+        with self.assertRaisesRegex(ValueError, "did not reach consistent readback"):
+            h.delete(h.plan()[-1])
+        self.assertEqual(api.removed, sorted(RUNS)[:36])
+        self.assertFalse(h.removed)
+
+    def test_known_redundant_artifact_can_temporarily_lose_its_link(self):
+        api,h=self.setup()
+        ident,(run,rev)=next(iter(ARTS.items()))
+        api.rows[run]=dict(api.rows[min(RUNS)],id=run)
+        api.files[ident]={"id":ident,"workflow_run":{"id":run},"digest":"sha256:"+rev,"size_in_bytes":250}
+        api.unlink_artifact=True
+        h.delete(h.plan()[-1])
+        self.assertIsNone(api.files[ident]["workflow_run"])
+        self.assertTrue({10000} | set(STABLE) <= api.files.keys())
 
     def test_incomplete_inventory_never_writes(self):
         api,h=self.setup()

@@ -2,7 +2,9 @@
 
 2026-12-18：第一轮由所有者手动运行 [#50264596568](https://github.com/rileyaaa/AI-Portable/actions/runs/50264596568)，已核实删除 12 条；333 条加这次运行、再减 12，留下 **322 条**（199 成功、123 失败，均已结束）。当前要求是移除不影响以后打包、换包或必要工件的所有已结束记录；不是仅删失败，也不是无条件删光。
 
-## 当前盘点：可删 318 条、保留 4 条
+所有者第二轮 [#50266011213](https://github.com/rileyaaa/AI-Portable/actions/runs/50266011213) 的只读预检通过。第二批 DELETE 返回成功后，GitHub 的分页短暂出现不一样的总数，旧版停止继续写入。完整三页复查证实 **72 条** 已经删除，余 **251 条**，七份工件及三份 Release 与 Tag 保持原样。现在可继续处理 **247 条**（未完成的 246 条、加上一条已结束的上轮清理记录），不用重删已不存在的 ID。
+
+## 本次续清：可删 247 条、保留 4 条
 
 | 保留记录 | 原因 |
 |---|---|
@@ -19,5 +21,5 @@
 从私库 [第 6 项](https://github.com/rileyaaa/AI-Portable/actions/workflows/archive-actions-history.yml) 选择 `main`、`mode=delete`、勾选 `confirm_delete`。默认 `preview` 仍是纯只读。选择 `delete` 的同一次运行会先只读完整分页，核对精确 ID 集合、四项保留、工件和仓库身份，随后按小批低速逐条处理并复查整个分页结果；不需先手动另跑预览。
 
 - GitHub 会随 run 删除其关联工件和日志，不能恢复。使用的是 [GitHub 官方删除运行端点](https://docs.github.com/en/rest/actions/workflow-runs#delete-a-workflow-run)；只有遇到正式限流响应及明示等待才按 [GitHub 的限流规则](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) 等待一次，不换出口。
-- 不会取消、修改或删正在运行／排队的其它 run，不会处理别的仓库、任何 Release 或 Tag。发现队列、分頁变化、未核验工件、权限或回读错误时停止。日志给出实证已删及未核实/剩余清单；修明问题后可新开第 6 项接续，重新盘点后只处理当时仍存在且符合条件的记录。
-- 以当前盘点预计删除 318 条；新的清理记录本身运行中不能删。成功时通常剩 **四个保留记录加本次清理记录**。如不想留本次记录，等待成功后，在该次 run 右上角 `⋯ → Delete workflow run → Yes` 删除最后这条清理记录；[GitHub 只允许删除已结束或超过两周的运行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run)。实际结果以 API 回读为准。
+- 不会取消、修改或删正在运行／排队的其它 run，不会处理别的仓库、任何 Release 或 Tag。发现真实的范围外记录变化、队列、未核验工件、权限或回读错误时停止。只有刚收到 204 的本批范围内、分页计数尚不一致时才作有限次数的只读复查；期间不再发送 DELETE。日志给出实证已删及未核实/剩余清单；修明问题后可新开第 6 项接续，重新盘点后只处理当时仍存在且符合条件的记录。
+- 以本次续清前盘点预计再删除 247 条；新的清理记录本身运行中不能删。成功时通常剩 **四个保留记录加本次清理记录**。如不想留本次记录，等待成功后，在该次 run 右上角 `⋯ → Delete workflow run → Yes` 删除最后这条清理记录；[GitHub 只允许删除已结束或超过两周的运行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run)。实际结果以 API 回读为准。

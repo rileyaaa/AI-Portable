@@ -92,7 +92,7 @@ def check_workflows(root: Path) -> None:
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
         "maintenance/owner-refresh.py": "e83d219a7ebcc17068c728af91af9694ab4bdef733af366ec4df19c398c343ca",
         "workflows/archive-actions-history.yml": "e6410c7e621812a89f95108610d1a8fc4dc867358a83f24ca92b786a3c458276",
-        "maintenance/archive-action-runs.py": "328ffa632c5887aa13ad61d56bf05fc5b057bbc54e21960641f8e6d1677785cd",
+        "maintenance/archive-action-runs.py": "8a06985ad7640a7e28019b6aae854028b74fbdd2145aa1cd6a2e98a6682ceb50",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }

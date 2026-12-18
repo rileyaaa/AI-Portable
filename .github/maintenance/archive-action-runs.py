@@ -24,8 +24,13 @@ AUDITED_REDUNDANT_ARTIFACTS = {
 }
 PAGE_SIZE = 100
 BATCH = 36
+READBACK_DELAYS = (0, 2, 5, 10, 20)
 RUN_PATH = re.compile(r"/actions/runs/([1-9][0-9]*)")
 LIST_PATH = re.compile(r"/actions/(?:runs|artifacts)\?per_page=100&page=[1-9][0-9]*")
+
+
+class InventoryMoving(ValueError):
+    """Only a paginated server view of an already acknowledged batch may be re-read."""
 
 
 def need(value, reason):
@@ -106,28 +111,37 @@ class History:
              and r["default_branch"] == "main", "Repository identity or visibility changed")
         need(self.read("/git/ref/heads/main")["object"]["sha"] == self.sha, "main changed after review")
 
-    def pages(self, endpoint, collection):
+    def pages(self, endpoint, collection, *, allowed=None, floor=None):
         result = {}
         total = None
         page = 1
         while True:
             doc = self.read(f"/actions/{endpoint}?per_page={PAGE_SIZE}&page={page}")
+            count, rows = doc["total_count"], doc[collection]
+            need(type(count) is int and count >= 0 and isinstance(rows, list), "Bad inventory response")
+            if allowed is not None:
+                need(floor <= count <= len(allowed), "Unexpected inventory change outside the acknowledged batch")
             if total is None:
-                total = doc["total_count"]
-                need(type(total) is int and total >= 0, "Bad inventory count")
-            need(doc["total_count"] == total and isinstance(doc[collection], list), "Inventory changed during paging")
-            rows = doc[collection]
-            need(len(rows) == min(PAGE_SIZE, total - len(result)), "Incomplete inventory page; nothing inferred")
+                total = count
+            # Validate visible identity even when GitHub still has inconsistent page counts.
+            page_ids = []
             for row in rows:
                 ident = row["id"]
-                need(type(ident) is int and ident > 0 and ident not in result, "Bad or duplicate inventory ID")
-                result[ident] = row
+                need(type(ident) is int and ident > 0, "Invalid inventory ID")
+                if allowed is not None:
+                    need(ident in allowed and row["repository"]["id"] == REPO_ID,
+                         "Unexpected run outside the acknowledged batch")
+                page_ids.append(ident)
+            if (count != total or len(rows) != min(PAGE_SIZE, total - len(result))
+                    or len(set(page_ids)) != len(page_ids) or set(page_ids) & result.keys()):
+                raise InventoryMoving("Inventory changed during paging (no new writes)")
+            result.update(zip(page_ids, rows))
             if len(result) == total:
                 return result
             page += 1
 
-    def runs(self):
-        d = self.pages("runs", "workflow_runs")
+    def runs(self, *, allowed=None, floor=None):
+        d = self.pages("runs", "workflow_runs", allowed=allowed, floor=floor)
         need(REQUIRED_RUNS <= d.keys(), "A current packaging verification receipt is missing; stop without further edits")
         current = d.get(self.current)
         need(current and current["repository"]["id"] == REPO_ID and
@@ -155,9 +169,27 @@ class History:
         return rows
 
     @staticmethod
-    def protected_artifacts(rows, targets):
+    def protected_artifacts(rows, targets, audited=()):
+        # A surplus artifact can be briefly visible without its deleted run link.
+        # Only exclude artifacts proved redundant and attached to an approved run
+        # at start; never remove or ignore the pre-existing unassociated artifact.
         return {i: (a.get("digest"), a.get("size_in_bytes"), (a.get("workflow_run") or {}).get("id"))
-                for i, a in rows.items() if (a.get("workflow_run") or {}).get("id") not in targets}
+                for i, a in rows.items() if i not in audited and (a.get("workflow_run") or {}).get("id") not in targets}
+
+    def confirm_batch(self, before, acknowledged):
+        allowed, must_remain = set(before), set(before) - set(acknowledged)
+        for delay in READBACK_DELAYS:
+            if delay:
+                self.wait(delay)
+            try:
+                live = self.runs(allowed=allowed, floor=len(must_remain))
+            except InventoryMoving:
+                # GitHub may mix pre/post-delete pages while their counts converge.
+                continue
+            need(must_remain <= live.keys(), "A run outside the acknowledged deletion batch disappeared")
+            if set(live) == must_remain:
+                return live
+        raise ValueError("The acknowledged batch did not reach consistent readback; no further deletions")
 
     def plan(self):
         self.guard()
@@ -173,14 +205,18 @@ class History:
         need(digest == expected, "Readonly preview changed; do not delete")
         ids = sorted(targets)
         accepted = []
-        protected_files = self.protected_artifacts(before_files, targets)
+        reviewed_files = {i for i,a in before_files.items()
+                          if i in AUDITED_REDUNDANT_ARTIFACTS and
+                          (a.get("workflow_run") or {}).get("id") in targets}
+        protected_files = self.protected_artifacts(before_files, targets, reviewed_files)
+        last_batch = None
         try:
             for offset in range(0, len(ids), BATCH):
                 self.guard()
-                live = self.runs()
+                live = self.confirm_batch(*last_batch) if last_batch else self.runs()
                 need(set(live) == set(original) - set(self.removed), "Run inventory changed since preview")
                 now_files = self.artifacts(set(ids[offset:]))
-                need(self.protected_artifacts(now_files, targets) == protected_files,
+                need(self.protected_artifacts(now_files, targets, reviewed_files) == protected_files,
                      "A preserved artifact changed; stop before further removals")
                 batch = ids[offset:offset + BATCH]
                 for ident in batch:
@@ -193,28 +229,24 @@ class History:
                     accepted.append(ident)
                     # Stay below GitHub's mutating-request limits; read back whole pages per batch.
                     self.wait(0.8)
-                for delay in (0, 2, 5):
-                    if delay:
-                        self.wait(delay)
-                    current = self.runs()
-                    if not set(batch) & current.keys():
-                        break
-                else:
-                    raise ValueError(f"Batch accepted but still visible after readback; not counted: {batch}")
+                last_batch = (set(live), batch)
+                current = self.confirm_batch(*last_batch)
                 self.removed.extend(batch)
                 for ident in batch:
                     print(f"ARCHIVE_VERIFIED_DELETED run={ident}", flush=True)
                 print(f"ARCHIVE_BATCH verified={len(self.removed)} remaining={len(current)}", flush=True)
             self.guard()
-            final = self.runs()
+            final = self.confirm_batch(*last_batch) if last_batch else self.runs()
             held = sorted(set(final) & KEEP)
             need(set(final) == set(held) | {self.current}, "Additional history remains; no complete-scope claim")
             need(held == sorted(set(original) & KEEP), "A protected hold changed")
             after_files = self.artifacts(set())
-            need(self.protected_artifacts(after_files, targets) == protected_files,
+            need(self.protected_artifacts(after_files, targets, reviewed_files) == protected_files,
                  "Protecting artifacts failed verification; inspect before another cleanup")
             print(f"ARCHIVE_RESULTS before={len(original)} after={len(final)} removed={len(self.removed)} "
-                  f"holds={held} kept_artifacts={sorted(protected_files)} own={self.current} own_is_not_deleted=true")
+                  f"holds={held} kept_artifacts={sorted(protected_files)} "
+                  f"audited_artifacts_still_listed={sorted(reviewed_files & after_files.keys())} "
+                  f"own={self.current} own_is_not_deleted=true")
         except Exception:
             # Best-effort readonly reconciliation; never claim a removal on 204 alone.
             pending = []
