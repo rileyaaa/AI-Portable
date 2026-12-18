@@ -1,4 +1,4 @@
-name: "AI Portable 環境逐項驗收（私庫、不發版）"
+name: "AI Portable 子程序環境收據（私庫、不發版）"
 on:
   push:
     branches: [main]
@@ -30,13 +30,15 @@ jobs:
           sparse-checkout: |
             .ac-trigger
             ci/ai-windows/temporary-env-audit.py
+            ci/ai-windows/temporary-env-child.ps1
+            ci/ai-windows/temporary-env-google.py
           sparse-checkout-cone-mode: false
       - name: Private-only provenance and exact marker
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-audit-v1') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-child-receipts-v2') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -50,28 +52,13 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-audit.py package
           if ($LASTEXITCODE) { throw 'Unverified package' }
-      - name: Per-variable local overrides and actual standalone login routing consumers
+      - name: Every fixed Codex child variable and all browser child proxy modes
         if: always() && steps.package.outcome == 'success'
         run: |
-          powershell -NoProfile -NonInteractive -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
-          if ($LASTEXITCODE) { throw 'Per-variable environment test failed' }
-      - name: Inherited variables, JSON transport selection, proxy scopes, path and optional tool settings
+          powershell -NoProfile -NonInteractive -File ../control/ci/ai-windows/temporary-env-child.ps1 -Package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Child receipt mismatch' }
+      - name: Real Google BAT to bundled Python handoff and observed Python startup behavior
         if: always() && steps.package.outcome == 'success'
         run: |
-          $failed = @()
-          foreach ($t in 'test_local_env_atomic','test_portable_config','test_bootstrap_paths','test_automation_paths','test_login_cache_replay','test_proxy_address_config','test_proxy_bridge_lifetime','test_cli_model_options','test_npm_entrypoints') {
-            powershell -NoProfile -NonInteractive -File "tests/$t.ps1"
-            if ($LASTEXITCODE) { $failed += $t } else { Write-Host "ENV_AUDIT_TEST_PASS $t" }
-          }
-          foreach ($t in 'test_antigravity_menu','test_login_json_http','test_login_url_contract','test_portable_pip_paths','test_python_cli_shims') {
-             .\tool\python\python.exe -I -B -X utf8 "tests/$t.py"
-             if ($LASTEXITCODE) { $failed += $t } else { Write-Host "ENV_AUDIT_TEST_PASS $t" }
-          }
-          .\tool\node\node.exe --test tests/test_portable_npm.js
-          if ($LASTEXITCODE) { $failed += 'test_portable_npm' } else { Write-Host 'ENV_AUDIT_TEST_PASS test_portable_npm' }
-          if ($failed.Count) { throw ('Environment audit failed: ' + ($failed -join ', ')) }
-      - name: Verify fixed native schema and bundled browser/tool environment paths
-        if: always() && steps.package.outcome == 'success'
-        run: |
-          python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
-          if ($LASTEXITCODE) { throw 'Pinned variable or native schema audit failed' }
+          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-google.py
+          if ($LASTEXITCODE) { throw 'Google BAT child receipt mismatch' }
