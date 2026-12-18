@@ -153,13 +153,17 @@ class OwnerTest(unittest.TestCase):
 
 
     def test_r2_owner_revision_and_legacy_receipt_line_are_separate(self):
-        self.assertEqual(pkg.OWNER_TAGS, {
-            "r1": "v0.177.3-portable.1-rc.1",
-            "r2": "v0.177.3-portable.2-rc.1",
-        })
+        self.assertEqual(set(pkg.OWNER_TAGS), {"r1", "r2"})
+        self.assertEqual(pkg.OWNER_TAGS["r1"], "v0.177.3-portable.1-rc.1")
+        self.assertEqual(pkg.OWNER_TAGS["r2"], f"v{pkg.AI_CODEX_VERSION}-portable.2-rc.1")
         self.assertEqual(ctl.REVISION, "r2")
-        self.assertEqual(ctl.TAG, pkg.OWNER_TAGS[ctl.REVISION])
-        self.assertEqual(ctl.ZIP, "AI-Portable-v0.177.3-portable.2-rc.1-windows-x64.zip")
+        # Main may advance the next package before the owner approves a new release route.
+        # A controller pinned to a historical RC must reject the new candidate by identity.
+        self.assertEqual(ctl.ZIP, f"AI-Portable-{ctl.TAG}-windows-x64.zip")
+        if ctl.TAG != pkg.OWNER_TAGS[ctl.REVISION]:
+            self.assertEqual(ctl.TAG, "v0.177.3-portable.2-rc.1")
+            self.assertEqual(pkg.OWNER_TAGS[ctl.REVISION], "v0.179.0-portable.2-rc.1")
+            self.assertNotEqual(ctl.ZIP, f"AI-Portable-{pkg.OWNER_TAGS[ctl.REVISION]}-windows-x64.zip")
         class StopAfterInputs(Exception):
             pass
 
