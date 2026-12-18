@@ -773,6 +773,22 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(self.session.native(["--version"]), 0)
             self.assertEqual(self.session.native(["login", "--status"], quiet=True), 0)
 
+    def test_google_16_managed_session_cannot_start_shared_server_or_hub(self):
+        with patch.object(self.session, "authorized", side_effect=AssertionError("must not sign in")):
+            for argv in (["server", "start"], ["--server"], ["--hub"], ["--hub-port=4400"]):
+                with self.subTest(argv=argv), self.assertRaisesRegex(menu.PortableError, "AGY-STANDALONE"):
+                    self.session.dispatch(argv)
+        with (patch.object(self.session, "prepare"),
+              patch.object(menu, "isolated_log_args", side_effect=lambda argv, private, env: argv),
+              patch.object(menu, "interactive_console", return_value=False),
+              patch.object(menu.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run):
+            self.assertEqual(self.session.native(["--print", "--server"]), 0)
+            self.assertEqual(run.call_args.args[0], [str(self.session.exe), "--no-server", "--print", "--server"])
+            self.assertEqual(self.session.native(["login", "--status"], quiet=True), 0)
+            self.assertEqual(run.call_args.args[0], [str(self.session.exe), "login", "--status"])
+            with self.assertRaisesRegex(menu.PortableError, "AGY-STANDALONE"):
+                self.session.native(["--no-server=false", "--print", "synthetic"])
+
     def test_cold_menu_and_navigation_do_not_download(self):
         with patch.object(self.session, "prepare", side_effect=AssertionError), patch("builtins.input", return_value="0"):
             self.assertEqual(self.session.menu(), 80)

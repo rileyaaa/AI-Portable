@@ -1134,6 +1134,15 @@ class Session:
         env = self.environment()
         env["ANTIGRAVITY_PORTABLE_WORK"] = str(cwd)
         args = isolated_log_args(args, self.root / "antigravity", env)
+        # Google 1.6 can spawn a persistent shared server. Managed chats stay
+        # in this invocation even if the official profile has it enabled.
+        options, position = option_tokens_and_command(args)
+        flags = {x.partition("=")[0] for x in options}
+        if position is None and not flags & HELP_FLAGS:
+            if any(x.startswith("--no-server=") for x in options):
+                raise PortableError("便携会话必须在当前窗口独立运行。[AGY-STANDALONE]")
+            if "--no-server" not in flags:
+                args = ["--no-server", *args]
         command = [str(self.exe), *self.account_args(args)]
         if args == ["login", "--no-browser"] and not quiet and interactive_console():
             return relay_manual_console(command, cwd=cwd, env=env, timeout=timeout)
@@ -1287,6 +1296,8 @@ class Session:
         saved_screen = self.prefs.screen if interactive and self.saved else None
         args = check_file_options(args, self.work, check_workspace=self.require_workspace, saved_screen=saved_screen)
         cmd = args[position] if position is not None else ""
+        if cmd == "server" or flags & {"--server", "--hub", "--hub-port"}:
+            raise PortableError("便携包只在当前窗口运行，不启用 Google 后台服务或网页模式。[AGY-STANDALONE]")
         if cmd in ("install", "update"):
             raise PortableError("此便携包使用固定版本，请通过便携包更新程序。")
         if cmd in ("login", "logout"):

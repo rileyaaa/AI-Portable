@@ -31,16 +31,14 @@ STATE_ROOTS = {
 }
 PLACEHOLDERS = {".keep", ".gitkeep"}
 AI_PREFIX = "AI-Portable/"
-AI_CODEX_VERSION = "0.177.3"
+AI_CODEX_VERSION = "0.179.0"
 AI_REVISION = "r1"
 AGY_MEMBER = "cores/antigravity/agy.exe"
 AGY_LOCK = "cores/antigravity/antigravity-core.json"
 AGY_PIN = {
-    "version": "1.5.29",
-    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/"
-           "1.5.29-4984632496750592/windows-x64/cli_windows_x64.exe",
-    "sha512": "63eefc00e67f8ccde8a0d24abcb1af4a6ebb275f81391ffd2d6393f67048e53"
-              "68b4bcfa3fcf8eeb73ab219a8ca4ac03fc56eae12ac1154f2507805cc9a0bd4ab",
+    "version": "1.6.0",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.0-6289397793030144/windows-x64/cli_windows_x64.exe",
+    "sha512": "46ee993d922181586014b1a216a3463fd7fab42e6d13403bd3a6211472284ba4ecf61bb6c7d26aa3fa1c5f885a2fcfb1e5c27e6886800a86a5ca782d3881d130"
 }
 # Empty source scaffolding only. The core's codex-resources directory is required.
 AI_SCAFFOLD = frozenset("""
@@ -817,7 +815,7 @@ def prepare_fixed_wheel_stage(root, source_names, commit, names, httpx, stage, w
 # redistribute vendor products. Never take a personal home or a plugin cache
 # as a release source. Four short, project-authored guides replace older copies.
 OWNER_TAG = "v0.177.3-portable.1-rc.1"
-OWNER_TAGS = {"r1": OWNER_TAG, "r2": "v0.177.3-portable.2-rc.1"}
+OWNER_TAGS = {"r1": OWNER_TAG, "r2": "v0.179.0-portable.2-rc.1"}
 OWNER_PROJECT = {
     f"home/skills/{name}/SKILL.md" for name in
     ("browser-debug", "course-assistant", "mumu-adb", "pdf-library", "portable-ssh", "windows-desktop")

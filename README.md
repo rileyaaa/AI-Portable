@@ -1,6 +1,6 @@
 # AI Portable
 
-适用于 **Windows x64、Windows PowerShell 5.1、本地 NTFS** 的便携启动器。Codex、Google Antigravity、浏览器与共用工具放在同一包内；两个 AI 分开保存各自的工作状态，可以各开一个窗口。当前主客户端与 Code Mode Host 均为官方 **0.177.3**，不含语音组件。
+适用于 **Windows x64、Windows PowerShell 5.1、本地 NTFS** 的便携启动器。Codex、Google Antigravity、浏览器与共用工具放在同一包内；两个 AI 分开保存各自的工作状态，可以各开一个窗口。当前主客户端与 Code Mode Host 均为官方 **0.179.0**，不含语音组件。
 
 使用时从 [Releases](https://github.com/rileyaaa/AI-Portable/releases) 下载有权使用的 Windows ZIP，不要下载 GitHub 自动生成的源码 ZIP。完整解压到新目录，运行 `启动AI.bat`：按 **1** 进 Codex，按 **2** 进 Antigravity；Google 第一次使用先按 **G** 保存偏好。
 
