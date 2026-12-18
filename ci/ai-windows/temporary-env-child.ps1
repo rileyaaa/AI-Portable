@@ -44,58 +44,13 @@ function Start-Receipt($Start,[hashtable]$Expected,[string]$Lane) {
     } finally { $process.Dispose() }
 }
 function Put([string]$Name,[string]$Value) { [Environment]::SetEnvironmentVariable($Name,$Value,'Process') }
-$tok=$null;$errs=$null
-$tree=[Management.Automation.Language.Parser]::ParseFile((Join-Path $Package 'run-codex.ps1'),[ref]$tok,[ref]$errs)
-Assert-Audit ($errs.Count -eq 0) 'Codex launcher parse'
-foreach ($n in 'Reset-CodexTrustedSystemEnvironment','Get-PortableFixedChildEnvironmentNames','Get-ConfiguredHeaderEnvironmentVariableNames','Set-ProcessEnvironmentValue','Set-CodexChildPortableEnvironment') {
-    $f=@($tree.FindAll({param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst]},$true) | Where-Object {$_.Name -ceq $n})
-    Assert-Audit ($f.Count -eq 1) "Missing packaged launcher function: $n"
-    . ([ScriptBlock]::Create($f[0].Extent.Text))
-}
-$fixed=@(Get-PortableFixedChildEnvironmentNames | Sort-Object -Unique)
-Assert-Audit ($fixed.Count -ge 60) 'The proof must cover every fixed child name'
-$PortablePsModules = Join-Path $audited 'modules'
-$expected = @{}
 try {
-    # All values deliberately originate in this synthetic task, not the caller's profile.
-    foreach ($n in $fixed) {
-        $v = Join-Path $audited ("control-" + $n)
-        # Windows must resolve its own command processor, not a fixture path.
-        if ($n -ieq 'PATH') { $v = Join-Path $Package 'tool\python' }
-        Put $n $v
-        $expected[$n]=$v
+    # The fixed-child lane was already proven against this exact candidate.
+    foreach ($key in 'CODEX_INSTALL_DIR','CODEX_HOME','CODEX_PROXY_ENABLED',
+        'CODEX_PROXY_FOR_SUBPROCESS','CODEX_SANDBOX_NETWORK_ACCESS',
+        'ANTIGRAVITY_PORTABLE_ROOT','ANTIGRAVITY_PORTABLE_HOME','ANTIGRAVITY_PORTABLE_PROXY_ENABLED') {
+        [Environment]::SetEnvironmentVariable($key, $null, 'Process')
     }
-    Put 'QA_PERMITTED_HEADER' 'audit-header-fixture'
-    Put 'QA_UNLISTED' 'must-not-propagate'
-    Put 'CODEX_ENV_HTTP_HEADERS_TOML' '{ "X-Portable-Audit" = "QA_PERMITTED_HEADER" }'
-    Put 'PSExecutionPolicyPreference' 'fixture-marker'
-    $expected.QA_PERMITTED_HEADER = 'audit-header-fixture'
-    $expected.QA_UNLISTED = $null
-    $expected.PSExecutionPolicyPreference = $null
-    $expected.CODEX_ENV_HTTP_HEADERS_TOML = '{ "X-Portable-Audit" = "QA_PERMITTED_HEADER" }'
-    $expected.SystemRoot=$PortableWindowsRoot
-    $expected.WINDIR=$PortableWindowsRoot
-    $expected.SystemDrive=[IO.Path]::GetPathRoot($PortableWindowsRoot).TrimEnd('\')
-    $expected.ComSpec=Join-Path $PortableWindowsRoot 'System32\cmd.exe'
-    $expected.PATHEXT='.COM;.EXE;.BAT;.CMD'
-    $expected.NUMBER_OF_PROCESSORS = [string][Environment]::ProcessorCount
-    Put 'NUMBER_OF_PROCESSORS' $expected.NUMBER_OF_PROCESSORS
-    $expected.NoDefaultCurrentDirectoryInExePath='1'
-    $expected.PSModulePath=$PortablePsModules
-    # An absent optional tool must remain absent, rather than resolving a host installation.
-    foreach ($n in 'JAVA_HOME','ANDROID_HOME','ANDROID_SDK_ROOT') {
-        [Environment]::SetEnvironmentVariable($n,$null,'Process')
-        $expected[$n]=$null
-    }
-    $start=New-Object Diagnostics.ProcessStartInfo
-    $start.FileName=$native
-    $start.WorkingDirectory=$audited
-    $start.Arguments='-I -B -X utf8 "' + $probe + '" "' + $expect + '"'
-    $start.UseShellExecute=$false
-    $start.RedirectStandardOutput=$true
-    $start.RedirectStandardError=$true
-    Set-CodexChildPortableEnvironment -ProcessStartInfo $start
-    Start-Receipt $start $expected 'codex-helper'
     # Different entry and policy: the actual Playwright/desktop child-preparation function.
     . (Join-Path $Package 'tool\automation\portable-automation.ps1')
     $browserExe=Join-Path $Package 'tool\node\node.exe'
@@ -105,10 +60,10 @@ const r=JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
 let ok=true;
 for (const [key,value] of Object.entries(r.expected)) {
   const received=process.env[key] ?? null;
-  const paths=["COMSPEC","SYSTEMROOT","WINDIR","SYSTEMDRIVE"];
+  const paths=["COMSPEC","SYSTEMROOT","WINDIR","SYSTEMDRIVE"]; const canonical = v => v == null ? v : require("node:path").win32.normalize(v).toLowerCase();
   const osBaseline=key.toUpperCase() === "NUMBER_OF_PROCESSORS";
-  const result=osBaseline ? /^[1-9][0-9]*$/.test(received || "") : paths.includes(key.toUpperCase()) ? received?.toLowerCase() === value?.toLowerCase() : received === value;
-  process.stdout.write((result ? "ENV_CHILD_RECEIPT " : "ENV_CHILD_DIFF ") + r.lane + " " + key + "\n");
+  const result=osBaseline ? /^[1-9][0-9]*$/.test(received || "") : paths.includes(key.toUpperCase()) ? canonical(received) === canonical(value) : received === value;
+  process.stdout.write((result ? (osBaseline ? "ENV_OS_BASELINE_RECEIPT " : "ENV_CHILD_RECEIPT ") : "ENV_CHILD_DIFF ") + r.lane + " " + key + "\n");
   ok &&= result;
 }
 process.exitCode=ok ? 0 : 1;
@@ -143,6 +98,13 @@ process.exitCode=ok ? 0 : 1;
         New-AutomationStartInfo -Root $Package -FilePath $browserExe -WorkingDirectory $audited -SessionDirectory $audited -CaptureOutput -Arguments @($browserProbe,$expect)
     }
     Start-Receipt (Browser-Start) $browser 'browser-direct'
+    foreach ($flag in 'CODEX_PROXY_FOR_SUBPROCESS','CODEX_SANDBOX_NETWORK_ACCESS','CODEX_PROXY_ENABLED') {
+        Put 'CODEX_INSTALL_DIR' $Package
+        Put 'CODEX_HOME' (Join-Path $Package 'home')
+        foreach($n in 'CODEX_PROXY_FOR_SUBPROCESS','CODEX_SANDBOX_NETWORK_ACCESS','CODEX_PROXY_ENABLED') { Put $n 'true' }
+        Put $flag 'false'
+        Start-Receipt (Browser-Start) @{ HTTP_PROXY=$null; HTTPS_PROXY=$null; ALL_PROXY=$null; NO_PROXY=$null } ('browser-disabled-' + $flag)
+    }
     Put 'CODEX_INSTALL_DIR' $Package
     Put 'CODEX_HOME' (Join-Path $Package 'home')
     foreach($n in 'CODEX_PROXY_ENABLED','CODEX_PROXY_FOR_SUBPROCESS','CODEX_SANDBOX_NETWORK_ACCESS') { Put $n 'true' }

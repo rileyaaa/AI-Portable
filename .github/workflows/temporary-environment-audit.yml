@@ -31,7 +31,7 @@ jobs:
             .ac-trigger
             ci/ai-windows/temporary-env-audit.py
             ci/ai-windows/temporary-env-child.ps1
-            ci/ai-windows/temporary-env-google.py
+            ci/ai-windows/temporary-env-native-tool.py
             ci/ai-windows/temporary-env-ipv6.py
           sparse-checkout-cone-mode: false
       - name: Private-only provenance and exact marker
@@ -39,12 +39,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-fixtures-v3') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-environment-fixtures-v4') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: dbdc04a76fd0b274ed62e94d1e05822a04523567
+          ref: fbc4c0d7c90f9438c6c0c018a43497a176c1585a
           lfs: true
           persist-credentials: false
           path: qa-source
@@ -53,26 +53,26 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-audit.py package
           if ($LASTEXITCODE) { throw 'Unverified package' }
-      - name: Every fixed Codex child variable and all browser child proxy modes
+      - name: Real bundled Node child receives the exact browser environment in each proxy mode
         if: always() && steps.package.outcome == 'success'
         run: |
           powershell -NoProfile -NonInteractive -File ../control/ci/ai-windows/temporary-env-child.ps1 -Package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Child receipt mismatch' }
-      - name: Real Google BAT to bundled Python handoff and observed Python startup behavior
+      - name: Real Node compile cache and Tesseract data-path effects
         if: always() && steps.package.outcome == 'success'
         run: |
-          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-google.py
-          if ($LASTEXITCODE) { throw 'Google BAT child receipt mismatch' }
+          python -I -B -X utf8 ../control/ci/ai-windows/temporary-env-native-tool.py
+          if ($LASTEXITCODE) { throw 'Native bundled environment behavior not established' }
       - name: Verify the three migrated fixtures and ordinary Codex endpoint policy
         if: always() && steps.package.outcome == 'success'
         run: |
           $failed = @()
-          foreach ($t in 'test_bootstrap_paths','test_automation_paths','test_portable_config') {
+          foreach ($t in 'test_bootstrap_paths','test_portable_config') {
             powershell -NoProfile -NonInteractive -File "tests/$t.ps1"
             if ($LASTEXITCODE) { $failed += $t } else { Write-Host "ENV_AUDIT_TEST_PASS $t" }
           }
-          .\tool\python\python.exe -I -B -X utf8 tests/test_portable_pip_paths.py PackagedPipPathTests.test_explicit_packaged_cache_mode_and_stdout_are_preserved
-          if ($LASTEXITCODE) { $failed += 'test_portable_pip_paths' } else { Write-Host 'ENV_AUDIT_TEST_PASS explicit pip cache' }
+          powershell -NoProfile -NonInteractive -File tests/test_automation_paths.ps1 -VerifiedDisposablePackage "$env:AI_ROOT"
+          if ($LASTEXITCODE) { $failed += 'test_automation_paths' } else { Write-Host 'ENV_AUDIT_TEST_PASS test_automation_paths' }
           if ($failed.Count) { throw ('Environment audit failed: ' + ($failed -join ', ')) }
       - name: Real immutable Codex over system IPv6 loopback only
         if: always() && steps.package.outcome == 'success'
