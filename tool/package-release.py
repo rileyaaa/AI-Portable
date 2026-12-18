@@ -859,7 +859,56 @@ def owner_inventory(files):
     return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def verify_owner(root, files):
+# Only these as-shipped paths can differ in a stable-core candidate. Any
+# browser, third-party tool, or other runtime difference requires a separate review.
+CORE_CANDIDATE_MEMBERS = RUNTIME_FILES | {
+    AGY_MEMBER, AGY_LOCK, "cores/codex/runtime-manifest.json",
+    "run-codex.ps1", "env.ps1", "login-json.ps1", "README.md",
+    "Version_History/常用模式专用包-env.ps1", "Version_History/YOLO mode专用包-env.ps1",
+    "tool/licenses/codex/LICENSE", "tool/licenses/codex/NOTICE",
+}
+
+
+def candidate_baseline_inventory(root, files, base, current):
+    """Recover the prior approved map from the candidate map and precise Git blobs.
+
+    Only the read-only developer lane calls this. All other package bytes are
+    bound to the prior approved SHA, including derived dependencies.
+    """
+    if (not re.fullmatch(r"[0-9a-f]{40}", base)
+            or git(root, "rev-parse", "HEAD^").decode().strip() != base):
+        raise ValueError("Candidate requires its exact reviewed parent.")
+    old_pin = git(root, "cat-file", "blob", base + ":ci/ai-release/inventory.sha256")
+    if old_pin != package_file(root, "ci/ai-release/inventory.sha256").read_bytes():
+        raise ValueError("A candidate cannot approve its own package lock.")
+    raw = git(root, "diff", "--no-renames", "--name-status", "-z", base, current).split(b"\0")
+    if len(raw) < 3 or len(raw) % 2 != 1 or raw[-1] != b"" or any(raw[i] != b"M" for i in range(0, len(raw)-1, 2)):
+        raise ValueError("Candidate must modify existing tracked files, never add or remove them.")
+    touched = {raw[i].decode("utf-8") for i in range(1, len(raw), 2)}
+    if CHERRY_LEGACY in touched or CLEANER in touched:
+        raise ValueError("Candidate cannot change the pinned Cherry file or cleaner source.")
+    if not ({AGY_MEMBER, "cores/codex/codex.exe"} & touched):
+        raise ValueError("Candidate does not change a core.")
+    baseline = files.copy()
+    for name in baseline:
+        path = OWNER_MAP.get(name, name)
+        if path not in touched:
+            continue
+        if name not in CORE_CANDIDATE_MEMBERS:
+            raise ValueError("Unreviewed candidate runtime member: " + name)
+        data = git(root, "cat-file", "blob", base + ":" + path)
+        if data.startswith(LFS_HEADER):
+            pointer = re.fullmatch(
+                rb"version https://git-lfs\.github\.com/spec/v1\noid sha256:([a-f0-9]{64})\nsize ([0-9]+)\n", data)
+            if not pointer:
+                raise ValueError("Unrecognized baseline core pointer: " + name)
+            baseline[name] = {"size": int(pointer[2]), "sha256": pointer[1].decode("ascii")}
+        else:
+            baseline[name] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    return baseline
+
+
+def verify_owner(root, files, *, candidate_base=None):
     approved = package_file(root, "ci/ai-release/inventory.sha256").read_text(encoding="ascii").strip()
     # Only Cherry is maintained separately. Bind it to the exact checked-out
     # commit, not a working copy, moving ref, download or manually supplied hash.
@@ -874,7 +923,9 @@ def verify_owner(root, files):
 
     template = git(root, "cat-file", "blob", sha + ":" + CLEANER)
     reviewed = {**files, CLEANER: identify(template), CHERRY_LEGACY: {"git_blob": "HEAD:" + CHERRY_LEGACY}}
-    if owner_inventory(reviewed) != approved:
+    baseline = (reviewed if candidate_base is None else
+                candidate_baseline_inventory(root, reviewed, candidate_base, sha))
+    if owner_inventory(baseline) != approved:
         raise ValueError("Local package inventory is not the exact reviewed revision.")
     cherry = git(root, "cat-file", "blob", sha + ":" + CHERRY_LEGACY)
     if files[CHERRY_LEGACY] != identify(cherry):
@@ -936,11 +987,14 @@ def render_cleaner(files, read):
 
 
 def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
-                  ai_development: bool = False, owner_only: bool = False) -> dict:
+                  ai_development: bool = False, owner_only: bool = False,
+                  owner_candidate_base: str | None = None) -> dict:
     # Validate every tracked input, including excluded development files, before
     # filtering. Exclusion must not hide linked paths, private state or LFS stubs.
     commit, timestamp, source_names = clean_checkout(root)
     owner_tag = None
+    if owner_candidate_base is not None and not owner_only:
+        raise ValueError("Candidate verification requires the private owner package layout.")
     if owner_only:
         if not ai_development or version not in OWNER_TAGS:
             raise ValueError("An explicitly supported owner RC revision is required.")
@@ -981,6 +1035,8 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         product = "AI-Portable" if ai_development else "Codex-Portable"
         prefix = AI_PREFIX if ai_development else "Codex/"
         stem = f"{product}-{owner_tag or version}-windows-x64"
+        if owner_candidate_base is not None:
+            stem = f"{product}-candidate-codex-{manifest['version']}-agy-{AGY_PIN['version']}-windows-x64"
         archive = output / (stem + ".zip")
         files = {}
         overlay = {}
@@ -1069,7 +1125,17 @@ def build_release(root: Path, version: str, wheel_dir: Path | None = None, *,
         if owner_only:
             metadata["package_kind"] = "owner-local"
             metadata["release_version"] = owner_tag
-            metadata["inventory_sha256"] = verify_owner(root, files)
+            if owner_candidate_base is None:
+                metadata["inventory_sha256"] = verify_owner(root, files)
+            else:
+                metadata["package_kind"] = "owner-core-candidate"
+                metadata["release_version"] = None
+                metadata["inventory_sha256"] = verify_owner(root, files, candidate_base=owner_candidate_base)
+                submitted = dict(files)
+                template = package_file(root, CLEANER).read_bytes()
+                submitted[CLEANER] = {"size": len(template), "sha256": hashlib.sha256(template).hexdigest()}
+                submitted[CHERRY_LEGACY] = {"git_blob": "HEAD:" + CHERRY_LEGACY}
+                metadata["proposed_owner_inventory_sha256"] = owner_inventory(submitted)
             # No historical paths or build diagnostics in the verification receipt.
             metadata.pop("excluded_files")
             metadata.pop("httpx_build_inputs", None)

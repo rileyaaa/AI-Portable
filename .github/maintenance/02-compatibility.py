@@ -87,6 +87,7 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
+        "workflows/core-upgrade.yml": "a832609c72c0db5908fd389f9eaa40f078becdf6ec6364c5680750c565fec243",
         "workflows/owner-preview.yml": "fa4178e2533328a5bb8c2509aa5268de8ad5353c172e7eede39d9b7e73e50502",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
@@ -337,8 +338,10 @@ def source_check(root: Path) -> dict:
     regular(root / browser["executable"])
     print("02_TOOL_BROWSER_ENVIRONMENT_STATIC_REFERENCES=PASS "
           "mcp=" + versions["playwrightMcp"] + " browser=" + browser["version"])
-    check("当前主客户端与 Code Mode Host 均为官方 **" + version + "**" in
-          txt(root, "README.md"), "README current runtime version is stale")
+    readme = txt(root, "README.md")
+    check(any(marker + version + "**" in readme for marker in
+              ("当前主客户端与 Code Mode Host 均为官方 **", "内置官方 **Codex ")),
+          "README current runtime version is stale")
     print("02_LOCAL_ONLY_RUNTIME_IDENTITY=PASS")
     print("02_VERSION_LAUNCHER_LOGIN_AND_MODE_COPIES=PASS")
     print("02_MANAGED_VARIABLES=PASS count=" + str(len(assigned)) +

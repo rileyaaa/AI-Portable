@@ -536,7 +536,7 @@ def patch_launcher(data: bytes, old: str, target: str,
     return data
 
 
-def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
+def compile_updates(repo: Path, archive: Path, plan: dict, *, changelog_date=None) -> dict[str, bytes]:
     result, metadata, voice_count, server_sha = collect(archive, plan)
     old = json.loads(read_safe(repo, "cores/codex/runtime-manifest.json"))
     old_version = plan["old_version"]
@@ -600,11 +600,16 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
         result[name] = replace_once(read_safe(repo, name), key.format(old_version).encode(),
                                     key.format(plan["version"]).encode(), name + " version pin")
     readme = read_safe(repo, "README.md")
-    readme = replace_once(
-        readme,
-        ("当前主客户端与 Code Mode Host 均为官方 **" + old_version + "**").encode("utf-8"),
-        ("当前主客户端与 Code Mode Host 均为官方 **" + plan["version"] + "**").encode("utf-8"),
-        "README current official runtime")
+    readme_markers = (
+        "当前主客户端与 Code Mode Host 均为官方 **" + old_version + "**",
+        "内置官方 **Codex " + old_version + "**",
+    )
+    readme_matches = [marker for marker in readme_markers if readme.count(marker.encode("utf-8")) == 1]
+    require(len(readme_matches) == 1, "README current official runtime marker needs review")
+    marker = readme_matches[0]
+    readme = replace_once(readme, marker.encode("utf-8"),
+                          marker.replace(old_version, plan["version"]).encode("utf-8"),
+                          "README current official runtime")
     result["README.md"] = readme
     usage = read_safe(repo, "docs/usage.md")
     usage = replace_once(
@@ -626,7 +631,8 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
         "README runtime lookup status")
     result["docs/usage.md"] = usage
     development = read_safe(repo, "docs/development.md")
-    changelog_date = os.environ.get("UPGRADE_CHANGELOG_DATE")
+    if changelog_date is None:
+        changelog_date = os.environ.get("UPGRADE_CHANGELOG_DATE")
     if changelog_date is None:
         changelog_date = datetime.now(timezone.utc).date().isoformat()
     require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", changelog_date) is not None,

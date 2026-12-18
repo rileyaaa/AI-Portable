@@ -1,6 +1,6 @@
 # AI Portable 维护与发版
 
-0.179.0 私有 RC1 已换包并归档；项目无排程、无自动触发。仓库只维护 `main`。普通提交不会触发构建、检查或发布。现有五项都是单独手动触发，第 2 项没有在用的内部调用者，因此移除闲置的可重用接口。使用说明见 [使用指南](usage.md)，验收和归档证据见 [开发记录](development.md)。
+0.179.0 私有 RC1 已换包并归档；项目无排程、无自动触发。仓库只维护 `main`。普通提交不会触发构建、检查或发布。现有六项都是单独手动触发，第 2 项没有在用的内部调用者，因此移除闲置的可重用接口。使用说明见 [使用指南](usage.md)，验收和归档证据见 [开发记录](development.md)。
 
 ## GitHub Actions 只手动启动
 
@@ -11,6 +11,7 @@
 | [3. 匯入指定版本的 Google Antigravity](../.github/workflows/import-antigravity.yml) | 按官方版本及固定摘要更新 LFS 内的 Google CLI；必须在私仓由拥有授权的所有者手动确认。 |
 | [4. 更新 Cherry 模型資料庫到查詢 BAT](../.github/workflows/update-cherry-models.yml) | 仅更新 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 内的模型目录与别名；不发版。 |
 | [5. 私有 RC 同 Tag 替換（預檢／替換／恢復）](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-refresh.yml) | 保留给已发布的 `v0.179.0-portable.2-rc.1` 安全回退；已完成替换，不再日常执行。 |
+| [6. 检查并验证双核心稳定版候选](core-upgrade.md) | 私库所有者手动查最新版；无更新不启动 Windows，有更新只验候选。不入库、不发布。日常用法见链接。 |
 
 诊断从 Git 记录可追溯以前的临时测试脚本。仍可在 Windows 的一次性副本中调用 [ci/ai-windows](../ci/ai-windows) 内的定向脚本，例如 `python -I -B -X utf8 ci/ai-windows/public-launchers.py --resize-stream-only` 验证合成终端重绘；其他模式见脚本入口；不再通过往仓库写门铃文件触发。测试夹具及项目回归仍在 [tests/](../tests)。
 

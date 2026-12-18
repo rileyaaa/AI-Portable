@@ -241,11 +241,13 @@ class OwnerTest(unittest.TestCase):
         self.assertNotIn("upload-artifact", raw)
         self.assertNotIn("secrets.", raw)
         source = yaml.load((path / "ai-windows.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.assertIn("workflow_call", source["on"])
-        self.assertEqual(source["on"]["workflow_call"]["inputs"]["owner_release_revision"]["default"], "r1")
+        self.assertEqual(set(source["on"]), {"workflow_dispatch"})
         manual = source["on"]["workflow_dispatch"]["inputs"]["owner_release_revision"]
         self.assertEqual((manual["type"], manual["default"], manual["options"]), ("choice", "r1", ["r1", "r2"]))
-        self.assertEqual(set(source["jobs"]), {"windows", "windows-public"})
+        self.assertEqual(set(source["jobs"]), {"windows", "windows-public", "windows-agy-recovery"})
+        recovery = source["jobs"]["windows-agy-recovery"]
+        self.assertIn("github.actor_id == '" + str(ctl.OWNER_ID) + "'", recovery["if"])
+        self.assertNotIn("upload-artifact", str(recovery["steps"]))
         for job in source["jobs"].values():
             self.assertNotIn("uses", job)
             self.assertNotIn("write", job.get("permissions", {}).values())
