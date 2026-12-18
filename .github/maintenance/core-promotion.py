@@ -15,6 +15,7 @@ REPO_ID = 1426337408
 OWNER_ID = 122988789
 ORIGIN = f"https://github.com/{REPO}"
 BASE = "615f9e5c50eb1c85ad8b694d953c6c47ab265bc7"
+HANDOFF = "72da7360e6b4957b62d294cefdd85e7fed4d01fe"
 WORKFLOW = ".github/workflows/import-antigravity.yml"
 MAINT = ".github/maintenance/"
 DRIVER = MAINT + "core-promotion.py"
@@ -103,6 +104,12 @@ def paths(blob):
     return set(blob.decode("utf-8").rstrip("\0").split("\0")) if blob else set()
 
 
+def require_product_delta(raw):
+    changed = paths(raw)
+    require(changed == PRODUCT and not any(p.startswith(".github/") for p in changed),
+            "Runner can only advance verified product files; workflows must remain unchanged")
+
+
 def checkout_sha(rev="HEAD"):
     return git("rev-parse", rev).decode("ascii").strip()
 
@@ -124,7 +131,7 @@ def invoker(expected):
             and git("remote", "get-url", "--push", "--all", "origin").decode().splitlines() == [ORIGIN],
             "Unexpected checkout remote")
     actual = checkout_sha(expected)
-    require(actual == e["GITHUB_SHA"] and checkout_sha(actual + "^") == BASE,
+    require(actual == e["GITHUB_SHA"] and checkout_sha(actual + "^") == HANDOFF,
             "Not the exact prepared source successor")
     return actual
 
@@ -180,8 +187,7 @@ def prepare(temp, sha):
     extract_codex(archive, temp, {p: row for p, row in PAYLOADS.items() if p != AGY})
     env = dict(os.environ, GIT_LFS_SKIP_SMUDGE="1")
     git("apply", "--cached", "--whitespace=nowarn", PATCH)
-    require(paths(git("diff", "--cached", "--name-only", "-z")) == PRODUCT,
-            "Unexpected candidate file list")
+    require_product_delta(git("diff", "--cached", "--name-only", "-z"))
     check_index("")
     git("checkout-index", "--force", "--", *sorted(PRODUCT), env=env)
     for rel in PAYLOADS:
@@ -190,13 +196,9 @@ def prepare(temp, sha):
         shutil.copyfile(temp / Path(rel).name, rel)
     git("add", "--", *sorted(PAYLOADS))
     check_index("")
-    # It is a one-time owner gate. Restore the prior AGY workflow only in
-    # the same commit that updates its pinned version. No trigger changes.
-    Path(WORKFLOW).write_bytes(git("cat-file", "blob", f"{BASE}:{WORKFLOW}"))
-    git("add", "--", WORKFLOW)
-    git("rm", "--", DRIVER, PATCH, TEST)
-    require(paths(git("diff", "--cached", "--name-only", "-z")) == PRODUCT | PREP,
-            "Unexpected promotion scope")
+    # The Actions token may write product contents and LFS, not workflow
+    # files. Archive the temporary owner handoff separately after success.
+    require_product_delta(git("diff", "--cached", "--name-only", "-z"))
     git("-c", "user.name=github-actions[bot]",
         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
         "commit", "-m", "Import verified Codex 0.179.0 and Antigravity 1.6.0 in private Git LFS")
@@ -252,9 +254,9 @@ def store_and_promote(sha, temp, env):
     rec = json.loads((temp / "verified.json").read_bytes())
     candidate = checkout_sha()
     require(rec["source"] == candidate and checkout_sha("HEAD^") == sha
-            and paths(git("diff", "--name-only", "-z", sha, candidate)) == PRODUCT | PREP
             and digest(Path(rec["archive"])) == rec["zip"] and not git("status", "--porcelain"),
             "No exact local verified candidate to promote")
+    require_product_delta(git("diff", "--name-only", "-z", sha, candidate))
     check_index(candidate)
     confirm_owner(sha, env)
     git("lfs", "fsck", "--objects", candidate)
@@ -268,6 +270,7 @@ def store_and_promote(sha, temp, env):
     for rel, (_, size, oid) in PAYLOADS.items():
         require(valid(readback / "objects" / oid[:2] / oid[2:4] / oid, size, oid),
                 "Remote Git LFS readback did not verify: " + rel)
+    print("LFS_OBJECTS_VERIFIED=5 BEFORE_MAIN_PUSH", flush=True)
     confirm_owner(sha, env)
     git("push", "origin", f"{candidate}:refs/heads/main", env=env)
     require(owner_api("/git/ref/heads/main", env)["object"]["sha"] == candidate,

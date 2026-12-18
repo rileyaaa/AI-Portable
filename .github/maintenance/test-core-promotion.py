@@ -68,7 +68,8 @@ class PromotionTests(unittest.TestCase):
 
         def fake_git(*args, env=None):
             if args[:2] == ("diff", "--name-only"):
-                return ("\0".join(p.PRODUCT | p.PREP) + "\0").encode("utf-8")
+                return ("\0".join(p.PRODUCT | ({p.WORKFLOW} if scenario == "workflow change" else set()))
+                        + "\0").encode("utf-8")
             if args[:2] == ("status", "--porcelain"):
                 return b""
             if args[:2] == ("lfs", "fsck"):
@@ -114,9 +115,12 @@ class PromotionTests(unittest.TestCase):
                              "LFS mock independent readback", "live owner/main guard", "main mock advance"])
 
     def test_early_abort_never_advances_main(self):
-        for scenario in ("upload failure", "missing readback", "bad checksum", "main advance"):
+        for scenario in ("upload failure", "missing readback", "bad checksum", "main advance", "workflow change"):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d:
-                self.assertNotIn("main mock advance", self.simulate(d, scenario))
+                calls = self.simulate(d, scenario)
+                self.assertNotIn("main mock advance", calls)
+                if scenario == "workflow change":
+                    self.assertEqual(calls, [])
 
     def test_private_owner_and_exact_main_must_still_match(self):
         owner = {"id": p.OWNER_ID, "type": "User"}

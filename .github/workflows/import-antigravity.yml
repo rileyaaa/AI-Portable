@@ -32,7 +32,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           lfs: true
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Build and verify both official inputs and the exact Windows package offline
         shell: powershell
