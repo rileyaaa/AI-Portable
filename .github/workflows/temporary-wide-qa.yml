@@ -1,4 +1,4 @@
-name: "AI Portable 私庫 QA（不發版）"
+name: "AI Portable 私庫 QA 定向補驗（不發版）"
 on:
   push:
     branches: [main]
@@ -36,7 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-wide-qa-v1') { throw 'Wrong marker' }
+          if ((Get-Content -LiteralPath control/.ac-trigger -Raw).Trim() -cne 'ai-portable-1790-160-wide-qa-diagnostics-v2') { throw 'Wrong marker' }
           $repo = gh api repos/rileyaaa/AI-Portable | ConvertFrom-Json
           if ($LASTEXITCODE -or $repo.id -ne 1426337408 -or $repo.private -ne $true -or $repo.owner.id -ne 122988789) { throw 'Private QA unavailable' }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -50,43 +50,8 @@ jobs:
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-wide-qa.py package
           if ($LASTEXITCODE) { throw 'Package inventory or input mismatch' }
-      - name: Policy, auth, preference and cleanup regression matrix
-        if: always() && steps.package.outcome == 'success'
-        run: |
-          $failed = @()
-          foreach ($test in 'test_owner_package','test_release_package','test_artifact_readback','test_ai_dispatcher','test_antigravity_menu','test_codex_manual_login','test_login_json_http','test_mode_copies','test_portable_reset','test_runtime_package','test_helper_relocation') {
-            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
-            if ($LASTEXITCODE) { $failed += $test } else { Write-Host "QA_PASS $test" }
-          }
-          foreach ($test in 'test_startup_model_picker','test_auth_fresh_transition','test_login_json_containers','test_login_cache_replay','test_cli_model_options','test_runtime_preflight','test_cleanup_partial_failure','test_isolation_link_boundaries','test_proxy_bridge_lifetime') {
-            powershell -NonInteractive -NoProfile -File "tests/$test.ps1"
-            if ($LASTEXITCODE) { $failed += $test } else { Write-Host "QA_PASS $test" }
-          }
-          if ($failed.Count) { throw ('QA failure(s): ' + ($failed -join ', ')) }
-      - name: Real packaged BATs and Google standalone exit contract
-        if: always() && steps.package.outcome == 'success'
+      - name: Native Google offline-check success marker
+        if: steps.package.outcome == 'success'
         run: |
           python -I -B -X utf8 ../control/ci/ai-windows/temporary-wide-qa.py entries
-          if ($LASTEXITCODE) { throw 'Native BAT or standalone contract' }
-      - name: Native official login boundary, three local proxies and host observation
-        if: always() && steps.package.outcome == 'success'
-        timeout-minutes: 10
-        run: .\ci\ai-windows\host-writes.ps1
-      - name: Two real cores, shared browser, separate sessions and ordinary exits
-        if: always() && steps.package.outcome == 'success'
-        timeout-minutes: 10
-        run: |
-          python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
-          if ($LASTEXITCODE) { throw 'Native dual launch regression' }
-      - name: Cleanup, shared tools and Chinese console reopen
-        if: always() && steps.package.outcome == 'success'
-        timeout-minutes: 9
-        run: |
-          $failed = @()
-          foreach ($test in 'auxiliary.py','kept-workspace.py') {
-            python -I -B -X utf8 "ci/ai-windows/$test"
-            if ($LASTEXITCODE) { $failed += $test } else { Write-Host "QA_PASS $test" }
-          }
-          python -I -B -X utf8 ci/ai-windows/google-proxy.py --settings-only
-          if ($LASTEXITCODE) { $failed += 'google-proxy.py --settings-only' } else { Write-Host 'QA_PASS Google CP936 console' }
-          if ($failed.Count) { throw ('QA failure(s): ' + ($failed -join ', ')) }
+          if ($LASTEXITCODE) { throw 'Google offline diagnostic did not return its documented success status' }

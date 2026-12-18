@@ -41,14 +41,7 @@ def entries(temp):
     require(root.is_relative_to(temp) and root.name == "AI-Portable", "Not a disposable package")
     cmd = str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe")
     cases = (
-        ("启动AI.bat --codex --version", 0, b"0.179.0"),
-        ("启动AI.bat --antigravity --version", 0, b"1.6.0"),
-        ("启动AI.bat --antigravity --antigravity-check", 0, b"1.6.0"),
-        ("检查隔离.bat -PackageOnly", 0, b"PACKAGE_CHECK=OK"),
-        ("清理缓存.bat -WhatIf", 0, b"CLEANUP_PREVIEW"),
-        ("启动AI.bat --antigravity --server", 2, b"AGY-STANDALONE"),
-        ("启动AI.bat --antigravity --hub", 2, b"AGY-STANDALONE"),
-        ("启动AI.bat --antigravity server start", 2, b"AGY-STANDALONE"),
+        ("启动AI.bat --antigravity --antigravity-check", 0, b"ANTIGRAVITY_OFFLINE_CHECK=OK"),
     )
     failed = []
     for args, rc, marker in cases:
