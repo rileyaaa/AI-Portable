@@ -63,17 +63,17 @@
 
 ## 2026-12-14 清理缓存：不再按文件名判定可删除
 
-- 仅收窄默认清理范围。Python 模块按 [3.14 版本号](https://github.com/python/cpython/blob/v3.14.10/Include/internal/pycore_magic_number.h#L295-L299)、标志、顶层代码对象和字节码长度识别，不载入或执行文件。[npm cacache](tool/node/node_modules/npm/node_modules/cacache/lib/entry-index.js) 的索引核对每条记录的格式、校验值和所属分桶；内容文件的 SHA-512 必须与路径一致。超长、转义键或未知布局保留。
-- [pip](tool/python/Lib/site-packages/pip/_vendor/cachecontrol/serialize.py) 只处理已知的 HTTP v2 配对文件：核对空 Vary 的 cc=4 元数据和 Content-Length，不解析下载内容。确认后再比对配对摘要，先删正文，只有本次确实删掉该正文才处理相应的元数据。孤立、缺少长度、非空 Vary、锁定或无法识别的记录不清理。以上检查用于识别包内缓存，不是内容来源或完整反序列化验证；不改变显式整包重置。
+- 仅收窄默认清理范围。Python 模块按 [3.14 版本号](https://github.com/python/cpython/blob/v3.14.10/Include/internal/pycore_magic_number.h#L295-L299)、标志、顶层代码对象和字节码长度识别，不载入或执行文件。[npm cacache](../tool/node/node_modules/npm/node_modules/cacache/lib/entry-index.js) 的索引核对每条记录的格式、校验值和所属分桶；内容文件的 SHA-512 必须与路径一致。超长、转义键或未知布局保留。
+- [pip](../tool/python/Lib/site-packages/pip/_vendor/cachecontrol/serialize.py) 只处理已知的 HTTP v2 配对文件：核对空 Vary 的 cc=4 元数据和 Content-Length，不解析下载内容。确认后再比对配对摘要，先删正文，只有本次确实删掉该正文才处理相应的元数据。孤立、缺少长度、非空 Vary、锁定或无法识别的记录不清理。以上检查用于识别包内缓存，不是内容来源或完整反序列化验证；不改变显式整包重置。
 - Linux PowerShell 7：同一组实际预览、冻结及删除函数从误删 52 个样本降至 0，16 个有效样本仍全部移除。包内 python314.zip 的 555 个模块通过头部检查；另用原包 pip 生成 72 对离线样本，24 对正常清理，48 对应保留的均未改变。替换、链接、锁定及移走配对文件等 13 组保护检查通过。Windows 解压包的 BAT 验收增加 6 个正例、11 个保留样本。
-- [Windows #49159173414](https://github.com/rileyaaa/Portable/actions/runs/49159173414) 的阶段标记将超时缩小到工具搜索检查的子进程环境初始化。改用临时目录保存模块分析缓存，在覆盖 PATH 前从 PowerShell 自带目录显式加载模块；[后续检查](https://github.com/rileyaaa/Portable/actions/runs/49159953302) 的同一离线步骤通过，保留真实 cmd、子进程和配置断言。
+- [Windows #49159173414](https://github.com/rileyaaa/AI-Portable/actions/runs/49159173414) 的阶段标记将超时缩小到工具搜索检查的子进程环境初始化。改用临时目录保存模块分析缓存，在覆盖 PATH 前从 PowerShell 自带目录显式加载模块；[后续检查](https://github.com/rileyaaa/AI-Portable/actions/runs/49159953302) 的同一离线步骤通过，保留真实 cmd、子进程和配置断言。
 
 ## 2026-12-14 工具子进程隔离、编译缓存识别和测试超时
 
 - Google 环境下，缺失的 npm 路径原来会回退到另一端，包内的旧设置也可能让 npm 使用错误的用户配置。现在 npm、npx 和 Corepack 按启动器的专属布局恢复路径，带回 Codex 的 Google 路径不沿用。pip、pip3 等入口也区分两套工具环境；启动离线构建子进程前，清除旧 Python 安装设置并限定工具查找路径。命令别名不是选择器：测试两端时必须传各自的启动器标记。Windows 验收对 Google 注入另一端的旧路径，检查返回值和实际配置。
 - 过去只看 Node 缓存文件名，符合命名的普通文档也可能出现在删除清单。现对原有范围增加 [Node 26.14.0 头部](https://github.com/nodejs/node/blob/v26.14.0/src/compile_cache.h#L113-L118)和 [V8 x64 结构](https://github.com/nodejs/node/blob/v26.14.0/deps/v8/src/snapshot/code-serializer.h#L118-L127)检查：核对外层标记及长度、V8 标记高位和内层长度。无法识别的记录（包括不是 V8 字节码的 TypeScript 转写结果）保留；不执行或反序列化缓存，不等同于验证完整内容。
 - Linux 离线测试：原包 npm 11.21.3 配合 Node 26.14.0 全部 17 组通过，包内 pip 26.1.2 共 11 组和配置隔离 1 组通过。PowerShell 7 的实际预览、冻结和删除函数使用 Node 24.24.0 与 26.14.0 生成的 7 份已知记录和 31 份保留样本。已知记录全部移除，误删 30 → 0；锁定、只读、硬链接和替换样本均保留。Windows 另测解压包中的 Node 真实记录和 4 个修改头部的副本。
-- [Windows #49158166515](https://github.com/rileyaaa/Portable/actions/runs/49158166515) 在工具搜索回归的 20 秒等待内没有返回，未确定具体耗时点。改为只遍历启动器和外层 try 的语句，不再两次遍历所有函数体；增加阶段标记与 40 秒总上限，保留原生 cmd 的 5 秒限制和实际命令来源断言。主机模式 4 组和两项负例通过，不能替代 Windows 结果。
+- [Windows #49158166515](https://github.com/rileyaaa/AI-Portable/actions/runs/49158166515) 在工具搜索回归的 20 秒等待内没有返回，未确定具体耗时点。改为只遍历启动器和外层 try 的语句，不再两次遍历所有函数体；增加阶段标记与 40 秒总上限，保留原生 cmd 的 5 秒限制和实际命令来源断言。主机模式 4 组和两项负例通过，不能替代 Windows 结果。
 
 ## 2026-12-14 搬移后优先调用当前包里的工具
 
@@ -127,10 +127,10 @@
 
 ## 2026-12-14 打包约束与 Windows 浏览器实测
 
-- [Windows #49138453074](https://github.com/rileyaaa/Portable/actions/runs/49138453074)：独立空白配置的官方清理命令使两种大小的资源恢复冷读，每项请求两次、各回源一次；原配置摘要、合成 Cookie、localStorage 和 Cache Storage 保留，但数据库目录中混放的普通测试文件也被清除（`decoy_retained=False`）。不能直接对用户目录执行此操作。
+- [Windows #49138453074](https://github.com/rileyaaa/AI-Portable/actions/runs/49138453074)：独立空白配置的官方清理命令使两种大小的资源恢复冷读，每项请求两次、各回源一次；原配置摘要、合成 Cookie、localStorage 和 Cache Storage 保留，但数据库目录中混放的普通测试文件也被清除（`decoy_retained=False`）。不能直接对用户目录执行此操作。
 
 - 补齐打包器与运行时诊断的约束：ICU、V8 快照和共用资源包都是开发 ZIP 的必需项；缺文件与空文件都应拒绝。回归使用独立合成的 Git LFS 仓库和解压清单。
-- [Windows #49134195358](https://github.com/rileyaaa/Portable/actions/runs/49134195358) 在包内 Chromium 158.0.8127.88 观察到 5 个 Blockfile 索引或数据文件、0 个 Simple 记录。默认清理后两项 HTTP 资源仍然命中；现在明确显示 `CHROMIUM_BLOCKFILE=RETAINED`，不按文件名拆删数据库，不启动浏览器。
+- [Windows #49134195358](https://github.com/rileyaaa/AI-Portable/actions/runs/49134195358) 在包内 Chromium 158.0.8127.88 观察到 5 个 Blockfile 索引或数据文件、0 个 Simple 记录。默认清理后两项 HTTP 资源仍然命中；现在明确显示 `CHROMIUM_BLOCKFILE=RETAINED`，不按文件名拆删数据库，不启动浏览器。
 - 另在 Actions 一次性副本用三个独占锁、隔离空白 profile 与[官方缓存操作](https://chromedevtools.github.io/devtools-protocol/tot/Network/#method-clearBrowserCache)测量清后读取、混放文件与原 profile 是否保留。仅用于合成流量，不接入用户清理器；不代表账号实测、任意用户目录安全或磁盘空间已全部回收。
 
 ## 2026-12-14 双端浏览器离线检查
@@ -178,7 +178,7 @@
 
 ## 2026-12-13 共用压缩工具和命令行校验
 
-- 按 [7-Zip 官方 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) 的 `7z2606-x64.exe`（SHA-256 `9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec`）解包核对。现有 7z.exe 和 7z.dll 与原件字节一致；授权文件更正为同一安装包中的 License.txt，不是 7-Zip Extra 的 7za.exe 文本。三份文件的摘要在 [cli-versions.json](tool/cli-versions.json)。
+- 按 [7-Zip 官方 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) 的 `7z2606-x64.exe`（SHA-256 `9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec`）解包核对。现有 7z.exe 和 7z.dll 与原件字节一致；授权文件更正为同一安装包中的 License.txt，不是 7-Zip Extra 的 7za.exe 文本。三份文件的摘要在 [cli-versions.json](../tool/cli-versions.json)。
 - 解压后的 Windows 回归用 `7z i` 核实 DLL 来自当前包，再做中文文件名的压缩解压。不能只读 EXE 版本：[上游实现](https://github.com/ip7z/7zip/blob/26.06/CPP/7zip/UI/Common/LoadCodecs.cpp#L187-L207) 在缺少相邻 DLL 和组件目录时会查找已安装的目录。打包回读同时核对 fd、rg、jq 的包内路径及 SHA-256，不允许缺项或重名。
 - Codex 的无效登录选项返回上一级，不再误选 API 并覆盖 `home/mode`。根启动器与两份现行打包模板保持一致。
 
@@ -254,7 +254,7 @@ Google 个人目录检查用 os.stat(..., follow_symlinks=False) 获取真实硬
 
 ## 2026-12-13 从 main 离线构建
 
-[入库记录](https://github.com/rileyaaa/Portable/actions/runs/49058531494) 已从独立 LFS 缓存回读 Antigravity 1.5.29。自 f3cac40 起，两个核心均由 Git LFS 管理。构建使用干净检出的源码及 LFS 实体。不要把 GitHub 自动生成的源码 ZIP 当作成品。正式发行时沿用下方同一个打包器和回读校验，单独核对发行授权、标签、清单和成品摘要。验收工作流不发布成品。
+[入库记录](https://github.com/rileyaaa/AI-Portable/actions/runs/49058531494) 已从独立 LFS 缓存回读 Antigravity 1.5.29。自 f3cac40 起，两个核心均由 Git LFS 管理。构建使用干净检出的源码及 LFS 实体。不要把 GitHub 自动生成的源码 ZIP 当作成品。正式发行时沿用下方同一个打包器和回读校验，单独核对发行授权、标签、清单和成品摘要。验收工作流不发布成品。
 
 分支保留开发资料、三份固定 wheel、旧 Cherry 脚本与空目录占位文件。统一 ZIP 排除这些开发输入与可重建占位文件，保留 codex-resources、模式模板、转换工具、第三方运行依赖及许可。发现意外日志、转储、临时文件、调试符号或字节码时构建失败，避免无提示地删除用户文件。源码和已有运行目录不做清理。
 
@@ -311,13 +311,13 @@ python tool/package-release.py --ai-development --version r1
 
 Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助入口、打包器及相关测试后运行。两个核心必须已入库。构建机离线校验 Google CLI，打包器核对 Git LFS 指针、文件大小、SHA-256 和官方 SHA-512。清单 google_input 固定为 git-lfs。打包器仅将精确匹配的 cores/antigravity/agy.exe 纳入 ZIP，回读时复核 SHA-512。运行入口只用离线模式。公开仓库仅上传清单和摘要，完整 ZIP 留在构建环境自测。公开再分发前须核实 [Antigravity 条款](https://antigravity.google/terms/) 及 [Google 软件条款](https://policies.google.com/terms)。检查同一 SHA 的 ZIP 回读、解压、官方程序版本、并行和授权观测各步骤。仅在临时 Runner 中执行登录观察，禁止持久化授权链接或原始客户端输出。
 
-首次整包 [160dbe6 的 Windows 运行](https://github.com/rileyaaa/Portable/actions/runs/48984781636) 与 Linux 按同一提交重建的 SHA-256 均为 `2dc070c4c1fbbadfb20a95a252e4ce1448148caaaa7845f787c17cef1416d8e2`，9,153 个文件，564,157,245 字节。该轮在解压后遇到 WinPS 读取无 BOM 中文命令的问题。第二轮发现干净目录的 Codex 版本查询依赖未配置的 API Key。以上为历史开发证据，不代表之后提交的工件。
+首次整包 [160dbe6 的 Windows 运行](https://github.com/rileyaaa/AI-Portable/actions/runs/48984781636) 与 Linux 按同一提交重建的 SHA-256 均为 `2dc070c4c1fbbadfb20a95a252e4ce1448148caaaa7845f787c17cef1416d8e2`，9,153 个文件，564,157,245 字节。该轮在解压后遇到 WinPS 读取无 BOM 中文命令的问题。第二轮发现干净目录的 Codex 版本查询依赖未配置的 API Key。以上为历史开发证据，不代表之后提交的工件。
 
 ## 正式发布索引
 
 ### v0.172.0-portable.4（2026-12-06 重发）
 
-- [正式下载](https://github.com/rileyaaa/Portable/releases/tag/v0.172.0-portable.4)，源码 `786c0402434137a72cdfff9409870521fbf23d1a`，正式 Actions 运行编号 `47632130137`；该成品替换同名旧版。
+- [正式下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.172.0-portable.4)，源码 `786c0402434137a72cdfff9409870521fbf23d1a`，正式 Actions 运行编号 `47632130137`；该成品替换同名旧版。
 - 新版验证了干净 Windows PowerShell 5.1 启动（含执行策略不向 Codex 子进程传递）、包内工具与配置隔离和清理保护，以及搬迁后的原生工具执行。
 
 | 附件 | ID | SHA-256 |
@@ -328,7 +328,7 @@ Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助
 
 ### v0.172.0-portable.3
 
-- [正式下载](https://github.com/rileyaaa/Portable/releases/tag/v0.172.0-portable.3)，源码 `70807cb328bdf3173c1441c9f9cc62a55fa18688`，正式 Actions 运行编号 `47034240691`。
+- [正式下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.172.0-portable.3)，源码 `70807cb328bdf3173c1441c9f9cc62a55fa18688`，正式 Actions 运行编号 `47034240691`。
 
 | 附件 | ID | SHA-256 |
 | --- | ---: | --- |
@@ -342,14 +342,14 @@ Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助
 
 ## 2026-12-03：整合候选单亲更正，保留真实失败证据
 
-- [46932563353](https://github.com/rileyaaa/Portable/actions/runs/46932563353) attempt 1 固定旧整合源码 e926205abda20ef9a38bbd2610cfbafe408bd8fd；143645182385 source success、143645283955 Windows failure、143649814154 publish skipped。L318–330 两种 LFS fsck 与完整实物来源审计通过，L430 --check、L442–445 三份 env 原子性与缺 draft ID/授权 guard 通过，L471 真 ZIP SHA-256 d9ad97c8e53521a14f995b5ce9e1759b60c779b897099845cf9fccc6f9d90cb7（9142 成员/580439436 bytes）；L513–516 四工具真实执行与摘要通过。L520–845 实际 npm/SSH/课件/HTTPX/launcher/Browser MCP 等均通过，独立 browser smoke exit 0 且宿主完整采样零变化；L846 的唯一综合拒绝来自对照独有的两个 60-byte __PSScriptPolicyTest_* .ps1/.psm1 完整 add/remove 对，使目录分类为 false。实际根 mtime 4/对照 5，AppData 与 Roaming 各 1/1，wrapper_only/excess_observations 均空，phase_trace_complete=true；L851 原始解压成员复验仍通过。旧 ZIP 不是新源码签收。
+- [46932563353](https://github.com/rileyaaa/AI-Portable/actions/runs/46932563353) attempt 1 固定旧整合源码 e926205abda20ef9a38bbd2610cfbafe408bd8fd；143645182385 source success、143645283955 Windows failure、143649814154 publish skipped。L318–330 两种 LFS fsck 与完整实物来源审计通过，L430 --check、L442–445 三份 env 原子性与缺 draft ID/授权 guard 通过，L471 真 ZIP SHA-256 d9ad97c8e53521a14f995b5ce9e1759b60c779b897099845cf9fccc6f9d90cb7（9142 成员/580439436 bytes）；L513–516 四工具真实执行与摘要通过。L520–845 实际 npm/SSH/课件/HTTPX/launcher/Browser MCP 等均通过，独立 browser smoke exit 0 且宿主完整采样零变化；L846 的唯一综合拒绝来自对照独有的两个 60-byte __PSScriptPolicyTest_* .ps1/.psm1 完整 add/remove 对，使目录分类为 false。实际根 mtime 4/对照 5，AppData 与 Roaming 各 1/1，wrapper_only/excess_observations 均空，phase_trace_complete=true；L851 原始解压成员复验仍通过。旧 ZIP 不是新源码签收。
 - 仅更正现有 owned-smoke 比较的控制侧目录分类：只识别控制独有、位于已验证独立 fixture 根、60-byte 精确成对的短暂 policy-probe add/remove；无最终文件差异、无无法解释的控制文件计数。原 control_only/raw reports 完整保留；实际侧仍只能是目录 metadata，任何实际探针（即使同签名）、额外同签名或窗口后的超额、非根目录 wrapper 重叠、截断或不完整仍拒绝。未改外层宿主基线、采样、窗口、原逐签名计数、cleanup/执行入口；没有新增追踪或 writer attribution。合成回放保持 L799/L842 观测次数与窗口关系，并加反向及不完整等负控。
 - 精确开发内容基线是 3d1c9b1b70944e7e5b13a15d9ba3efde60af3f95；0fb47c01abcba420214b71862be21b75c6194822 只是回执，二者之间仅 .ac-trigger 和 ci/r3-receipt.json 变化。保留 tests/check_r3_course.py、tests/check_browser_isolation.py、tests/r3_native_argv.py、tests/ocr_synthetic_glyphs.json；不恢复 ci/、门铃或 r3 专属入库/验证控制。以同一 main 基底单亲更正，不叠加旧整合祖先，不合回。README 常规维护链接指 main，开发与旧整合证据绑定固定 SHA/跑次。新真 LFS/ZIP Windows 预检尚待同源结果，未建立 Tag、Release 或草稿。
 
 ## 2026-12-03：r3 单亲整合候选（未合回、未发布）
 
-- main 基底 4c4b221fa0151ec37d7ed1a8c0e0216a70f0928b，正式 .2 标签 5a884575089e5a730abe229cd2588020bb948802。保留 main 的 d6d2a465（退役 round12 导入）、ddd0941c（一次性历史清理）、8c528c25（退役清理 workflow）、4c4b221f（合并维护文档、退役脚本/过时依赖文件）四个提交及其实际结果；不引入 dev 祖先。完整开发过程见[固定 dev 记录](https://github.com/rileyaaa/Portable/blob/0fb47c01abcba420214b71862be21b75c6194822/DEVELOPMENT.md)。
-- [46921096882](https://github.com/rileyaaa/Portable/actions/runs/46921096882) attempt 1 三 job 143602449862/143602684692/143617578295 全绿；source 3d1c9b1b70944e7e5b13a15d9ba3efde60af3f95，trigger ddb213e2af4f968ed075d151fdefa5c2e18716ba，回执 0fb47c01abcba420214b71862be21b75c6194822。ZIP SHA-256 95343f635f729d221ecbce8e9e50406ddf6f74f9bef671753e9cf4a56a40603a（9142 成员/580438711 bytes），manifest 6820e7708962d39534a3eca45699dbc56be46469b5d08477532f16bece58fd2c。L338/340 LFS pointers/objects fsck、L481–483 两官方 ZIP 摘要与实际候选归档、L691 原生 cwd、L700–705 三辅助 BAT 正负例、L821/881–885 独立浏览器 31 自测、实际入口 exit 0 及同 ZIP 全绿。仅是 dev 实证，不冒充整合预检。
+- main 基底 4c4b221fa0151ec37d7ed1a8c0e0216a70f0928b，正式 .2 标签 5a884575089e5a730abe229cd2588020bb948802。保留 main 的 d6d2a465（退役 round12 导入）、ddd0941c（一次性历史清理）、8c528c25（退役清理 workflow）、4c4b221f（合并维护文档、退役脚本/过时依赖文件）四个提交及其实际结果；不引入 dev 祖先。完整开发过程见[固定 dev 记录](https://github.com/rileyaaa/AI-Portable/blob/0fb47c01abcba420214b71862be21b75c6194822/DEVELOPMENT.md)。
+- [46921096882](https://github.com/rileyaaa/AI-Portable/actions/runs/46921096882) attempt 1 三 job 143602449862/143602684692/143617578295 全绿；source 3d1c9b1b70944e7e5b13a15d9ba3efde60af3f95，trigger ddb213e2af4f968ed075d151fdefa5c2e18716ba，回执 0fb47c01abcba420214b71862be21b75c6194822。ZIP SHA-256 95343f635f729d221ecbce8e9e50406ddf6f74f9bef671753e9cf4a56a40603a（9142 成员/580438711 bytes），manifest 6820e7708962d39534a3eca45699dbc56be46469b5d08477532f16bece58fd2c。L338/340 LFS pointers/objects fsck、L481–483 两官方 ZIP 摘要与实际候选归档、L691 原生 cwd、L700–705 三辅助 BAT 正负例、L821/881–885 独立浏览器 31 自测、实际入口 exit 0 及同 ZIP 全绿。仅是 dev 实证，不冒充整合预检。
 - 固定 Git/LFS：tool/bin/rg.exe canonical pointer blob 391714d2a8658f6bc5edddc36c55347fce41b580，oid a140ac0ec5346e6aa59e13bdb09f001237632bafcede54c13b885e08efcecf64 / 4074496 bytes；Node pointer 9bc2b5ab4c033292c1c418d727cdd186163a7eac，oid 14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623 / 99791176 bytes。Codex 自带 rg blob 752f2a6f41267511d635499c69e3a081eee674d2 / SHA-256 14231169855ec5205cf5a1b6f1db358ff4aed4247c86b69ce8aae647c77f6680，runtime manifest blob c3677d5962ec02f0c6d755d775052d0d907c2a06 原样。旧中间普通 blob 943d57b05f8d913382ff094300d8d59bb15d8493 必须不在整合可达历史中。
 - 整合净树只剥离精确开发门铃/入库记录/专属 CI 及 r3 batch 驱动；保留真实浏览器独立验收、r3_native_argv、课件 OCR、SSH、现有测试与有效运行源。正式 packager 明传 --version，独立归档拒绝开发控制；移除退役预检，清理异常不覆盖构建原错。三份 env importer 整份解析后再应用并保留原白名单，真实 parser 负控。
 - 正式 .3 预检在 integrate/r3-clean push 上只读运行，无发布 job；正式发布仅另行明确授权后在 main 手动指定已批准单亲源码 SHA 和 publish，前一步验证 draft ID 后按 ID 写入；只读预检执行生产纯 guard 的合成缺 ID/错误授权负控及两个发布步骤 AST 解析，不执行真实写入。正式预检需独立取得同源真 LFS、ZIP/manifest、完整实际运行/成员复验、四工具执行路径及摘要回执。此提交不预签尚未取得的整合结果。不建立 Release 或 Tag，不合回，不动 FingMi。原生 ADB NOT_RUN、默认 PS7 UNRESOLVED、Node REPL NOT_RUN_INTERACTIVE_TTY、真实用户账号/设备及其他未证项边界不扩大；采样不是完整写入追踪。
@@ -358,28 +358,28 @@ Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助
 
 正式发行已完成，当前 main 只做源码清理和文档合并，不生成或替换客户 ZIP。两份核心文档之外，保留发布流程读取的 release notes、历史 release requests、技能/插件说明及参考资源、第三方原始文档与许可。历史试错记录和原三处说明通过固定提交查阅，不重写历史。
 
-- [发布前完整开发记录](https://github.com/rileyaaa/Portable/blob/5a884575089e5a730abe229cd2588020bb948802/DEVELOPMENT.md)；[原工具说明](https://github.com/rileyaaa/Portable/blob/5a884575089e5a730abe229cd2588020bb948802/tool/%E5%B7%A5%E5%85%B7%E6%9B%B4%E6%96%B0%E8%AF%B4%E6%98%8E.md)；[原转换器说明](https://github.com/rileyaaa/Portable/blob/5a884575089e5a730abe229cd2588020bb948802/Version_History/AI%20account%20format%20conversion/README.md)。
-- [历史 Windows 候选开发记录](https://github.com/rileyaaa/Portable/blob/1fb25369e55a524b31a189516498a51725ee8299/DEVELOPMENT.md)；历史跑次依用户授权已清理，不承诺旧 Actions 日志仍可下载。正式发布和历史清理两条跑次继续保留。
+- [发布前完整开发记录](https://github.com/rileyaaa/AI-Portable/blob/5a884575089e5a730abe229cd2588020bb948802/DEVELOPMENT.md)；[原工具说明](https://github.com/rileyaaa/AI-Portable/blob/5a884575089e5a730abe229cd2588020bb948802/tool/%E5%B7%A5%E5%85%B7%E6%9B%B4%E6%96%B0%E8%AF%B4%E6%98%8E.md)；[原转换器说明](https://github.com/rileyaaa/AI-Portable/blob/5a884575089e5a730abe229cd2588020bb948802/Version_History/AI%20account%20format%20conversion/README.md)。
+- [历史 Windows 候选开发记录](https://github.com/rileyaaa/AI-Portable/blob/1fb25369e55a524b31a189516498a51725ee8299/DEVELOPMENT.md)；历史跑次依用户授权已清理，不承诺旧 Actions 日志仍可下载。正式发布和历史清理两条跑次继续保留。
 - 已审查 main 的第一方脚本/测试/维护文档。退休固定 round-12 导入器、旧 0.166 多轮审计包装器、已被正式 Python 依赖清单和 wheel 锁取代的 SSH 初始候选输入。保留实际回归、合成登录/转换夹具、运行时适配、四份模式模板、通用手工升级/兼容/CLI 校验入口；同步浏览器浅目录、正式 Playwright 内置 MCP 与文档消费点。旧 release requests 与 notes 是不可改的历史发布输入。
 
 ## 正式发布与版本记录
 
 | 已发布版本 | 固定提交 | 正式 ZIP SHA-256 |
 | --- | --- | --- |
-| [v0.164.0-portable.1](https://github.com/rileyaaa/Portable/releases/tag/v0.164.0-portable.1) | `f4c0c4706fd052bdddc8b33207c6f2ea0145c4d1` | `bd3971f7d7633fd1260dedafa1e9a1aa88c6f0ddfaddca38d7406353a3409a5b` |
-| [v0.166.0-portable.1](https://github.com/rileyaaa/Portable/releases/tag/v0.166.0-portable.1) | `8520dcb5f2fbe060d95e711685a88fcf6869537f` | `4f24e3696e5e9d16c586b608dc7b5d831f39fbc80671b4d19893c4f414a4133f` |
-| [v0.170.0-portable.2](https://github.com/rileyaaa/Portable/releases/tag/v0.170.0-portable.2) | `9350ad7fa5856595ff07af4469afae6a3251ebbd` | `c0724cf2a32f3f77ce1bf0eae39e851ddeeb4c5440242ac7c4cfcc8f5759f98a` |
-| [v0.172.0-portable.1](https://github.com/rileyaaa/Portable/releases/tag/v0.172.0-portable.1) | `4fb0b50228057cd0be41fbb191e15e065e64e368` | `a406e4487bde19057491b6515f7abcab74faf2e3437366b0b23f9940af5760dc` |
-| [v0.172.0-portable.2](https://github.com/rileyaaa/Portable/releases/tag/v0.172.0-portable.2) | `5a884575089e5a730abe229cd2588020bb948802` | `0cd82e7fbd8cd0f4673d42b0c4423491e9fed5f1ee96da69537b8d2078b57159` |
+| [v0.164.0-portable.1](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.164.0-portable.1) | `f4c0c4706fd052bdddc8b33207c6f2ea0145c4d1` | `bd3971f7d7633fd1260dedafa1e9a1aa88c6f0ddfaddca38d7406353a3409a5b` |
+| [v0.166.0-portable.1](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.166.0-portable.1) | `8520dcb5f2fbe060d95e711685a88fcf6869537f` | `4f24e3696e5e9d16c586b608dc7b5d831f39fbc80671b4d19893c4f414a4133f` |
+| [v0.170.0-portable.2](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.170.0-portable.2) | `9350ad7fa5856595ff07af4469afae6a3251ebbd` | `c0724cf2a32f3f77ce1bf0eae39e851ddeeb4c5440242ac7c4cfcc8f5759f98a` |
+| [v0.172.0-portable.1](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.172.0-portable.1) | `4fb0b50228057cd0be41fbb191e15e065e64e368` | `a406e4487bde19057491b6515f7abcab74faf2e3437366b0b23f9940af5760dc` |
+| [v0.172.0-portable.2](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.172.0-portable.2) | `5a884575089e5a730abe229cd2588020bb948802` | `0cd82e7fbd8cd0f4673d42b0c4423491e9fed5f1ee96da69537b8d2078b57159` |
 
 另保留归档标签 `archive/release-prep-v0.172.0-portable.1` 指向 `c19978a0c6ce2a0f3d1496b4fc7de66f19996fca`。五份 Release 共 16 个现有附件（0.166.0 r1 有独立 BAT），版本对象及其发布记录一律只读。上述为读取的正式发布身份，不是重新构建结果。
 
 ### r2 实际终验
 
-[46611853150](https://github.com/rileyaaa/Portable/actions/runs/46611853150) 三个 job 均 success：
-- [142518844112](https://github.com/rileyaaa/Portable/actions/runs/46611853150/job/142518844112)：固定源码、版本和发布授权门禁。
-- [142519136230](https://github.com/rileyaaa/Portable/actions/runs/46611853150/job/142519136230)：Windows x64 构建、ZIP 解压及搬迁 smoke；真实 BAT/配置、正常与当时的维护模式（现已移除）、HTTPX help/回环 GET/download/404、Chromium screenshot/cookie、账号转换器 Unicode ZIP/vault 与包装数组、stdio MCP、HTTP/SOCKS 与 native Codex 本地 Responses 工具调用通过。
-- [142526203657](https://github.com/rileyaaa/Portable/actions/runs/46611853150/job/142526203657)：独立重建 ZIP，上传草稿三附件，从 GitHub 下载回读，逐成员清单、大小、SHA-256、CRC 校验，复核发布身份后发布。实际 EXACT_ZIP / REPRODUCIBLE_ZIP / PUBLISHED_RELEASE 证据均对应 r2，不是候选包。
+[46611853150](https://github.com/rileyaaa/AI-Portable/actions/runs/46611853150) 三个 job 均 success：
+- [142518844112](https://github.com/rileyaaa/AI-Portable/actions/runs/46611853150/job/142518844112)：固定源码、版本和发布授权门禁。
+- [142519136230](https://github.com/rileyaaa/AI-Portable/actions/runs/46611853150/job/142519136230)：Windows x64 构建、ZIP 解压及搬迁 smoke；真实 BAT/配置、正常与当时的维护模式（现已移除）、HTTPX help/回环 GET/download/404、Chromium screenshot/cookie、账号转换器 Unicode ZIP/vault 与包装数组、stdio MCP、HTTP/SOCKS 与 native Codex 本地 Responses 工具调用通过。
+- [142526203657](https://github.com/rileyaaa/AI-Portable/actions/runs/46611853150/job/142526203657)：独立重建 ZIP，上传草稿三附件，从 GitHub 下载回读，逐成员清单、大小、SHA-256、CRC 校验，复核发布身份后发布。实际 EXACT_ZIP / REPRODUCIBLE_ZIP / PUBLISHED_RELEASE 证据均对应 r2，不是候选包。
 
 | 附件 | bytes | SHA-256 |
 | --- | ---: | --- |
@@ -395,23 +395,23 @@ Windows 集成工作流在 main 修改工作流、ci/ai-windows、cores、辅助
 
 | 组件 | 固定版本 / 来源与文件 |
 | --- | --- |
-| Codex 与 Code Mode Host | 0.172.0；[官方 rust-v0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)，x86_64-pc-windows-msvc；[runtime-manifest.json](cores/codex/runtime-manifest.json) 含六个文件及省略组件、官方工件摘要；tar.gz SHA-256 `b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af`。保留 [LICENSE](tool/licenses/codex/LICENSE)、[NOTICE](tool/licenses/codex/NOTICE)。 |
+| Codex 与 Code Mode Host | 0.172.0；[官方 rust-v0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0)，x86_64-pc-windows-msvc；[runtime-manifest.json](../cores/codex/runtime-manifest.json) 含六个文件及省略组件、官方工件摘要；tar.gz SHA-256 `b723674d7caf26a3f55121a02d6cad8f3ac8ddf5860747a6edde1c904cf593af`。保留 [LICENSE](../tool/licenses/codex/LICENSE)、[NOTICE](../tool/licenses/codex/NOTICE)。 |
 | Python | Windows embeddable 3.14.10，[官方 Windows 发行](https://www.python.org/downloads/windows/)；tool/python/python314._pth 保留隔离与本地 site-packages。实际 Windows 版本已在正式发布日志验证。 |
 | Node.js / npm / Corepack | 26.13.1 / 11.20.0 / 0.35.0；[Node 官方发行](https://nodejs.org/dist/v26.13.1/)，包内 npm、Corepack package.json 和固定 Git/LFS 字节；不运行系统安装器。 |
-| fd / ripgrep / jq | 10.5.2 / 15.2.0 / 1.8.2；[cli-versions.json](tool/cli-versions.json) 含官方 Windows 资产及 EXE 摘要，也记录独立 Linux 资产。 |
+| fd / ripgrep / jq | 10.5.2 / 15.2.0 / 1.8.2；[cli-versions.json](../tool/cli-versions.json) 含官方 Windows 资产及 EXE 摘要，也记录独立 Linux 资产。 |
 | 7-Zip | 7z.exe 的 PE 文件/产品版本 26.6.0.0，固定 Git blob f0da834451915c0462850125cd89b1d4cbf9dc5f；7z.dll 固定 blob ac20fe57bb25341f25bb8e613a88c398e19ebd95；[上游](https://www.7-zip.org/download.html)。当前只独立读出 EXE PE 版本，DLL 原始资产摘要未单独复核，不另造版本。 |
-| Playwright / MCP | Playwright、playwright-core 1.65.1，内建 MCP；[versions](tool/automation/versions.json)、[依赖锁](tool/automation/playwright/package-lock.json)、[文件清单](tool/automation/dependency-manifest.json)；无独立 alpha MCP。 |
-| Chromium | Chrome for Testing Stable 158.0.8127.88 / r1727472；b01/chrome.exe，[固定浏览器工件](tool/automation/browser-manifest.json) 含官方下载地址和摘要；305 文件。Playwright 自带推荐 159.0.8154.6 / r1255 不是本包实物，无 ChromeDriver。 |
-| Android Platform Tools / SQLite CLI | 37.0.1，[source.properties](tool/android/platform-tools/source.properties)，[Google 官方来源](https://developer.android.com/tools/releases/platform-tools)；adb.exe 与 sqlite3.exe 保留固定发布 Git 字节，SQLite 单独版本未从当前接口验证，不把 SDK revision 当 SQLite version。 |
-| 课件 OCR | Tesseract 5.5.4 / chi_sim；[ocr-native-lock](tool/automation/course/ocr-native-lock.json)、[许可与实物清单](tool/licenses/course-ocr/manifest.json)；distributionQualified=true，来源和实际链接对象闭包保留。 |
-| Office / PDF | defusedxml 0.7.1、PyMuPDF 1.26.6、pymupdf4llm 0.2.9、tabulate 0.9.0；[optional-python-manifest](tool/optional-python-manifest.json)；官方 payload 与许可证不改，PyMuPDF 系列适用 AGPL / 商业许可。 |
-| Python EXE 构建 | PyInstaller 6.21.0、hooks 2026.6 等历史依赖；[python-build-manifest](tool/python-build-manifest.json) 固定源 fcaf45e5dfe4c97f096475f211a423b6d882c4ae 及 Git 对象。 |
+| Playwright / MCP | Playwright、playwright-core 1.65.1，内建 MCP；[versions](../tool/automation/versions.json)、[依赖锁](../tool/automation/playwright/package-lock.json)、[文件清单](../tool/automation/dependency-manifest.json)；无独立 alpha MCP。 |
+| Chromium | Chrome for Testing Stable 158.0.8127.88 / r1727472；b01/chrome.exe，[固定浏览器工件](../tool/automation/browser-manifest.json) 含官方下载地址和摘要；305 文件。Playwright 自带推荐 159.0.8154.6 / r1255 不是本包实物，无 ChromeDriver。 |
+| Android Platform Tools / SQLite CLI | 37.0.1，[source.properties](../tool/android/platform-tools/source.properties)，[Google 官方来源](https://developer.android.com/tools/releases/platform-tools)；adb.exe 与 sqlite3.exe 保留固定发布 Git 字节，SQLite 单独版本未从当前接口验证，不把 SDK revision 当 SQLite version。 |
+| 课件 OCR | Tesseract 5.5.4 / chi_sim；[ocr-native-lock](../tool/automation/course/ocr-native-lock.json)、[许可与实物清单](../tool/licenses/course-ocr/manifest.json)；distributionQualified=true，来源和实际链接对象闭包保留。 |
+| Office / PDF | defusedxml 0.7.1、PyMuPDF 1.26.6、pymupdf4llm 0.2.9、tabulate 0.9.0；[optional-python-manifest](../tool/optional-python-manifest.json)；官方 payload 与许可证不改，PyMuPDF 系列适用 AGPL / 商业许可。 |
+| Python EXE 构建 | PyInstaller 6.21.0、hooks 2026.6 等历史依赖；[python-build-manifest](../tool/python-build-manifest.json) 固定源 fcaf45e5dfe4c97f096475f211a423b6d882c4ae 及 Git 对象。 |
 | SSH / SFTP | Paramiko 5.1.0；七项依赖见 Python 清单、wheel 锁和原始 dist-info/许可。 |
 | 插件与技能资源 | 已有 android-apk-lab 0.6.0、openai-templates 0.1.1，保留各自 plugin.json / SKILL.md / 参考资源和许可。不因名称删除、不新增或启用功能。 |
 
 ### Python 全量固定发行包依赖
 
-源码 [python-packages.in.txt](tool/python-packages.in.txt) 和 [python-packages.lock.txt](tool/python-packages.lock.txt) 固定 49 项；构建时从官方固定 wheel 将 HTTPX 0.28.1 -> 0.29.0、Rich 15.0.0 -> 14.3.4，并新增 Click 8.5.1；实际客户包 50 项。三份 wheel 的 URL、原始摘要和覆盖范围由 [httpx-build-inputs.json](tool/httpx-build-inputs.json)、release-httpx-inputs.py 约束，客户 ZIP 内生成真实新清单、锁、httpx-cli-manifest.json；不修改冻结源 Python 字节。发行版本如下：
+源码 [python-packages.in.txt](../tool/python-packages.in.txt) 和 [python-packages.lock.txt](../tool/python-packages.lock.txt) 固定 49 项；构建时从官方固定 wheel 将 HTTPX 0.28.1 -> 0.29.0、Rich 15.0.0 -> 14.3.4，并新增 Click 8.5.1；实际客户包 50 项。三份 wheel 的 URL、原始摘要和覆盖范围由 [httpx-build-inputs.json](../tool/httpx-build-inputs.json)、release-httpx-inputs.py 约束，客户 ZIP 内生成真实新清单、锁、httpx-cli-manifest.json；不修改冻结源 Python 字节。发行版本如下：
 
 `pip==26.1.2`、`requests==2.34.2`、`httpx==0.29.0`、`beautifulsoup4==4.15.0`、`lxml==6.1.1`
 `pandas==3.0.3`、`numpy==2.4.6`、`openpyxl==3.1.5`、`python-dateutil==2.9.0.post0`、`six==1.17.0`
@@ -456,7 +456,7 @@ Python wheel 来源统一以实际 PyPI URL/hash 锁、运行时 manifest、历�
 - SQLite 中文路径兼容使用包内普通数据库的 Path.as_uri() 与 mode=ro，并保留 -readonly、任务内 ASCII 空 init 文件，历史只读成功和拒写 exit 8；不将其扩展到读写场景，不通过短路径或主机工具绕过。
 
 ## 合并后的维护约定
-开始维护前阅读本节及 [README](README.md)。这里统一记录项目限制；使用方法在 README，来源和维护在本文件，不在多处复制整套说明。
+开始维护前阅读本节及 [README](../README.md)。这里统一记录项目限制；使用方法在 README，来源和维护在本文件，不在多处复制整套说明。
 
 1. **只维护两份项目核心文档。** 根 `README.md` 负责用户使用，本文件负责维护、来源、测试及发布记录。技能、插件引用、第三方许可和正式 release notes 仍保留其原始路径；每次变更同步受影响文档及回归，不新增重复说明。
 2. **记录原因和结果。** 本文件开头维护稳定规则，下面按日期记录变更原因、最终结果、验证和必要的遗留问题。同一天同一事项可合并更正；不记录逐次尝试、排查对话、无效假设或临时命令输出。已解决事项应更新状态，不长期保留为待办。

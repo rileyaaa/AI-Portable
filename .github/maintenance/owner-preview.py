@@ -120,7 +120,7 @@ def inputs(root, folder, sha, fingerprint):
 
 
 def notes(sha, run, checksum):
-    template = ROOT / ".github/release-notes" / (TAG + ".md")
+    template = ROOT / "docs/releases" / (TAG + ".md")
     text = template.read_text(encoding="utf-8")
     for key, value in {"@SHA@": sha, "@RUN@": run, "@ZIP_SHA@": checksum, "@ARCHIVE@": ZIP}.items():
         require(key in text, "Missing release-note field")

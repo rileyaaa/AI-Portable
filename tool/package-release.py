@@ -140,6 +140,7 @@ DEVELOPMENT_DIRECTORIES = {
     "tests/": "Project regression tests; run from the source checkout.",
     ".github/": "Repository automation and CI configuration.",
     "ci/": "CI receipts and diagnostics; not customer payload.",
+    "docs/": "Repository documentation and package source templates; not customer payload.",
     "Version_History/AI account format conversion/test/":
         "Converter development audits, regression tests and synthetic fixtures.",
 }
@@ -422,8 +423,8 @@ def reject_development_archive_member(name: str, *, codex_version: str | None = 
     if excludes_cherry_for_version(name, codex_version):
         raise ValueError("Legacy Cherry helper cannot be archived in the 0.175 customer cohort: " + name)
     folded = name.casefold()
-    if (folded in {".ac-trigger", ".ac-import", "ci", ".github", "tests"}
-            or folded.startswith(("ci/", ".github/", "tests/"))):
+    if (folded in {".ac-trigger", ".ac-import", "ci", ".github", "tests", "docs"}
+            or folded.startswith(("ci/", ".github/", "tests/", "docs/"))):
         raise ValueError("Development control cannot be archived: " + name)
 
 
@@ -826,9 +827,9 @@ OWNER_PROJECT = {
     "home/skills/pdf-library/scripts/pdf_library.py",
 }
 OWNER_MAP = {
-    f"home/skills/{name}/SKILL.md": f"ci/ai-release/skills/{name}/SKILL.md"
+    f"home/skills/{name}/SKILL.md": f"docs/package/skills/{name}/SKILL.md"
     for name in ("docx", "pdf", "pptx", "xlsx")
-} | {"README.md": "ci/ai-release/README.md", "SKILLS.md": "ci/ai-release/sources.md"}
+} | {"README.md": "docs/package/README.md", "SKILLS.md": "docs/package/sources.md"}
 OWNER_TMP = "tool/python/Lib/site-packages/.lock"
 VENDOR_LOCK = "tool/python/Lib/site-packages/setuptools/_vendor/.lock"
 

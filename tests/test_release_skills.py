@@ -10,7 +10,7 @@ import yaml
 
 
 ROOT = Path(__file__).absolute().parents[1]
-GUIDES = ROOT / "ci/ai-release/skills"
+GUIDES = ROOT / "docs/package/skills"
 NATIVE = {"browser-debug", "course-assistant", "mumu-adb", "pdf-library",
           "portable-ssh", "windows-desktop"}
 OFFICE = {"docx", "pptx", "xlsx", "pdf"}

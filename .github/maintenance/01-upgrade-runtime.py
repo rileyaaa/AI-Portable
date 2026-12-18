@@ -57,7 +57,7 @@ ALLOWED = frozenset(
     set(UPSTREAM) | {
         "cores/codex/codex-package.json", "cores/codex/runtime-manifest.json",
         "run-codex.ps1", "env.ps1", "login-json.ps1",
-        "README.md", "DEVELOPMENT.md",
+        "README.md", "docs/usage.md", "docs/development.md",
         "tests/test_runtime_preflight.ps1", "tool/package-release.py", "tests/check_r4_launcher_policy.py",
         "tool/licenses/codex/LICENSE", "tool/licenses/codex/NOTICE",
     } | set(MODE_LAUNCHERS) | set(MODE_ENVS)
@@ -605,20 +605,27 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
         ("当前主客户端与 Code Mode Host 均为官方 **" + old_version + "**").encode("utf-8"),
         ("当前主客户端与 Code Mode Host 均为官方 **" + plan["version"] + "**").encode("utf-8"),
         "README current official runtime")
+    result["README.md"] = readme
+    usage = read_safe(repo, "docs/usage.md")
+    usage = replace_once(
+        usage,
+        ("当前主客户端与 Code Mode Host 均为官方 **" + old_version + "**").encode("utf-8"),
+        ("当前主客户端与 Code Mode Host 均为官方 **" + plan["version"] + "**").encode("utf-8"),
+        "Usage current official runtime")
     # Keep the current-version sentence repeatable across consecutive upgrades.
     prior_statuses = (
         "已按 " + old_version + " 核对查找顺序",
         "当前为 " + old_version + "；运行组件的查找顺序须经 02 兼容检查确认",
         "当前为 " + old_version + "；运行组件的查找顺序须经发布前兼容检查确认",
     )
-    matches = [x for x in prior_statuses if readme.count(x.encode("utf-8")) == 1]
+    matches = [x for x in prior_statuses if usage.count(x.encode("utf-8")) == 1]
     require(len(matches) == 1, "README runtime lookup status requires manual review")
-    readme = replace_once(
-        readme, matches[0].encode("utf-8"),
+    usage = replace_once(
+        usage, matches[0].encode("utf-8"),
         ("当前为 " + plan["version"] + "；运行组件的查找顺序须经发布前兼容检查确认").encode("utf-8"),
         "README runtime lookup status")
-    result["README.md"] = readme
-    development = read_safe(repo, "DEVELOPMENT.md")
+    result["docs/usage.md"] = usage
+    development = read_safe(repo, "docs/development.md")
     changelog_date = os.environ.get("UPGRADE_CHANGELOG_DATE")
     if changelog_date is None:
         changelog_date = datetime.now(timezone.utc).date().isoformat()
@@ -644,9 +651,9 @@ def compile_updates(repo: Path, archive: Path, plan: dict) -> dict[str, bytes]:
     # Preserve the checkout's newline convention when inserting the audit log.
     newline = b"\r\n" if b"\r\n" in development else b"\n"
     require(development.count(b"\n") == development.count(newline),
-            "Mixed DEVELOPMENT.md line endings require manual review")
+            "Mixed docs/development.md line endings require manual review")
     marker = b"# " + "开发与维护记录".encode("utf-8") + newline * 2
-    result["DEVELOPMENT.md"] = replace_once(
+    result["docs/development.md"] = replace_once(
         development, marker, marker + log.replace(b"\n", newline),
         "add upgrade candidate development record")
     # Always restore the exact licenses from the same upstream source tag.
@@ -699,7 +706,7 @@ def check_index(repo: Path, location: Path) -> None:
             repr(sorted(expected - names)) + " unexpected=" + repr(sorted(names - expected)))
     mandatory = {"cores/codex/codex.exe", "cores/codex/codex-code-mode-host.exe",
                  "cores/codex/runtime-manifest.json", "cores/codex/codex-package.json",
-                 "run-codex.ps1", "login-json.ps1", "DEVELOPMENT.md"}
+                 "run-codex.ps1", "login-json.ps1", "docs/development.md"}
     require(mandatory <= names, "Missing required staged runtime updates")
     attrs = git(repo, "check-attr", "-z", "filter", "--", *UPSTREAM.keys()).split(b"\0")
     records = [x.decode("utf-8") for x in attrs if x]

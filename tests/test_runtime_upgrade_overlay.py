@@ -169,9 +169,10 @@ class RuntimeUpgradeOverlayTest(unittest.TestCase):
         before["tool/package-release.py"] = f'AI_CODEX_VERSION = "{OLD}"\n'.encode()
         before["tests/check_r4_launcher_policy.py"] = f"manifest['version'] == '{OLD}'\n".encode()
         before["tests/test_runtime_preflight.ps1"] = f"# {OLD} {OLD} {OLD}\r\n".encode()
-        before["README.md"] = (f"当前主客户端与 Code Mode Host 均为官方 **{OLD}**\r\n"
+        before["README.md"] = f"当前主客户端与 Code Mode Host 均为官方 **{OLD}**\r\n".encode("utf-8")
+        before["docs/usage.md"] = (f"当前主客户端与 Code Mode Host 均为官方 **{OLD}**\r\n"
                                f"已按 {OLD} 核对查找顺序\r\n").encode("utf-8")
-        before["DEVELOPMENT.md"] = "# 开发与维护记录\r\n\r\nOffline fixture.\r\n".encode("utf-8")
+        before["docs/development.md"] = "# 开发与维护记录\r\n\r\nOffline fixture.\r\n".encode("utf-8")
         attrs = "".join(f"{n} filter=lfs diff=lfs merge=lfs -text\n" for n in u.UPSTREAM)
         attrs += "*.ps1 text eol=crlf\n"
         write_files(self.source, {**before, ".gitattributes": attrs.encode()})

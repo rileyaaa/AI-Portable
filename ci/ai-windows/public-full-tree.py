@@ -33,7 +33,7 @@ OVERLAY = {
     "Version_History/AI_API_Get_Models_Cherry_Rules.bat": ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "391684bd3da2ba364185204480a36df2697063c0"),
     "启动AI.bat": ("启动AI.bat", "74a2115046f343d30487d6b7e16c56e78b523964"),
     "检查隔离.ps1": ("检查隔离.ps1", "3b64adba8487fc39c8feef98c734e1d6424990d3"),
-    "README.md": ("ci/ai-release/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
+    "README.md": ("docs/package/README.md", "d3eaf3a6847bc3c52048889e9c953e610e1b9054"),
     "login-json.ps1": ("login-json.ps1", "3ea5ce6fa6af1041ad0bf4afa070d6749f433608"),
     "run-ai.ps1": ("run-ai.ps1", "41e2d7653f283b7083e815f541bad254b0e68ba0"),
     "run-antigravity.ps1": ("run-antigravity.ps1", "321c3c143ffef180181c4a37a17c9db94edbec70"),

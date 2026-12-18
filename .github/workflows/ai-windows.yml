@@ -21,11 +21,14 @@ on:
         options:
           - r1
           - r2
-  push:
-    branches:
-      - main
-    paths:
-      - .ac-trigger
+      validation_scope:
+        description: "驗證範圍：full 整包，launchers 只跑啟動器"
+        type: choice
+        required: true
+        default: full
+        options:
+          - full
+          - launchers
 permissions:
   contents: read
 jobs:
@@ -34,7 +37,8 @@ jobs:
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      inputs.validation_scope != 'launchers'
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     runs-on: windows-2022
@@ -54,14 +58,6 @@ jobs:
         env:
           OWNER_RELEASE_REVISION: ${{ inputs.owner_release_revision || 'r1' }}
         run: |
-          # Only this exact owner preflight doorbell selects R2. Reusable and
-          # manual callers keep their explicit input and existing R1 default.
-          if ($env:GITHUB_EVENT_NAME -ceq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf)) {
-            [string]$preflightDoorbell = Get-Content -LiteralPath .ac-trigger -Raw
-            if ($null -ne $preflightDoorbell -and $preflightDoorbell.Trim() -ceq 'portable-owner-r2-preflight-v1') {
-              $env:OWNER_RELEASE_REVISION = 'r2'
-            }
-          }
           if ($env:OWNER_RELEASE_REVISION -cnotin @('r1', 'r2')) { throw 'Unknown owner RC revision' }
           git lfs fsck --pointers HEAD
           if ($LASTEXITCODE) { throw 'LFS pointers' }
@@ -83,7 +79,7 @@ jobs:
       - name: Offline adapter and policy regressions
         timeout-minutes: 6
         run: |
-          foreach ($test in 'test_owner_history','test_owner_package','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
+          foreach ($test in 'test_owner_package','test_release_skills','test_artifact_readback','test_candidate_windows_trace','test_antigravity_menu','test_antigravity_skills','test_antigravity_adb_guard','test_isolated_skill_imports','test_pip_config_isolation','test_codex_manual_login','test_mode_copies','test_runtime_package','test_release_package','test_portable_reset','test_helper_relocation','test_login_json_http','test_login_url_contract') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
@@ -238,9 +234,9 @@ jobs:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
-      toJSON(github.event.repository.private) == 'false' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      github.event_name == 'workflow_dispatch' &&
+      (toJSON(github.event.repository.private) == 'false' || inputs.validation_scope == 'launchers')
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -250,7 +246,6 @@ jobs:
           lfs: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /.ac-trigger
             /cores/antigravity/antigravity-core.json
             /cores/codex/runtime-manifest.json
             /cores/codex/codex-package.json
@@ -318,7 +313,7 @@ jobs:
             /ci/ai-windows/portable-offline-npm.py
             /ci/ai-windows/portable-npm-bootstrap-boundary.py
             /ci/ai-windows/portable-pdf-native.py
-            /ci/ai-release/README.md
+            /docs/package/README.md
             /ci/ai-windows/fixture-agy.cs
             /tests/test_antigravity_menu.py
             /tests/test_ai_dispatcher.py
@@ -331,479 +326,9 @@ jobs:
             /tests/test_auth_snapshot_type.ps1
             /tests/fixtures/codex-auth-startup.ps1
             /tests/test_startup_model_picker.ps1
-      - name: Public Windows launcher tests (source only, synthetic cores)
+      - name: Windows launcher-only tests (synthetic cores)
         shell: powershell
         run: |
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-windows-owned-console-status-qualification-v7')) {
-            python -I -B -X utf8 ci/ai-windows/codex-console-status-qualification.py
-            if ($LASTEXITCODE) { throw 'Original Windows Codex dedicated console cancellation failed' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-interactive-api-status-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-interactive-api.py
-            if ($LASTEXITCODE) { throw 'Original native Codex interactive API path did not complete' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-repair-moved-session-product-atomic-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-repair-moved-session-product.py
-            if ($LASTEXITCODE) { throw 'Opt-in Codex DB repair candidate failed Windows qualification' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-rebase-index-rollback-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-rebase-index-proof.py
-            if ($LASTEXITCODE) { throw 'Windows native state-index reversible relocation proof failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-cwd-guard-narrow-qualification-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-resume-cwd-guard.py
-            if ($LASTEXITCODE) { throw 'Windows relocated conversation guard failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-resume-after-move-fresh-index-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-resume-after-move.py
-            if ($LASTEXITCODE) { throw 'Native Codex resume after Windows relocation failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-busy-qualification-pins-v4')) {
-            python -I -B -X utf8 ci/ai-windows/google-core-busy-qualification.py
-            if ($LASTEXITCODE) { throw 'Exact Google CLI file-lock candidate failed Windows qualification' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-preference-stale-write-unit-inventory-v3')) {
-            python -I -B -X utf8 ci/ai-windows/google-preference-write-qualification.py --unit-only
-            if ($LASTEXITCODE) { throw 'Exact Google stale preference write candidate failed Windows qualification' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-core-file-state-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-core-file-state.py
-            if ($LASTEXITCODE) { throw 'Original Windows Google core recovery failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'google-native-logout-recovery-console-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-native-logout-recovery.py
-            if ($LASTEXITCODE) { throw 'Windows original Google logout recovery failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-structured-implicit-stdin-v4')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-structured.py
-            if ($LASTEXITCODE) { throw 'Original Windows Codex structured stdin check failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-images-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-images.py
-            if ($LASTEXITCODE) { throw 'Original Windows Codex image attachment test failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-aborted-stream-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-stream-abort.py
-            if ($LASTEXITCODE) { throw 'Native Codex resumed-stream recovery failed on Windows' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-ephemeral-snapshot-wal-v2')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-ephemeral.py
-            if ($LASTEXITCODE) { throw 'Original Windows Codex ephemeral request isolation failed' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-title-resume-local-guard-qualified-v2')) {
-            python -I -B -X utf8 ci/ai-windows/codex-local-title-qualification.py
-            if ($LASTEXITCODE) { throw 'Windows named conversation routing failed' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-archive-reopen-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-archive.py
-            if ($LASTEXITCODE) { throw 'Original Codex local archive lifecycle failed' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-fork-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-fork.py
-            if ($LASTEXITCODE) { throw 'Original Windows Codex safe conversation fork failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-native-resume-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-native-resume.py
-            if ($LASTEXITCODE) { throw 'Windows original-native Codex conversation resume failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'browser-incomplete-payload-v1')) {
-            python -I -B -X utf8 ci/ai-windows/browser-incomplete-payload.py
-            if ($LASTEXITCODE) { throw 'Windows incomplete browser diagnostic failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-http-refusal-control-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-http-refusal-control.py
-            if ($LASTEXITCODE) { throw 'Windows HTTP refusal comparison failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'codex-local-socks-scope-bounded-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-local-socks-scope.py
-            if ($LASTEXITCODE) { throw 'Native Codex Windows local SOCKS scope check failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'powershell-host-scope-v2')) {
-            python -I -B -X utf8 ci/ai-windows/powershell-host-scope.py
-            if ($LASTEXITCODE) { throw 'Windows PowerShell host folder comparison failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-browser-state-reset-qualification-v1')) {
-            python -I -B -X utf8 ci/ai-windows/browser-state-reset.py
-            if ($LASTEXITCODE) { throw 'Native browser persistence and factory-reset check failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-deep-path-v1')) {
-            python -I -B -X utf8 ci/ai-windows/portable-deep-path.py
-            if ($LASTEXITCODE) { throw 'Windows portable deep-path or recovery evidence failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-npm-boundary-v1')) {
-            python -I -B -X utf8 ci/ai-windows/portable-npm-bootstrap-boundary.py
-            if ($LASTEXITCODE) { throw 'Windows npm bootstrap profile boundary failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-offline-npm-minimal-v2')) {
-            python -I -B -X utf8 ci/ai-windows/portable-offline-npm.py
-            if ($LASTEXITCODE) { throw 'Windows offline npm provider isolation failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-pdf-native-v1')) {
-            python -I -B -X utf8 ci/ai-windows/portable-pdf-native.py
-            if ($LASTEXITCODE) { throw 'Windows pinned PDF native workflow failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-retry-rejected-v3')) {
-            python -I -B -X utf8 ci/ai-windows/google-retry-rejected.py
-            if ($LASTEXITCODE) { throw 'Pinned Google manual retry or cancellation did not recover' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-shortcut-path-v1')) {
-            python -I -B -X utf8 ci/ai-windows/portable-shortcut-path.py
-            if ($LASTEXITCODE) { throw 'Portable Windows shortcut start or relocation check failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-exit-label-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-exit-label.py
-            if ($LASTEXITCODE) { throw 'Native Codex exit status or launcher diagnostic failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-google-history-local-v1')) {
-            python -I -B -X utf8 ci/ai-windows/google-history-local.py
-            if ($LASTEXITCODE) { throw 'Pinned Antigravity local history isolation failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-loopback-v1')) {
-            python -I -B -X utf8 ci/ai-windows/codex-responses-loopback.py
-            if ($LASTEXITCODE) { throw 'Pinned Codex HTTP/SSE response or API recovery failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-single-google-slots-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-single-google-slots
-            if ($LASTEXITCODE) { throw 'Windows individual Google account slot or inherited-profile isolation failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-current-full-handoff-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-full-tree.py --handoff
-            if ($LASTEXITCODE) { throw 'Current complete public-input Windows provider handoff failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-fullwidth-menu-input-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_fullwidth_menu_choices_do_not_fold_project_text_or_use_an_account
-            if ($LASTEXITCODE) { throw 'Full-width Google menu key unit test failed' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --fullwidth-menu-input
-            if ($LASTEXITCODE) { throw 'Windows console failed a full-width menu choice or changed literal workspace text' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-extra-effort-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_google_extra_label_matches_only_explicit_xhigh_variant
-            if ($LASTEXITCODE) { throw 'Google explicit Extra variant unit test failed' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --google-extra-effort
-            if ($LASTEXITCODE) { throw 'Windows Extra effort selector or official signed-out model probe failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-old-agy-log-reset-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --old-agy-log-reset
-            if ($LASTEXITCODE) { throw 'Windows cache reset failed to safely handle known old Google log aliases' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-live-workspace-move-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_g_reselects_workspace_moved_while_menu_is_open
-            if ($LASTEXITCODE) { throw 'Google workspace recovery unit regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --workspace-moved-during-settings
-            if ($LASTEXITCODE) { throw 'Open Windows Google settings cannot reselect a moved project' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-console-recovery-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py
-            if ($LASTEXITCODE) { throw 'Google adapter unit regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --console-after-failed-renderer
-            if ($LASTEXITCODE) { throw 'Windows menu could not recover the console after a renderer error' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-damaged-google-state-v5')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_official_status_exit_one_does_not_mean_every_profile_is_signed_out GoogleMenuTest.test_google_status_keeps_existing_local_slots_without_reading_them
-            if ($LASTEXITCODE) { throw 'Google exit-1 handling or private diagnostic regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-damaged-google-state
-            if ($LASTEXITCODE) { throw 'Pinned native Google damaged local account-state regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-cross-ntfs-volume-v1')) {
-            python -I -B -X utf8 ci/ai-windows/portable-cross-volume.py
-            if ($LASTEXITCODE) { throw 'Cross-volume native Windows portable package validation failed' }
-            exit 0
-          }
-
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-public-full-tree-v2')) {
-            python -I -B -X utf8 ci/ai-windows/public-full-tree.py
-            if ($LASTEXITCODE) { throw 'Offline Windows smoke of equivalent public-input package tree failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-codex-standalone-info-v1')) {
-            foreach ($test in 'test_auth_fresh_transition','test_auth_snapshot_type') {
-              powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
-              if ($LASTEXITCODE) { throw "Windows Codex auth recovery regression: $test" }
-            }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-codex-info
-            if ($LASTEXITCODE) { throw 'Original Codex help/version opened account/session state or did not print' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-mixed-reset-selection-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --mixed-reset-selection
-            if ($LASTEXITCODE) { throw 'Actual Windows reset selections or confirmation changed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-busy-window-return-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-busy-google-window
-            if ($LASTEXITCODE) { throw 'Second Google window did not return to the AI selector or recognize the real lock' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-agy-maintenance-without-skills-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-maintenance-skills
-            if ($LASTEXITCODE) { throw 'Official Google diagnostic/account entry point depends on skill publication' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-busy-google-preferences-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_unreadable_saved_profile_allows_version_but_not_account_or_menu_action GoogleMenuTest.test_open_settings_retry_after_read_lock_uses_the_same_saved_preferences
-            if ($LASTEXITCODE) { throw 'Google preferences read-lock handling regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-busy-preferences
-            if ($LASTEXITCODE) { throw 'Actual Windows preference read-lock recovery regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-execution-mode-selection-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_execution_mode_enter_preserves_selected_mode_until_explicit_reset GoogleMenuTest.test_execution_mode_enter_explicitly_saves_first_run_defaults
-            if ($LASTEXITCODE) { throw 'Google execution-mode picker changed saved state' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --execution-mode-selection
-            if ($LASTEXITCODE) { throw 'Windows execution-mode picker or launch argument regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-moved-work-file-options-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_moved_project_is_rejected_before_a_relative_setting_is_opened
-            if ($LASTEXITCODE) { throw 'Moved work directory read-boundary regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-moved-work-file-options
-            if ($LASTEXITCODE) { throw 'Windows moved work directory recovery regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-catalog-selection-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_open_catalog_and_reselect_group_keeps_saved_model_and_effort
-            if ($LASTEXITCODE) { throw 'Google model/effort defaults changed the saved choice' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --catalog-selection
-            if ($LASTEXITCODE) { throw 'Windows reachable Google catalog selection regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-skill-read-lock-v1')) {
-            python -I -B -X utf8 ci/ai-windows/skill-file-lock.py
-            if ($LASTEXITCODE) { throw 'Actual Windows skill read lock regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-native-short-path-system-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-short-path-system-temp
-            if ($LASTEXITCODE) { throw 'Native Windows short-name startup probe failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-catalog-unavailable-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_catalog_failure_only_clears_saved_model_on_explicit_choice
-            if ($LASTEXITCODE) { throw 'Google catalog error settings retention regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --catalog-unavailable
-            if ($LASTEXITCODE) { throw 'Windows Google catalog failure handoff regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-diagnostics-recovery-v2')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_corrupt_preferences_do_not_block_read_only_version_or_help
-            if ($LASTEXITCODE) { throw 'Read-only recovery from corrupt settings regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-diagnostics-recovery
-            if ($LASTEXITCODE) { throw 'Pinned original Google diagnostics recovery failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-fresh-auth-rollback-v1')) {
-            powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_auth_fresh_transition.ps1
-            if ($LASTEXITCODE) { throw 'Codex first-login account state rollback regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-direct-resume-display-v1')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py GoogleMenuTest.test_direct_resume_applies_saved_display_only_to_interactive_sessions
-            if ($LASTEXITCODE) { throw 'Direct resume renderer regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --direct-resume-renderer
-            if ($LASTEXITCODE) { throw 'Windows direct resume and renderer process handoff regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-device-cancel-v1')) {
-            powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_browser_login_flow.ps1
-            if ($LASTEXITCODE) { throw 'Official device-code cancellation exit regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-renderer-selector-v1')) {
-            $cases = @(
-              'GoogleMenuTest.test_legacy_ready_profile_keeps_current_screen_behavior',
-              'GoogleMenuTest.test_renderer_choice_is_reversible_without_touching_native_state',
-              'GoogleMenuTest.test_alternate_screen_is_scoped_to_interactive_launch'
-            )
-            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
-            if ($LASTEXITCODE) { throw 'Terminal renderer setting regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --renderer-selector
-            if ($LASTEXITCODE) { throw 'Terminal renderer Windows process handoff regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-moved-log-v2')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-moved-log
-            if ($LASTEXITCODE) { throw 'Pinned original Google portable profile relocation' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-expired-log-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-expired-log
-            if ($LASTEXITCODE) { throw 'Pinned original Google expired log recovery regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-reset-kept-v1')) {
-            python -I -B -X utf8 ci/ai-windows/kept-workspace.py
-            if ($LASTEXITCODE) { throw 'Portable cache reset isolation regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-official-pair-v2')) {
-            $cases = @(
-              'GoogleMenuTest.test_g_moved_project_keeps_w_shortcut_and_never_redirects_start',
-              'GoogleMenuTest.test_g_more_never_turns_into_login_when_saved_project_has_moved',
-              'GoogleMenuTest.test_g_proxy_and_defaults_before_reselecting_a_moved_project',
-              'GoogleMenuTest.test_interactive_cli_resume_checks_saved_model_after_sign_in',
-              'GoogleMenuTest.test_direct_resume_override_and_cancel_do_not_query_catalog'
-            )
-            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
-            if ($LASTEXITCODE) { throw 'Google moved-project / resume recovery regression' }
-            python -I -B -X utf8 tests/test_ai_dispatcher.py Dispatcher.test_user_cancel_returns_to_menu_but_keeps_cli_exit
-            if ($LASTEXITCODE) { throw 'AI native cancellation exit regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-portable-pair
-            if ($LASTEXITCODE) { throw 'Pinned official pre-auth pair failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-authorization-guards-v1')) {
-            $cases = @(
-              'GoogleMenuTest.test_display_file_is_checked_and_passed_as_a_fixed_snapshot',
-              'GoogleMenuTest.test_unsafe_security_options_rejected_before_auth_or_process',
-              'GoogleMenuTest.test_settings_accept_session_appearance_without_reading_or_writing_files',
-              'GoogleMenuTest.test_managed_file_arguments_cannot_escape_project'
-            )
-            python -I -B -X utf8 tests/test_antigravity_menu.py @cases
-            if ($LASTEXITCODE) { throw 'Google settings/permissions guard regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-login-origin-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy-login-origin
-            if ($LASTEXITCODE) { throw 'Pinned Google login origin/display probe failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-manual-plain-v2')) {
-            python -I -B -X utf8 tests/test_antigravity_menu.py
-            if ($LASTEXITCODE) { throw 'Google menu regression' }
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy-manual-cancel
-            if ($LASTEXITCODE) { throw 'Pinned original Google manual auth cancellation regression' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-stream-presentation-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --resize-stream-only
-            if ($LASTEXITCODE) { throw 'Synthetic stream presentation test failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-resize-v1')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy-resize
-            if ($LASTEXITCODE) { throw 'Pinned official resize diagnostic failed' }
-            exit 0
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'official-agy-preauth-v2')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy
-            if ($LASTEXITCODE) { throw 'Pinned official Google pre-auth smoke failed' }
-            exit 0
-          }
           python -I -B -X utf8 tests/test_antigravity_menu.py
           if ($LASTEXITCODE) { throw 'Google menu regression' }
           python -I -B -X utf8 tests/test_ai_dispatcher.py
@@ -814,8 +339,3 @@ jobs:
           }
           python -I -B -X utf8 ci/ai-windows/public-launchers.py
           if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and (Test-Path -LiteralPath .ac-trigger -PathType Leaf) -and
-              ((Get-Content -LiteralPath .ac-trigger -Raw).Trim() -ceq 'portable-ux-log-alias-v2')) {
-            python -I -B -X utf8 ci/ai-windows/public-launchers.py --official-agy
-            if ($LASTEXITCODE) { throw 'Official console-host/ConPTY matrix failed' }
-          }

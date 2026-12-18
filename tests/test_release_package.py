@@ -232,7 +232,7 @@ class ReleasePackageTests(unittest.TestCase):
         (directory / "release.yml").unlink()
         maintenance = directory.parent / "maintenance"
         maintenance.mkdir(exist_ok=True)
-        controllers = {"owner-preview": "owner-preview.py", "owner-history": "owner-history.py",
+        controllers = {"owner-preview": "owner-preview.py",
                        "update-cherry-models": "update-cherry-models.mjs"}
         for script in controllers.values():
             (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
@@ -244,7 +244,7 @@ class ReleasePackageTests(unittest.TestCase):
                 with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
                     check(self.root)
                 script.write_bytes(before)
-        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml"):
+        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml", "owner-history.yml"):
             old = directory / retired
             old.write_bytes(b"name: retired\n")
             with self.subTest(retired=retired), self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
@@ -255,9 +255,11 @@ class ReleasePackageTests(unittest.TestCase):
         for before, after, error in (
             (b"contents: read", b"contents: write", "Expected reusable read-only"),
             (b"workflow_call:", b"workflow_run:", "Unexpected workflow trigger"),
-            (b"      - .ac-trigger", b"      - .ac-trigger*", "Unexpected Windows doorbell filter"),
-            (b"      - main", b"      - main\n      - other", "Unexpected Windows doorbell filter"),
-            (b"github.event.repository.private", b"true", "Unexpected Windows doorbell job boundary"),
+            (b"inputs.validation_scope != 'launchers'", b"inputs.validation_scope == 'launchers'",
+             "Unexpected manual Windows job boundary"),
+            (b"github.event.repository.private", b"true", "Unexpected manual Windows job boundary"),
+            (b"python -I -B -X utf8 tests/test_ai_dispatcher.py", b"Get-Content -LiteralPath .ac-trigger",
+             "Retired Windows doorbell"),
             (b"lfs: false", b"lfs: true", "Unexpected public Windows lane scope"),
             (b"/cores/codex/codex-package.json", b"/cores/codex/codex.exe",
              "Unexpected public Windows sparse source selection"),
@@ -283,18 +285,20 @@ class ReleasePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
 
-    def test_explicit_windows_doorbell_and_only_local_release_caller(self):
+    def test_manual_entry_points_and_only_local_release_caller(self):
         import yaml
-        manual = {"owner-preview.yml", "owner-history.yml", "import-antigravity.yml", "update-cherry-models.yml"}
+        manual = {"owner-preview.yml", "import-antigravity.yml", "update-cherry-models.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
         self.assertEqual(set(paths), manual | {"ai-windows.yml"})
         callers = []
         for name, path in paths.items():
             wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
-            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call", "push"}
+            events = {"workflow_dispatch"} if name in manual else {"workflow_dispatch", "workflow_call"}
             self.assertEqual(set(wf["on"]), events, name)
             if name == "ai-windows.yml":
-                self.assertEqual(wf["on"]["push"], {"branches": ["main"], "paths": [".ac-trigger"]})
+                scope = wf["on"]["workflow_dispatch"]["inputs"]["validation_scope"]
+                self.assertEqual((scope["type"], scope["default"], scope["options"]), ("choice", "full", ["full", "launchers"]))
+                self.assertNotIn("validation_scope", wf["on"]["workflow_call"]["inputs"])
                 self.assertEqual(wf["permissions"], {"contents": "read"})
                 private = wf["jobs"]["windows"]
                 public = wf["jobs"]["windows-public"]
@@ -307,10 +311,10 @@ class ReleasePackageTests(unittest.TestCase):
                 self.assertIn("/tests/fixtures/codex-auth-startup.ps1", sparse)
                 build = next(step for step in private["steps"] if step.get("id") == "build")
                 self.assertEqual(build["env"]["OWNER_RELEASE_REVISION"], "${{ inputs.owner_release_revision || 'r1' }}")
-                self.assertIn("$env:GITHUB_EVENT_NAME -ceq 'push'", build["run"])
-                self.assertIn(".Trim() -ceq 'portable-owner-r2-preflight-v1'", build["run"])
-                self.assertEqual(build["run"].count("$env:OWNER_RELEASE_REVISION = 'r2'"), 1)
-                self.assertNotIn("portable-owner-r2-preflight-v1", public["steps"][-1]["run"])
+                self.assertIn("inputs.validation_scope != 'launchers'", private["if"])
+                self.assertIn("inputs.validation_scope == 'launchers'", public["if"])
+                self.assertIn("github.event_name == 'workflow_dispatch'", public["if"])
+                self.assertNotIn(".ac-trigger", path.read_text(encoding="utf-8"))
                 for event in ("workflow_call", "workflow_dispatch"):
                     self.assertEqual(wf["on"][event]["inputs"]["owner_release_revision"]["default"], "r1")
 
@@ -324,9 +328,13 @@ class ReleasePackageTests(unittest.TestCase):
             for job, spec in wf["jobs"].items():
                 if "uses" in spec:
                     callers.append((name, job, spec["uses"]))
-        included, excluded = release.customer_files([".ac-trigger"])
+        markers = {".ac-trigger", "docs/usage.md", "docs/package/README.md"}
+        included, excluded = release.customer_files(sorted(markers))
         self.assertFalse(included)
-        self.assertIn(".ac-trigger", excluded)
+        self.assertEqual(set(excluded), markers)
+        for member in markers:
+            with self.assertRaisesRegex(ValueError, "Development control"):
+                release.reject_development_archive_member(member)
         self.assertEqual(callers, [("owner-preview.yml", "preflight", "./.github/workflows/ai-windows.yml")])
 
     def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
@@ -835,11 +843,11 @@ class ReleasePackageTests(unittest.TestCase):
                         .issubset(included))
         self.assertTrue({name for name in names if name.endswith(".bat")}.issubset(included))
         self.assertTrue({".gitignore", ".gitattributes", "tool/package-release.py",
-                         "tests/test_release_package.py", "DEVELOPMENT.md",
+                         "tests/test_release_package.py", "docs/development.md",
                          "tool/httpx-build-inputs.json", "tool/release-httpx-inputs.py",
                          CONVERTER + "test/smoke.js", CONVERTER + "test/static-audit.js",
                          CONVERTER + "test/multi-array-sample.json"}.issubset(excluded))
-        self.assertFalse(any(name.casefold().startswith(("tests/", ".github/", "ci/", (CONVERTER + "test/").casefold()))
+        self.assertFalse(any(name.casefold().startswith(("tests/", ".github/", "ci/", "docs/", (CONVERTER + "test/").casefold()))
                              for name in included))
         self.assertFalse({".ac-trigger", "development.md", "development-history-through-08ce8f92.md"}
                          & {name.casefold() for name in included})

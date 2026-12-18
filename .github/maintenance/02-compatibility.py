@@ -88,9 +88,7 @@ def check_workflows(root: Path) -> None:
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
         "workflows/owner-preview.yml": "5537a746034c984939318f98d4b5beba197fd266ce6e529d55fd7e3ecac63660",
-        "maintenance/owner-preview.py": "d7f2ba2403b244cc787dcd052f74fc3176101fc45ad47e48c095c46e2a0041ca",
-        "workflows/owner-history.yml": "ce0ad030185993d59a25e3b279fbaf8b2d28f88e7058a0b75e24399b70c04899",
-        "maintenance/owner-history.py": "3bd7ec348c4cdfa49bf152c26ac34884c763819d5f6571a19fc17e85404fac59",
+        "maintenance/owner-preview.py": "0c0723d3a84792c3ce94fd0d9272e2aafb4f40a480e73a7ec2c0c510f58f7618",
         "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }
@@ -102,21 +100,17 @@ def check_workflows(root: Path) -> None:
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    # The Windows doorbell is an explicit test request, not a normal push
-    # trigger. Its permissions and the manual owner release stay separate.
+    # All visible entry points are manual. Only the owner release may call
+    # the separate read-only Windows verifier as a reusable workflow.
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
         events = ["workflow_dispatch"]
         if name == "ai-windows.yml":
-            events = ["workflow_call", "workflow_dispatch", "push"]
+            events = ["workflow_call", "workflow_dispatch"]
         check(sep and header.count("\non:\n") == 1
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)
-        if name == "ai-windows.yml":
-            check(header.partition("\n  push:\n")[2] ==
-                  "    branches:\n      - main\n    paths:\n      - .ac-trigger",
-                  "Unexpected Windows doorbell filter")
         callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
         check(callers == (["./.github/workflows/ai-windows.yml"] if name == "owner-preview.yml" else []),
               "Unexpected reusable workflow reference: " + name)
@@ -126,26 +120,28 @@ def check_workflows(root: Path) -> None:
                                       "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
           "Unexpected manual CLI import workflow")
     workflow = sources["ai-windows.yml"]
+    check(".ac-trigger" not in workflow, "Retired Windows doorbell")
     private_job = """  windows:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
       github.event.repository.private == true &&
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      inputs.validation_scope != 'launchers'
     outputs:
 """
     public_job = """  windows-public:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
-      toJSON(github.event.repository.private) == 'false' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+      github.event_name == 'workflow_dispatch' &&
+      (toJSON(github.event.repository.private) == 'false' || inputs.validation_scope == 'launchers')
     runs-on: windows-2022
 """
     private_lane, split, public_lane = workflow.partition("\n  windows-public:\n")
     check(split and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
-          "Unexpected Windows doorbell job boundary")
+          "Unexpected manual Windows job boundary")
     # The public fixture needs the packager source as data. Never allow it
     # to be executed here; separate sparse patterns from the executable lane.
     setup, sparse_marker, checkout = public_lane.partition("          sparse-checkout: |\n")
