@@ -327,8 +327,10 @@ class TestReset(unittest.TestCase):
             self.addCleanup(link.rmdir)
         else:
             link.symlink_to(target, target_is_directory=True)
-        with self.assertRaises(clean.Stop):
+        with self.assertRaises(clean.Stop) as caught:
             self.invoke(["RESET"])
+        self.assertEqual(caught.exception.relative, "tmp/link")
+        self.assertEqual(caught.exception.kind, "JUNCTION_OR_MOUNT" if os.name == "nt" else "SYMLINK")
         self.assertEqual((target / "external").read_bytes(), b"outside")
 
     def test_preserved_project_is_opaque_during_cache_reset(self):
@@ -370,6 +372,58 @@ class TestReset(unittest.TestCase):
             self.invoke(["RESET"], ALL)
         self.assertEqual(local.read_bytes(), b"fixture")
         self.assertTrue((self.root / "tmp/a").is_file())
+
+    def test_work_y_plugins_n_skills_n_cleans_only_ordinary_selected_data(self):
+        outside = self.outside / "private-target.txt"
+        outside.write_bytes(b"untouched sibling")
+        link = self.root / "home/plugins/custom/opaque-hardlink"
+        os.link(outside, link)
+        self.put("home/auth-browser.json", b"synthetic-only")
+        out = self.invoke(["Y", "N", "N", "RESET"], {"--menu"})
+        for label in ("work 还原", "plugins 保留", "skills 保留", "CLEANUP_RESET_OK"):
+            self.assertIn(label, out)
+        for n in ("work/a.txt", "tmp/a", "logs/a"):
+            self.assertFalse((self.root / n).exists(), n)
+        for n in ("work/saved.ps1", "env.ps1", "home/plugins/custom/one", "home/skills/custom/one"):
+            self.assertEqual((self.root / n).read_bytes(), b"fixture", n)
+        self.assertEqual((self.root / "home/auth-browser.json").read_bytes(), b"synthetic-only")
+        self.assertEqual(link.read_bytes(), outside.read_bytes())
+
+    def test_work_y_plugins_n_skills_n_reports_relative_name_before_any_mutation(self):
+        outside = self.outside / "private-target.txt"
+        outside.write_bytes(b"untouched sibling")
+        self.put("home/auth-browser.json", b"synthetic-only")
+        for name, scope in (("work/测试 alias", "work"), ("tmp/unknown entry", "package"),
+                            ("home/plugins", "plugins"), ("home/skills", "skills")):
+            with self.subTest(name=name):
+                link = self.root / name
+                backup = link.with_name(link.name + "-backup")
+                if link.is_dir():
+                    link.rename(backup)
+                os.link(outside, link)
+                try:
+                    before = self.snapshot()
+                    asked = []
+                    def answer(prompt):
+                        asked.append(prompt)
+                        return ("Y", "N", "N")[len(asked) - 1]
+                    with self.assertRaises(clean.Stop) as caught:
+                        self.invoke(answer, {"--menu"})
+                    self.assertEqual(len(asked), 3)
+                    result = io.StringIO()
+                    with contextlib.redirect_stdout(result):
+                        clean.stopped(caught.exception)
+                    self.assertEqual(result.getvalue(),
+                                     "CLEANUP_STOPPED stage=INVENTORY code=Stop\n"
+                                     f"CLEANUP_BLOCKED_ENTRY kind=HARD_LINK scope={scope} path={name!r}\n")
+                    self.assertNotIn(str(self.root), result.getvalue())
+                    self.assertNotIn(outside.name, result.getvalue())
+                    self.assertEqual(self.snapshot(), before)
+                    self.assertEqual(outside.read_bytes(), b"untouched sibling")
+                finally:
+                    link.unlink()
+                    if backup.exists():
+                        backup.rename(link)
 
     def test_short_and_long_root_names(self):
         long = PureWindowsPath(r"C:\Users\runneradmin\AppData\Local\Temp\rc1-123456\AI-Portable")

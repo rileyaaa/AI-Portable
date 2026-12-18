@@ -395,9 +395,14 @@ def attached(codepage):
         argv = [str(CMD), "/d", "/v:off", "/c"]
         factory_case = os.environ.pop("AI_PUBLIC_FACTORY_RESET_CASE", "")
         if factory_case:
-            check(factory_case in ("refuse", "keep", "all"), "owned factory reset test mode")
+            check(factory_case in ("refuse", "keep", "all", "menu-work-refuse", "menu-work-ok"),
+                  "owned factory reset test mode")
             argv.append("清理缓存.bat")
-            argv.extend(("-CleanAll",) if factory_case == "all" else ("-PreserveWork", "-PreservePlugins", "-PreserveSkills"))
+            if factory_case.startswith("menu-work-"):
+                # Same three prompts as the default BAT, but no final cmd pause.
+                argv.append("-InteractiveMode")
+            else:
+                argv.extend(("-CleanAll",) if factory_case == "all" else ("-PreserveWork", "-PreservePlugins", "-PreserveSkills"))
         elif os.environ.pop("AI_PUBLIC_MIXED_RESET", "") == "1":
             argv.extend(("清理缓存.bat", "-InteractiveMode", "-PreserveWork", "-CleanSkills"))
         elif os.environ.pop("AI_PUBLIC_OLD_AGY_LOG_RESET", "") == "1":
@@ -460,7 +465,7 @@ def attached(codepage):
         rc = subprocess.call(argv, stdin=keyboard, stdout=display, stderr=display)
         if factory_case:
             os.write(display, f"FIXTURE_FACTORY_RESET_EXIT={rc}\r\n".encode("ascii"))
-        check(rc == (2 if factory_case == "refuse" else 0), f"Launcher exit rc={rc}")
+        check(rc == (2 if factory_case in ("refuse", "menu-work-refuse") else 0), f"Launcher exit rc={rc}")
         check(k.GetConsoleCP() == codepage and k.GetConsoleOutputCP() == codepage, "restore parent code page")
         os.write(display, b"FIXTURE_PARENT_CP_RESTORED\r\n")
     finally:
@@ -1265,6 +1270,69 @@ def verify_factory_reset_transaction(root, host):
           and [p for p in host.rglob("*") if p.is_file()] == [host_marker],
           "full RESET did not restore chosen groups or modified protected/outside data")
     print("PASS explicit CleanAll restores selected groups and leaves protected and outside bytes unchanged", flush=True)
+
+
+def verify_work_reset_link_diagnostics(root, host):
+    put = stage_public_cleaner(root)
+    kept = {put(name, b"synthetic state") for name in (
+        "env.ps1", "work/keep.ps1", "home/plugins/user.txt", "home/skills/user.txt",
+        "home/auth-browser.json", "antigravity/home/.gemini/antigravity-cli/antigravity-oauth-token")}
+    cleared = {put(name, b"disposable test data") for name in ("work/change.txt", "tmp/one.tmp", "log/run.log")}
+    witness = host / "unrelated.txt"
+    witness.write_bytes(b"untouched sibling")
+    snapshots = {path: path.read_bytes() for path in kept | cleared | {witness}}
+    work_link = root / "work" / "测试-link"
+    plugin_link = root / "home/plugins" / "opaque-link"
+
+    def junction(path):
+        subprocess.run([str(CMD), "/d", "/c", "mklink", "/J", str(path), str(host)],
+                       check=True, capture_output=True, timeout=15)
+        check(bool(getattr(path.lstat(), "st_reparse_tag", 0) == 0xA0000003), "fixture is not an NTFS junction")
+
+    def select(terminal):
+        for group, response in (("工作区 work", "Y"), ("插件 plugins", "N"), ("技能 skills", "N")):
+            terminal.need(group + "：还原为发布状态")
+            terminal.send(response)
+
+    env = fixture_environment(host)
+    junction(plugin_link)
+    try:
+        junction(work_link)
+        try:
+            with Console(root, dict(env, AI_PUBLIC_FACTORY_RESET_CASE="menu-work-refuse"),
+                         columns=210, codepage=936) as terminal:
+                select(terminal)
+                terminal.need("CLEANUP_STOPPED stage=INVENTORY code=Stop")
+                terminal.need("CLEANUP_BLOCKED_ENTRY kind=JUNCTION_OR_MOUNT scope=work path='work/测试-link'")
+                terminal.need("FIXTURE_FACTORY_RESET_EXIT=2")
+                terminal.finish()
+                check(b"CLEANUP_PREVIEW" not in terminal.text and str(host).encode() not in terminal.text,
+                      "unsafe Y/N/N scan prompted for deletion or leaked a link target")
+            check(all(p.read_bytes() == data for p, data in snapshots.items()),
+                  "unsafe Y/N/N scan changed an unrelated fixture")
+        finally:
+            work_link.rmdir()  # Test-owned junction itself, never its destination.
+
+        with Console(root, dict(env, AI_PUBLIC_FACTORY_RESET_CASE="menu-work-ok"),
+                     columns=210, codepage=936) as terminal:
+            select(terminal)
+            terminal.need("CLEANUP_PREVIEW")
+            for label in ("work 还原", "plugins 保留", "skills 保留", "输入 RESET"):
+                terminal.need(label)
+            check(all(p.read_bytes() == data for p, data in snapshots.items()),
+                  "normal preview changed files before RESET")
+            terminal.send("RESET")
+            terminal.need("CLEANUP_RESET_OK")
+            terminal.need("FIXTURE_FACTORY_RESET_EXIT=0")
+            terminal.finish()
+        check(getattr(plugin_link.lstat(), "st_reparse_tag", 0) == 0xA0000003 and all(p.read_bytes() == snapshots[p] for p in kept | {witness})
+              and all(not p.exists() for p in cleared) and sorted(host.iterdir()) == [witness],
+              "confirmed Y/N/N failed the ordinary cleanup or protected data boundary")
+        check(not list(root.glob(".codex-cleanup-startup-*")), "unexpected isolated BAT startup residue")
+    finally:
+        plugin_link.rmdir()
+    print("PASS Windows cleanup BAT Y/N/N: selected NTFS link blocked before mutation, diagnostics relative; "
+          "ordinary work/temp/logs clear only after RESET, preserved paths untouched", flush=True)
 
 
 def verify_old_agy_log_reset(root, host):
@@ -2447,6 +2515,13 @@ if __name__ == "__main__":
             root.mkdir()
             host.mkdir()
             verify_mixed_reset(root, host)
+    elif sys.argv[1:] == ["--work-reset-link-diagnostics"]:
+        with tempfile.TemporaryDirectory(prefix="portable-reset-work-links-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
+            folder = Path(sandbox).resolve()
+            root, host = folder / "AI 清理验收", folder / "untouched-host"
+            root.mkdir()
+            host.mkdir()
+            verify_work_reset_link_diagnostics(root, host)
     elif sys.argv[1:] == ["--old-agy-log-reset"]:
         with tempfile.TemporaryDirectory(prefix="portable-old-logs-", dir=os.environ["RUNNER_TEMP"]) as sandbox:
             folder = Path(sandbox).resolve()

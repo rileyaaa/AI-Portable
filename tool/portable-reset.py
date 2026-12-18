@@ -32,11 +32,15 @@ WORK_GIT_OBJECT = re.compile(r"work/(?:[^/]+/)*\.git/objects/"
                              r"(?:[0-9a-f]{2}/(?:[0-9a-f]{38}|[0-9a-f]{62})|"
                              r"pack/pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:pack|idx|rev|bitmap|mtimes))")
 SYMLINK_TAG = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
+MOUNT_POINT_TAG = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
 AGY_LOG_ALIASES = {GEMINI + "antigravity-cli/" + leaf for leaf in ("cli.log", "cli.log.tmp")}
 
 
 class Stop(Exception):
-    pass
+    def __init__(self, message, *, kind=None, relative=None):
+        super().__init__(message)
+        self.kind = kind
+        self.relative = relative
 
 
 # Never print a traceback or personal path to diagnose a rejected BAT run.
@@ -52,6 +56,12 @@ def stopped(exc):
     error = getattr(exc, "winerror", None) or getattr(exc, "errno", None)
     code = str(error) if isinstance(error, int) and error >= 0 else type(exc).__name__
     print(f"CLEANUP_STOPPED stage={_phase} code={code}", flush=True)
+    if isinstance(exc, Stop) and exc.kind and exc.relative is not None:
+        # Only names assembled by the no-follow inventory are supplied here.
+        # Do not print the package root, link targets, or filesystem errors.
+        key = exc.relative.casefold()
+        scope = next((group for group in GROUPS if in_group(key, (group,))), "package")
+        print(f"CLEANUP_BLOCKED_ENTRY kind={exc.kind} scope={scope} path={exc.relative!r}", flush=True)
 
 
 def alias_of(path, long_name, short_name):
@@ -83,7 +93,7 @@ def check_name(name):
         raise Stop("不安全的路径或设备名。")
 
 
-def status(path, *, legacy_log_alias=False):
+def status(path, *, legacy_log_alias=False, relative=None):
     info = path.lstat()
     directory = stat.S_ISDIR(info.st_mode)
     attrs = getattr(info, "st_file_attributes", 0)
@@ -99,7 +109,19 @@ def status(path, *, legacy_log_alias=False):
                 and reference == Path("log") / reference.name):
             return (*snapshot, raw)
     if (attrs & REPARSE or not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1)):
-        raise Stop("检测到链接、联接点、硬链接或特殊文件。")
+        tag = getattr(info, "st_reparse_tag", 0)
+        if stat.S_ISLNK(info.st_mode) or tag == SYMLINK_TAG:
+            kind = "SYMLINK"
+        elif tag == MOUNT_POINT_TAG:
+            kind = "JUNCTION_OR_MOUNT"
+        elif attrs & REPARSE:
+            kind = "REPARSE_POINT"
+        elif not stat.S_ISREG(info.st_mode):
+            kind = "SPECIAL_FILE"
+        else:
+            kind = "HARD_LINK" if info.st_nlink > 1 else "UNKNOWN_LINK_COUNT"
+        raise Stop("检测到链接、联接点、硬链接或特殊文件；未继续清理。",
+                   kind=kind, relative=relative)
     return snapshot
 
 
@@ -368,7 +390,8 @@ def walk(root, startup, verify, preserve):
                     raise Stop("大小写冲突或状态锁名称异常。")
                 folded.add(key)
                 path = parent / entry.name
-                item = snapshot[name] = status(path, legacy_log_alias=key in AGY_LOG_ALIASES and key not in verify)
+                item = snapshot[name] = status(
+                    path, legacy_log_alias=key in AGY_LOG_ALIASES and key not in verify, relative=name)
                 if item[0]:
                     # A retained group cannot enter the mutation plan. Validate
                     # its root, but do not inspect user-managed contents.

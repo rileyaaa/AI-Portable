@@ -339,3 +339,5 @@ jobs:
           }
           python -I -B -X utf8 ci/ai-windows/public-launchers.py
           if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }
+          python -I -B -X utf8 ci/ai-windows/public-launchers.py --work-reset-link-diagnostics
+          if ($LASTEXITCODE) { throw 'Interactive cleanup link diagnostics' }
