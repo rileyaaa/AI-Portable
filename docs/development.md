@@ -1,11 +1,17 @@
 # 开发与维护记录
 
+## 2026-12-18：官方双核心私有入库（未发布）
+
+- [首次输入及实测 #50214533290](https://github.com/rileyaaa/AI-Portable/actions/runs/50214533290)：Windows 重建及成员核对通过，五个 Git LFS 对象从独立缓存读回复核后，GitHub 拒绝在同一推送内修改工作流。主线没有半更新；没有提高凭证权限。
+- [私有入库 #50215489537](https://github.com/rileyaaa/AI-Portable/actions/runs/50215489537)：Windows 再次通过与验收母本的 8,725 个成员摘要比对。先独立下载并验证五个 LFS 对象，再按产品范围一次快进至 [`ee1fe543`](https://github.com/rileyaaa/AI-Portable/commit/ee1fe54314b1de437b541b64ab29dd5bcd49dab6)。Codex **0.179.0**、Google Antigravity **1.6.0** 与相应启动脚本、版本锁和打包清单一起入库。
+- 本轮私有 runner 建出的 ZIP SHA-256：`81cb612f7fa596e3efcad0b59ecb13e464690974c853b174d576e59aa71039d7`。不上传整包，不创建或替换 Release／Tag；R1／R2 原资产未改，#1 仍只认原 R2。验证未使用真人账号；成功登录后重开及聊天重影仍未验证。仅清理一次性入库工具，保留上述运行和证据。
+
 ## 2026-12-18：清理诊断与官方核心升级候选（未发布）
 
 - [Windows 正式 R2 对照 #50209526223](https://github.com/rileyaaa/AI-Portable/actions/runs/50209526223)：下载并解压正式 R2，8,725 个成员逐一校验。包内隔离检查的正常包和错误配置负例通过，不扫描宿主。原版清理 BAT 的 `Y/N/N` 遇到测试联接点时在确认前停止；新版报告类型与包内相对位置，普通工作区、tmp、log 仅在 `RESET` 后清理，保留插件、技能、PS1、登录文件和包外数据。真实用户触发的是哪个项目尚无证据。
 - [核心检查及候选构建 #50210417621](https://github.com/rileyaaa/AI-Portable/actions/runs/50210417621)：固定 [Codex 0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0) 与 [Antigravity CLI 1.6.0](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.6.0) 官方摘要。Windows 原生核心与参数、45 项管理变量（另有 2 项计算值）、包内隔离、HTTP／SOCKS5／HTTPS 代理、两种顺序的手动授权等待，以及已知相对／绝对旧日志符号链接测试通过。初跑的双开补验未开始，因为夹具没有收到已校验 ZIP 的路径。
 - [同内容 Windows 补验 #50212127670](https://github.com/rileyaaa/AI-Portable/actions/runs/50212127670)：重建的 8,725 个成员与前一候选逐文件 SHA-256 一致；相对正式 R2，文件路径完全相同，17 个成员更新。Windows 已验证启动版本、包内隔离、四种双开与关闭顺序、共用 Chromium 158.0.8127.88 及两次中文终端启动。实际程序把拒绝后台模式的 `[AGY-STANDALONE]` 输出到 stderr，临时检查只匹配 stdout，故该轮原始状态仍是失败，不能记为整轮全绿。
-- 最后一个候选 ZIP 为 634,478,516 字节，SHA-256 `e1c3567d75dfffe3634c523cf11ef68da29e558dbd20218d2fb10a95bc9aedd6`。仅在私有 Windows runner 制作；保留校验收据与源差异，不上传整包。新版核心没有写入主线 Git LFS，R1／R2 不变。未使用真人账号，也未验证真实授权后的会话重开和重影。
+- 初轮候选 ZIP 为 634,478,516 字节，SHA-256 `e1c3567d75dfffe3634c523cf11ef68da29e558dbd20218d2fb10a95bc9aedd6`。仅在私有 Windows runner 制作；保留校验收据与源差异，不上传整包。这轮候选验证没有写入主线 Git LFS，R1／R2 不变。未使用真人账号，也未验证真实授权后的会话重开和重影。
 
 ## 2026-12-15 私人 Windows 双 AI 预览与历史维护
 
