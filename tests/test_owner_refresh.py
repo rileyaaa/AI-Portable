@@ -194,6 +194,96 @@ class RefreshTests(unittest.TestCase):
         before_mutations = yml.split("\n  replace:", 1)[0]
         self.assertIn("test_google_backup_original_gone.py refresh-source", before_mutations)
 
+    def test_exact_accepted_github_windows_receipt(self):
+        # Minimal fields transcribed from the actual read-only run and jobs API, not code-generated names.
+        expected_run = {
+            "id": 50251555883,
+            "workflow_id": 451182084,
+            "head_sha": "bdd2b0e685f4caac5d25f821d8877d13ba0641de",
+            "head_branch": "main",
+            "path": ".github/workflows/ai-windows.yml",
+            "event": "workflow_dispatch",
+            "conclusion": "success",
+            "status": "completed",
+            "run_attempt": 1,
+            "actor": {
+                "id": 122988789
+            },
+            "triggering_actor": {
+                "id": 122988789
+            },
+            "repository": {
+                "id": 1426337408,
+                "private": True
+            },
+            "head_repository": {
+                "id": 1426337408,
+                "private": True
+            }
+        }
+        expected_jobs = [
+            {
+                "id": 154987908246,
+                "run_id": 50251555883,
+                "name": "windows-agy-recovery",
+                "status": "completed",
+                "conclusion": "success",
+                "steps": [
+                    {
+                        "name": "Verify exact LFS inputs and build the owner's ZIP locally only",
+                        "status": "completed",
+                        "conclusion": "success"
+                    },
+                    {
+                        "name": "Compare real Windows BAT paths against the already-published RC (no upload)",
+                        "status": "completed",
+                        "conclusion": "success"
+                    },
+                    {
+                        "name": "Native Windows DPAPI (synthetic login files only) and focused regressions",
+                        "status": "completed",
+                        "conclusion": "success"
+                    }
+                ]
+            },
+            {
+                "id": 154987910164,
+                "run_id": 50251555883,
+                "name": "windows-public",
+                "status": "completed",
+                "conclusion": "skipped",
+                "steps": []
+            },
+            {
+                "id": 154987910531,
+                "run_id": 50251555883,
+                "name": "windows",
+                "status": "completed",
+                "conclusion": "skipped",
+                "steps": []
+            }
+        ]
+        def verify(run, jobs):
+            def api(path):
+                if path == "/actions/runs/50251555883":
+                    return run
+                if path == "/actions/runs/50251555883/jobs?filter=latest&per_page=100":
+                    return {"jobs": jobs}
+                raise AssertionError("unexpected repository query")
+            M["verify_prior"](api)
+        verify(expected_run, expected_jobs)
+        for step in range(3):
+            changed = deepcopy(expected_jobs)
+            changed[0]["steps"][step]["conclusion"] = "skipped"
+            with self.assertRaises(ValueError):
+                verify(expected_run, changed)
+        changed = deepcopy(expected_jobs)
+        changed[0]["name"] = "unrelated-success"
+        with self.assertRaises(ValueError):
+            verify(expected_run, changed)
+        with self.assertRaises(ValueError):
+            verify(dict(expected_run, workflow_id=1), expected_jobs)
+
     def test_without_owner_or_repo_lease_no_mutations(self):
         srv, _ = self.session()
         def denied():

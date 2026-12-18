@@ -18,6 +18,12 @@ REPO, OWNER, OWNER_ID, REPO_ID, TAG, ZIP, MANIFEST, SUMS = (
 SOURCE = "bdd2b0e685f4caac5d25f821d8877d13ba0641de"
 ACCEPTANCE_RUN = 50251555883
 ACCEPTANCE_JOB = 154987908246
+ACCEPTANCE_WORKFLOW = 451182084
+ACCEPTANCE_STEPS = {
+    "Verify exact LFS inputs and build the owner's ZIP locally only",
+    "Compare real Windows BAT paths against the already-published RC (no upload)",
+    "Native Windows DPAPI (synthetic login files only) and focused regressions",
+}
 TAG_COMMIT = "ef5c9a4ac61e630b03c69add299993efc2192e55"
 RELEASE_ID = 487513976
 TITLE = "AI Portable 0.179.0 - Portable r2"
@@ -97,20 +103,26 @@ def checked_files(root, folder):
     return paths, hashes
 
 
-def verify_prior():
-    run = request(f"/actions/runs/{ACCEPTANCE_RUN}")
-    require(run["id"] == ACCEPTANCE_RUN and run["head_sha"] == SOURCE and run["head_branch"] == "main"
+def verify_prior(api=None):
+    api = api or request
+    run = api(f"/actions/runs/{ACCEPTANCE_RUN}")
+    require(run["id"] == ACCEPTANCE_RUN and run["workflow_id"] == ACCEPTANCE_WORKFLOW
+            and run["head_sha"] == SOURCE and run["head_branch"] == "main"
             and run["path"] == ".github/workflows/ai-windows.yml" and run["event"] == "workflow_dispatch"
             and run["conclusion"] == "success" and run["status"] == "completed" and run["run_attempt"] == 1
             and run["actor"]["id"] == run["triggering_actor"]["id"] == OWNER_ID
             and run["repository"]["id"] == run["head_repository"]["id"] == REPO_ID
             and run["repository"]["private"] and run["head_repository"]["private"],
             "Original Windows acceptance is missing")
-    jobs = request(f"/actions/runs/{ACCEPTANCE_RUN}/jobs?filter=latest&per_page=100")["jobs"]
+    jobs = api(f"/actions/runs/{ACCEPTANCE_RUN}/jobs?filter=latest&per_page=100")["jobs"]
     recovery = [j for j in jobs if j["id"] == ACCEPTANCE_JOB]
-    require(len(recovery) == 1 and recovery[0]["conclusion"] == "success"
-            and any("backup" in s["name"].lower() and s["conclusion"] == "success"
-                    for s in recovery[0]["steps"]), "Original Windows recovery job differs")
+    require(len(recovery) == 1, "Exact original Windows recovery job is missing")
+    job, = recovery
+    require(job["run_id"] == ACCEPTANCE_RUN and job["name"] == "windows-agy-recovery"
+            and job["status"] == "completed" and job["conclusion"] == "success",
+            "Original Windows recovery job identity or outcome differs")
+    successful = {s["name"] for s in job["steps"] if s["status"] == "completed" and s["conclusion"] == "success"}
+    require(ACCEPTANCE_STEPS <= successful, "An exact original Windows recovery step receipt is missing")
 
 
 def verify_context(read_only=False):
