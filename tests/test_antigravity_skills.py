@@ -38,6 +38,55 @@ class Discovery(unittest.TestCase):
     def output(self, name):
         return self.target / skills.adapter_name(name) / "SKILL.md"
 
+    def test_shared_extension_google_first_then_codex_and_no_duplicate(self):
+        source = self.root / 'extensions/skills/demo/SKILL.md'
+        source.parent.mkdir(parents=True)
+        source.write_text('---\nname: demo\ndescription: shared\n---\n\nUser guide body.', encoding='utf8')
+        self.sync()
+        google = self.output('demo')
+        stamp = google.stat().st_mtime_ns
+        skills.sync_codex(self.root)
+        codex = self.src / 'portable-demo/SKILL.md'
+        self.sync()
+        self.assertEqual(stamp,google.stat().st_mtime_ns)
+        self.assertFalse(self.output('portable-demo').exists())
+        for file in google, codex:
+            self.assertIn(b'extensions\\skills\\demo', file.read_bytes())
+            self.assertNotIn(b'User guide body', file.read_bytes())
+        codex.write_text('Personal edit')
+        source.unlink()
+        skills.sync_codex(self.root)
+        self.sync()
+        self.assertFalse(google.exists())
+        self.assertEqual(codex.read_text(),'Personal edit')
+
+    def test_personal_skills_take_precedence_over_extension_adapters(self):
+        source = self.root / 'extensions/skills/demo/SKILL.md'
+        source.parent.mkdir(parents=True)
+        source.write_text('---\nname: demo\ndescription: shared\n---\n')
+        original = self.source('portable-demo','Personal')
+        self.source('demo','Native')
+        skills.sync_codex(self.root)
+        self.sync()
+        self.assertIn(b'Personal',original.read_bytes())
+        self.assertIn(b'Native',self.output('demo').read_bytes())
+
+    def test_extension_updates_and_removed_source(self):
+        source = self.root / 'extensions/skills/demo/SKILL.md'
+        source.parent.mkdir(parents=True)
+        codex = self.src / 'portable-demo/SKILL.md'
+        for description in ('original','update'):
+            source.write_text(f'---\nname: demo\ndescription: {description}\n---\n')
+            skills.sync_codex(self.root)
+            self.sync()
+            for file in codex, self.output('demo'):
+                self.assertIn(description.encode(),file.read_bytes())
+        source.unlink()
+        self.sync()
+        skills.sync_codex(self.root)
+        self.assertFalse(codex.exists())
+        self.assertFalse(self.output('demo').exists())
+
     def test_shipped_and_custom_guides_use_the_original_resources(self):
         source = ROOT / "home/skills"
         guides = skills.discover(source)

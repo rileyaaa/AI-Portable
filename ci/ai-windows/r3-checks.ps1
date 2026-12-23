@@ -6,7 +6,7 @@ foreach ($file in (Get-ChildItem *.ps1,system/*.ps1)) {
     [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
     if ($errors) { throw ($errors | Out-String) }
 }
-foreach ($test in 'test_r3_profiles','test_r3_stdio','test_antigravity_menu','test_google_account_backup','test_portable_reset','test_upgrade_settings') {
+foreach ($test in 'test_r3_profiles','test_r3_stdio','test_antigravity_skills','test_antigravity_menu','test_google_account_backup','test_portable_reset','test_upgrade_settings') {
     .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
     if ($LASTEXITCODE) { throw $test }
 }

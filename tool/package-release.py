@@ -908,8 +908,8 @@ SETTINGS_DELTA = {
             "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
         },
         {
-            "size": 246573,
-            "sha256": "f4107c258595b9d8a1ce62918e4ea5950e55408f139cb84c981e4ae015371c64"
+            "size": 246903,
+            "sha256": "725be8fc1000dd3247a2f85e10cd527e32c4ebe1acc39b8619d76f3b1de73a90"
         }
     ],
     "tool/antigravity/menu.py": [
@@ -928,8 +928,8 @@ SETTINGS_DELTA = {
             "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403"
         },
         {
-            "size": 4280,
-            "sha256": "7d80fb28f23bb90758e7b09d54dcfa7f962d6f9837a9fccbfa961cdb03bbfede"
+            "size": 4578,
+            "sha256": "e11037cd979b454bcb09d6cc23367630a0e13dda61899b2d05acd0da3c096ddd"
         }
     ],
     "Version_History/YOLO mode专用包-env.ps1": [
@@ -950,6 +950,16 @@ SETTINGS_DELTA = {
         {
             "size": 29788,
             "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa"
+        }
+    ],
+    "tool/antigravity-skills.py": [
+        {
+            "size": 16038,
+            "sha256": "7355f158ba1d5e92666fefe981c77f0b1f200e9333f2c2c0f863dc4581703bf4"
+        },
+        {
+            "size": 17793,
+            "sha256": "a2e445fda145fa58fd43e0832b18d25050f5c130cb345d6aa42736e315e0c1ac"
         }
     ],
     "检查隔离.ps1": [

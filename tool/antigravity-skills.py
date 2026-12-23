@@ -146,25 +146,35 @@ def valid_id(name):
             and name not in RESERVED)
 
 
-def adapter_name(name, *, legacy=False):
-    if len(PREFIX + name) <= 64:
-        return PREFIX + name
+def adapter_name(name, *, legacy=False, prefix=PREFIX):
+    if len(prefix + name) <= 64:
+        return prefix + name
     stem = name[:36]
     if not legacy:
         stem = stem.rstrip("-")
-    return PREFIX + stem + "-" + hashlib.sha256(name.encode()).hexdigest()[:15]
+    return prefix + stem + "-" + hashlib.sha256(name.encode()).hexdigest()[:15]
 
 
-def guide(name, description):
+def guide(name, description, *, extension=False, codex=False):
     adapter = adapter_name(name)
     # JSON permits literal C1 controls and line separators that YAML rejects
     # or folds. Keep ordinary Unicode (including emoji) as actual UTF-8.
     quoted = re.sub(r"[\x7f-\x9f\u2028\u2029\ufffe\uffff]", lambda m: f"\\u{ord(m[0]):04x}",
                     json.dumps(description, ensure_ascii=False))
+    if codex:
+        adapter = adapter_name(name, prefix="portable-")
+        return (f"---\nname: {adapter}\ndescription: {quoted}\n"
+                "metadata:\n  portable-source: extensions/skills\n---\n\n"
+                "For this task, read the original instructions with PowerShell:\n\n"
+                "```powershell\n"
+                f"$SkillDir = Join-Path $env:CODEX_INSTALL_DIR 'extensions\\skills\\{name}'\n"
+                "Get-Content -LiteralPath (Join-Path $SkillDir 'SKILL.md') -Raw -Encoding UTF8\n```\n"
+                "Resolve resources from $SkillDir. Keep the user's authorization boundaries.\n").encode()
+    source = "extensions" if extension else "home"
     text = (f"---\nname: {adapter}\ndescription: {quoted}\n---\n\n"
             "For this explicitly requested task, open the maintained guide using PowerShell:\n\n"
             "```powershell\n$root = $env:ANTIGRAVITY_PORTABLE_ROOT\n"
-            f"$SkillDir = Join-Path $root 'home\\skills\\{name}'\n"
+            f"$SkillDir = Join-Path $root '{source}\\skills\\{name}'\n"
             "$python = Join-Path $root 'tool\\python\\python.exe'\n"
             "Get-Content -LiteralPath (Join-Path $SkillDir 'SKILL.md') -Raw -Encoding UTF8\n```\n\n"
             "Resolve referenced scripts and resources from that original directory. "
@@ -178,7 +188,7 @@ def guide(name, description):
     return text.encode("utf-8")
 
 
-def discover(source):
+def discover(source, *, extension=False, codex=False):
     check(source, directory=True)
     result = {}
     for entry in sorted(source.iterdir()):
@@ -217,6 +227,11 @@ def discover(source):
                 # and nested collections can fail outside the YAMLError family.
                 raise ValueError("invalid front matter") from exc
             description = meta.get("description") if isinstance(meta, dict) else None
+            # Codex adapters are discovered from their originals below, even
+            # if Google starts before Codex has refreshed the adapters.
+            if not extension and name.startswith("portable-") and isinstance(meta, dict) and (
+                    meta.get("metadata") == {"portable-source": "extensions/skills"}):
+                continue
             if not isinstance(description, str) or not description.strip():
                 raise ValueError("missing description")
             # PyYAML returns JSON-style escaped surrogate pairs as two code
@@ -233,7 +248,7 @@ def discover(source):
             print(f"Antigravity skill skipped (invalid front matter): {name}", file=sys.stderr)
             result[name] = None
             continue
-        result[name] = guide(name, description.strip())
+        result[name] = guide(name, description.strip(), extension=extension, codex=codex)
     return result
 
 
@@ -266,6 +281,23 @@ def save_state(path, installed, pending):
     atomic_write(path, (json.dumps(data, sort_keys=True) + "\n").encode())
 
 
+def extensions(root, *, codex=False):
+    folder = root / "extensions/skills"
+    if not check(folder, directory=True, missing=True):
+        return {}
+    return discover(folder, extension=True, codex=codex)
+
+
+def sync_codex(root):
+    target = root / "home/skills"
+    check(target, directory=True)
+    state = target / ".portable-skills.json"
+    source = extensions(root, codex=True)
+    if source or check(state, missing=True):
+        with exclusive(target / ".portable-skills.lock"):
+            refresh(target, state, source, "portable-")
+
+
 def sync(root, profile, *, check_only=False):
     if not root.is_absolute() or profile != root / "antigravity/home" or ".." in root.parts:
         raise ValueError("Expected this package's antigravity/home profile")
@@ -274,7 +306,7 @@ def sync(root, profile, *, check_only=False):
         # lock, repair an interrupted update, or write any adapters here.
         check(profile, directory=True)
         check(profile / ".portable-skills.lock", missing=True)
-        source = discover(root / "home/skills")
+        source = extensions(root) | discover(root / "home/skills")
         installed, pending = load_state(profile / ".portable-skills.json")
         target = profile / ".gemini/config/skills"
         check(target, directory=True, missing=True)
@@ -289,84 +321,91 @@ def sync(root, profile, *, check_only=False):
         shared = root / "home/skills"
         check(shared.parent, directory=True)
         mkdir(shared)
-        source = discover(shared)
+        source = extensions(root) | discover(shared)
         target = profile / ".gemini/config/skills"
         mkdir(target)
         state = profile / ".portable-skills.json"
-        installed, interrupted = load_state(state)
+        refresh(target, state, source, PREFIX)
 
-        def destination(name):
-            current = target / adapter_name(name)
-            previous = target / adapter_name(name, legacy=True)
-            # Resolve interrupted writes and user edits against the original
-            # folder before considering migration to a valid single-hyphen ID.
-            if previous != current and check(previous, directory=True, missing=True):
-                return previous / "SKILL.md"
-            return current / "SKILL.md"
 
-        # Recover completed writes from a previously interrupted batch. A different
-        # on-disk digest is an independent user file or edit and is never adopted.
-        for name, digest in interrupted.items():
-            if name in installed:
-                recover_guide(destination(name), installed[name])
-            if fingerprint(destination(name)) == digest:
-                if digest is None:
-                    installed.pop(name, None)
-                else:
-                    installed[name] = digest
+def refresh(target, state, source, prefix):
+    installed, interrupted = load_state(state)
 
-        pending = {}
-        for name in sorted(source.keys() | installed.keys()):
-            if name in source and source[name] is None:
-                continue
-            path = destination(name)
-            observed = fingerprint(path)
-            if observed != installed.get(name):
-                continue  # A collision, edit, or explicit user deletion.
-            if observed is not None and check(previous_file(path, observed), missing=True):
-                continue  # Do not claim an unrelated or conflicting backup.
-            if name not in source:
-                pending[name] = None
+    def destination(name):
+        current = target / adapter_name(name, prefix=prefix)
+        previous = target / adapter_name(name, legacy=True, prefix=prefix)
+        # Resolve interrupted writes and user edits against the original
+        # folder before considering migration to a valid single-hyphen ID.
+        if previous != current and check(previous, directory=True, missing=True):
+            return previous / "SKILL.md"
+        return current / "SKILL.md"
+
+    # Recover completed writes from a previously interrupted batch. A different
+    # on-disk digest is an independent user file or edit and is never adopted.
+    for name, digest in interrupted.items():
+        if name in installed:
+            recover_guide(destination(name), installed[name])
+        if fingerprint(destination(name)) == digest:
+            if digest is None:
+                installed.pop(name, None)
             else:
-                current = target / adapter_name(name)
-                if path.parent != current:
-                    # Only the single, byte-identical managed guide may move.
-                    # A personal destination, extra file or deletion wins.
-                    if (observed is None or check(current, directory=True, missing=True)
-                            or any(item != path for item in path.parent.iterdir())):
-                        continue
-                    path.parent.rename(current)
-                desired = hashlib.sha256(source[name]).hexdigest()
-                if desired != observed:
-                    pending[name] = desired
+                installed[name] = digest
 
-        if pending:
-            save_state(state, installed, pending)
-            for name, digest in pending.items():
-                path = destination(name)
-                if fingerprint(path) != installed.get(name):
+    pending = {}
+    for name in sorted(source.keys() | installed.keys()):
+        if name in source and source[name] is None:
+            continue
+        path = destination(name)
+        observed = fingerprint(path)
+        if observed != installed.get(name):
+            continue  # A collision, edit, or explicit user deletion.
+        if observed is not None and check(previous_file(path, observed), missing=True):
+            continue  # Do not claim an unrelated or conflicting backup.
+        if name not in source:
+            pending[name] = None
+        else:
+            current = target / adapter_name(name, prefix=prefix)
+            if path.parent != current:
+                # Only the single, byte-identical managed guide may move.
+                # A personal destination, extra file or deletion wins.
+                if (observed is None or check(current, directory=True, missing=True)
+                        or any(item != path for item in path.parent.iterdir())):
                     continue
-                if digest is None:
-                    if not change_guide(path, None, installed[name]):
-                        continue
-                    # Nonempty directories and all additional user files survive.
-                    if not any(path.parent.iterdir()):
-                        path.parent.rmdir()
-                    installed.pop(name)
-                else:
-                    mkdir(path.parent)
-                    if atomic_write(path, source[name], new=name not in installed,
-                                    expected=installed.get(name)):
-                        installed[name] = digest
-        if pending or interrupted:
-            save_state(state, installed, {})
+                path.parent.rename(current)
+            desired = hashlib.sha256(source[name]).hexdigest()
+            if desired != observed:
+                pending[name] = desired
+
+    if pending:
+        save_state(state, installed, pending)
+        for name, digest in pending.items():
+            path = destination(name)
+            if fingerprint(path) != installed.get(name):
+                continue
+            if digest is None:
+                if not change_guide(path, None, installed[name]):
+                    continue
+                # Nonempty directories and all additional user files survive.
+                if not any(path.parent.iterdir()):
+                    path.parent.rmdir()
+                installed.pop(name)
+            else:
+                mkdir(path.parent)
+                if atomic_write(path, source[name], new=name not in installed,
+                                expected=installed.get(name)):
+                    installed[name] = digest
+    if pending or interrupted:
+        save_state(state, installed, {})
 
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:] == ["--codex"]:
+            sync_codex(Path(__file__).absolute().parents[1])
+            sys.exit(0)
         if len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--check"]):
             raise ValueError("Pass the current package's Antigravity home and optional --check")
         sync(Path(__file__).absolute().parents[1], Path(sys.argv[1]), check_only=len(sys.argv) == 3)
     except (ValueError, OSError) as error:
-        print(f"Antigravity skill discovery failed: {error}", file=sys.stderr)
+        print(f"Portable skill discovery failed: {error}", file=sys.stderr)
         sys.exit(1)

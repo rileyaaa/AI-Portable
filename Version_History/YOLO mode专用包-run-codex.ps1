@@ -2908,6 +2908,10 @@ if ($ShowStartupMenu) {
     Assert-PortablePath 'work' $PortableWork
     [void][IO.Directory]::CreateDirectory($PortableWork)
     $r3Profile = Get-R3Profile 'codex'
+    $skillAdapter = Join-Path $Root 'tool\antigravity-skills.py'
+    Assert-PortableRegularInputFile 'portable skill adapter' $skillAdapter
+    & (Join-Path $Root 'tool\python\python.exe') -I -B -X utf8 $skillAdapter --codex
+    if ($LASTEXITCODE) { throw '请检查 extensions/skills 和 home/skills 的文件与权限。' }
     $PortableWork = [IO.Path]::GetFullPath((Join-Path $PortableWork $r3Profile.start.workspace))
     Assert-PortablePath 'selected workspace' $PortableWork
     $LoginChoice = switch ($r3Profile.start.login) {
