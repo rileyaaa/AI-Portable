@@ -76,6 +76,8 @@ try {
 python -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_download.py')
 if ($LASTEXITCODE) { throw 'Authenticated HTTPS download' }
 if ($env:AI_ROOT -eq $env:GITHUB_WORKSPACE) {
-    python -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_menu.py')
-    if ($LASTEXITCODE) { throw 'Windows startup navigation' }
+    foreach ($test in 'test_r3_menu','test_mode_copies','test_antigravity_adb_guard','test_runtime_package') {
+        python -I -B -X utf8 (Join-Path $PSScriptRoot "$test.py")
+        if ($LASTEXITCODE) { throw $test }
+    }
 }

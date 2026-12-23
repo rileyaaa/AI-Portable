@@ -72,7 +72,8 @@ class Download(unittest.TestCase):
                     for i,(path,name) in enumerate(calls))
                 try:
                     result = subprocess.run([node,root/'system/public-web.js',folder,'--session-bridge'],
-                        env=env,cwd=folder,input=raw,capture_output=True,encoding='utf8',timeout=45,check=True)
+                        env=env,cwd=folder,input=raw,capture_output=True,encoding='utf8',timeout=45)
+                    self.assertEqual(result.returncode,0,result.stderr[-1600:])
                 finally:
                     proxy.shutdown()
                     thread.join(3)

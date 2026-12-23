@@ -1050,8 +1050,8 @@ SETTINGS_DELTA = {
     "system/public-web.js": [
         None,
         {
-            "size": 11682,
-            "sha256": "dcee437750040f26b4bff9246dab4668a2c42c3fa396b2f2841fa0f263c7e1a2"
+            "size": 11922,
+            "sha256": "7c5453caeec4f56512e2f6705c2a0b96907c05607288197e751061729543bd18"
         }
     ]
 }

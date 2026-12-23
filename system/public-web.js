@@ -51,8 +51,16 @@ async function get(raw, proxy, limit) {
   const agent = new https.Agent({keepAlive:false});
   agent.createConnection = (options, done) => {
     const connect = socket => {
-      const secure = tls.connect({socket, host:address, port:443, servername:url.hostname,
-        checkServerIdentity: (_, cert) => tls.checkServerIdentity(url.hostname, cert)});
+      // SNI accepts DNS names only. For IP literals still verify the IP SAN.
+      let secure;
+      try {
+        secure = tls.connect({socket, host:address, port:443,
+          servername:net.isIP(url.hostname) ? undefined : url.hostname,
+          checkServerIdentity: (_, cert) => tls.checkServerIdentity(url.hostname, cert)});
+      } catch (error) {
+        socket?.destroy();
+        return done(error);
+      }
       secure.setTimeout(15000, () => secure.destroy(Error('TLS timeout')));
       done(null, secure);
     };

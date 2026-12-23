@@ -85,7 +85,7 @@ supports_websockets=false
         model = next(m for m in models if m['slug']=='gpt-6-sol')
         model['use_responses_lite'] = False
         (home/'catalog.json').write_text(json.dumps(dict(models=[model])), encoding='utf8')
-        cmd = [root/'cores/codex/codex.exe','-c',override,'exec','--skip-git-repo-check','--json',
+        cmd = [cli,'-c',override,'exec','--skip-git-repo-check','--json',
                'Use portable_public to open ten blank tabs, one per call.']
         result = subprocess.run(cmd,env=env,cwd=root/'work',stdin=subprocess.DEVNULL,capture_output=True,timeout=165)
         if result.returncode or errors or len(calls)!=len(steps)+1 or b'ten-tabs-complete' not in result.stdout:
