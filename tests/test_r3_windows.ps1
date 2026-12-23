@@ -66,10 +66,14 @@ try {
     if ($process.ExitCode -or $output.Result -notmatch 'portable_public') { throw 'Native MCP config' }
 } finally { $process.Dispose() }
 Write-Host 'PASS Windows profile settings, actual CLI MCP config'
-if ($env:AI_ROOT -ne $env:GITHUB_WORKSPACE) { exit 0 }
 $probe = Join-Path $env:RUNNER_TEMP ('r3-' + [guid]::NewGuid().ToString('N') + '.txt')
 try {
     [IO.File]::WriteAllText($probe,$override)
     & (Join-Path $Root 'tool/python/python.exe') -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_native.py') $probe
     if ($LASTEXITCODE) { throw 'Native browser integration' }
 } finally { [IO.File]::Delete($probe) }
+
+if ($env:AI_ROOT -eq $env:GITHUB_WORKSPACE) {
+    python -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_menu.py')
+    if ($LASTEXITCODE) { throw 'Windows startup navigation' }
+}

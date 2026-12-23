@@ -72,3 +72,8 @@ __pycache__/
 # R3 local account snapshots and user extensions
 /data/
 /extensions/
+
+# Generated Codex skill guides and sync metadata
+/home/skills/.portable-skills.*
+/home/skills/portable-*/
+!/home/skills/portable-ssh/

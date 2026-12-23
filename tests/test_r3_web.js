@@ -24,6 +24,24 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   assert.throws(()=>proxyOptions('--session-bridge','1.1.1.1',{HTTPS_PROXY:env.HTTPS_PROXY.replace('127.0.0.1','example.org')}));
   assert.throws(()=>proxyOptions(env.HTTPS_PROXY,'1.1.1.1'));
   assert.deepEqual(proxyOptions('http://localhost:8080','1.1.1.1',env).headers,{Host:'1.1.1.1:443'});
+  // Real CONNECT on loopback. Never initiate TLS to the public address.
+  const server = require('node:http').createServer();
+  let received;
+  server.on('connect',(request,socket)=>{
+    received = request;
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const old = process.env.HTTPS_PROXY;
+  try {
+    process.env.HTTPS_PROXY = env.HTTPS_PROXY.replace('10808',server.address().port);
+    await assert.rejects(download('https://1.1.1.1/path','--session-bridge'),/Proxy refused/);
+    assert.equal(received.url,'1.1.1.1:443');
+    assert.equal(received.headers['proxy-authorization'],opts.headers['Proxy-Authorization']);
+  } finally {
+    if (old===undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY=old;
+    server.close();
+  }
   let hits=0;
   await assert.rejects(download('https://example.com',null,async raw=>{
     hits++;
@@ -33,7 +51,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   assert.equal(hits,2);
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'r3-'));
   try {
-    for (const name of ['../file','file:stream','NUL.txt','AGENTS.md','sub/file']) {
+    for (const name of ['../file','file:stream','NUL.txt','COM1 .zip','lpt².txt','AGENTS.md','sub/file']) {
       assert.throws(()=>save(dir,name,Buffer.from('bad')));
     }
     const data = await download('https://example.com',null,async()=>({status:200,body:Buffer.from('ok')}));

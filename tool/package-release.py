@@ -928,8 +928,8 @@ SETTINGS_DELTA = {
             "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403"
         },
         {
-            "size": 4578,
-            "sha256": "e11037cd979b454bcb09d6cc23367630a0e13dda61899b2d05acd0da3c096ddd"
+            "size": 4602,
+            "sha256": "f96056231f75a52bd97b7cc8e5b8662b24194ea79a9e172f3541537472f145dd"
         }
     ],
     "Version_History/YOLO mode专用包-env.ps1": [
@@ -1036,8 +1036,8 @@ SETTINGS_DELTA = {
     "system/codex.ps1": [
         None,
         {
-            "size": 5820,
-            "sha256": "9a735ce94420205b1caa083ffb4952cf62d212689749894396e8ced1ebcd6f34"
+            "size": 5832,
+            "sha256": "2c039d2433fe4c4ef435cd772e8d51bfb910a4cb47b30d1faf4c1b252db52b32"
         }
     ],
     "system/preferences.py": [
@@ -1050,8 +1050,8 @@ SETTINGS_DELTA = {
     "system/public-web.js": [
         None,
         {
-            "size": 11356,
-            "sha256": "9699182bd557d3644ff5812690661887a371fea93bc6ae0c4e204068ff3f85c0"
+            "size": 11682,
+            "sha256": "dcee437750040f26b4bff9246dab4668a2c42c3fa396b2f2841fa0f263c7e1a2"
         }
     ]
 }

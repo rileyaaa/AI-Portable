@@ -100,7 +100,7 @@ async function download(raw, proxy, read = get) {
 
 function save(work, name, bytes) {
   if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,118}[\p{L}\p{N}_-]$/u.test(name) ||
-      /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) || /^(?:AGENTS|CLAUDE|GEMINI)\.md$/i.test(name))
+      /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)/i.test(name) || /^(?:AGENTS|CLAUDE|GEMINI)\.md$/i.test(name))
     throw Error('Choose an ordinary file name, without a path');
   const file = bridge.checkedPath(work,name,{missing:true});
   fs.writeFileSync(file,bytes,{flag:'wx',mode:0o600});
@@ -112,6 +112,7 @@ const index = {type:'integer',minimum:0};
 const specs = {
   open_tab: ['Open a new isolated tab for a public HTTPS page. No personal login.',{url:str}],
   read_tab: ['Read visible text, title, console errors and public request paths.',{tab:index}],
+  close_tab: ['Close one tab opened by this isolated task.',{tab:index}],
   list_tabs: ['List only tabs created by this task.',{}],
   screenshot: ['Save a new PNG in the work directory.',{tab:index}],
   download: ['Download public HTTPS content to a new work file, never run or overwrite it.',{url:str,filename:str}],
@@ -177,6 +178,7 @@ async function serve(work, proxy) {
       if (args.url!=='about:blank') await target(args.url);
       await start();
       const page = await context.newPage(), events = [];
+      page.on('popup', popup=>popup.close().catch(()=>{}));
       const record = line=>{events.push(line.slice(0,256)); if(events.length>60) events.shift();};
       page.on('pageerror',e=>record(e.message));
       page.on('console',msg=>record(msg.text()));
@@ -184,12 +186,18 @@ async function serve(work, proxy) {
       try {
         await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:45000});
         const tab = next++;
+        page.once('close',()=>tabs.delete(tab));
         tabs.set(tab,{page,events});
         return {tab,title:await page.title()};
       } catch(e) { await page.close(); throw e; }
     }
     if (!tabs.has(args.tab)) throw Error('Unknown task tab');
     const {page,events} = tabs.get(args.tab);
+    if (name==='close_tab') {
+      await page.close();
+      tabs.delete(args.tab);
+      return {closed:args.tab};
+    }
     if (name==='screenshot') return save(work,'page-'+crypto.randomUUID()+'.png',await page.screenshot());
     return {title:await page.title(),text:(await page.locator('body').innerText({timeout:5000})).slice(0,24000),events};
   }

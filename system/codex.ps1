@@ -117,7 +117,7 @@ function Get-R3ReaderOverride {
     if ($Proxy) { $readerArgs += $Proxy }
     $values = @($readerArgs | ForEach-Object { '"' + (Convert-ToTomlString $_) + '"' })
     $command = '"' + (Convert-ToTomlString $nodePath) + '"'
-    $allowed = @('open_tab','list_tabs','read_tab','screenshot','download')
+    $allowed = @('open_tab','close_tab','list_tabs','read_tab','screenshot','download')
     $names = ($allowed | ForEach-Object { '"' + $_ + '"' }) -join ','
     $tools = ($allowed | ForEach-Object { $_ + '={approval_mode="approve"}' }) -join ','
     # Entire per-session table, never persisted to portable-extensions.toml.

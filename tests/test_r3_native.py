@@ -31,7 +31,8 @@ def main(override):
             if tool.get('type')=='custom' and name=='exec':
                 item.update(name=name,type='custom_tool_call',input=(
                     'const t=ALL_TOOLS.find(x=>x.name.includes("portable_public") && x.name.endsWith("open_tab"));'
-                    'const v=await tools[t.name]({url:"about:blank"}); text(JSON.stringify(v));'))
+                    'const v=await tools[t.name]({url:"about:blank"});'
+                    'if(v.isError) throw new Error(JSON.stringify(v)); text(JSON.stringify(v));'))
             elif tool.get('type')=='function' and 'portable_public' in (str(ns)+name) and name.endswith('open_tab'):
                 item.update(name=name,type='function_call',arguments=json.dumps({'url':'about:blank'}))
             else:
