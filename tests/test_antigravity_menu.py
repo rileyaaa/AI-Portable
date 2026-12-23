@@ -1778,6 +1778,33 @@ class GoogleMenuTest(unittest.TestCase):
             self.assertEqual(list(self.home.iterdir()), [config])
             self.assertEqual(self.session.prefs, menu.Preferences())
 
+    def test_child_environment_resets_provider_and_proxy_overrides(self):
+        private = ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_CLOUD_PROJECT",
+                   "GOOGLE_CLOUD_LOCATION", "CLOUDSDK_AUTH_ACCESS_TOKEN", "GOOGLE_API_KEY",
+                   "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_GEMINI_BASE_URL", "GEMINI_API_KEY")
+        proxy_keys = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "ANTIGRAVITY_PORTABLE_PROXY_ENABLED")
+        inherited = dict.fromkeys(private + proxy_keys, "ambient-marker")
+        inherited.update(AGY_CLI_FORCE_FILE_TOKEN_STORAGE="0", AGY_CLI_DISABLE_AUTO_UPDATE="false",
+                         HOME="ambient-marker", USERPROFILE="ambient-marker", GEMINI_HOME="ambient-marker")
+        with patch.dict(os.environ, inherited, clear=True):
+            for proxy in ("http://127.0.0.1:19998", "socks5://127.0.0.1:19999", ""):
+                self.session.prefs = menu.Preferences(proxy=proxy)
+                child = self.session.environment()
+                self.assertTrue(set(private).isdisjoint(child))
+                self.assertNotIn("ambient-marker", child.values())
+                self.assertEqual(child["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"], "1")
+                self.assertEqual(child["AGY_CLI_DISABLE_AUTO_UPDATE"], "true")
+                self.assertEqual(child["HOME"], str(self.home))
+                self.assertEqual(child["USERPROFILE"], str(self.home))
+                self.assertEqual(child["GEMINI_HOME"], str(self.home / ".gemini"))
+                if proxy:
+                    for key in proxy_keys[:3]:
+                        self.assertEqual(child[key], proxy)
+                    self.assertEqual(child["NO_PROXY"], "localhost,127.0.0.1,::1")
+                    self.assertEqual(child["ANTIGRAVITY_PORTABLE_PROXY_ENABLED"], "1")
+                else:
+                    self.assertTrue(set(proxy_keys).isdisjoint(child))
+
     def test_preferences_roundtrip_without_changing_upstream_state(self):
         self.session.save(menu.Preferences("example model", "high", "plan", "socks5://[::1]:1080"))
         self.assertEqual(menu.Preferences.read(self.session.config), self.session.prefs)

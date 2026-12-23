@@ -123,7 +123,7 @@ class Child:
 
 
 @contextlib.contextmanager
-def model_server():
+def model_server(extended=False):
     received, release = threading.Event(), threading.Event()
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -139,7 +139,8 @@ def model_server():
             self.wfile.write(data)
 
         def do_POST(self):
-            if self.path != "/v1/responses":
+            expected = "/v1/responses" + ("?portable_probe=active" if extended else "")
+            if self.path != expected:
                 self.send_error(404)
                 return
             size = int(self.headers.get("Content-Length", 0))
@@ -147,12 +148,16 @@ def model_server():
                 self.send_error(400)
                 return
             body = self.rfile.read(size)
+            if self.headers.get("Content-Encoding", "identity") != "identity":
+                self.send_error(415)
+                return
+            payload = json.loads(body)
             if (self.headers.get("Authorization") != "Bearer synthetic-fixture-only"
                     or self.headers.get("X-Portable-Probe") != "local-only"
                     or self.headers.get("X-Portable-Env") != "child-only"
-                    or self.headers.get("Content-Encoding", "identity") != "identity"
-                    or json.loads(body).get("model") != MODEL):
-                print("Native provider lost model, auth or static/environment HTTP headers", flush=True)
+                    or payload.get("model") != MODEL
+                    or (extended and (payload.get("reasoning") or {}).get("effort") != "high")):
+                print("Native provider lost model, effort, auth or static/environment HTTP headers", flush=True)
                 self.send_error(400)
                 return
             item = {"id": "msg_parallel", "type": "message", "role": "assistant", "status": "completed",
@@ -208,13 +213,19 @@ def exclusive_lock_held(path):
     return False
 
 
-def local_env(path, port):
+def local_env(path, port, extended=False):
     settings = {"CODEX_AUTH_MODE": "api", "CODEX_PROXY_ENABLED": "false", "CODEX_DISABLE_WEBSOCKET": "true",
                 "CODEX_HTTP_HEADERS_TOML": "{ 'X-Portable-Probe' = 'local-only' }",
                 "CODEX_ENV_HTTP_HEADERS_TOML": "{ 'X-Portable-Env' = 'PORTABLE_TEST_HEADER' }",
                 "PORTABLE_TEST_HEADER": "child-only",
                 "CODEX_MODEL": MODEL, "CODEX_PROVIDER_MODE": "custom_provider",
                 "CODEX_BASE_URL": f"http://127.0.0.1:{port}/v1", "OPENAI_API_KEY": "synthetic-fixture-only"}
+    if extended:
+        settings.update(CODEX_PROVIDER_ID="portable_probe", CODEX_PROVIDER_NAME="Portable probe",
+                        CODEX_REASONING_EFFORT="high", CODEX_MODEL_CONTEXT_WINDOW="131072",
+                        CODEX_MODEL_MODALITIES="text", CODEX_STATUS_LINE_DIR_ITEM="current-dir",
+                        CODEX_TUI_FULLSCREEN_TRANSCRIPT="true",
+                        CODEX_QUERY_PARAMS_TOML="{ 'portable_probe' = 'active' }")
     with path.open("x", encoding="utf-8") as stream:
         for key, value in settings.items():
             stream.write(f'$env:{key} = "{value}"\n')
@@ -361,6 +372,38 @@ def observe_cache(root, version, preview):
           f"simple_removed={removed} profile_retained=true", flush=True)
 
 
+def check_settings(root, cfg, provider, extended):
+    require(cfg["tui"]["fullscreen_transcript"] is extended, "Fullscreen setting ignored or stale")
+    status = (["current-dir"] if extended else []) + ["model-with-reasoning"]
+    require(cfg["tui"]["status_line"] == status, "Status line setting ignored or stale")
+    require(cfg["model_provider"] == ("portable_probe" if extended else "myproxy")
+            and provider["name"] == ("Portable probe" if extended else "My Proxy"), "Provider selection drift")
+    require(provider.get("query_params", {}) == ({"portable_probe": "active"} if extended else {}),
+            "Query override missing or stale")
+    require(cfg.get("model_reasoning_effort") == ("high" if extended else None)
+            and cfg.get("model_context_window") == (131072 if extended else None), "Model overrides missing or stale")
+    catalog = Path(cfg["model_catalog_json"]).resolve(strict=True)
+    require(catalog.is_relative_to(root.resolve()), "External catalog")
+    model = json.loads(catalog.read_text(encoding="utf-8-sig"))["models"][0]
+    require(model["slug"] == MODEL and model["use_responses_lite"] is False, "Third-party model drift")
+    if extended:
+        require(model["input_modalities"] == ["text"]
+                and model["context_window"] == model["max_context_window"] == 131072, "Catalog override lost")
+    child = cfg["shell_environment_policy"]["set"]
+    require(cfg["service_tier"] == "default" and cfg["features"]["fast_mode"] is False,
+            "Fast-mode policy drift")
+    require(cfg["shell_environment_policy"]["inherit"] == "core", "Shell isolation drift")
+    for key in ("CODEX_PROXY_ENABLED", "CODEX_PROXY_FOR_SUBPROCESS", "CODEX_SANDBOX_NETWORK_ACCESS"):
+        require(child.get(key) == "false", "Unexpected network policy: " + key)
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "CODEX_HOME", "CODEX_SQLITE_HOME",
+                "CODEX_INSTALL_DIR", "CODEX_PYTHON", "ANDROID_USER_HOME", "ANDROID_SDK_HOME", "ADB_VENDOR_KEYS",
+                "APKTOOL_FRAMEWORK_DIR", "FRIDA_CACHE_DIR", "MITMPROXY_HOME", "APPIUM_HOME",
+                "APK_LAB_CACHE_DIR", "APK_LAB_TMP_DIR", "APK_LAB_JOBS_DIR"):
+        require(child.get(key) and Path(child[key]).resolve().is_relative_to(root.resolve()), "Child path drift: " + key)
+    require("OPENAI_API_KEY" not in child and "PORTABLE_TEST_HEADER" not in child, "Provider input in shell policy")
+    print("PASS configuration and loopback request extended=" + str(extended), flush=True)
+
+
 def check_scenario(root, env, browser_work, start_first, close_first, check_browser, origin):
     windows = Path(env["SystemRoot"]) / "System32"
     cmd = str(windows / "cmd.exe")
@@ -371,9 +414,11 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
     google_args = ai + ["--antigravity"]
     codex_args = ai + ["--codex", "--portable-auth=api", "exec", "--skip-git-repo-check",
                        "--json", "Return the synthetic text."]
-    with model_server() as (port, received, release), contextlib.ExitStack() as stack:
+    # Alternate non-default and default runs. The latter must not keep stale settings.
+    extended = close_first == "codex"
+    with model_server(extended) as (port, received, release), contextlib.ExitStack() as stack:
         settings = root / "env.local.ps1"
-        local_env(settings, port)
+        local_env(settings, port, extended)
         stack.callback(settings.unlink)
         stack.callback(release.set)
 
@@ -409,6 +454,7 @@ def check_scenario(root, env, browser_work, start_first, close_first, check_brow
                     "cli_auth_credentials_store": "file", "mcp_oauth_credentials_store": "file",
                 }.items():
                     require(cfg.get(key) == expected, "Generated setting mismatch " + key)
+                check_settings(root, cfg, provider, extended)
                 require(cfg["sandbox_workspace_write"]["network_access"] is False, "Sandbox network drift")
                 require(provider["base_url"].rstrip("/") == f"http://127.0.0.1:{port}/v1" and
                         provider["wire_api"] == "responses" and provider["supports_websockets"] is False,

@@ -90,6 +90,7 @@ def main():
     require(hashlib.sha256(raw).hexdigest() == os.environ["RECEIPT_SHA256"], "Receipt digest differs")
     receipt, plan = up["obj"](raw), up["obj"](os.environ["UPGRADE_PLAN"])
     validate(receipt, plan, base)
+    up["verify_evidence"](receipt["settings_evidence"])
     require(plan == up["discover"](ROOT, plan["codex"]["version"], plan["google"]["version"]),
             "Official sources changed")
     codex = up["module"](ROOT / ".github/maintenance/01-upgrade-runtime.py", "codex")

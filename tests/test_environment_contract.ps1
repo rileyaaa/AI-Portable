@@ -110,13 +110,14 @@ try {
     $part=$content.Split([string[]]@('$supportedCodex ='),[StringSplitOptions]::None)[1].Split([string[]]@('[void]$supportedCodex.Add'),[StringSplitOptions]::None)[0]
     $controls=@([regex]::Matches($part,"'(CODEX_[A-Z0-9_]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     Require ($controls.Count -eq 43) 'Missing full whitelist, do not sample'
-    foreach ($key in @($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls })) {
+    $protectedNames = @($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls })
+    foreach ($key in $protectedNames) {
         Write-Fixture @(('$env:' + $key + ' = "blocked-override"'))
         $denied=$false
         try { Import-CodexPortableLocalEnv $fixture } catch { $denied=$true }
         Require ($denied -and (Read-Env $key) -ne 'blocked-override') ("Unprotected setting: " + $key)
     }
-    Require (@($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls }).Count -eq 20) 'Protected control surface changed'
+    Require ($protectedNames.Count -eq 20) 'Protected control surface changed'
     $controls += 'OPENAI_API_KEY'
     Write-Fixture @($controls | ForEach-Object { '$env:' + $_ + ' = "fixture-' + $_ + '"' })
     Import-CodexPortableLocalEnv $fixture
@@ -131,6 +132,13 @@ try {
     Import-CodexPortableLocalEnv $fixture
     Require ([string]::IsNullOrWhiteSpace((Read-Env 'CODEX_MODEL'))) 'Empty override left stale model'
     'ENV_LOADER_PASS CODEX_MODEL source order and empty override'
+    # Only names are retained. No settings, paths, identifiers or inherited values.
+    $report = @{ defaults=@($assigned | Sort-Object); overrides=@($controls | Sort-Object); protected=@($protectedNames | Sort-Object) }
+    $receiptDir = Join-Path $tmp 'ai-core-upgrade'
+    if (Test-Path -LiteralPath $receiptDir -PathType Container) {
+        $file = Join-Path $receiptDir 'settings-evidence.json'
+        [IO.File]::WriteAllText($file, ($report | ConvertTo-Json -Depth 3), [Text.UTF8Encoding]::new($false))
+    }
 } finally {
     Remove-Item -LiteralPath $fixture -Force -ErrorAction SilentlyContinue
 }

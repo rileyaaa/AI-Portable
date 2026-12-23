@@ -407,10 +407,26 @@ def read_result(scratch):
     return obj((scratch / "result.json").read_bytes())
 
 
+def verify_evidence(evidence):
+    sizes = {"defaults": 59, "overrides": 44, "protected": 20}
+    require(evidence.keys() == sizes.keys(), "Unexpected settings evidence")
+    for key, size in sizes.items():
+        values = evidence[key]
+        require(isinstance(values, list) and len(values) == len(set(values)) == size and
+                all(re.fullmatch(r"[A-Z][A-Z0-9_]*", v) for v in values), "Invalid settings list: " + key)
+    defaults, overrides, protected = (set(evidence[k]) for k in sizes)
+    require(defaults - overrides == protected and "OPENAI_API_KEY" in overrides,
+            "Inconsistent protected settings")
+
+
 def mark(scratch, case):
     require(case in TESTS, "Unknown receipt case")
     receipt = read_result(scratch)
     require(receipt["tests"][case] == "NOT_RUN", "Duplicate result")
+    if case == "environment-contract" and "upstream_settings" in receipt:
+        evidence = obj((scratch / "settings-evidence.json").read_bytes())
+        verify_evidence(evidence)
+        receipt["settings_evidence"] = evidence
     receipt["tests"][case] = "PASS"
     (scratch / "result.json").write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
 
@@ -425,6 +441,12 @@ def finish(scratch):
         f.write(f"- Source: {receipt['base']} → {receipt['candidate_commit']}\n")
         f.write(f"- Receipt SHA-256: {sha_file(path)}\n")
         f.write(f"- Members: {receipt['archive_members']} / {receipt['archive_members_sha256']}\n")
+        if "settings_evidence" in receipt:
+            for group, names in receipt["settings_evidence"].items():
+                f.write(f"- Settings {group}: {len(names)} (names only in receipt)\n")
+            f.write(f"- Codex upstream schema: {receipt['upstream_settings']['codex_schema_fields']} fields\n")
+            f.write("- Local request: model, effort, query, authentication, static and child headers\n")
+            f.write("- Google: isolated child environment and proxy handshakes. File-token storage with real login remains untested.\n")
         for case, label in TESTS.items():
             f.write(f"- PASS: {case} ({label})\n")
         for case in SYNTHETIC:
