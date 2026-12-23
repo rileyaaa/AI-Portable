@@ -1,0 +1,336 @@
+{
+  "archive_members": 8726,
+  "archive_members_sha256": "ec6ed58315359d7da938c36b8555792e38b99dc27a37da95140519d3b460222a",
+  "base": "4505419154d7b570956665d574f2488220904ccc",
+  "candidate_commit": "ac0ef3c0af5641163f261afc081128a5cc54da4c",
+  "classification": "upgrade",
+  "env_contract_pin_only": {
+    "Version_History/YOLO mode专用包-env.ps1": "d997f60eba4c66dac932d15f31b089992867d273b0b8b654f68c6b4293c7ddfb",
+    "Version_History/YOLO mode专用包-run-codex.ps1": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2",
+    "Version_History/常用模式专用包-env.ps1": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a",
+    "Version_History/常用模式专用包-run-codex.ps1": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2",
+    "env.ps1": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a",
+    "login-json.ps1": "ce67f37bc9a760146217a1fe9fd3bc15eb2a4b26219bd14de2fe82cd298f153d",
+    "run-codex.ps1": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
+  },
+  "manual_not_tested": [
+    "google_oauth_success_and_second_2",
+    "google_authenticated_tui_typing_slash_and_ghosting",
+    "google_authenticated_model_and_thinking_service",
+    "codex_real_account_oauth_device_and_cloud_model"
+  ],
+  "package": {
+    "AI-Portable-candidate-codex-0.180.0-agy-1.6.3-windows-x64.zip": {
+      "sha256": "0160005f713b06269b6bed490ef4bbc9e568cda8560ce1b36ad5216d2b70a8f9",
+      "size": 640098687
+    },
+    "SHA256SUMS": {
+      "sha256": "57607ca0e9891498260a3c57dae9f18f0c78ca2d305b001acd94ed76f959fb49",
+      "size": 216
+    },
+    "release-manifest.json": {
+      "sha256": "211d177e629277b4594537bf96dbb483d8572292f17c19da890bbc1b29436753",
+      "size": 1602335
+    }
+  },
+  "platform": "windows-2022/x64/Windows PowerShell",
+  "proposed_owner_inventory_sha256": "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0",
+  "schema": 1,
+  "settings_evidence": {
+    "defaults": [
+      "ADB_VENDOR_KEYS",
+      "ANDROID_HOME",
+      "ANDROID_SDK_HOME",
+      "ANDROID_SDK_ROOT",
+      "ANDROID_USER_HOME",
+      "APK_LAB_CACHE_DIR",
+      "APK_LAB_JOBS_DIR",
+      "APK_LAB_TMP_DIR",
+      "APKTOOL_FRAMEWORK_DIR",
+      "APPIUM_HOME",
+      "CODEX_APPROVAL_POLICY",
+      "CODEX_AUTH_MODE",
+      "CODEX_BROWSER_LOGIN_FLOW",
+      "CODEX_DISABLE_APPS",
+      "CODEX_DISABLE_WEBSOCKET",
+      "CODEX_ENABLE_PLUGIN_SHARING",
+      "CODEX_ENABLE_PLUGINS",
+      "CODEX_ENV_HTTP_HEADERS_TOML",
+      "CODEX_FAST_MODE",
+      "CODEX_HTTP_HEADERS_TOML",
+      "CODEX_INSTALL_DIR",
+      "CODEX_LOGIN_JSON_CONNECT_TIMEOUT_SEC",
+      "CODEX_LOGIN_JSON_HTTP_BACKEND",
+      "CODEX_LOGIN_JSON_JOB_TIMEOUT_SEC",
+      "CODEX_LOGIN_JSON_MAX_FILES",
+      "CODEX_LOGIN_JSON_PROXY_MODE",
+      "CODEX_LOGIN_JSON_THROTTLE",
+      "CODEX_MODEL",
+      "CODEX_MODEL_CATALOG_JSON",
+      "CODEX_MODEL_CONTEXT_WINDOW",
+      "CODEX_MODEL_INSTRUCTIONS_FILE",
+      "CODEX_MODEL_MODALITIES",
+      "CODEX_PORTABLE_ALLOW_USER_MCP",
+      "CODEX_PORTABLE_PROFILE",
+      "CODEX_PROVIDER_ID",
+      "CODEX_PROVIDER_MODE",
+      "CODEX_PROVIDER_NAME",
+      "CODEX_PROXY_BRIDGE_HOST",
+      "CODEX_PROXY_BRIDGE_PORT",
+      "CODEX_PROXY_BYPASS_MODEL",
+      "CODEX_PROXY_ENABLED",
+      "CODEX_PROXY_FOR_SUBPROCESS",
+      "CODEX_PROXY_HOST",
+      "CODEX_PROXY_HTTP_BRIDGE",
+      "CODEX_PROXY_PORT",
+      "CODEX_PROXY_PROTOCOL",
+      "CODEX_PYTHON",
+      "CODEX_QUERY_PARAMS_TOML",
+      "CODEX_REASONING_EFFORT",
+      "CODEX_SANDBOX_MODE",
+      "CODEX_SANDBOX_NETWORK_ACCESS",
+      "CODEX_STARTUP_INTERACTIVE",
+      "CODEX_STATUS_LINE_DIR_ITEM",
+      "CODEX_TUI_FULLSCREEN_TRANSCRIPT",
+      "CODEX_WIRE_API",
+      "FRIDA_CACHE_DIR",
+      "JAVA_HOME",
+      "MITMPROXY_HOME",
+      "OPENAI_API_KEY"
+    ],
+    "overrides": [
+      "CODEX_ALLOW_HOST_SYSTEM_CONFIG",
+      "CODEX_AUTH_MODE",
+      "CODEX_BASE_URL",
+      "CODEX_BROWSER_LOGIN_FLOW",
+      "CODEX_DISABLE_APPS",
+      "CODEX_DISABLE_WEBSOCKET",
+      "CODEX_ENABLE_PLUGIN_SHARING",
+      "CODEX_ENABLE_PLUGINS",
+      "CODEX_ENV_HTTP_HEADERS_TOML",
+      "CODEX_HTTP_HEADERS_TOML",
+      "CODEX_LOGIN_JSON_ALLOW_DIRECT",
+      "CODEX_LOGIN_JSON_ALLOW_DIRECT_PARALLEL",
+      "CODEX_LOGIN_JSON_CONNECT_TIMEOUT_SEC",
+      "CODEX_LOGIN_JSON_HTTP_BACKEND",
+      "CODEX_LOGIN_JSON_JOB_TIMEOUT_SEC",
+      "CODEX_LOGIN_JSON_MAX_CREDENTIALS",
+      "CODEX_LOGIN_JSON_MAX_FILES",
+      "CODEX_LOGIN_JSON_PROXY_MODE",
+      "CODEX_LOGIN_JSON_THROTTLE",
+      "CODEX_MODEL",
+      "CODEX_MODEL_CATALOG_JSON",
+      "CODEX_MODEL_CONTEXT_WINDOW",
+      "CODEX_MODEL_INSTRUCTIONS_FILE",
+      "CODEX_MODEL_MODALITIES",
+      "CODEX_PORTABLE_ALLOW_USER_MCP",
+      "CODEX_PROVIDER_ID",
+      "CODEX_PROVIDER_MODE",
+      "CODEX_PROVIDER_NAME",
+      "CODEX_PROXY_BRIDGE_HOST",
+      "CODEX_PROXY_BRIDGE_PORT",
+      "CODEX_PROXY_BYPASS_MODEL",
+      "CODEX_PROXY_ENABLED",
+      "CODEX_PROXY_FOR_SUBPROCESS",
+      "CODEX_PROXY_HOST",
+      "CODEX_PROXY_HTTP_BRIDGE",
+      "CODEX_PROXY_PORT",
+      "CODEX_PROXY_PROTOCOL",
+      "CODEX_QUERY_PARAMS_TOML",
+      "CODEX_REASONING_EFFORT",
+      "CODEX_STARTUP_INTERACTIVE",
+      "CODEX_STATUS_LINE_DIR_ITEM",
+      "CODEX_TUI_FULLSCREEN_TRANSCRIPT",
+      "CODEX_WIRE_API",
+      "OPENAI_API_KEY"
+    ],
+    "protected": [
+      "ADB_VENDOR_KEYS",
+      "ANDROID_HOME",
+      "ANDROID_SDK_HOME",
+      "ANDROID_SDK_ROOT",
+      "ANDROID_USER_HOME",
+      "APK_LAB_CACHE_DIR",
+      "APK_LAB_JOBS_DIR",
+      "APK_LAB_TMP_DIR",
+      "APKTOOL_FRAMEWORK_DIR",
+      "APPIUM_HOME",
+      "CODEX_APPROVAL_POLICY",
+      "CODEX_FAST_MODE",
+      "CODEX_INSTALL_DIR",
+      "CODEX_PORTABLE_PROFILE",
+      "CODEX_PYTHON",
+      "CODEX_SANDBOX_MODE",
+      "CODEX_SANDBOX_NETWORK_ACCESS",
+      "FRIDA_CACHE_DIR",
+      "JAVA_HOME",
+      "MITMPROXY_HOME"
+    ]
+  },
+  "sources": {
+    "base": "4505419154d7b570956665d574f2488220904ccc",
+    "codex": {
+      "archive": {
+        "sha256": "d2a45511115ca306fe7827d55e202af3ac25a200962a6ac4cdbb35a621dcfa8b",
+        "size": 209374184,
+        "url": "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-package-x86_64-pc-windows-msvc.tar.gz"
+      },
+      "old_version": "0.179.0",
+      "prerelease": false,
+      "raw": {
+        "cores/codex/codex-code-mode-host.exe": {
+          "sha256": "117cfe4509a3f0510c40962d47e8032203caf97e3406a9d516306e92118e8936",
+          "size": 68006704,
+          "url": "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-code-mode-host-x86_64-pc-windows-msvc.exe"
+        },
+        "cores/codex/codex-command-runner.exe": {
+          "sha256": "5433b855171d9ee40a76636640fb85a8f036617b63326abfee1a0ad0278a8039",
+          "size": 2296624,
+          "url": "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-command-runner-x86_64-pc-windows-msvc.exe"
+        },
+        "cores/codex/codex-windows-sandbox-setup.exe": {
+          "sha256": "21a047337c2225f5918a37814502984e69df983a3882f740da3787b9a381ca5d",
+          "size": 8790320,
+          "url": "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-windows-sandbox-setup-x86_64-pc-windows-msvc.exe"
+        },
+        "cores/codex/codex.exe": {
+          "sha256": "1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2",
+          "size": 412357936,
+          "url": "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-pc-windows-msvc.exe"
+        }
+      },
+      "release_url": "https://github.com/openai/codex/releases/tag/rust-v0.180.0",
+      "tag": "rust-v0.180.0",
+      "version": "0.180.0"
+    },
+    "google": {
+      "metadata": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json",
+      "old_version": "1.6.0",
+      "sha512": "b9948976bc16b9afd21d15c049c57402741eabf16510ed892760c706e2474d82004bdf1f72a9adf730b9ace56e01fffd60005a4f11e00f691210c0d87d1b06f8",
+      "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/windows-x64/cli_windows_x64.exe",
+      "version": "1.6.3"
+    },
+    "schema": 1
+  },
+  "tests": {
+    "cleanup-and-chinese": "PASS",
+    "compatibility": "PASS",
+    "environment-contract": "PASS",
+    "environment-wiring": "PASS",
+    "google-backup": "PASS",
+    "google-transport": "PASS",
+    "host-isolation": "PASS",
+    "launchers": "PASS",
+    "parallel-and-consumption": "PASS"
+  },
+  "toolchain": {
+    "python": "3.12.10",
+    "zlib": "1.3.1"
+  },
+  "tracked_changes": {
+    "README.md": {
+      "sha256": "9c0466d71a7d0790d55e8d966dcf12d920c6a265e245d80498a28a4f40f0fcb1",
+      "size": 1043
+    },
+    "Version_History/YOLO mode专用包-env.ps1": {
+      "sha256": "d997f60eba4c66dac932d15f31b089992867d273b0b8b654f68c6b4293c7ddfb",
+      "size": 28440
+    },
+    "Version_History/YOLO mode专用包-run-codex.ps1": {
+      "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2",
+      "size": 249910
+    },
+    "Version_History/常用模式专用包-env.ps1": {
+      "sha256": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a",
+      "size": 28443
+    },
+    "Version_History/常用模式专用包-run-codex.ps1": {
+      "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2",
+      "size": 249910
+    },
+    "cores/antigravity/agy.exe": {
+      "lfs": true,
+      "sha256": "9f3b942adc734bc916ee36238b067e23db4aa74da8e444358c0ce131b5e85a48",
+      "size": 333421112
+    },
+    "cores/antigravity/antigravity-core.json": {
+      "sha256": "04abe44afabaf417de77273886e0da3716b8abbba98944bdc88bae7ca2a1eb5d",
+      "size": 302
+    },
+    "cores/codex/codex-code-mode-host.exe": {
+      "lfs": true,
+      "sha256": "117cfe4509a3f0510c40962d47e8032203caf97e3406a9d516306e92118e8936",
+      "size": 68006704
+    },
+    "cores/codex/codex-command-runner.exe": {
+      "lfs": true,
+      "sha256": "5433b855171d9ee40a76636640fb85a8f036617b63326abfee1a0ad0278a8039",
+      "size": 2296624
+    },
+    "cores/codex/codex-package.json": {
+      "sha256": "a50bd3481bae760f68243c3a576bb5cbf5d64648207ec3395d9c1344bec903d9",
+      "size": 202
+    },
+    "cores/codex/codex-windows-sandbox-setup.exe": {
+      "lfs": true,
+      "sha256": "21a047337c2225f5918a37814502984e69df983a3882f740da3787b9a381ca5d",
+      "size": 8790320
+    },
+    "cores/codex/codex.exe": {
+      "lfs": true,
+      "sha256": "1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2",
+      "size": 412357936
+    },
+    "cores/codex/runtime-manifest.json": {
+      "sha256": "1b760a2274cd149bc6f4d960219376d81fa5e300a86a2243c48cb10080e06614",
+      "size": 2625
+    },
+    "docs/development.md": {
+      "sha256": "17f2c48b62ee5266a926a0e32852037d7857336ec676f4bb35fac495232d5ac2",
+      "size": 107266
+    },
+    "docs/package/README.md": {
+      "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403",
+      "size": 3605
+    },
+    "docs/usage.md": {
+      "sha256": "04b8b4e419936ca9fd56634cee6e92afaf70cd8c14c4dcc0db4513a6044b942b",
+      "size": 56715
+    },
+    "env.ps1": {
+      "sha256": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a",
+      "size": 28443
+    },
+    "login-json.ps1": {
+      "sha256": "ce67f37bc9a760146217a1fe9fd3bc15eb2a4b26219bd14de2fe82cd298f153d",
+      "size": 155265
+    },
+    "run-codex.ps1": {
+      "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2",
+      "size": 249910
+    },
+    "tests/check_r4_launcher_policy.py": {
+      "sha256": "ed64e028a52091d9d206d290cc5fcccc3cbb60d7c7a22c505d0aa10dfe5743fe",
+      "size": 16542
+    },
+    "tests/test_runtime_preflight.ps1": {
+      "sha256": "a729fe29da990bf1e8f611e2332bee33bb5a3786c5666f5a2f908ab85db708d5",
+      "size": 8253
+    },
+    "tool/antigravity/backup.py": {
+      "sha256": "5bd1d6270c8c843ab265f60c6501e8ca89863c29e59741946e8522c44b5ce82d",
+      "size": 14095
+    },
+    "tool/package-release.py": {
+      "sha256": "a9607e73253e24874c62843c31c445874cd3c139c111471a78957c782a3a7172",
+      "size": 67999
+    }
+  },
+  "upstream_settings": {
+    "codex_schema_fields": 51,
+    "google_static_markers": {
+      "AGY_CLI_DISABLE_AUTO_UPDATE": true,
+      "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": true
+    }
+  }
+}

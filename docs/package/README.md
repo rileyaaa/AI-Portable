@@ -3,7 +3,7 @@
 ## 先開始
 
 1. 關閉舊版，以 Windows x64、Windows PowerShell 5.1 將整份 ZIP 解壓到一個**新的本機 NTFS 資料夾**。不要在壓縮檔內執行，也不要覆蓋舊版、從網路磁碟啟動或混入舊程式檔。
-2. 執行 `启动AI.bat`，按 1 使用 Codex 0.179.0，按 2 使用 Antigravity CLI 1.6.0。再次執行同一入口可開另一個 AI；每個 AI 各限一個實例，請避免同時修改同一個檔案。
+2. 執行 `启动AI.bat`，按 1 使用 Codex 0.180.0，按 2 使用 Antigravity CLI 1.6.3。再次執行同一入口可開另一個 AI；每個 AI 各限一個實例，請避免同時修改同一個檔案。
 3. 工作資料放在 `work`。Codex 狀態在 `home` 與 `sqlite`；Google 狀態在 `antigravity/home`。兩者共用 `home/skills`、工具與自動化瀏覽器。瀏覽器被占用時，等該次瀏覽器工作完成再用。10 份專案技能與適用範圍見 [SKILLS.md](SKILLS.md)。
 
 ## 登入與移機

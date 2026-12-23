@@ -1299,6 +1299,7 @@ function Get-CodexClientVersion {
     # Standalone login checks must never execute an arbitrary package-local codex.exe.
     # Map exact official/staging hashes to their client versions instead.
     $knownHashes = @{
+        '1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2' = '0.180.0'
         'a6820f2e507da17ca63f7d27b0ab1dae8481895f99f8f3192924c6c0fddd2213' = '0.179.0'
         '93964f27dbf1e66e88abb933a8dc31e8e8985228ed3a12d001edff8753d082c2' = '0.177.3'
         '3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6' = '0.172.0'
