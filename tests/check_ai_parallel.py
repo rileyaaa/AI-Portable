@@ -146,7 +146,15 @@ def model_server():
             if not 0 < size <= 16 * 1024 * 1024:
                 self.send_error(400)
                 return
-            self.rfile.read(size)
+            body = self.rfile.read(size)
+            if (self.headers.get("Authorization") != "Bearer synthetic-fixture-only"
+                    or self.headers.get("X-Portable-Probe") != "local-only"
+                    or self.headers.get("X-Portable-Env") != "child-only"
+                    or self.headers.get("Content-Encoding", "identity") != "identity"
+                    or json.loads(body).get("model") != MODEL):
+                print("Native provider lost model, auth or static/environment HTTP headers", flush=True)
+                self.send_error(400)
+                return
             item = {"id": "msg_parallel", "type": "message", "role": "assistant", "status": "completed",
                     "content": [{"type": "output_text", "text": REPLY, "annotations": []}]}
             response = {"id": "resp_parallel", "object": "response", "model": MODEL, "status": "completed",
@@ -202,6 +210,9 @@ def exclusive_lock_held(path):
 
 def local_env(path, port):
     settings = {"CODEX_AUTH_MODE": "api", "CODEX_PROXY_ENABLED": "false", "CODEX_DISABLE_WEBSOCKET": "true",
+                "CODEX_HTTP_HEADERS_TOML": "{ 'X-Portable-Probe' = 'local-only' }",
+                "CODEX_ENV_HTTP_HEADERS_TOML": "{ 'X-Portable-Env' = 'PORTABLE_TEST_HEADER' }",
+                "PORTABLE_TEST_HEADER": "child-only",
                 "CODEX_MODEL": MODEL, "CODEX_PROVIDER_MODE": "custom_provider",
                 "CODEX_BASE_URL": f"http://127.0.0.1:{port}/v1", "OPENAI_API_KEY": "synthetic-fixture-only"}
     with path.open("x", encoding="utf-8") as stream:

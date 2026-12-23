@@ -87,8 +87,8 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/core-upgrade.yml": "a832609c72c0db5908fd389f9eaa40f078becdf6ec6364c5680750c565fec243",
-        "workflows/owner-preview.yml": "fa4178e2533328a5bb8c2509aa5268de8ad5353c172e7eede39d9b7e73e50502",
+        "workflows/core-upgrade.yml": "59ca0232fef7fbdb59c47b549d8e2c2040fe310285673c50f15831f4be28f6b2",
+        "workflows/owner-preview.yml": "ac8e8711be08031d9c4c17e97da5ba5353579e52ff95166b13147e98e0a575a8",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
         "maintenance/owner-refresh.py": "e83d219a7ebcc17068c728af91af9694ab4bdef733af366ec4df19c398c343ca",
@@ -103,16 +103,16 @@ def check_workflows(root: Path) -> None:
         path = root / ".github" / relative
         regular(path)
         check(sha256(path) == digest, "Unexpected owner-dispatch source: " + relative)
-    # No automatic or reusable entry remains. Publication rebuilds the exact accepted ZIP.
+    # Only the owner-dispatched validation can invoke the isolated release workflow.
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
-        events = ["workflow_dispatch"]
+        events = (["workflow_call", "workflow_dispatch"] if name == "owner-preview.yml" else ["workflow_dispatch"])
         check(sep and header.count("\non:\n") == 1
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)
         callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
-        check(not callers,
+        check(callers == (["./.github/workflows/owner-preview.yml"] if name == "core-upgrade.yml" else []),
               "Unexpected reusable workflow reference: " + name)
     importer = sources["import-antigravity.yml"]
     check(all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",

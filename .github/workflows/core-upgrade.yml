@@ -1,14 +1,15 @@
-name: "6. 檢查並驗證 Codex／Antigravity 穩定版候選"
+name: "6. 檢查並驗證 Codex／Antigravity 穩定版，可選入庫及純淨發版"
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "check 正常檢查；baseline-test 明確測目前已鎖版本，不升級或發版"
+        description: "release 驗證後入庫並發私庫 RC；check 僅驗證；baseline-test 測現版"
         type: choice
         required: true
         default: check
         options:
           - check
+          - release
           - baseline-test
       codex_version:
         description: "留空查最新；或指定官方穩定 X.Y.Z（不可退版）"
@@ -55,13 +56,15 @@ jobs:
       - name: Resolve stable official Windows inputs without downloading binaries
         id: plan
         env:
-          INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_PROFILE: ${{ inputs.profile == 'release' && 'check' || inputs.profile }}
           INPUT_CODEX: ${{ inputs.codex_version }}
           INPUT_GOOGLE: ${{ inputs.google_version }}
         run: python3 -I -B -X utf8 ci/ai-upgrade/upgrade.py discover
 
   candidate:
     needs: discover
+    outputs:
+      receipt: ${{ steps.seal.outputs.receipt }}
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
@@ -139,9 +142,12 @@ jobs:
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case compatibility
           if ($LASTEXITCODE) { throw 'compatibility step 2 failed.' }
       - name: Seal sanitized Windows receipt only
+        id: seal
         run: |
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py finish --scratch "$env:RUNNER_TEMP/ai-core-upgrade"
           if ($LASTEXITCODE) { throw 'Cannot seal an incomplete receipt.' }
+          $receipt = Get-FileHash -Algorithm SHA256 -LiteralPath "$env:RUNNER_TEMP/ai-core-upgrade/ai-core-upgrade-receipt.json"
+          "receipt=$($receipt.Hash.ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Offer owner the digest-only receipt (never the ZIP or logs)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -149,3 +155,50 @@ jobs:
           path: ${{ runner.temp }}/ai-core-upgrade/ai-core-upgrade-receipt.json
           if-no-files-found: error
           retention-days: 14
+
+  promote:
+    needs: [discover, candidate]
+    outputs:
+      source: ${{ steps.promote.outputs.source }}
+    if: >-
+      github.repository == 'rileyaaa/AI-Portable' &&
+      github.repository_id == '1426337408' &&
+      github.event.repository.private == true &&
+      github.repository_owner_id == '122988789' &&
+      github.actor_id == '122988789' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      inputs.profile == 'release' &&
+      needs.discover.outputs.lane == 'upgrade' && needs.candidate.result == 'success'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          lfs: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: ai-core-upgrade-receipt
+          path: ${{ runner.temp }}/verified-core
+      - name: Rebuild the tested commit, verify remote LFS bytes and advance main
+        id: promote
+        env:
+          UPGRADE_PLAN: ${{ needs.discover.outputs.plan }}
+          RECEIPT_SHA256: ${{ needs.candidate.outputs.receipt }}
+        run: |
+          git lfs install --local
+          python3 -I -B ci/ai-upgrade/promote.py
+
+  release:
+    needs: promote
+    if: inputs.profile == 'release' && needs.promote.result == 'success'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/owner-preview.yml
+    with:
+      source: ${{ needs.promote.outputs.source }}

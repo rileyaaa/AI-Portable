@@ -1,69 +1,60 @@
-name: "1. 打包並發佈 AI Portable 0.179.0 私有測試版"
+name: "1. 從已驗證的 main 純淨打包並發佈私庫 RC"
 on:
+  workflow_call:
+    inputs:
+      source:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "输入要发布的精确新版 Tag：v0.179.0-portable.2-rc.1"
+        description: "僅補發已入庫且未發佈的版本，填完整 Tag"
         type: string
         required: true
       authorized:
-        description: "我是唯一使用者，已确认有权，并授权现在发布这个私有测试版"
+        description: "確認發佈此私有 RC"
         type: boolean
-        required: true
         default: false
+        required: true
 
 permissions: {}
 concurrency:
-  group: owner-preview-v0.179.0-portable.2-rc.1
+  group: private-core-release
   cancel-in-progress: false
 
 jobs:
   publish:
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.authorized == true &&
-      inputs.release_tag == 'v0.179.0-portable.2-rc.1' &&
-      github.event.repository.private == true && github.repository == 'rileyaaa/AI-Portable' &&
-      github.repository_id == '1426337408' && github.repository_owner_id == '122988789' &&
-      github.ref == 'refs/heads/main' && github.actor_id == '122988789' &&
-      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' &&
+      github.event.repository.private == true && github.repository_owner_id == '122988789' &&
+      github.actor_id == '122988789' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      ((github.event.inputs.profile == 'release' && inputs.source != '') ||
+       (inputs.authorized && inputs.release_tag != ''))
     permissions:
       contents: write
       actions: read
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 35
+    env:
+      ACCEPTED_SHA: ${{ inputs.source || github.sha }}
+      DISPATCH_SHA: ${{ github.sha }}
+      REQUESTED_TAG: ${{ inputs.release_tag }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
-          path: release-control
-          lfs: false
-          persist-credentials: false
-          sparse-checkout: |
-            .github/maintenance/owner-preview.py
-            docs/releases/v0.179.0-portable.2-rc.1.md
-          sparse-checkout-cone-mode: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 5072c01879bb18cd3301c51a718e03d15c4a87ec
-          path: release-source
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
           lfs: true
-      # The accepted Windows package is rebuilt once, without auth or shared artifacts.
-      - name: Rebuild the exact accepted Windows ZIP without publishing
+      - name: Clean R2 rebuild and compare ZIP and inventory with Windows acceptance
         id: build
-        shell: powershell
-        run: |
-          python -I -B -X utf8 release-control/.github/maintenance/owner-preview.py prepare
-          if ($LASTEXITCODE) { throw 'Windows receipt mismatch; no Release or Tag created' }
-      - name: Publish only the new authorized private RC, with asset round-trip verification
-        shell: powershell
+        run: python -I -B -X utf8 ci/ai-upgrade/release.py build
+      - name: Publish three verified assets without replacing any previous release
         env:
           GH_TOKEN: ${{ github.token }}
-          OWNER_CONFIRM: ${{ inputs.authorized }}
-          REQUESTED_TAG: ${{ inputs.release_tag }}
           BUILD_FOLDER: ${{ steps.build.outputs.folder }}
-          RECEIPT_DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          python -I -B -X utf8 release-control/.github/maintenance/owner-preview.py publish
-          if ($LASTEXITCODE) { throw 'Do not retry over an existing draft; inspect the new RC first' }
+          SUMS_DIGEST: ${{ steps.build.outputs.digest }}
+        run: python -I -B -X utf8 ci/ai-upgrade/release.py publish

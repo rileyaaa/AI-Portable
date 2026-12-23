@@ -260,6 +260,15 @@ def make_updates(root, directory, plan, codex):
                              (PACKAGE_README, "Antigravity CLI ")):
             raw = updates.get(path, (root / path).read_bytes())
             updates[path] = replace_once(raw, marker + new["old_version"], marker + new["version"], path)
+    if updates:
+        # Name the candidate ZIP exactly as it will appear in a fresh R2 release.
+        raw = updates[PACKAGER]
+        old_tag = re.search(rb'"r2": "(v[0-9.]+-portable[.]2-rc[.]([1-9][0-9]*))"', raw)
+        require(old_tag and old_tag[1].startswith(("v" + plan["codex"]["old_version"] + "-").encode()),
+                "Reconcile previous owner tag")
+        number = 1 if changed(plan, "codex") else int(old_tag[2]) + 1
+        tag = "v{}-portable.2-rc.{}".format(plan["codex"]["version"], number)
+        updates[PACKAGER] = replace_once(raw, old_tag[1].decode(), tag, PACKAGER)
     return updates
 
 
@@ -408,7 +417,7 @@ def finish(scratch):
     path = scratch / "ai-core-upgrade-receipt.json"
     path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as f:
-        f.write("## Private Windows candidate only; not promoted or released\n\n")
+        f.write("## Windows validation complete (promotion and release are separate jobs)\n\n")
         f.write(f"- Source: {receipt['base']} → {receipt['candidate_commit']}\n")
         f.write(f"- Receipt SHA-256: {sha_file(path)}\n")
         f.write(f"- Members: {receipt['archive_members']} / {receipt['archive_members_sha256']}\n")

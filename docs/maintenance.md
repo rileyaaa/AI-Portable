@@ -1,17 +1,17 @@
 # AI Portable 维护与发版
 
-0.179.0 私有 RC1 已换包并归档；项目无排程、无自动触发。仓库只维护 `main`。普通提交不会触发构建、检查或发布。现有六项都是单独手动触发，第 2 项没有在用的内部调用者，因此移除闲置的可重用接口。使用说明见 [使用指南](usage.md)，验收和归档证据见 [开发记录](development.md)。
+仓库只维护 `main`。普通提交、门铃文件及排程均不会触发 Actions。所有者可手动启动第 6 项，选 `release` 后由它在验证、入库成功后调用第 1 项。
 
 ## GitHub Actions 只手动启动
 
 | 项目 | 何时使用 |
 |---|---|
-| [1. 打包並發佈 AI Portable 私有測試版](../.github/workflows/owner-preview.yml) | 发版专用。仅私有仓库、唯一所有者手动输入本次精确 Tag 并确认授权。只从已验的固定源 SHA 重建，逐一比对 ZIP、文件清单与 Windows 收据；不会重用旧版或其他工作流的附件。保留供未来新版本审核复用。当前固定 Tag 已发布，不可再跑第 1 项覆盖；新的正式发布仍需固定新来源、通过收据并另行授权。普通检查用第 2 项。 |
+| [1. 纯净打包并发布私有 RC](../.github/workflows/owner-preview.yml) | 从第 6 项验收并入库的精确提交重新打包。仅在入库后尚无草稿、Release 或 Tag 时，可手动填写完整标签并勾选授权补发。 |
 | [2. 驗證 Windows 便攜包與瀏覽器相容性](../.github/workflows/ai-windows.yml) | 核对当前源码的完整包选 `full` 并指定 `r1`／`r2` 打包规格；这不是选择 GitHub Release 已存的 ZIP。只改启动入口选 `launchers`，只检出源码及测试夹具，验证菜单与启动边界，不打包、不发布。`agy-recovery` 和 `r2` 一起选，在私仓由所有者手动完成 Google 登录备份、隔离及清理复验；本地打包但不上传或发布。 |
 | [3. 匯入指定版本的 Google Antigravity](../.github/workflows/import-antigravity.yml) | 按官方版本及固定摘要更新 LFS 内的 Google CLI；必须在私仓由拥有授权的所有者手动确认。 |
 | [4. 更新 Cherry 模型資料庫到查詢 BAT](../.github/workflows/update-cherry-models.yml) | 仅更新 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 内的模型目录与别名；不发版。 |
 | [5. 私有 RC 同 Tag 替換（預檢／替換／恢復）](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-refresh.yml) | 保留给已发布的 `v0.179.0-portable.2-rc.1` 安全回退；已完成替换，不再日常执行。 |
-| [6. 检查并验证双核心稳定版候选](core-upgrade.md) | 私库所有者手动查最新版；无更新不启动 Windows，有更新只验候选。不入库、不发布。日常用法见链接。 |
+| [6. 双核心升级与发版](core-upgrade.md) | 选 `release` 完成升级、验证、入库和发版。默认 `check` 只验证，两项版本留空查最新稳定版。 |
 
 诊断从 Git 记录可追溯以前的临时测试脚本。仍可在 Windows 的一次性副本中调用 [ci/ai-windows](../ci/ai-windows) 内的定向脚本，例如 `python -I -B -X utf8 ci/ai-windows/public-launchers.py --resize-stream-only` 验证合成终端重绘；其他模式见脚本入口；不再通过往仓库写门铃文件触发。测试夹具及项目回归仍在 [tests/](../tests)。
 
