@@ -22,10 +22,18 @@ def main():
     print('OWNER_INVENTORY',manifest['inventory_sha256'])
     stage = runpy.run_path('ci/ai-windows/google-account-recovery.py')['stage']
     root = stage(archive, temp / '移动 R3', meta['archive_sha256'])
-    for member in ('config/codex.toml','config/antigravity.toml','config/network.toml',
-                   'tool/antigravity-skills.py','system/codex.ps1','system/public-web.js','system/preferences.py'):
-        if (root / member).read_bytes() != Path(member).read_bytes():
+    # Compare extracted bytes to the checked-out source, including the
+    # owner-specific README and the legacy presets retained for migration.
+    package = runpy.run_path('tool/package-release.py')
+    members = set(package['SETTINGS_DELTA']) | {'run-ai.ps1', 'run-antigravity.ps1'}
+    for member in sorted(members):
+        source = Path(package['OWNER_MAP'].get(member,member))
+        if (root / member).read_bytes() != source.read_bytes():
             raise ValueError('R3 package mismatch ' + member)
+    profiles = runpy.run_path(str(root/'system/preferences.py'))
+    for name in ('codex','antigravity','network'):
+        profiles['load'](name, root)
+    print('PASS extracted profile defaults and source comparison',len(members))
     host = temp / 'r3-empty'
     host.mkdir()
     with open(os.environ['GITHUB_ENV'], 'a', encoding='utf8') as env:

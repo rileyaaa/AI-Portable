@@ -188,7 +188,11 @@ Google 参数 `--project` 接受项目名或 ID，不改变本地工作目录。
 
 | 位置 | 内容 |
 | --- | --- |
-| `env.ps1` | 长期默认配置；包含各变量的用途、默认值和适用模式。 |
+| `config/codex.toml`、`config/antigravity.toml` | 日常菜单的长期设置。两边分别保存模型、思考强度和默认模式。 |
+| `config/network.toml` | 共用代理地址与端口。每次启动独立选择是否启用。 |
+| `data/codex/auth`、`data/antigravity/auth` | Codex 账号快照与 Google 单文件备份。迁移时只复制需要的账号。 |
+| `extensions/skills`、`extensions/mcp`、`extensions/plugins` | 用户维护的共享技能、Codex MCP 与插件配置。 |
+| `env.ps1`、`system` | 兼容脚本默认值与启动逻辑。日常设置在 `config` 中修改。 |
 | `env.local.ps1` | 可选的本机配置与私密值，仅允许受支持的纯数据赋值；不要提交或随包分发。 |
 | `work` | 默认项目工作区。 |
 | `home`、`sqlite` | Codex 配置、认证、会话和数据库状态；不要公开或整目录迁移给他人。 |
