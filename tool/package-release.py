@@ -817,7 +817,7 @@ def prepare_fixed_wheel_stage(root, source_names, commit, names, httpx, stage, w
 # redistribute vendor products. Never take a personal home or a plugin cache
 # as a release source. Four short, project-authored guides replace older copies.
 OWNER_TAG = "v0.177.3-portable.1-rc.1"
-OWNER_TAGS = {"r1": OWNER_TAG, "r2": "v0.180.0-portable.2-rc.1"}
+OWNER_TAGS = {"r1": OWNER_TAG, "r2": "v0.180.0-portable.2-rc.1", "r3": "v0.180.0-portable.3-rc.0"}
 OWNER_PROJECT = {
     f"home/skills/{name}/SKILL.md" for name in
     ("browser-debug", "course-assistant", "mumu-adb", "pdf-library", "portable-ssh", "windows-desktop")
@@ -1084,9 +1084,9 @@ def candidate_baseline_inventory(root, files, base, current):
             raise ValueError("Candidate does not change a core.")
         before = git(root, "cat-file", "blob", base + ":tool/package-release.py")
         after = git(root, "cat-file", "blob", current + ":tool/package-release.py")
-        expected = before.replace(b"-portable.2-rc.1" + bytes([34]), b"-portable.2-rc.2" + bytes([34]), 1)
+        expected = before.replace(b"-portable.3-rc.0" + bytes([34]), b"-portable.3-rc.1" + bytes([34]), 1)
         if expected == before or expected != after:
-            raise ValueError("Adapter-only candidate must only advance the R2 tag")
+            raise ValueError("Adapter-only candidate must only advance the R3 tag")
     baseline = files.copy()
     for name in baseline:
         path = OWNER_MAP.get(name, name)

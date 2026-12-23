@@ -10,7 +10,7 @@ import sys
 def main():
     temp = Path(os.environ['RUNNER_TEMP'])
     out = subprocess.check_output([sys.executable, '-I', '-B', '-X', 'utf8',
-                                   'tool/package-release.py', '--ai-development', '--version', 'r1'])
+                                   'tool/package-release.py', '--ai-development', '--version', 'r3', '--owner-only'])
     meta = json.loads(out)
     if meta['source_commit'] != os.environ['GITHUB_SHA']:
         raise ValueError('unexpected source')

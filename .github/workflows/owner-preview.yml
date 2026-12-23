@@ -49,7 +49,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           lfs: true
-      - name: Clean R2 rebuild and compare ZIP and inventory with Windows acceptance
+      - name: Clean R3 rebuild and compare ZIP and inventory with Windows acceptance
         id: build
         run: python -I -B -X utf8 ci/ai-upgrade/release.py build
       - name: Publish three verified assets without replacing any previous release

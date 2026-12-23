@@ -188,9 +188,9 @@ class OwnerTest(unittest.TestCase):
 
 
     def test_r2_owner_revision_and_legacy_receipt_line_are_separate(self):
-        self.assertEqual(set(pkg.OWNER_TAGS), {"r1", "r2"})
+        self.assertEqual(set(pkg.OWNER_TAGS), {"r1", "r2", "r3"})
         self.assertEqual(pkg.OWNER_TAGS["r1"], "v0.177.3-portable.1-rc.1")
-        self.assertEqual(pkg.OWNER_TAGS["r2"].split("-")[0], "v" + pkg.AI_CODEX_VERSION)
+        self.assertEqual(pkg.OWNER_TAGS["r3"].split("-")[0], "v" + pkg.AI_CODEX_VERSION)
         self.assertRegex(pkg.OWNER_TAGS["r2"], r"^v\d+\.\d+\.\d+-portable\.2-rc\.[1-9]\d*$")
         self.assertEqual(ctl.REVISION, "r2")
         self.assertEqual(ctl.TAG, "v0.179.0-portable.2-rc.1")
@@ -198,7 +198,7 @@ class OwnerTest(unittest.TestCase):
         class StopAfterInputs(Exception):
             pass
 
-        for revision in ("r1", "r2"):
+        for revision in ("r1", "r2", "r3"):
             with self.subTest(revision=revision), \
                  patch.object(pkg, "clean_checkout", return_value=(SHA, 0, [])), \
                  patch.object(pkg, "release_inputs", side_effect=StopAfterInputs) as inputs:
@@ -208,7 +208,7 @@ class OwnerTest(unittest.TestCase):
         with patch.object(pkg, "clean_checkout", return_value=(SHA, 0, [])), \
              patch.object(pkg, "release_inputs") as inputs:
             with self.assertRaises(ValueError):
-                pkg.build_release(ROOT, "r3", ai_development=True, owner_only=True)
+                pkg.build_release(ROOT, "r4", ai_development=True, owner_only=True)
             inputs.assert_not_called()
 
     def test_manual_workflow_has_no_binary_artifacts(self):

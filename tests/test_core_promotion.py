@@ -106,7 +106,7 @@ class TestPromotion(unittest.TestCase):
             updates = up["make_updates"](root, Path(tmp), plan, None)
             self.assertEqual(list(updates), [up["PACKAGER"]])
             data = updates[up["PACKAGER"]]
-            self.assertIn(b"-portable.2-rc.2", data)
+            self.assertIn(b"-portable.3-rc.1", data)
             paths = up["stage"](root, plan, updates)
             files = {}
             for name in pack["SETTINGS_DELTA"]:

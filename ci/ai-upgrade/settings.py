@@ -16,6 +16,8 @@ FIELDS = {
     "MemoriesToml": "use_memories",
     "ImageGenerationToolConfig": "storage",
     "TuiChatKeymap": "toggle_voice toggle_voice_mute",
+    "RawMcpServerConfig": "command args enabled_tools default_tools_approval_mode tools supports_parallel_tool_calls tool_timeout_sec",
+    "McpServerToolConfig": "approval_mode",
     "AnalyticsConfigToml": "enabled",
     "History": "persistence",
     "ProjectConfig": "trust_level",

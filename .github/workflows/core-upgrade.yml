@@ -162,6 +162,12 @@ jobs:
           if ($LASTEXITCODE) { throw 'compatibility step 1 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case compatibility
           if ($LASTEXITCODE) { throw 'compatibility step 2 failed.' }
+      - name: Verify R3 settings, network handshakes, migration, public reader and isolated browser
+        run: |
+          .\ci\ai-windows\r3-checks.ps1
+          if ($LASTEXITCODE) { throw 'R3 behavior checks failed.' }
+          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case r3-settings
+          if ($LASTEXITCODE) { throw 'Missing R3 evidence.' }
       - name: Seal sanitized Windows receipt only
         id: seal
         run: |

@@ -244,7 +244,7 @@ class ArchiveAndLedger(unittest.TestCase):
                 UP["mark"](root,test)
             with redirect_stdout(io.StringIO()):
                 UP["finish"](root)
-        self.assertEqual(len((root/"summary").read_text().split("NOT TESTED"))-1,4)
+        self.assertEqual(len((root/"summary").read_text().split("NOT TESTED"))-1,5)
 
     def test_branch_checkout_cannot_be_promoted_by_candidate_staging(self):
         root=self.make_checkout()

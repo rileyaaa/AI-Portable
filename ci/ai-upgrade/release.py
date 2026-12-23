@@ -1,4 +1,4 @@
-"""Clean R2 release from the one promoted main revision. Never publish candidate artifacts."""
+"""Clean R3 release from the one promoted main revision. Never publish candidate artifacts."""
 import os
 from pathlib import Path
 import re
@@ -30,10 +30,10 @@ def context():
         require(owner.digest(ROOT / name) == row["sha256"], "Changed accepted file: " + name)
     os.environ["GITHUB_SHA"] = sha  # reusable job context otherwise refers to the pre-upgrade base
     pkg = up["module"](ROOT / up["PACKAGER"], "packager")
-    tag = pkg.OWNER_TAGS["r2"]
+    tag = pkg.OWNER_TAGS["r3"]
     version = plan["codex"]["version"]
     up["stable"](version)
-    require(re.fullmatch("v" + re.escape(version) + r"-portable\.2-rc\.[1-9][0-9]*", tag), "Unexpected tag")
+    require(re.fullmatch("v" + re.escape(version) + r"-portable\.3-rc\.[1-9][0-9]*", tag), "Unexpected tag")
     requested = os.environ.get("REQUESTED_TAG")
     require((requested == tag) if requested else os.environ["DISPATCH_SHA"] == base, "Incorrect release request")
     owner.TAG, owner.LABEL = tag, "AI Portable " + tag
@@ -78,11 +78,11 @@ def publish(sha, files, hashes, m):
     archive = m["archive"]
     body = f"""## AI Portable · Windows x64
 - Codex {m['codex_version']}、Google Antigravity CLI {m['antigravity']['version']}、Chromium {m['browser_version']}。
-- R2 純淨包共 {m['file_count']:,} 個檔案，不含個人登入、工作區、日誌或快取。沿用便攜隔離、雙開與清理保留規則。
+- R3 純淨包共 {m['file_count']:,} 個檔案，不含個人登入、工作區、日誌或快取。沿用便攜隔離、雙開與清理保留規則。
 - Windows 驗證涵蓋啟動、設定傳遞、原生解析、代理握手、本機模型請求與清理。未驗真人登入、雲端模型及登入後終端重影。
 
 ## 使用與校驗
-下載 `{archive}`，核對 SHA256SUMS，完整解壓至新的本機 NTFS 目錄，執行 `启动AI.bat`。按 1 啟動 Codex；Google 首次按 G 儲存偏好後按 2。
+下載 `{archive}`，核對 SHA256SUMS，完整解壓至新的本機 NTFS 目錄，執行 `启动AI.bat`。按 1 啟動 Codex，按 2 啟動 Google。首次使用自動儲存預設設定。
 
 ZIP SHA-256 `{hashes[archive]}`
 來源 `{sha}` · [Actions](https://github.com/{owner.REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']})"""
@@ -116,7 +116,7 @@ ZIP SHA-256 `{hashes[archive]}`
 def main():
     sha, receipt, pkg = context()
     if sys.argv[1:] == ["build"]:
-        result = pkg.build_release(ROOT, "r2", ai_development=True, owner_only=True)
+        result = pkg.build_release(ROOT, "r3", ai_development=True, owner_only=True)
         folder = Path(result["output_dir"])
         _, hashes, _ = verify(folder, sha, receipt, pkg)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:

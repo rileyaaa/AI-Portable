@@ -35,6 +35,7 @@ SYNTHETIC = (
     "google_authenticated_tui_typing_slash_and_ghosting",
     "google_authenticated_model_and_thinking_service",
     "codex_real_account_oauth_device_and_cloud_model",
+    "interactive_approval_counts_on_authenticated_web_tasks",
 )
 TESTS = {
     "google-backup": "synthetic slots, supported sources to candidate, real Windows DPAPI and restricted ACLs",
@@ -45,6 +46,7 @@ TESTS = {
     "google-transport": "real agy loopback proxy routing and signed-out resume",
     "cleanup-and-chinese": "real auxiliary BAT, reset preservation and ConPTY menu",
     "compatibility": "native Codex schema and package-bound runtime options",
+    "r3-settings": "TOML, mixed proxy, account migration, isolated Chromium tabs, native MCP settings",
     "environment-wiring": "synthetic environment load/child delivery; separate from actual consumption",
 }
 
@@ -190,7 +192,7 @@ def discover(root, codex_version, google_version, *, codex=None, feed=None):
 
 
 def pending_adapter(root):
-    # One reviewed R2 delta. A successful promotion rotates this inventory.
+    # One reviewed R3 delta. A successful promotion rotates this inventory.
     lock = root / "ci/ai-release/inventory.sha256"
     return lock.is_file() and lock.read_text(encoding="ascii").strip() == "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
 
@@ -274,13 +276,13 @@ def make_updates(root, directory, plan, codex):
     if not updates and pending_adapter(root):
         updates[PACKAGER] = (root / PACKAGER).read_bytes()
     if updates:
-        # Reserve the R2 release tag. The tested ZIP keeps its distinct candidate filename.
+        # Reserve the R3 release tag. The tested ZIP keeps its distinct candidate filename.
         raw = updates[PACKAGER]
-        old_tag = re.search(rb'"r2": "(v[0-9.]+-portable[.]2-rc[.]([1-9][0-9]*))"', raw)
+        old_tag = re.search(rb'"r3": "(v[0-9.]+-portable[.]3-rc[.](0|[1-9][0-9]*))"', raw)
         require(old_tag and old_tag[1].startswith(("v" + plan["codex"]["old_version"] + "-").encode()),
                 "Reconcile previous owner tag")
         number = 1 if changed(plan, "codex") else int(old_tag[2]) + 1
-        tag = "v{}-portable.2-rc.{}".format(plan["codex"]["version"], number)
+        tag = "v{}-portable.3-rc.{}".format(plan["codex"]["version"], number)
         updates[PACKAGER] = replace_once(raw, old_tag[1].decode(), tag, PACKAGER)
     return updates
 
@@ -342,7 +344,7 @@ def package_bundle(root, directory, plan, profile):
     options = {"ai_development": True, "owner_only": True}
     if profile == "upgrade":
         options["owner_candidate_base"] = plan["base"]
-    result = pack.build_release(root, "r2", **options)
+    result = pack.build_release(root, "r3", **options)
     paths = [Path(result[k]) for k in ("archive", "manifest", "checksums")]
     meta = obj(paths[1].read_bytes())
     require(result["source_commit"] == meta["source_commit"] == current

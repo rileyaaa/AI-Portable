@@ -10,6 +10,28 @@ concurrency:
   group: r3-verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  profiles:
+    if: github.repository == 'rileyaaa/AI-Portable' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 9
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - name: Fast native profile and model smoke before ZIP build
+        run: |
+          $env:AI_ROOT = $env:GITHUB_WORKSPACE
+          .\tool\node\node.exe tests/test_r3_web.js
+          if ($LASTEXITCODE) { throw 'Reader tests' }
+          foreach ($test in 'test_r3_windows','test_startup_model_picker') {
+            powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
+            if ($LASTEXITCODE) { throw $test }
+          }
   verify:
     if: github.repository == 'rileyaaa/AI-Portable' && github.ref == 'refs/heads/main'
     runs-on: windows-2022
@@ -29,30 +51,9 @@ jobs:
           git lfs fsck --objects HEAD
           if ($LASTEXITCODE) { throw 'Damaged LFS objects' }
           python -I -B -X utf8 ci/ai-windows/r3.py
-      - name: Regression tests and PowerShell parsing
-        if: always() && !cancelled()
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($file in (Get-ChildItem *.ps1,system/*.ps1 -ErrorAction SilentlyContinue)) {
-            $errors = $null
-            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
-            if ($errors) { throw ($errors | Out-String) }
-          }
-          foreach ($case in (Get-ChildItem tests/test_r3*.py), 'tests/test_antigravity_menu.py','tests/test_google_account_backup.py','tests/test_portable_reset.py','tests/test_upgrade_settings.py') {
-            foreach ($test in $case) {
-              .\tool\python\python.exe -I -B -X utf8 $test
-              if ($LASTEXITCODE) { throw $test }
-            }
-          }
-      - name: R3 native settings, web scope and model selection
+      - name: Verify R3 profile loading, real Chromium tabs, startup choices and local proxy
         if: always() && !cancelled() && steps.package.outcome == 'success'
-        run: |
-          .\tool\node\node.exe tests/test_r3_web.js
-          if ($LASTEXITCODE) { throw 'Reader tests' }
-          foreach ($test in 'test_r3_windows','test_startup_model_picker') {
-            powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
-            if ($LASTEXITCODE) { throw $test }
-          }
+        run: .\ci\ai-windows\r3-checks.ps1
       - name: Real BATs and signed-out CLI
         if: always() && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py native

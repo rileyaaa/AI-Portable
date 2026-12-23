@@ -50,7 +50,7 @@ class TestUpgradeSettings(unittest.TestCase):
         base = fake_schema()
         after = deepcopy(base)
         after["properties"]["model"]["description"] = "reworded"
-        self.assertEqual(settings["compare"](base, after), 61)
+        self.assertEqual(settings["compare"](base, after), 69)
         after["definitions"]["Policy"]["enum"].remove("never")
         with self.assertRaisesRegex(ValueError, "Policy"):
             settings["compare"](base, after)

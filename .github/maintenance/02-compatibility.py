@@ -88,9 +88,9 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/r3-windows.yml": "3f38ba6c69c6fa0365d69c841737ed5721352af055da10f24820a517069f4327",
-        "workflows/core-upgrade.yml": "5184325e4fba5771351269eab1321cff264c5f88fbe863007c3fd9a97792712a",
-        "workflows/owner-preview.yml": "ac8e8711be08031d9c4c17e97da5ba5353579e52ff95166b13147e98e0a575a8",
+        "workflows/r3-windows.yml": "63119b680002b8122b4f5ebf84fe7a712f47efde1fec868046f546e43b9e0abb",
+        "workflows/core-upgrade.yml": "888242582c812198d86cad31fb567bcf674d7598b82c39d2d83e4d1f8fcddf9f",
+        "workflows/owner-preview.yml": "3449f6aa3acd403a5c83221445bdb2e531b9a6bec1134aa5bb0abee95cd07be6",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
         "maintenance/owner-refresh.py": "e83d219a7ebcc17068c728af91af9694ab4bdef733af366ec4df19c398c343ca",
