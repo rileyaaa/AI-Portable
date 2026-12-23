@@ -1,0 +1,66 @@
+name: R3 Windows verification
+on:
+  push:
+    branches: [main]
+    paths: ['ci/ai-windows/r3.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r3-verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.repository == 'rileyaaa/AI-Portable' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - name: Build local development ZIP and extract to Unicode path
+        id: package
+        run: |
+          git lfs fsck --objects HEAD
+          if ($LASTEXITCODE) { throw 'Damaged LFS objects' }
+          python -I -B -X utf8 ci/ai-windows/r3.py
+      - name: Regression tests and PowerShell parsing
+        if: always() && !cancelled()
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in (Get-ChildItem *.ps1,system/*.ps1 -ErrorAction SilentlyContinue)) {
+            $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
+            if ($errors) { throw ($errors | Out-String) }
+          }
+          foreach ($case in (Get-ChildItem tests/test_r3*.py), 'tests/test_antigravity_menu.py','tests/test_google_account_backup.py','tests/test_portable_reset.py','tests/test_upgrade_settings.py') {
+            foreach ($test in $case) {
+              .\tool\python\python.exe -I -B -X utf8 $test
+              if ($LASTEXITCODE) { throw $test }
+            }
+          }
+      - name: Real BATs and signed-out CLI
+        if: always() && !cancelled() && steps.package.outcome == 'success'
+        run: python -I -B -X utf8 ci/ai-upgrade/windows.py native
+      - name: Concurrent CLI loopback and real Chromium
+        if: always() && !cancelled() && steps.package.outcome == 'success'
+        run: python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
+      - name: Launch settings and network boundaries
+        if: always() && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          foreach ($case in 'test_runtime_preflight','test_launcher_argument_boundaries','test_proxy_address_config','test_proxy_bridge_lifetime','test_browser_login_flow','test_local_env_atomic') {
+            powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$case.ps1"
+            if ($LASTEXITCODE) { throw $case }
+          }
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
+      - name: Real reset and restore
+        if: always() && !cancelled() && steps.package.outcome == 'success'
+        run: python -I -B -X utf8 ci/ai-upgrade/windows.py reset
+      - name: Native schema and workflow boundary
+        if: always() && !cancelled()
+        run: python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
