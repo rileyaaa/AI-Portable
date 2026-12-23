@@ -19,6 +19,7 @@ def main(override):
         if n > 1:
             previous = fixture['call_output'](body, f'tab-{n-1}')
             if not previous or 'tab' not in json.dumps(previous) or 'title' not in json.dumps(previous):
+                print('prior result',json.dumps(previous)[:800])
                 raise AssertionError('missing browser result for call '+str(n-1))
         if n == 11:
             return dict(id='msg_ok',type='message',role='assistant',status='completed',
@@ -38,6 +39,7 @@ def main(override):
             if ns is not None:
                 item['namespace']=ns
             return item
+        print('request keys',sorted(body),'tool count',len(body.get('tools',[])))
         raise AssertionError('missing reader among '+repr([(ns,t.get('type'),t.get('name')) for ns,t in entries]))
 
     with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp, \
@@ -49,6 +51,7 @@ def main(override):
         override = override[:-1] + ',required=true}'
         (home/'config.toml').write_text(f'''model="gpt-6-sol"
 model_provider="offline_test"
+model_catalog_json={json.dumps(str(home/'catalog.json'))}
 sandbox_mode="workspace-write"
 approval_policy="on-request"
 check_for_update_on_startup=false
@@ -69,6 +72,13 @@ supports_websockets=false
                'PROCESSOR_ARCHITECTURE','USERNAME','COMPUTERNAME') if k in os.environ}
         env.update(OPENAI_API_KEY='offline-fixture',CODEX_HOME=str(home),HOME=tmp,USERPROFILE=tmp,
                    TEMP=str(scratch),TMP=str(scratch),PATH=str(Path(os.environ['SystemRoot'])/'System32'))
+        # Match Ensure-ModelCatalog for a third-party Responses endpoint.
+        cli = root/'cores/codex/codex.exe'
+        models = json.loads(subprocess.check_output([cli,'debug','models','--bundled'],
+                           env=env,cwd=root/'work',timeout=40))['models']
+        model = next(m for m in models if m['slug']=='gpt-6-sol')
+        model['use_responses_lite'] = False
+        (home/'catalog.json').write_text(json.dumps(dict(models=[model])), encoding='utf8')
         cmd = [root/'cores/codex/codex.exe','-c',override,'exec','--skip-git-repo-check','--json',
                'Use portable_public to open ten blank tabs, one per call.']
         result = subprocess.run(cmd,env=env,cwd=root/'work',stdin=subprocess.DEVNULL,capture_output=True,timeout=165)
