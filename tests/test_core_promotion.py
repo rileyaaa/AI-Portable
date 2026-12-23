@@ -114,7 +114,7 @@ class TestPromotion(unittest.TestCase):
                 files[name] = {"size":len(blob), "sha256":hashlib.sha256(blob).hexdigest()}
             baseline = pack["candidate_baseline_inventory"](root, files, base, up["head"](root))
             old = pack["reviewed_settings_baseline"](baseline, pack["SETTINGS_BASE"])
-            self.assertEqual(old, {k:v[0] for k,v in pack["SETTINGS_DELTA"].items()})
+            self.assertEqual(old, {k:v[0] for k,v in pack["SETTINGS_DELTA"].items() if v[0] is not None})
             for key in files:
                 with self.assertRaises(ValueError):
                     pack["reviewed_settings_baseline"]({**files, key:{}}, pack["SETTINGS_BASE"])

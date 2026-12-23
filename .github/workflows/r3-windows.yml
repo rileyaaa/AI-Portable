@@ -44,6 +44,15 @@ jobs:
               if ($LASTEXITCODE) { throw $test }
             }
           }
+      - name: R3 native settings, web scope and model selection
+        if: always() && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          .\tool\node\node.exe tests/test_r3_web.js
+          if ($LASTEXITCODE) { throw 'Reader tests' }
+          foreach ($test in 'test_r3_windows','test_startup_model_picker') {
+            powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
+            if ($LASTEXITCODE) { throw $test }
+          }
       - name: Real BATs and signed-out CLI
         if: always() && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py native

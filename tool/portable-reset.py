@@ -507,6 +507,8 @@ def plan(root, files, preserve, startup):
         item = snapshot.get(actual)
         if item and item[0]:
             raise Stop("发布文件被同名目录占用：" + name)
+        if item and key in {"config/codex.toml", "config/antigravity.toml", "config/network.toml"}:
+            continue  # User-owned settings survive cache cleanup.
         if key.endswith(".ps1"):
             if not actual:
                 raise Stop("缺失发布脚本，请重新解压：" + name)

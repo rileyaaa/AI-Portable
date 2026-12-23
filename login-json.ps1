@@ -13,6 +13,7 @@
     [switch]$Sequential,
     [switch]$SkipEnvFile,
     [switch]$NoProxyPrompt,
+    [switch]$UseNativeDefaultModel,
     [switch]$SkipPackageMutex,
     [string]$PackageMutexBypassToken = ""
 )
@@ -3010,7 +3011,7 @@ function Write-AuthJson {
 
 function Select-LoginJson {
     $selectedModel = ([string]$env:CODEX_MODEL).Trim()
-    if (-not $selectedModel -or $selectedModel -eq '你的模型名称') {
+    if ((-not $selectedModel -and -not $UseNativeDefaultModel) -or $selectedModel -eq '你的模型名称') {
         throw '請先在 env.ps1 或包內 env.local.ps1 設定 CODEX_MODEL。'
     }
 

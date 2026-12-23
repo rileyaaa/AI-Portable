@@ -2869,25 +2869,36 @@ $UseNativeDefaultModel = $false
 $ShowStartupMenu = $StartupInteractiveEnabled -and $CodexLaunchArgs.Count -eq 0 -and
     [Environment]::UserInteractive -and (-not $PortableAuthExplicit -or $ConfiguredAuthMode -eq "menu")
 if ($ShowStartupMenu) {
-    # 计算各项“回车=默认”实际会用到的值(取自 env.ps1),显示给用户看
-    $MenuTruthy = @("1","true","yes","y","on")
-    $DefNet      = if ((-not [string]::IsNullOrWhiteSpace($env:CODEX_SANDBOX_NETWORK_ACCESS)) -and ($env:CODEX_SANDBOX_NETWORK_ACCESS.Trim().ToLowerInvariant() -in $MenuTruthy)) { "开启" } else { "关闭" }
-    $DefProxy    = if ((-not [string]::IsNullOrWhiteSpace($env:CODEX_PROXY_ENABLED)) -and ($env:CODEX_PROXY_ENABLED.Trim().ToLowerInvariant() -in $MenuTruthy)) { "开启" } else { "关闭" }
-    $DefProxySub = if ((-not [string]::IsNullOrWhiteSpace($env:CODEX_PROXY_FOR_SUBPROCESS)) -and ($env:CODEX_PROXY_FOR_SUBPROCESS.Trim().ToLowerInvariant() -in $MenuTruthy)) { "是" } else { "否" }
-
-    Write-Host ""
-    Write-Host "登录方式:" -ForegroundColor Cyan
-    Write-Host "  1) API 登录(沿用 env.ps1)" -ForegroundColor Cyan
-    Write-Host "  2) 账号 JSON 导入登录(login_json)" -ForegroundColor Cyan
-    $flowLabel = if ($BrowserLoginFlow -eq 'device_auth') { '已配置设备码' } else { '手动复制授权链接' }
-    Write-Host "  3) 官方账号登录（$flowLabel）   4) 官方设备码登录" -ForegroundColor Cyan
-    Write-Host "  0) 返回 AI 选择菜单" -ForegroundColor Cyan
-    $LoginChoice = Read-CodexLoginChoice
+    $r3Adapter = Join-Path $Root 'system\codex.ps1'
+    Assert-PortableRegularInputFile 'codex settings adapter' $r3Adapter
+    . $r3Adapter
+    Assert-PortablePath 'work' $PortableWork
+    [void][IO.Directory]::CreateDirectory($PortableWork)
+    $r3Profile = Get-R3Profile 'codex'
+    $PortableWork = [IO.Path]::GetFullPath((Join-Path $PortableWork $r3Profile.start.workspace))
+    Assert-PortablePath 'selected workspace' $PortableWork
+    $LoginChoice = switch ($r3Profile.start.login) {
+        'browser' { '3' }
+        'account_json' { '2' }
+        'api' { '1' }
+        default {
+            Write-Host '1 API    2 账号 JSON    3 官方账号    4 官方设备码    0 返回' -ForegroundColor Cyan
+            Read-CodexLoginChoice
+        }
+    }
     if ($LoginChoice -eq '0') { exit 80 }
+    $r3Kind = if ($LoginChoice -eq '2') { 'account_json' } elseif ($LoginChoice -in @('3','4')) { 'browser' } else { 'api' }
+    Select-R3Model $r3Profile $r3Kind
+    $UseNativeDefaultModel = [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
+    $ReasoningSettingSource = 'config/codex.toml'
+    $r3Default = if ($r3Profile.start.mode -eq 'safe') { 1 } else { 2 }
+    $r3Mode = Read-R3Choice '1 安全（只读）   2 智能（工作区可写）   3 YOLO（全权限）' 3 $r3Default
+    Set-R3Policy $r3Profile $r3Mode
+    Set-R3Network
     if ($LoginChoice -notin @('2','3','4')) {
         # API uses only the configured model. Don't pose setup questions for
         # a session that can't start, or require an API key for local Ollama.
-        if (Test-IsBlankOrPlaceholder (([string]$env:CODEX_MODEL).Trim()) @("你的模型名称")) {
+        if ($env:CODEX_MODEL -eq "你的模型名称") {
             Write-Host '请先在便携设置 env.ps1 或 env.local.ps1 填写 CODEX_MODEL，再选择 API。[CODEX-API-MODEL]' -ForegroundColor Yellow
             exit 80
         }
@@ -2908,54 +2919,6 @@ if ($ShowStartupMenu) {
         $env:CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
         $env:OPENAI_BASE_URL = $env:CODEX_BASE_URL
         $env:CODEX_PROXY_BYPASS_MODEL = "false"
-        if ([string]::IsNullOrWhiteSpace($env:CODEX_PROXY_PROTOCOL)) { $env:CODEX_PROXY_PROTOCOL = "socks5" }
-        if ([string]::IsNullOrWhiteSpace($env:CODEX_PROXY_HOST)) { $env:CODEX_PROXY_HOST = "127.0.0.1" }
-        if ([string]::IsNullOrWhiteSpace($env:CODEX_PROXY_PORT)) { $env:CODEX_PROXY_PORT = "10808" }
-
-        $LoginJsonProxyMode = $env:CODEX_LOGIN_JSON_PROXY_MODE
-        if ([string]::IsNullOrWhiteSpace($LoginJsonProxyMode)) { $LoginJsonProxyMode = "auto" }
-        $LoginJsonProxyMode = $LoginJsonProxyMode.Trim().ToLowerInvariant()
-        $UseLoginJsonProxy = $false
-        if ($LoginJsonProxyMode -eq "proxy") {
-            $UseLoginJsonProxy = $true
-        } elseif ($LoginJsonProxyMode -eq "direct") {
-            $UseLoginJsonProxy = $false
-        } elseif ($LoginJsonProxyMode -eq "auto") {
-            $UseLoginJsonProxy = ($DefProxy -eq "开启")
-        } else {
-            Write-Host "CODEX_LOGIN_JSON_PROXY_MODE 只支持 auto / direct / proxy：$LoginJsonProxyMode" -ForegroundColor Red
-            exit 1
-        }
-        $JsonProxyDefault = if ($UseLoginJsonProxy) { "开启" } else { "关闭" }
-        Write-Host ""
-        Write-Host "账号 JSON 登录访问 ChatGPT 后端是否走本地代理:" -ForegroundColor Cyan
-        Write-Host "  1) 关闭(直连/TUN)   2) 开启(本地代理)   0) 返回 AI 选择菜单   [回车=默认: $JsonProxyDefault]" -ForegroundColor Cyan
-        do {
-            $JsonProxyInput = Read-Host "请选择是否走本地代理 (0/1/2, 回车=默认: $JsonProxyDefault)"
-            if ($null -eq $JsonProxyInput) { exit 80 }
-            $JsonProxyChoice = (ConvertTo-CodexNumericMenuInput $JsonProxyInput).Trim()
-            $ProxyChoiceValid = $JsonProxyChoice -in @('', '0', '1', '2')
-            if (-not $ProxyChoiceValid) { Write-Host '请输入 0、1 或 2；只有直接按回车才使用默认值。' -ForegroundColor Yellow }
-        } until ($ProxyChoiceValid)
-        if ($JsonProxyChoice -eq '0') { exit 80 }
-        switch ($JsonProxyChoice) {
-            "1" { $UseLoginJsonProxy = $false }
-            "2" { $UseLoginJsonProxy = $true }
-            default { }
-        }
-        if ($UseLoginJsonProxy) {
-            $LoginJsonProxyMode = "proxy"
-            $env:CODEX_LOGIN_JSON_PROXY_MODE = "proxy"
-            $env:CODEX_PROXY_ENABLED = "true"
-            $env:CODEX_PROXY_BYPASS_MODEL = "false"
-        } else {
-            $LoginJsonProxyMode = "direct"
-            $env:CODEX_LOGIN_JSON_PROXY_MODE = "direct"
-            $env:CODEX_PROXY_ENABLED = "false"
-        }
-        Write-Host ""
-        Write-Host "账号 JSON 登录网络模式：$LoginJsonProxyMode（按人工选择，不再自动判断 TUN）" -ForegroundColor Cyan
-
         $LoginJsonScript = Join-Path $Root "login-json.ps1"
         Assert-PortablePath "login-json.ps1" $LoginJsonScript
         if (-not (Test-Path -LiteralPath $LoginJsonScript -PathType Leaf)) {
@@ -2974,7 +2937,7 @@ if ($ShowStartupMenu) {
         $loginJsonExitCode = $null
         try {
             $global:LASTEXITCODE = 0
-            & $LoginJsonScript -Mode Select -ResultPath $LoginResultPath -SkipEnvFile -NoProxyPrompt -SkipPackageMutex -PackageMutexBypassToken $loginMutexBypassToken
+            & $LoginJsonScript -Mode Select -UseNativeDefaultModel:$UseNativeDefaultModel -ResultPath $LoginResultPath -SkipEnvFile -NoProxyPrompt -SkipPackageMutex -PackageMutexBypassToken $loginMutexBypassToken
             $loginJsonExitCode = $LASTEXITCODE
         } finally {
             foreach ($name in @([Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process).Keys)) {
@@ -3005,7 +2968,7 @@ if ($ShowStartupMenu) {
         }
         Copy-CodexAuthAtomic -Source $ActiveAuthPath -Destination $AccountJsonAuthPath -FreshLogin
         Clear-CodexLogoutBlockAfterFreshLogin 'account_json'
-        if ($LoginJsonProxyMode -eq "proxy") {
+        if ($env:CODEX_LOGIN_JSON_PROXY_MODE -eq "proxy") {
             $env:CODEX_PROXY_ENABLED = "true"
             $env:CODEX_PROXY_BYPASS_MODEL = "false"
             Write-Host "账号 JSON 登录：Codex 运行期将按你的选择走本地代理 $($env:CODEX_PROXY_PROTOCOL)://$($env:CODEX_PROXY_HOST):$($env:CODEX_PROXY_PORT)" -ForegroundColor Cyan
@@ -3049,103 +3012,6 @@ if ($ShowStartupMenu) {
 
     # API/JSON use the package configuration; only the official browser or
     # device-code account mode offers the bundled Codex picker.
-    $StartupModel = Select-CodexStartupModel -AuthMode $SelectedAuthMode -ConfiguredModel $env:CODEX_MODEL -CodexExe $CodexExe
-    $env:CODEX_MODEL = $StartupModel.Slug
-    $UseNativeDefaultModel = $StartupModel.FromOfficial -and [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
-    if ($StartupModel.FromOfficial) {
-        # Only the selected official row may supply effort choices. Never import
-        # a third-party effort, fabricate a tier, or ask for a free-form value.
-        $EffortPick = Read-CodexOfficialPickerEffort -Entry $StartupModel.Entry
-        $env:CODEX_REASONING_EFFORT = $EffortPick.Effort
-        $ReasoningSettingSource = $EffortPick.Source
-    } else {
-        $ReasoningMenu = Get-ModelReasoningMenuInfo -ModelSlug $env:CODEX_MODEL
-        $ReasoningLevels = @($ReasoningMenu.Levels)
-        if ([string]::IsNullOrWhiteSpace($env:CODEX_REASONING_EFFORT)) {
-            $DefEffort = [string]$ReasoningMenu.Default
-            $ReasoningSettingSource = "模型目录默认"
-        } else {
-            $DefEffort = Normalize-ReasoningEffortValue $env:CODEX_REASONING_EFFORT
-        }
-        $env:CODEX_REASONING_EFFORT = $DefEffort
-        $DefEffortDisplay = if ([string]::IsNullOrWhiteSpace($DefEffort)) { "不指定" } else { $DefEffort }
-
-        $ReasoningLabels = @{ minimal = "最少"; low = "较快"; medium = "中等"; high = "沉思"; xhigh = "极限"; max = "最大"; ultra = "超高" }
-        $ReasoningItems = for ($i = 0; $i -lt $ReasoningLevels.Count; $i++) {
-            $level = $ReasoningLevels[$i]
-            $label = if ($ReasoningLabels.ContainsKey($level)) { $ReasoningLabels[$level] } else { $level }
-            "{0}){1}({2})" -f ($i + 1), $label, $level
-        }
-        $CustomEffortIndex = $ReasoningLevels.Count + 1
-        Write-Host ""
-        Write-Host "思考强度（模型: $($env:CODEX_MODEL)，来源: $($ReasoningMenu.Source)）:" -ForegroundColor Cyan
-        Write-Host ("  " + ($ReasoningItems -join "  ") + "  $CustomEffortIndex)自定义值   [回车=默认: $DefEffortDisplay]") -ForegroundColor Cyan
-        while ($true) {
-            $EffortIndex = 0
-            $EffortInput = Read-Host "请选择思考强度 (1-$CustomEffortIndex, 回车=默认: $DefEffortDisplay)"
-            if ($null -eq $EffortInput) { exit 80 }
-            if ($EffortInput -ceq '') { break }
-            $EffortChoice = ConvertTo-CodexNumericMenuInput $EffortInput
-            if ($EffortChoice -cmatch '\A[1-9][0-9]*\z' -and
-                [int]::TryParse($EffortChoice, [ref]$EffortIndex) -and $EffortIndex -le $CustomEffortIndex) { break }
-            Write-Host '请按列出的思考强度编号；只有直接按回车才使用默认值。' -ForegroundColor Yellow
-        }
-        if ($EffortIndex -ge 1 -and $EffortIndex -le $ReasoningLevels.Count) {
-            $env:CODEX_REASONING_EFFORT = $ReasoningLevels[$EffortIndex - 1]
-            $ReasoningSettingSource = "启动菜单"
-        } elseif ($EffortIndex -eq $CustomEffortIndex) {
-            $CustomInput = Read-Host "请输入第三方 API 接受的 reasoning.effort 值"
-            if ($null -eq $CustomInput) { exit 80 }
-            $CustomEffort = $CustomInput.Trim()
-            if (-not [string]::IsNullOrWhiteSpace($CustomEffort)) {
-                $env:CODEX_REASONING_EFFORT = Normalize-ReasoningEffortValue $CustomEffort
-                $ReasoningSettingSource = "启动菜单自定义值"
-            }
-        }
-
-    }
-    Write-Host ""
-    Write-Host "联网（仅影响 Codex 调用的本地命令，不影响访问 API）:" -ForegroundColor Cyan
-    Write-Host "  1) 关闭(更安全)   2) 开启(可下依赖)   [回车=默认: $DefNet]" -ForegroundColor Cyan
-    $NetChoice = Read-CodexStartupToggle -Prompt "请选择联网 (1/2, 回车=默认: $DefNet)"
-    switch ($NetChoice) {
-        "1" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "false" }
-        "2" { $env:CODEX_SANDBOX_NETWORK_ACCESS = "true" }
-        default { }  # 只有直接回车才沿用 env.ps1 的默认值
-    }
-
-    if (-not $UseAccountJsonLogin) {
-        Write-Host ""
-        Write-Host "本地代理（让 Codex 访问模型 API 时走 v2ray/Clash 等本机代理，与上面联网无关）:" -ForegroundColor Cyan
-        Write-Host "  1) 关闭   2) 开启   [回车=默认: $DefProxy]" -ForegroundColor Cyan
-        $ProxyChoice = Read-CodexStartupToggle -Prompt "请选择是否走本地代理 (1/2, 回车=默认: $DefProxy)"
-        switch ($ProxyChoice) {
-            "1" { $env:CODEX_PROXY_ENABLED = "false" }
-            "2" {
-                $env:CODEX_PROXY_ENABLED = "true"
-                $env:CODEX_PROXY_BYPASS_MODEL = "false"
-            }
-            default { }  # 只有直接回车才沿用 env.ps1 的默认值
-        }
-    } else {
-        Write-Host ""
-        Write-Host "本地代理: 已按账号 JSON 登录前的选择生效（用于登录检查和 Codex 访问 ChatGPT 后端）。" -ForegroundColor Cyan
-    }
-
-    # 仅当"联网"和"代理"都将开启时，才追问：联网时本机命令是否也走代理
-    $MenuNetOn = (-not [string]::IsNullOrWhiteSpace($env:CODEX_SANDBOX_NETWORK_ACCESS)) -and ($env:CODEX_SANDBOX_NETWORK_ACCESS.Trim().ToLowerInvariant() -in @("1","true","yes","y","on"))
-    $MenuProxyOn = (-not [string]::IsNullOrWhiteSpace($env:CODEX_PROXY_ENABLED)) -and ($env:CODEX_PROXY_ENABLED.Trim().ToLowerInvariant() -in @("1","true","yes","y","on"))
-    if ($MenuNetOn -and $MenuProxyOn) {
-        Write-Host ""
-        Write-Host "联网时本机命令是否也走代理（npm/pip 下依赖时走 v2ray）:" -ForegroundColor Cyan
-        Write-Host "  1) 否(只代理 API)   2) 是(下依赖也走代理)   [回车=默认: $DefProxySub]" -ForegroundColor Cyan
-        $ProxyNetChoice = Read-CodexStartupToggle -Prompt "请选择联网命令是否走代理 (1/2, 回车=默认: $DefProxySub)"
-        switch ($ProxyNetChoice) {
-            "1" { $env:CODEX_PROXY_FOR_SUBPROCESS = "false" }
-            "2" { $env:CODEX_PROXY_FOR_SUBPROCESS = "true" }
-            default { }  # 只有直接回车才沿用 env.ps1 的默认值
-        }
-    }
     if ($UseBrowserLogin) {
         if (-not $BrowserLoginRequired -and
             ((Test-CodexLogoutBlocked 'browser') -or -not (Test-CodexAuthFile $BrowserAuthPath -RequireChatGpt))) {
@@ -3794,7 +3660,7 @@ if ([string]::IsNullOrWhiteSpace($RequestedModalityMode)) { $RequestedModalityMo
 $RequestedModalityMode = $RequestedModalityMode.Trim().ToLowerInvariant()
 $ManualModalityOverride = (-not $UseOfficialModelCatalog) -and ($RequestedModalityMode -ne "auto")
 $ExplicitContextOverride = (-not $UseOfficialModelCatalog) -and ($CustomModelContextWindow -gt 0)
-$NeedCustomModelCatalog = (-not $UseOfficialModelCatalog) -or $ManualModalityOverride -or $ExplicitContextOverride
+$NeedCustomModelCatalog = -not $UseNativeDefaultModel -and ((-not $UseOfficialModelCatalog) -or $ManualModalityOverride -or $ExplicitContextOverride)
 $ModelCatalogJson = ""
 if (-not $NeedCustomModelCatalog) {
     foreach ($staleCustomCatalog in @(
@@ -4006,7 +3872,7 @@ function Add-PortableSetting {
 }
 $Builder = New-Object System.Text.StringBuilder
 [void]$Builder.AppendLine("# This file is auto-generated by run-codex.ps1. Do not edit directly.")
-[void]$Builder.AppendLine("# Edit env.ps1 instead.")
+[void]$Builder.AppendLine("# Interactive settings: config/codex.toml")
 [void]$Builder.AppendLine("")
 if (-not $UseNativeDefaultModel) {
     [void]$Builder.AppendLine("model = `"$TomlModel`"")
@@ -4361,7 +4227,7 @@ $WriteScopeDisplay = if ($SandboxMode -eq "danger-full-access") {
 } elseif ($SandboxMode -eq "read-only") {
     "READ-ONLY （只读沙箱；不代表宿主进程完全不写入）"
 } else {
-    "SAFE （workspace-write；默认 work/tmp，审批提升另计）"
+    "SMART （工作区与临时目录可写，越界请求交给用户）"
 }
 $ShellNetworkDisplay = if ($SandboxMode -eq "danger-full-access") {
     "unrestricted （danger-full-access；沙箱不限制本地命令网络）"
@@ -4436,6 +4302,12 @@ try {
         if ($script:PortableLogoutMode -in @('browser','account_json')) { Set-CodexLogoutBlock $script:PortableLogoutMode }
         $UseAccountJsonLogin = $false
         $UseBrowserLogin = $false
+    }
+    if ($ShowStartupMenu -and $r3Mode -in @(2,3) -and $r3Profile.tools.smart_browser) {
+        $readerProxy = if ($ProxyEnabled) { $ProxyUrl } else { '' }
+        if ($ProxyEnabled -and !$readerProxy) { throw '未能获取网页代理，已取消启动。' }
+        $readerOverride = Get-R3ReaderOverride $PortableWork $readerProxy
+        $CodexLaunchArgs = @('-c', $readerOverride) + @($CodexLaunchArgs)
     }
     Invoke-CodexChild -LaunchArgs @($CodexLaunchArgs)
     $script:PortableLifecycleExitCode = $script:CodexProcessExitCode

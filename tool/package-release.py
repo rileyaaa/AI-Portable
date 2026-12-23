@@ -79,6 +79,8 @@ CHERRY_LEGACY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
 CLEANER = "清理缓存.ps1"
 RESET_TOOL = "tool/portable-reset.py"
 AI_REQUIRED = RUNTIME_FILES | AI_RUNTIMES | {
+    "config/codex.toml", "config/antigravity.toml", "config/network.toml",
+    "system/preferences.py", "system/codex.ps1", "system/public-web.js",
     CHERRY_LEGACY, RESET_TOOL,
     "启动AI.bat", "检查login_json.bat", "检查隔离.bat", "检查隔离.ps1", "清理缓存.bat", "清理缓存.ps1", "run-ai.ps1", "run-codex.ps1",
     "run-antigravity.ps1", "env.ps1", "login-json.ps1", "login-json-http.py",
@@ -212,7 +214,7 @@ def safe_name(name: str) -> None:
                 or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part)):
             raise ValueError("Path is not portable to Windows: " + name)
     lowered = [part.lower() for part in parts]
-    if (lowered[0] in {"env.local.ps1", ".codex-portable.instance.lock", ".codex-browser.instance.lock",
+    if (lowered[0] in {"data", "extensions", "env.local.ps1", ".codex-portable.instance.lock", ".codex-browser.instance.lock",
                         ".antigravity.instance.lock", "antigravity", "home-api", ".gemini",
                         "gp.local.json", "antigravity.local.json"}
             or lowered[-1] == "agy.exe" or lowered[-1].startswith(".agy-")):
@@ -906,8 +908,8 @@ SETTINGS_DELTA = {
             "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
         },
         {
-            "size": 252516,
-            "sha256": "ff66f5e647f970107125ccde8eaaebdad39b10ae07c5c894e4a70183873fcbaa"
+            "size": 244031,
+            "sha256": "e4cb8bcf36043a5f55d5759401575b3e966d851878032620753f52e1b2104e82"
         }
     ],
     "tool/antigravity/menu.py": [
@@ -916,8 +918,8 @@ SETTINGS_DELTA = {
             "sha256": "d176db6d664b13915c62a1f5df755d4ae88ee4948e7e9cd0b94403ad3624c2e0"
         },
         {
-            "size": 102420,
-            "sha256": "b8ed0123851d6fb0476349b99b3b21c7b30548ca297c3233857f26f9f5792731"
+            "size": 106487,
+            "sha256": "b0fc25faf968a422a262d4131824ec3f4ad5cc2c955ddfbb5d632d137458fcee"
         }
     ],
     "README.md": [
@@ -949,6 +951,78 @@ SETTINGS_DELTA = {
             "size": 29788,
             "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa"
         }
+    ],
+    "login-json.ps1": [
+        {
+            "size": 155265,
+            "sha256": "ce67f37bc9a760146217a1fe9fd3bc15eb2a4b26219bd14de2fe82cd298f153d"
+        },
+        {
+            "size": 155337,
+            "sha256": "c0c0dacc3ab4625d77ee2111a9f415bf4b5cfa854ca961dd5739f5f4d5e11300"
+        }
+    ],
+    "tool/automation/browser-bridge.js": [
+        {
+            "size": 23416,
+            "sha256": "263898634f37f72aad33ecb09083491fd7df0a8492b343c9d5affd03f79265c9"
+        },
+        {
+            "size": 23448,
+            "sha256": "0684702bcef4f8f92b4a6f758decfcef73404d0822d8fe4b98c95b51d31552b0"
+        }
+    ],
+    "tool/portable-reset.py": [
+        {
+            "size": 35386,
+            "sha256": "bb160826897c07d462e24ee038c59a8931999a1ac19f34bf77d53e62ec0d4f9e"
+        },
+        {
+            "size": 35553,
+            "sha256": "427befbfdb301669d3a074450a66cd35cda5946a35d1f92cedb5af7b43fa4a85"
+        }
+    ],
+    "config/antigravity.toml": [
+        None,
+        {
+            "size": 699,
+            "sha256": "8fb099c6fdf15536399d0fe3f0eafc40e5cf7445f716bcc3833b51a881f5119a"
+        }
+    ],
+    "config/codex.toml": [
+        None,
+        {
+            "size": 1439,
+            "sha256": "0d94db1e9789e79b85b0f5df2a65099b37b907e60a882625b3e65ccc538aa79e"
+        }
+    ],
+    "config/network.toml": [
+        None,
+        {
+            "size": 314,
+            "sha256": "7c39085f00d7c1036b0d470760afac743b920c6c2dc035ea0879346753fe0ccb"
+        }
+    ],
+    "system/codex.ps1": [
+        None,
+        {
+            "size": 5520,
+            "sha256": "ec7aed186e198daf83837630b2a0851f0b9bc42f4e05d6b2eebf20940fd164e0"
+        }
+    ],
+    "system/preferences.py": [
+        None,
+        {
+            "size": 7790,
+            "sha256": "bcab74852ba71cfe6f0db1fa696bcc0ec79aa656a187861316bd38b87dc692ee"
+        }
+    ],
+    "system/public-web.js": [
+        None,
+        {
+            "size": 10709,
+            "sha256": "c14d6de3454064347c2d01e611cc1d1091c14fc1b3d9c7b6c60d0b32b7d96cca"
+        }
     ]
 }
 
@@ -960,7 +1034,10 @@ def reviewed_settings_baseline(files, approved):
     for name, (previous, expected) in SETTINGS_DELTA.items():
         if files.get(name) != expected:
             raise ValueError("Unreviewed portable settings change: " + name)
-        prior[name] = previous
+        if previous is None:
+            del prior[name]
+        else:
+            prior[name] = previous
     return prior
 
 

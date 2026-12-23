@@ -1,0 +1,14 @@
+# 只影响 Google 交互会话。G 菜单用于账号、历史及维护。
+[start]
+mode = "smart"             # 回车默认 safe 或 smart。YOLO 必须手选
+workspace = ""             # 留空使用已保存的目录，. 表示 work
+model = ""                 # 留空使用 G 保存的官方模型
+effort = ""                # 留空使用模型默认
+
+[display]
+screen = ""                # 空串保留菜单设置，always 使用全屏缓冲
+display = ""               # 空串保留已保存的显示选项
+
+[advanced]
+shared_server = false      # 默认独立运行。开启后仅连接已启动的本机服务
+remote_control = false     # 默认关闭，当前入口不提供远程控制

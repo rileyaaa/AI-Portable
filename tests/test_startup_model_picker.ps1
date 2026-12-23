@@ -124,7 +124,8 @@ foreach ($notQuit in @('','0','1','２')) {
 # only device-code delta is the official flow argument.
 $launch = [IO.File]::ReadAllText((Join-Path $root 'run-codex.ps1'))
 $device = '$BrowserLoginFlow = ''device_auth'''
-if ($launch -notmatch '(?s)\$LoginChoice -in @\(''3'',''4''\).*?\$UseBrowserLogin = \$true.*?Select-CodexStartupModel -AuthMode \$SelectedAuthMode' -or
+if ($launch -notmatch '(?s)\$LoginChoice -in @\(''3'',''4''\).*?\$UseBrowserLogin = \$true' -or
+    -not $launch.Contains('Select-R3Model $r3Profile $r3Kind') -or
     -not $launch.Contains($device) -or $launch -notmatch '\$SelectedAuthMode = .+elseif \(\$UseBrowserLogin\) \{ "browser" \}') {
     throw 'Browser/device-code startup routing changed'
 }

@@ -1,0 +1,6 @@
+# 两个 AI 共用端点，是否启用由每次启动单独决定
+[proxy]
+host = "127.0.0.1"
+port = 0                   # 首次启用时询问并保存。修改端口也可直接编辑此处
+protocol = "auto"          # auto / http / socks5
+timeout = 4                # 每个协议握手超时秒数，1 至 15

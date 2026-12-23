@@ -1,0 +1,37 @@
+# 只影响 Codex。更改后下次从启动菜单进入时生效。
+[start]
+mode = "smart"             # 回车默认值，safe 或 smart。YOLO 必须手选
+login = "menu"             # menu / browser / api / account_json
+workspace = "."            # work 下的已有子目录，. 表示 work 本身
+
+# model 填 ask 每次选，空串使用核心默认，填写模型名则固定。
+# effort 填 ask 每次选，空串不发送参数。部分模型不支持推理参数。
+[browser]
+model = "ask"
+effort = "ask"
+
+[api]
+model = "legacy"           # legacy 兼容已有 API 配置，自定义时填模型名
+models = []                # 例如 ["模型A", "模型B"]，model 为 ask 时使用
+effort = ""
+base_url = ""              # 留空沿用已有私有设置，密钥不写在本文件
+
+[account_json]
+model = ""
+models = []
+effort = ""
+
+[tools]
+web_search = "live"        # disabled / cached / indexed / live
+image_storage = "workspace" # workspace / codex_home
+smart_browser = true       # 智能模式提供独立的公开网页和下载工具
+proxy_children = true      # 代理开启时让命令也继承代理
+
+[advanced]
+verbosity = ""             # low / medium / high
+reasoning_summary = ""     # auto / concise / detailed / none
+use_memories = ""          # true / false 或空字符串
+tui_animations = ""
+tui_copy_on_select = ""    # auto / always / never
+auto_compact_limit = 0     # 0 不指定
+max_agent_threads = 0

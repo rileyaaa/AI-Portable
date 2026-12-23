@@ -467,7 +467,7 @@ async function main() {
   } catch (error) { await shutdown(); throw error; }
 }
 
-module.exports = {allowedTools, checkedPath, checkTree, checkPlaywright, browserProxy, createMcpOutputDirectory, browserConfiguration, checkBrowserTrees, createBrowserOwner, validateToolCall, PolicyTransport};
+module.exports = {assertDefaultBrowserExecutable, allowedTools, checkedPath, checkTree, checkPlaywright, browserProxy, createMcpOutputDirectory, browserConfiguration, checkBrowserTrees, createBrowserOwner, validateToolCall, PolicyTransport};
 if (require.main === module) main().catch(error => {
   process.stderr.write(`Portable browser: ${error.message}\n`);
   process.exitCode = 1;

@@ -17,6 +17,10 @@ def main():
     archive = Path(meta['archive'])
     stage = runpy.run_path('ci/ai-windows/google-account-recovery.py')['stage']
     root = stage(archive, temp / '移动 R3', meta['archive_sha256'])
+    for member in ('config/codex.toml','config/antigravity.toml','config/network.toml',
+                   'system/codex.ps1','system/public-web.js','system/preferences.py'):
+        if (root / member).read_bytes() != Path(member).read_bytes():
+            raise ValueError('R3 package mismatch ' + member)
     host = temp / 'r3-empty'
     host.mkdir()
     with open(os.environ['GITHUB_ENV'], 'a', encoding='utf8') as env:

@@ -1026,6 +1026,7 @@ def check_private_paths(private, env):
 class Session:
     def __init__(self, root, home, work, *, recover=False):
         self.root = root
+        self.launch_profile = self.launch_proxy = None
         self.home = home
         self.base = work
         self.work = work
@@ -1054,8 +1055,9 @@ class Session:
         env.update(ANTIGRAVITY_PORTABLE_WORK=str(self.work), HOME=str(self.home), USERPROFILE=str(self.home), GEMINI_HOME=str(self.home / ".gemini"),
                    AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1",
                    AGY_CLI_DISABLE_AUTO_UPDATE="true")
-        if self.prefs.proxy:
-            env.update(ANTIGRAVITY_PORTABLE_PROXY_ENABLED="1", HTTP_PROXY=self.prefs.proxy, HTTPS_PROXY=self.prefs.proxy, ALL_PROXY=self.prefs.proxy,
+        proxy = self.prefs.proxy if self.launch_proxy is None else self.launch_proxy
+        if proxy:
+            env.update(ANTIGRAVITY_PORTABLE_PROXY_ENABLED="1", HTTP_PROXY=proxy, HTTPS_PROXY=proxy, ALL_PROXY=proxy,
                        NO_PROXY="localhost,127.0.0.1,::1")
         return env
 
@@ -1164,7 +1166,7 @@ class Session:
         if position is None and not flags & HELP_FLAGS:
             if any(x.startswith("--no-server=") for x in options):
                 raise PortableError("便携会话必须在当前窗口独立运行。[AGY-STANDALONE]")
-            if "--no-server" not in flags:
+            if "--no-server" not in flags and not (self.launch_profile and "--server" in flags):
                 args = ["--no-server", *args]
         command = [str(self.exe), *self.account_args(args)]
         if manual_login and not quiet and interactive_console():
@@ -1578,6 +1580,14 @@ class Session:
 
     def confirmed_model_preferences(self):
         prefs = self.prefs
+        if self.launch_profile:
+            cfg, _ = self.launch_profile
+            start = cfg["start"]
+            prefs = replace(prefs, model=start["model"] or prefs.model,
+                            effort=start["effort"] or ("" if start["model"] else prefs.effort),
+                            screen=cfg["display"]["screen"] or prefs.screen,
+                            display=cfg["display"]["display"] or prefs.display)
+            prefs.validate()
         if prefs.model or prefs.effort:
             # Old versions let users type arbitrary names/effort pairs. Never
             # replay one blindly after a restart, plan change or account switch.
@@ -1607,6 +1617,71 @@ class Session:
         if result.returncode:
             raise PortableError("无法同步共享技能，Google 会话未启动；处理后可在此菜单重试。[AGY-SKILLS-START]")
 
+    def quick_start(self):
+        """Only interactive launches can choose the unconfined preset."""
+        reader = self.root / "system/preferences.py"
+        ordinary(reader)
+        settings = runpy.run_path(str(reader))
+        try:
+            cfg = settings["load"]("antigravity", self.root)
+            network = settings["load"]("network", self.root)["proxy"]
+            start = cfg["start"]
+            if start["workspace"]:
+                self.work = project(self.base, start["workspace"])
+                self.unavailable = False
+            self.require_workspace()
+            if not self.saved:
+                say("首次使用，自动保存本机默认设置。按 G 可管理账号、模型和历史。")
+                self.save(self.prefs)
+            action = numbered("Google Antigravity", ["新会话", "继续上次", "历史与账号管理"])
+            if action == 2:
+                return self.menu()
+            mode = numbered("运行模式", ["安全 · 规划及审批", "智能 · 工作区编辑与沙箱命令",
+                                         "YOLO · 关闭沙箱和常规审批"],
+                            default=1 if start["mode"] == "safe" else 2)
+            self.launch_proxy = ""
+            if numbered("本次网络", ["直连", "启用代理"]):
+                port = network["port"]
+                if not port:
+                    raw = menu_key(input("首次启用，代理端口（回车 10808，0 返回）> ")) or "10808"
+                    if raw == "0":
+                        raise BackToMenu
+                    if not re.fullmatch("[0-9]{1,5}", raw):
+                        raise PortableError("端口应为 1 到 65535。")
+                    port = int(raw)
+                self.launch_proxy = settings["connect"]("antigravity", port, self.root)["url"]
+                say("代理 " + self.launch_proxy)
+            self.launch_profile = (cfg, mode)
+            if mode == 1:
+                say("智能模式请求 Windows 沙箱。系统不支持时命令回退到人工审批。")
+            result = self.start(["--continue"] if action else [])
+            return result if result is not None else BACK
+        except BackToMenu:
+            return BACK
+        except ValueError as exc:
+            raise PortableError(str(exc)) from None
+        finally:
+            self.launch_proxy = None
+            self.launch_profile = None
+
+    def launch_arguments(self, args, prefs):
+        if not self.launch_profile:
+            return session_args(args, prefs, interactive_display=interactive_console())
+        cfg, mode = self.launch_profile
+        options = display_options(prefs.screen, prefs.display)
+        options.update(toolPermission=("request-review", "proceed-in-sandbox", "always-proceed")[mode],
+                       enableTerminalSandbox=mode != 2, agentViewOnStart=False,
+                       sharedServer="attach" if cfg["advanced"]["shared_server"] else "off")
+        # Never inherit Google's native auto mode, which permits some external writes.
+        options["agentMode"] = ("plan", "accept-edits", "")[mode]
+        argv = session_args(args, replace(prefs, mode=""))
+        if mode == 2:
+            argv.remove("--sandbox")
+            argv.insert(0, "--dangerously-skip-permissions")
+        if cfg["advanced"]["shared_server"]:
+            argv.insert(0, "--server")
+        return ["--settings", json.dumps(options, separators=(",", ":")), *argv]
+
     def start(self, args):
         if not self.confirm_start_settings():
             return None
@@ -1624,7 +1699,7 @@ class Session:
         prefs = self.confirmed_model_preferences()
         if not self.confirm_start_settings():
             return None
-        rc = self.native(session_args(args, prefs, interactive_display=interactive_console()))
+        rc = self.native(self.launch_arguments(args, prefs))
         if rc not in (0, 130, 0xC000013A, -1073741510):
             say(f"Google CLI 已退出（代码 {rc}）。可重新选择模型或修改代理后重试。")
             return None
@@ -2016,7 +2091,9 @@ def main(args):
     if args:
         return session.dispatch(args)
     # Keep scripted menu navigation / offline diagnostics non-authorizing.
-    return session.guided() if interactive_console() else session.menu()
+    if interactive_console():
+        return session.quick_start()
+    return session.menu()
 
 
 if __name__ == "__main__":
