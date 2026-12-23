@@ -30,6 +30,9 @@ def main():
         source = Path(package['OWNER_MAP'].get(member,member))
         if (root / member).read_bytes() != source.read_bytes():
             raise ValueError('R3 package mismatch ' + member)
+    # The clean ZIP must not include a workspace. Reproduce the first
+    # launcher's empty-directory bootstrap before resolving workspace=".".
+    (root / 'work').mkdir()
     profiles = runpy.run_path(str(root/'system/preferences.py'))
     for name in ('codex','antigravity','network'):
         profiles['load'](name, root)
