@@ -37,6 +37,7 @@ SYNTHETIC = (
     "codex_real_account_oauth_device_and_cloud_model",
 )
 TESTS = {
+    "environment-contract": "all portable overrides, defaults, paths, isolated login limits and preset imports",
     "host-isolation": "native child, process and host write observers",
     "launchers": "BAT, signed-out native startup and version, packaged tools smoke",
     "parallel-and-consumption": "real Codex loopback model, synthetic API, parallel native processes and bundled browser",
@@ -360,6 +361,8 @@ def candidate(root, scratch, plan, profile):
             "Windows lane does not match the plan")
     codex = module(root / ".github/maintenance/01-upgrade-runtime.py", "locked_codex")
     updates = make_updates(root, scratch, plan, codex) if profile == "upgrade" else {}
+    settings = module(root / "ci/ai-upgrade/settings.py", "settings_contract")
+    upstream = settings.audit(root, plan, updates, codex)
     contracts = env_proof(root, plan, updates, codex)
     touched = stage(root, plan, updates) if updates else []
     for selector in ("--pointers", "--objects"):
@@ -384,6 +387,7 @@ def candidate(root, scratch, plan, profile):
         "archive_members_sha256": meta["inventory_sha256"],
         "proposed_owner_inventory_sha256": meta.get("proposed_owner_inventory_sha256"),
         "package": {p.name: {"size": p.stat().st_size, "sha256": sha_file(p)} for p in paths},
+        "upstream_settings": upstream,
         "env_contract_pin_only": contracts,
         "tests": {case: "NOT_RUN" for case in TESTS},
         "manual_not_tested": list(SYNTHETIC),

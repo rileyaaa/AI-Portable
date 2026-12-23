@@ -31,6 +31,44 @@ function Write-Fixture([string[]]$rows) {
 }
 function Read-Env([string]$name) { [Environment]::GetEnvironmentVariable($name,'Process') }
 function Put-Env([string]$name,[string]$value) { [Environment]::SetEnvironmentVariable($name,$value,'Process') }
+# Run the actual package defaults in this disposable child process. Print names only.
+Require (-not (Test-Path -LiteralPath (Join-Path $Package 'env.local.ps1'))) 'Unexpected local override in a clean ZIP'
+$sourceText = [IO.File]::ReadAllText($local)
+$assigned = @([regex]::Matches($sourceText,'(?m)^\$env:([A-Z0-9_]+)\s*=') | ForEach-Object { $_.Groups[1].Value })
+$defaults = [regex]::Matches($sourceText,'(?m)^\$env:([A-Z0-9_]+)\s*=\s*"([^"\r\n]*)"')
+$paths = @{
+    CODEX_INSTALL_DIR='.'; CODEX_PYTHON='tool\python\python.exe'
+    ANDROID_HOME='tool\android\sdk'; ANDROID_SDK_ROOT='tool\android\sdk'
+    ANDROID_USER_HOME='home-runtime\.android'; ANDROID_SDK_HOME='home-runtime'
+    JAVA_HOME='tool\android\jdk'; ADB_VENDOR_KEYS='home-runtime\.android\adbkey'
+    APKTOOL_FRAMEWORK_DIR='cache\android\apktool-framework'; FRIDA_CACHE_DIR='cache\android\frida'
+    MITMPROXY_HOME='cache\android\mitmproxy'; APPIUM_HOME='cache\android\appium'
+    APK_LAB_CACHE_DIR='cache\android\apk-lab'; APK_LAB_TMP_DIR='tmp\android'; APK_LAB_JOBS_DIR='work\apk-jobs'
+}
+$expectedNames = @($paths.Keys) + @($defaults | ForEach-Object { $_.Groups[1].Value })
+Require ($assigned.Count -eq 59 -and -not (Compare-Object $assigned $expectedNames)) 'Review changed default surface'
+foreach ($key in $assigned) { Put-Env $key 'inherited-host-marker' }
+. $local
+foreach ($item in $defaults) {
+    $key = $item.Groups[1].Value
+    $expected = $item.Groups[2].Value
+    if ($key -eq 'CODEX_MODEL_INSTRUCTIONS_FILE') {
+        $expected = Find-CodexPortableModelInstructions $env:CODEX_MODEL
+    }
+    Require (([string](Read-Env $key)) -ceq ([string]$expected)) ("Default did not take effect: " + $key)
+}
+$sdk = Join-Path $Package 'tool\android\sdk'
+$haveSdk = (Test-Path -LiteralPath (Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat') -PathType Leaf) -or
+    (@(Get-ChildItem -Path (Join-Path $sdk 'build-tools\*\aapt2.exe') -File -ErrorAction SilentlyContinue).Count -gt 0)
+$haveJdk = (Test-Path -LiteralPath (Join-Path $Package 'tool\android\jdk\bin\java.exe') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $Package 'tool\android\jdk\bin\javac.exe') -PathType Leaf)
+foreach ($key in $paths.Keys) {
+    $expected = [IO.Path]::GetFullPath((Join-Path $Package $paths[$key])).TrimEnd('\')
+    if (($key -in 'ANDROID_HOME','ANDROID_SDK_ROOT' -and -not $haveSdk) -or
+        ($key -eq 'JAVA_HOME' -and -not $haveJdk)) { $expected = '' }
+    Require (([string](Read-Env $key)) -ieq $expected) ("Incorrect portable path: " + $key)
+}
+"ENV_DEFAULT_PASS count=$($assigned.Count) SDK=$haveSdk JDK=$haveJdk"
 $direct='CODEX_LOGIN_JSON_ALLOW_DIRECT'
 [Environment]::SetEnvironmentVariable('CODEX_LOGIN_JSON_PROXY_MODE',$null,'Process')
 Put-Env $direct 'true'
@@ -54,6 +92,14 @@ try {
     )
     Import-CodexPortableLocalEnv $fixture
     $MaxFiles=-1; $MaxCredentials=-1
+    $ThrottleLimit=0
+    Require ((Resolve-ThrottleLimit) -eq 12) 'Package throttle default'
+    Write-Fixture @('$env:CODEX_LOGIN_JSON_THROTTLE = "99"')
+    Import-CodexPortableLocalEnv $fixture
+    Require ((Resolve-ThrottleLimit) -eq 20) 'Throttle cap'
+    $ThrottleLimit=4
+    Require ((Resolve-ThrottleLimit) -eq 4) 'Explicit throttle precedence'
+    'ENV_EFFECT_PASS CODEX_LOGIN_JSON_THROTTLE'
     Require ((Get-LoginJsonConnectTimeout) -eq 30) 'Connect timeout clamp'
     Require ((Resolve-JobTimeoutSec) -eq 420) 'Short timeout should fall back'
     Require ((Resolve-MaxFiles) -eq 5 -and (Resolve-MaxCredentials) -eq 9) 'Separate file and credential caps'
@@ -61,9 +107,17 @@ try {
     Require ((Resolve-MaxFiles) -eq 0 -and (Resolve-MaxCredentials) -eq 2) 'Explicit arguments override environment'
     'ENV_EFFECT_PASS login-json connect/job timeout bounds and explicit file/credential cap precedence'
     $content=[IO.File]::ReadAllText($local)
-    $part=$content.Split(@('$supportedCodex ='),[StringSplitOptions]::None)[1].Split(@('[void]$supportedCodex.Add'),[StringSplitOptions]::None)[0]
+    $part=$content.Split([string[]]@('$supportedCodex ='),[StringSplitOptions]::None)[1].Split([string[]]@('[void]$supportedCodex.Add'),[StringSplitOptions]::None)[0]
     $controls=@([regex]::Matches($part,"'(CODEX_[A-Z0-9_]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    Require ($controls.Count -gt 30) 'Missing full whitelist, do not sample'
+    Require ($controls.Count -eq 43) 'Missing full whitelist, do not sample'
+    foreach ($key in @($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls })) {
+        Write-Fixture @(('$env:' + $key + ' = "blocked-override"'))
+        $denied=$false
+        try { Import-CodexPortableLocalEnv $fixture } catch { $denied=$true }
+        Require ($denied -and (Read-Env $key) -ne 'blocked-override') ("Unprotected setting: " + $key)
+    }
+    Require (@($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls }).Count -eq 20) 'Protected control surface changed'
+    $controls += 'OPENAI_API_KEY'
     Write-Fixture @($controls | ForEach-Object { '$env:' + $_ + ' = "fixture-' + $_ + '"' })
     Import-CodexPortableLocalEnv $fixture
     foreach ($name in $controls) {

@@ -87,7 +87,7 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/core-upgrade.yml": "59ca0232fef7fbdb59c47b549d8e2c2040fe310285673c50f15831f4be28f6b2",
+        "workflows/core-upgrade.yml": "910823a2e212d8ab55cca319d47c203f5ec67bb09d140b375e6c64ee2454fbc8",
         "workflows/owner-preview.yml": "ac8e8711be08031d9c4c17e97da5ba5353579e52ff95166b13147e98e0a575a8",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",

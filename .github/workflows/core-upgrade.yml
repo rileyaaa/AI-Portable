@@ -75,7 +75,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
       (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')
     runs-on: windows-2022
-    timeout-minutes: 38
+    timeout-minutes: 45
     defaults:
       run:
         shell: powershell
@@ -95,6 +95,14 @@ jobs:
           New-Item -Path $lab -ItemType Directory -ErrorAction Stop | Out-Null
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py candidate --scratch $lab
           if ($LASTEXITCODE) { throw 'Candidate preparation or three-file verification failed.' }
+      - name: Check every default, allowed override and all three preset imports
+        run: |
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Extracted environment contract failed.' }
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_local_env_atomic.ps1
+          if ($LASTEXITCODE) { throw 'Preset import regression.' }
+          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case environment-contract
+          if ($LASTEXITCODE) { throw 'Missing environment receipt.' }
       - name: Verify real relocated BATs, native versions and signed-out reopens
         run: |
           python -I -B -X utf8 ci/ai-upgrade/windows.py native
