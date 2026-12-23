@@ -103,6 +103,14 @@ jobs:
           if ($LASTEXITCODE) { throw 'Preset import regression.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case environment-contract
           if ($LASTEXITCODE) { throw 'Missing environment receipt.' }
+      - name: Verify current and previous Google backup sources with Windows DPAPI
+        run: |
+          python -I -B -X utf8 tests/test_google_account_backup.py
+          if ($LASTEXITCODE) { throw 'Google backup compatibility, refusal order or ACL failure.' }
+          python -I -B -X utf8 tests/test_google_backup_original_gone.py "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Google encrypted single-file recovery failed.' }
+          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case google-backup
+          if ($LASTEXITCODE) { throw 'Google backup receipt failed.' }
       - name: Verify real relocated BATs, native versions and signed-out reopens
         run: |
           python -I -B -X utf8 ci/ai-upgrade/windows.py native

@@ -159,7 +159,8 @@ def backup_entry(root, host, harness):
                     ("--antigravity-backup-restore", b"AGY-BACKUP-MISSING")):
         rc, text = call(root, host, harness, (*command, op))
         check(rc == 2 and tag in text and not backup.exists(),
-              f"actual backup launcher should refuse unavailable input, rc={rc}")
+              f"Backup refusal mismatch: {op}, rc={rc}, expected={tag.decode()}, "
+              f"format_error={b'AGY-BACKUP-FORMAT' in text}, box_exists={backup.exists()}")
     backup.write_bytes(b"inert invalid backup file")
     rc, text = call(root, host, harness, (*command, "--antigravity-backup-restore"))
     check(rc == 2 and b"AGY-BACKUP-FORMAT" in text and not (root / GOOGLE_SLOT).exists(),

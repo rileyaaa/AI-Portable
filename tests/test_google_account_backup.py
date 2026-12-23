@@ -16,6 +16,7 @@ B = runpy.run_path(str(ROOT / "tool/antigravity/backup.py"))
 Backup, Error = B["AccountBackup"], B["BackupError"]
 PROFILE, BOX, PENDING = (B[n] for n in ("PROFILE", "BOX", "PENDING"))
 SLOTS = B["SLOTS"]
+CURRENT = json.loads((ROOT/"cores/antigravity/antigravity-core.json").read_bytes())["version"]
 DEMOS = {SLOTS[0]: b"inert Google fixture - no account", SLOTS[1]: b"second inert native slot"}
 
 
@@ -57,14 +58,26 @@ class AccountBackupTests(unittest.TestCase):
         (self.dst / BOX).write_bytes(value)
         return value
 
-    def test_one_file_transfers_both_supported_versions_without_other_state(self):
+    def test_current_cli_refusal_order_and_unknown_version(self):
+        self.assertIn(CURRENT, B["VERSIONS"])
+        with self.assertRaisesRegex(Error, "AGY-BACKUP-STATUS"):
+            self.source.export(CURRENT, lambda: 1)
+        with self.assertRaisesRegex(Error, "AGY-BACKUP-MISSING"):
+            self.receiver.restore(CURRENT, forbidden)
+        with self.assertRaisesRegex(Error, "AGY-BACKUP-FORMAT"):
+            self.receiver.restore("999.999.999", forbidden)
+        with self.assertRaisesRegex(Error, "AGY-BACKUP-SLOTS"):
+            self.source.export("999.999.999", lambda: 0)
+        self.assertFalse((self.src / BOX).exists())
+
+    def test_one_file_transfers_every_supported_source_to_current_without_other_state(self):
         (self.src / PROFILE / "antigravity-cli/settings.json").write_bytes(b"other settings")
         for version in sorted(B["VERSIONS"]):
             with self.subTest(version=version):
                 raw = self.carry(version)
                 self.assertTrue(raw.startswith(B["MAGIC"]))
                 self.assertNotIn(b"inert Google", raw)
-                self.receiver.restore("1.6.0", lambda: 1)
+                self.receiver.restore(CURRENT, lambda: 1)
                 self.assertFalse((self.dst / PENDING).exists())
                 self.assertFalse((self.dst / PROFILE / "antigravity-cli/settings.json").exists())
                 self.assertEqual((self.dst / BOX).read_bytes(), raw)
@@ -136,7 +149,7 @@ class AccountBackupTests(unittest.TestCase):
                 raise OSError("synthetic access error")
             return create(dest, payload)
         with patch.object(self.receiver, "create", side_effect=failing), self.assertRaises(OSError):
-            self.receiver.restore("1.6.0", lambda: 1)
+            self.receiver.restore(CURRENT, lambda: 1)
         self.assertEqual((self.dst / BOX).read_bytes(), data)
         self.assertFalse((self.dst / PROFILE / SLOTS[0]).exists())
         self.assertFalse((self.dst / PENDING).exists())
@@ -147,14 +160,14 @@ class AccountBackupTests(unittest.TestCase):
 import runpy, sys
 from pathlib import Path
 from os import environ
-helper, package, operation = sys.argv[1:]
+helper, package, operation, current = sys.argv[1:]
 data = runpy.run_path(helper)
 caller = data['AccountBackup'](Path(package))
 assert Path(environ['USERPROFILE']) == Path(package) / 'antigravity/home'
 if operation == 'export':
     caller.export('1.5.29', lambda: 0)
 else:
-    caller.restore('1.6.0', lambda: 1)
+    caller.restore(current, lambda: 1)
 """
         def run_in_portable_home(package, operation):
             private = package / "antigravity"
@@ -166,7 +179,7 @@ else:
                 chosen.mkdir(parents=True, exist_ok=True)
                 local[key] = str(chosen)
             run = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", code,
-                                  str(ROOT / "tool/antigravity/backup.py"), str(package), operation],
+                                  str(ROOT / "tool/antigravity/backup.py"), str(package), operation, CURRENT],
                                  env=local, stdin=subprocess.DEVNULL, capture_output=True, timeout=35)
             self.assertEqual(run.returncode, 0, "DPAPI operation failed in separate projected portable home: " + operation)
         run_in_portable_home(self.src, "export")

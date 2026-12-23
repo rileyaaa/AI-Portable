@@ -859,6 +859,23 @@ def owner_inventory(files):
     return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+AGY_BACKUP = "tool/antigravity/backup.py"
+
+
+def advance_backup_versions(data, old, new):
+    """Permit exactly one new confirmed CLI version. Preserve all previous sources and format checks."""
+    match = re.findall(rb'^VERSIONS = \{("[0-9.]+?"(?:, "[0-9.]+?")*)\}$', data, re.M)
+    if len(match) != 1:
+        raise ValueError("Unknown Google backup policy layout")
+    versions = json.loads(b"[" + match[0] + b"]")
+    if (old not in versions or new in versions or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", new)
+            or len(set(versions)) != len(versions)
+            or tuple(map(int, new.split("."))) <= tuple(map(int, old.split(".")))):
+        raise ValueError("Review Google backup compatibility before changing the pin")
+    line = b"VERSIONS = {" + match[0] + b"}"
+    return data.replace(line, line[:-1] + b', "' + new.encode("ascii") + b'"}', 1)
+
+
 # Only these as-shipped paths can differ in a stable-core candidate. Any
 # browser, third-party tool, or other runtime difference requires a separate review.
 CORE_CANDIDATE_MEMBERS = RUNTIME_FILES | {
@@ -894,7 +911,13 @@ def candidate_baseline_inventory(root, files, base, current):
         path = OWNER_MAP.get(name, name)
         if path not in touched:
             continue
-        if name not in CORE_CANDIDATE_MEMBERS:
+        if name == AGY_BACKUP:
+            old_pin = json.loads(git(root, "cat-file", "blob", base + ":" + AGY_LOCK))
+            previous = git(root, "cat-file", "blob", base + ":" + AGY_BACKUP)
+            expected = advance_backup_versions(previous, old_pin["version"], AGY_PIN["version"])
+            if git(root, "cat-file", "blob", current + ":" + AGY_BACKUP) != expected:
+                raise ValueError("Google backup code changed beyond the version entry")
+        elif name not in CORE_CANDIDATE_MEMBERS:
             raise ValueError("Unreviewed candidate runtime member: " + name)
         data = git(root, "cat-file", "blob", base + ":" + path)
         if data.startswith(LFS_HEADER):

@@ -275,7 +275,7 @@ class RealSourceCompatibility(unittest.TestCase):
             for rel in fx.upgrade.ALLOWED:
                 if (ROOT/rel).is_file() and rel not in fx.upgrade.UPSTREAM:
                     write(fx.source,{rel:(ROOT/rel).read_bytes()})
-            for rel in (UP["PACKAGE_README"],UP["GOOGLE_LOCK"]):
+            for rel in (UP["PACKAGE_README"],UP["GOOGLE_LOCK"],PACK["AGY_BACKUP"]):
                 write(fx.source,{rel:(ROOT/rel).read_bytes()})
             # The fixture metadata is used by the real stable verifier; no network.
             with patch.object(fx.upgrade,"github_request",side_effect=lambda url:fx.responses[url].encode()):
@@ -309,6 +309,12 @@ class RealSourceCompatibility(unittest.TestCase):
                 self.assertEqual(paired, UP["make_updates"](fx.source,temp,plan2,fx.upgrade))
         self.assertEqual(len(downloads),4)
         self.assertEqual(json.loads(paired[UP["GOOGLE_LOCK"]]),google_new)
+        import ast
+        def versions(raw):
+            return ast.literal_eval(next(line for line in raw.decode().splitlines()
+                                         if line.startswith("VERSIONS = ")).split(" = ")[1])
+        backup=PACK["AGY_BACKUP"]
+        self.assertEqual(versions(paired[backup]), versions((ROOT/backup).read_bytes()) | {google_new["version"]})
         self.assertIn(google_new["sha512"].encode(),paired[UP["PACKAGER"]])
         self.assertIn(new.encode(),paired[UP["PACKAGER"]])
         self.assertIn(google_new["version"].encode(),paired[UP["PACKAGE_README"]])

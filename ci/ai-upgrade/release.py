@@ -40,6 +40,15 @@ def context():
     return sha, receipt, pkg
 
 
+def tested_archive(receipt):
+    plan = receipt["sources"]
+    name = "AI-Portable-candidate-codex-{}-agy-{}-windows-x64.zip".format(
+        plan["codex"]["version"], plan["google"]["version"])
+    require(set(receipt["package"]) == {name, owner.MANIFEST, owner.SUMS},
+            "Candidate receipt is missing the exact tested asset set")
+    return receipt["package"][name]
+
+
 def verify(folder, sha, receipt, pkg):
     require(folder.parent == ROOT / "tmp" and re.fullmatch("release-[a-z0-9_]+", folder.name),
             "Unexpected output directory")
@@ -48,7 +57,7 @@ def verify(folder, sha, receipt, pkg):
     files = {n: pkg.package_file(folder, n) for n in (archive, owner.MANIFEST, owner.SUMS)}
     require(set(files) == {p.name for p in folder.iterdir()}, "Unexpected output file")
     hashes = {k: owner.digest(v) for k, v in files.items()}
-    require(receipt["package"][archive] == {"size": files[archive].stat().st_size, "sha256": hashes[archive]}
+    require(tested_archive(receipt) == {"size": files[archive].stat().st_size, "sha256": hashes[archive]}
             and files[owner.SUMS].read_bytes() ==
             "".join(f"{hashes[n]}  {n}\n" for n in (archive, owner.MANIFEST)).encode("ascii"),
             "Rebuilt ZIP differs from tested bytes or checksums differ")

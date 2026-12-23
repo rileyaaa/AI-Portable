@@ -14,6 +14,56 @@ git, up = P["git"], P["up"]
 
 
 class TestPromotion(unittest.TestCase):
+    def test_candidate_receipt_uses_its_own_filename(self):
+        info = {"sha256": "1" * 64, "size": 9000}
+        receipt = {"sources": {"codex": {"version": "0.180.0"}, "google": {"version": "1.6.3"}},
+                   "package": {"AI-Portable-candidate-codex-0.180.0-agy-1.6.3-windows-x64.zip": info,
+                               "SHA256SUMS": {}, "release-manifest.json": {}}}
+        self.assertEqual(R["tested_archive"](receipt), info)
+        receipt["sources"]["google"]["version"] = "1.6.4"
+        with self.assertRaisesRegex(ValueError, "asset set"):
+            R["tested_archive"](receipt)
+
+    def test_allow_only_exact_google_backup_pin_when_advancing(self):
+        pack = runpy.run_path(str(ROOT / "tool/package-release.py"))
+        previous = (ROOT / pack["AGY_BACKUP"]).read_bytes()
+        old = pack["AGY_PIN"]["version"]
+        major, minor, patch_number = old.split(".")
+        new = f"{major}.{minor}.{int(patch_number)+1}"
+        advanced = pack["advance_backup_versions"](previous, old, new)
+        with self.assertRaises(ValueError):
+            pack["advance_backup_versions"](previous, old, old)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            git(source, "init", "-q")
+            git(source, "config", "user.name", "test")
+            git(source, "config", "user.email", "test@example.invalid")
+            g = pack["AGY_MEMBER"]
+            lock = pack["AGY_LOCK"]
+            helper = pack["AGY_BACKUP"]
+            for name, data in ((g, b"old"), (lock, json.dumps({"version":old}).encode()),
+                               (P["LOCK"], b"pinned"), (helper, previous)):
+                (source / name).parent.mkdir(exist_ok=True, parents=True)
+                (source / name).write_bytes(data)
+            git(source, "add", ".")
+            git(source, "commit", "-qm", "old")
+            base = up["head"](source)
+            for invalid in (False, True):
+                git(source, "checkout", "--detach", "-q", base)
+                (source / helper).write_bytes(advanced + (b"# unreviewed change" if invalid else b""))
+                (source / lock).write_text(json.dumps({"version":new}))
+                (source / g).write_bytes(b"candidate")
+                git(source, "commit", "-qam", "update")
+                def check():
+                    return pack["candidate_baseline_inventory"](source, {g: {}, helper: {}, lock: {}},
+                                                                base, up["head"](source))
+                with patch.dict(pack["AGY_PIN"], version=new):
+                    if invalid:
+                        with self.assertRaisesRegex(ValueError, "beyond the version entry"):
+                            check()
+                    else:
+                        self.assertEqual(check()[helper]["sha256"], hashlib.sha256(previous).hexdigest())
+
     def test_only_complete_upgrade(self):
         plan = {"base": "1" * 40}
         r = {"sources": plan, "classification": "upgrade", "base": plan["base"],

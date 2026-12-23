@@ -37,6 +37,7 @@ SYNTHETIC = (
     "codex_real_account_oauth_device_and_cloud_model",
 )
 TESTS = {
+    "google-backup": "synthetic slots, supported sources to candidate, real Windows DPAPI and restricted ACLs",
     "environment-contract": "all portable overrides, defaults, paths, isolated login limits and preset imports",
     "host-isolation": "native child, process and host write observers",
     "launchers": "BAT, signed-out native startup and version, packaged tools smoke",
@@ -251,6 +252,9 @@ def make_updates(root, directory, plan, codex):
         path = root / PACKAGER
         raw = updates.get(PACKAGER, path.read_bytes())
         old_pin = obj(old)
+        pack = module(root / PACKAGER, "backup_policy")
+        updates[pack.AGY_BACKUP] = pack.advance_backup_versions(
+            (root / pack.AGY_BACKUP).read_bytes(), old_pin["version"], pin["version"])
         # Audit each independent occurrence. No execution-time runtime override.
         for key in ("version", "url", "sha512"):
             raw = replace_once(raw, f'    "{key}": "{old_pin[key]}"',
@@ -262,7 +266,7 @@ def make_updates(root, directory, plan, codex):
             raw = updates.get(path, (root / path).read_bytes())
             updates[path] = replace_once(raw, marker + new["old_version"], marker + new["version"], path)
     if updates:
-        # Name the candidate ZIP exactly as it will appear in a fresh R2 release.
+        # Reserve the R2 release tag. The tested ZIP keeps its distinct candidate filename.
         raw = updates[PACKAGER]
         old_tag = re.search(rb'"r2": "(v[0-9.]+-portable[.]2-rc[.]([1-9][0-9]*))"', raw)
         require(old_tag and old_tag[1].startswith(("v" + plan["codex"]["old_version"] + "-").encode()),

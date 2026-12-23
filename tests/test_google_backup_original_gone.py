@@ -1,5 +1,6 @@
 """Same Windows account; only one encrypted file survives a disposable original."""
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -10,19 +11,19 @@ import tempfile
 CHILD = r"""
 import os, runpy, sys
 from pathlib import Path
-helper, root, op = sys.argv[1:]
+helper, root, op, current = sys.argv[1:]
 b = runpy.run_path(helper)
 root = Path(root)
 assert Path(os.environ['USERPROFILE']) == root / 'antigravity/home'
 assert Path(os.environ['GEMINI_HOME']) == root / 'antigravity/home/.gemini'
 actor = b['AccountBackup'](root)
 if op == 'export':
-    actor.export('1.6.0', lambda: 0)
+    actor.export(current, lambda: 0)
 elif op == 'restore':
-    actor.restore('1.6.0', lambda: 1)
+    actor.restore(current, lambda: 1)
 elif op == 'active':
     try:
-        actor.restore('1.6.0', lambda: 0)
+        actor.restore(current, lambda: 0)
     except b['BackupError'] as e:
         assert 'AGY-BACKUP-STATUS' in str(e)
     else:
@@ -31,7 +32,7 @@ elif op == 'on_disk':
     def must_not_consult_status():
         raise AssertionError('Local native slot should be protected before status')
     try:
-        actor.restore('1.6.0', must_not_consult_status)
+        actor.restore(current, must_not_consult_status)
     except b['BackupError'] as e:
         assert 'AGY-BACKUP-EXISTS' in str(e)
     else:
@@ -62,8 +63,9 @@ def call(root, checkout, op):
         chosen = root / "antigravity" / rel
         chosen.mkdir(parents=True, exist_ok=True)
         local[key] = str(chosen)
+    current = json.loads((checkout / "cores/antigravity/antigravity-core.json").read_bytes())["version"]
     r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", CHILD,
-                        str(checkout / "tool/antigravity/backup.py"), str(root), op],
+                        str(checkout / "tool/antigravity/backup.py"), str(root), op, current],
                        env=local, stdin=subprocess.DEVNULL, capture_output=True, timeout=40)
     if r.returncode:
         raise RuntimeError(f"Native backup unit operation {op!r} failed: {r.stderr.decode('utf-8', errors='replace')}")
