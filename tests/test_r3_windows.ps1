@@ -73,6 +73,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native browser integration' }
 } finally { [IO.File]::Delete($probe) }
 
+python -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_download.py')
+if ($LASTEXITCODE) { throw 'Authenticated HTTPS download' }
 if ($env:AI_ROOT -eq $env:GITHUB_WORKSPACE) {
     python -I -B -X utf8 (Join-Path $PSScriptRoot 'test_r3_menu.py')
     if ($LASTEXITCODE) { throw 'Windows startup navigation' }

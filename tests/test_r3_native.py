@@ -14,27 +14,32 @@ def main(override):
     calls = fixture['MODEL_REQUESTS']
     errors = fixture['MODEL_ERRORS']
 
+    steps = [('open_tab', {'url':'about:blank'}, ('tab','title'))] * 10 + [
+        ('screenshot', {'tab':4}, ('page-', '.png', 'sha256')),
+        ('download', {'url':'https://127.0.0.1/private','filename':'blocked.zip'}, ('Non-public network destination',)),
+    ]
+
     def reply(body, _):
         n = len(calls)
         if n > 1:
             previous = fixture['call_output'](body, f'tab-{n-1}')
-            if not previous or 'tab' not in json.dumps(previous) or 'title' not in json.dumps(previous):
+            if not previous or not all(key in json.dumps(previous) for key in steps[n-2][2]):
                 print('prior result',json.dumps(previous)[:800])
                 raise AssertionError('missing browser result for call '+str(n-1))
-        if n == 11:
+        if n == len(steps)+1:
             return dict(id='msg_ok',type='message',role='assistant',status='completed',
                         content=[dict(type='output_text',text='ten-tabs-complete',annotations=[])])
+        operation, args, _ = steps[n-1]
         entries = list(fixture['tool_entries'](body.get('tools', [])))
         item = {'call_id':f'tab-{n}'}
         for ns, tool in entries:
             name = tool.get('name','')
             if tool.get('type')=='custom' and name=='exec':
                 item.update(name=name,type='custom_tool_call',input=(
-                    'const t=ALL_TOOLS.find(x=>x.name.includes("portable_public") && x.name.endsWith("open_tab"));'
-                    'const v=await tools[t.name]({url:"about:blank"});'
-                    'if(v.isError) throw new Error(JSON.stringify(v)); text(JSON.stringify(v));'))
-            elif tool.get('type')=='function' and 'portable_public' in (str(ns)+name) and name.endswith('open_tab'):
-                item.update(name=name,type='function_call',arguments=json.dumps({'url':'about:blank'}))
+                    f'const t=ALL_TOOLS.find(x=>x.name.includes("portable_public") && x.name.endsWith("{operation}"));'
+                    f'const v=await tools[t.name]({json.dumps(args)}); text(JSON.stringify(v));'))
+            elif tool.get('type')=='function' and 'portable_public' in (str(ns)+name) and name.endswith(operation):
+                item.update(name=name,type='function_call',arguments=json.dumps(args))
             else:
                 continue
             if ns is not None:
@@ -83,12 +88,15 @@ supports_websockets=false
         cmd = [root/'cores/codex/codex.exe','-c',override,'exec','--skip-git-repo-check','--json',
                'Use portable_public to open ten blank tabs, one per call.']
         result = subprocess.run(cmd,env=env,cwd=root/'work',stdin=subprocess.DEVNULL,capture_output=True,timeout=165)
-        if result.returncode or errors or len(calls)!=11 or b'ten-tabs-complete' not in result.stdout:
+        if result.returncode or errors or len(calls)!=len(steps)+1 or b'ten-tabs-complete' not in result.stdout:
             print('request count',len(calls),'errors',errors[:2])
             print(result.stdout.decode('utf8','replace')[-1600:])
             print(result.stderr.decode('utf8','replace')[-3000:])
             raise AssertionError('Native Codex to restricted MCP roundtrip failed')
-        print('PASS native exec, 10 browser opens, stdin unavailable, synthetic Responses only')
+        if (root/'work/blocked.zip').exists() or not any(
+                p.read_bytes().startswith(b'\x89PNG') for p in (root/'work').glob('page-*.png')):
+            raise AssertionError('Unexpected work files')
+        print('PASS native exec, 10 browser opens, screenshot and private download refusal, stdin unavailable')
 
 
 if __name__ == '__main__':
