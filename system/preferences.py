@@ -30,7 +30,7 @@ SCHEMAS = {
     'antigravity': {
         'start': dict(mode=MODE, workspace=str, model=str, effort=str),
         'display': dict(screen=str, display=str),
-        'advanced': dict(shared_server=bool, remote_control=(False,)),
+        'advanced': dict(shared_server=bool, remote_control=bool),
     },
     'network': {'proxy': dict(host=str, port=range(65536), protocol=('auto','http','socks5'),
                               timeout=range(1,16))},
@@ -99,6 +99,18 @@ def load(name, root=ROOT):
             work = regular(base / folder)
             if not work.is_dir() or not work.resolve().is_relative_to(base.resolve()):
                 raise ValueError('start.workspace 需要 work 内的已有目录')
+        if name == "antigravity":
+            for section, key, choices in [
+                ("display", "screen", ("", "always", "default", "never")),
+                ("display", "display", ("", "context", "all", "quiet", "off")),
+                ("start", "effort", ("", "none", "low", "medium", "high", "xhigh", "max")),
+            ]:
+                if data[section][key] not in choices:
+                    raise ValueError(f"{section}.{key} 取值无效")
+        if name == "codex":
+            for section in ("api", "account_json"):
+                if data[section]["effort"] == "ask":
+                    raise ValueError(f"{section}.effort 只接受固定值或留空")
         return data
     except (ValueError, OSError) as exc:
         raise ValueError(f'{path.name} - {exc}') from None

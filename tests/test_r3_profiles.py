@@ -97,6 +97,8 @@ class Profiles(unittest.TestCase):
             self.assertEqual('--sandbox' in argv,idx!=2)
             self.assertEqual('--dangerously-skip-permissions' in argv,idx==2)
             self.assertNotIn('--server',argv)
+            self.assertNotIn('--remote-control',argv)
+            self.assertEqual(options['allowNonWorkspaceAccess'],idx==2)
             self.assertIn('--continue',argv)
 
     def test_start_once_no_repeated_preferences_or_proxy_inheritance(self):
@@ -113,6 +115,27 @@ class Profiles(unittest.TestCase):
                     self.assertEqual(obj.quick_start(),0)
                 self.assertIsNone(obj.launch_profile)
                 self.assertTrue(obj.confirm_start_settings())
+
+    def test_resume_via_settings_uses_same_profile(self):
+        obj = self.google
+        obj.managed_menu = True
+        obj.save(obj.prefs)
+        with patch('builtins.input',side_effect=['1','1']), patch.object(obj, 'prepare_menu_skills'), \
+             patch.object(obj, 'stop_empty_resume',return_value=False), patch.object(obj, 'authorized',return_value=0), \
+             patch.object(obj, 'native',return_value=0) as proc:
+            self.assertEqual(obj.start(['--conversation','test-id']),0)
+        args = proc.call_args.args[0]
+        self.assertEqual(args[-2:], ['--conversation','test-id'])
+        self.assertEqual(json.loads(args[1])['agentMode'], 'plan')
+        self.assertIsNone(obj.launch_profile)
+
+    def test_optional_server_and_remote_flags(self):
+        cfg = r3['load']('antigravity', self.root)
+        cfg['advanced'].update(shared_server=True, remote_control=True)
+        self.google.launch_profile = cfg, 1
+        argv = self.google.launch_arguments([],self.google.prefs)
+        self.assertIn('--remote-control',argv)
+        self.assertIn('--server',argv)
 
     def test_cancel_never_starts_yolo(self):
         with patch.object(self.google,'start') as start, patch('builtins.input',side_effect=['1','3','0']):

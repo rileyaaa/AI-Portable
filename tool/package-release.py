@@ -918,8 +918,8 @@ SETTINGS_DELTA = {
             "sha256": "d176db6d664b13915c62a1f5df755d4ae88ee4948e7e9cd0b94403ad3624c2e0"
         },
         {
-            "size": 106521,
-            "sha256": "efed0f4519b7ec746f08d5845aeead968457e777abcbdd262e71a3f705b8ada6"
+            "size": 107243,
+            "sha256": "0a90f588bb00496d1ff698edbbdf77fb0da28b60c7afdc6c09dc02808cdf5040"
         }
     ],
     "README.md": [
@@ -1005,8 +1005,8 @@ SETTINGS_DELTA = {
     "config/antigravity.toml": [
         None,
         {
-            "size": 699,
-            "sha256": "8fb099c6fdf15536399d0fe3f0eafc40e5cf7445f716bcc3833b51a881f5119a"
+            "size": 703,
+            "sha256": "4ffc714e367d8aebe85975a150f332bcd0568774e3ce0d7edf41f0f035629801"
         }
     ],
     "config/codex.toml": [
@@ -1033,8 +1033,8 @@ SETTINGS_DELTA = {
     "system/preferences.py": [
         None,
         {
-            "size": 7790,
-            "sha256": "bcab74852ba71cfe6f0db1fa696bcc0ec79aa656a187861316bd38b87dc692ee"
+            "size": 8468,
+            "sha256": "55787e665837c4b5c46f411f678a144a10bbb9ca99097c76623d6be7524ba90e"
         }
     ],
     "system/public-web.js": [

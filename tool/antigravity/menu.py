@@ -1027,6 +1027,7 @@ class Session:
     def __init__(self, root, home, work, *, recover=False):
         self.root = root
         self.launch_profile = self.launch_proxy = None
+        self.managed_menu = False
         self.home = home
         self.base = work
         self.work = work
@@ -1617,7 +1618,7 @@ class Session:
         if result.returncode:
             raise PortableError("无法同步共享技能，Google 会话未启动；处理后可在此菜单重试。[AGY-SKILLS-START]")
 
-    def quick_start(self):
+    def quick_start(self, requested=None):
         """Only interactive launches can choose the unconfined preset."""
         reader = self.root / "system/preferences.py"
         ordinary(reader)
@@ -1633,9 +1634,11 @@ class Session:
             if not self.saved:
                 say("首次使用，自动保存本机默认设置。按 G 可管理账号、模型和历史。")
                 self.save(self.prefs)
-            action = numbered("Google Antigravity", ["新会话", "继续上次", "历史与账号管理"])
-            if action == 2:
-                return self.menu()
+            if requested is None:
+                action = numbered("Google Antigravity", ["新会话", "继续上次", "历史与账号管理"])
+                if action == 2:
+                    return self.menu()
+                requested = ["--continue"] if action else []
             mode = numbered("运行模式", ["安全 · 规划及审批", "智能 · 工作区编辑与沙箱命令",
                                          "YOLO · 关闭沙箱和常规审批"],
                             default=1 if start["mode"] == "safe" else 2)
@@ -1654,7 +1657,7 @@ class Session:
             self.launch_profile = (cfg, mode)
             if mode == 1:
                 say("智能模式请求 Windows 沙箱。系统不支持时命令回退到人工审批。")
-            result = self.start(["--continue"] if action else [])
+            result = self.start(requested)
             return result if result is not None else BACK
         except BackToMenu:
             return BACK
@@ -1670,7 +1673,7 @@ class Session:
         cfg, mode = self.launch_profile
         options = display_options(prefs.screen, prefs.display)
         options.update(toolPermission=("request-review", "proceed-in-sandbox", "always-proceed")[mode],
-                       enableTerminalSandbox=mode != 2, agentViewOnStart=False,
+                       enableTerminalSandbox=mode != 2, allowNonWorkspaceAccess=mode == 2, agentViewOnStart=False,
                        sharedServer="attach" if cfg["advanced"]["shared_server"] else "off")
         # Never inherit Google's native auto mode, which permits some external writes.
         options["agentMode"] = ("plan", "accept-edits", "")[mode]
@@ -1678,11 +1681,16 @@ class Session:
         if mode == 2:
             argv.remove("--sandbox")
             argv.insert(0, "--dangerously-skip-permissions")
+        if cfg["advanced"]["remote_control"]:
+            say("本次使用配置文件显式开启的 Google 远程控制。")
+            argv.insert(0, "--remote-control")
         if cfg["advanced"]["shared_server"]:
             argv.insert(0, "--server")
         return ["--settings", json.dumps(options, separators=(",", ":")), *argv]
 
     def start(self, args):
+        if self.managed_menu and self.launch_profile is None:
+            return self.quick_start(args)
         if not self.confirm_start_settings():
             return None
         self.require_workspace()
@@ -1732,15 +1740,18 @@ class Session:
             action = ""
             if settings:
                 print("\nGoogle 设置")
-                print("  [1] 本地代理：" + (self.prefs.proxy or "关闭"))
+                print("  [1] 账号维护用本地代理：" + (self.prefs.proxy or "关闭"))
                 print("  [2] 模型与思考强度：" + (self.prefs.model or "沿用官方设置"))
                 if self.prefs.model or self.prefs.effort:
                     print("  [M] 只恢复官方默认模型与思考强度（无需登录）")
-                print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
+                if not self.managed_menu:
+                    print("  [3] 执行模式：" + (self.prefs.mode or "沿用官方设置"))
+                else:
+                    print("  [3] 启动会话并选择运行模式")
                 print("  [4] 更多：历史、账号、登录备份、终端显示、工作目录、离线检查")
                 if self.unavailable:
                     print("  [W] 原工作目录已移动或不可用，请重新选择")
-                print("  [D] 保存默认模型、思考强度和执行模式（保留当前代理）")
+                print("  [D] 保存默认设置（保留代理和工作目录）")
                 print("  [0] 返回 AI 选择菜单")
                 prompt = "请选择（回车=开始会话）> " if self.saved else "请先保存设置（D=保存默认）> "
                 if self.saved and self.explicit_start:
@@ -1768,6 +1779,8 @@ class Session:
                     if self.authorized_account(True) == 0:
                         self.save(replace(self.prefs, model=self.model_choice(), effort=""))
                 elif action == "3":
+                    if self.managed_menu:
+                        return self.quick_start([])
                     mode = self.execution_mode()
                     if self.saved and mode == self.prefs.mode:
                         say("已保留当前执行模式。")
@@ -2086,6 +2099,7 @@ def main(args):
         else:
             raise
         session = Session(root, home, work, recover=True)
+    session.managed_menu = interactive_console()
     if settings:
         return session.guided(settings=True)
     if args:
