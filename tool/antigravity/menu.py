@@ -35,6 +35,20 @@ MODES = ("", "plan", "accept-edits", "auto")
 EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")
 SCREENS = {"always": "减少闪烁（全屏缓冲）", "default": "终端原位显示（特殊页面可切屏）",
            "never": "始终原位显示（不切备用缓冲）"}
+DISPLAYS = {"": "沿用官方设置", "context": "仅上下文", "all": "上下文、额度和重置时间",
+            "quiet": "全部指标，减少工具输出和动画", "off": "不显示指标"}
+
+
+def display_options(screen, display):
+    options = {"altScreenMode": screen}
+    if display:
+        options["usageIndicators"] = (["context", "quota", "reset"] if display in ("all", "quiet")
+                                      else ["context"] if display == "context" else [])
+    if display == "quiet":
+        options.update(verbosity="low", runningLightSpeed="off", showTips=False)
+    return options
+
+
 # The pinned CLI treats prompt and option values as opaque.
 VALUE_FLAGS = set("""
     --agent --add-dir --conversation --resume -r --effort --input-format -i
@@ -86,6 +100,7 @@ class Preferences:
     workspace: str = "."
     screen: str = "always"
     proxy_last: str = ""
+    display: str = ""
 
     def validate(self):
         if not all(isinstance(value, str) for value in asdict(self).values()):
@@ -94,7 +109,7 @@ class Preferences:
             raise PortableError("模型名称无效。")
         if self.mode not in MODES or self.effort not in EFFORTS:
             raise PortableError("执行模式或思考等级无效。")
-        if self.screen not in SCREENS:
+        if self.screen not in SCREENS or self.display not in DISPLAYS:
             raise PortableError("终端显示模式无效。")
         for proxy in (self.proxy, self.proxy_last):
             if not proxy:
@@ -127,7 +142,7 @@ class Preferences:
             prefs = cls(**content).validate()
             # Each successful menu save writes the complete snapshot. Keep old
             # complete profiles; a missing/partial file is not proof of setup.
-            return prefs, (set(asdict(prefs)) - {"screen", "proxy_last"}) <= content.keys()
+            return prefs, (set(asdict(prefs)) - {"screen", "proxy_last", "display"}) <= content.keys()
         except FileNotFoundError:
             return cls(), False
         except PermissionError:
@@ -147,6 +162,8 @@ class Preferences:
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
                 fields = asdict(self)
+                if not self.display:
+                    fields.pop("display")
                 if not self.proxy_last:
                     fields.pop("proxy_last")
                 json.dump(fields, stream, ensure_ascii=False, indent=2)
@@ -273,7 +290,7 @@ def session_args(args, prefs, *, interactive_display=False):
     if interactive_display and "--settings" not in flags and not requests_headless(args):
         # Use the selected official renderer for this session only. Do not
         # edit Google's settings file or promise that one renderer fixes every host.
-        prefix.extend(("--settings", json.dumps({"altScreenMode": prefs.screen}, separators=(",", ":"))))
+        prefix.extend(("--settings", json.dumps(display_options(prefs.screen, prefs.display), separators=(",", ":"))))
     for name in ("model", "effort", "mode"):
         option = "--" + name
         if name in ("model", "effort") and flags & {"--model", "--effort"}:
@@ -705,17 +722,19 @@ def display_settings_file(path):
     return json.dumps(json.loads(value), ensure_ascii=True, separators=(",", ":"))
 
 
-def display_with_saved_screen(snapshot, saved_screen):
+def display_with_saved_screen(snapshot, saved_screen, display=""):
     if saved_screen is None:
         return snapshot
     settings = json.loads(snapshot)  # This is already a validated display-only object.
-    if "altScreenMode" in settings:
+    defaults = display_options(saved_screen, display)
+    if defaults.keys() <= settings.keys():
         return snapshot
-    settings["altScreenMode"] = saved_screen
+    for name, value in defaults.items():
+        settings.setdefault(name, value)
     return json.dumps(settings, ensure_ascii=True, separators=(",", ":"))
 
 
-def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
+def check_file_options(args, work, *, check_workspace=None, saved_screen=None, display=""):
     """Return approved argv with a fixed snapshot of any display override file."""
     normalized = list(args)
     i = 0
@@ -763,7 +782,7 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
             # Trim only in this branch; a relative filename is not rewritten.
             inline = value.strip()
             if inline_settings(inline):
-                snapshot = display_with_saved_screen(inline, saved_screen)
+                snapshot = display_with_saved_screen(inline, saved_screen, display)
                 normalized[option_index if sep else option_index + 1] = name + "=" + snapshot if sep else snapshot
                 continue
         if name == "--json-schema" and inline_schema(value):
@@ -785,7 +804,7 @@ def check_file_options(args, work, *, check_workspace=None, saved_screen=None):
         except PortableError:
             raise PortableError(f"{name} 请使用当前 work 项目内的相对路径，目录须存在且不能使用链接。") from None
         if name == "--settings":
-            snapshot = display_with_saved_screen(display_settings_file(path), saved_screen)
+            snapshot = display_with_saved_screen(display_settings_file(path), saved_screen, display)
             if sep:
                 normalized[option_index] = name + "=" + snapshot
             else:
@@ -1342,7 +1361,8 @@ class Session:
         interactive = (position is None and not flags & HELP_FLAGS
                        and not requests_headless(args) and interactive_console())
         saved_screen = self.prefs.screen if interactive and self.saved else None
-        args = check_file_options(args, self.work, check_workspace=self.require_workspace, saved_screen=saved_screen)
+        args = check_file_options(args, self.work, check_workspace=self.require_workspace,
+                                  saved_screen=saved_screen, display=self.prefs.display)
         cmd = args[position] if position is not None else ""
         if cmd == "server" or flags & {"--server", "--hub", "--hub-port"}:
             raise PortableError("便携包只在当前窗口运行，不启用 Google 后台服务或网页模式。[AGY-STANDALONE]")
@@ -1664,7 +1684,7 @@ class Session:
                         return result
                 elif action == "d":
                     self.save(Preferences(proxy=self.prefs.proxy, workspace=self.prefs.workspace,
-                                          screen=self.prefs.screen, proxy_last=self.prefs.proxy_last))
+                                          screen=self.prefs.screen, display=self.prefs.display, proxy_last=self.prefs.proxy_last))
                 elif action == "m" and (self.prefs.model or self.prefs.effort):
                     self.save(replace(self.prefs, model="", effort=""))
                 elif action == "1":
@@ -1711,6 +1731,7 @@ class Session:
             print("  [W] 工作目录：" + (f"work/{prefs.workspace}" if prefs.workspace != "." else "work"))
             print("  [I] 离线检查")
             print("  [T] 终端显示：" + SCREENS[prefs.screen])
+            print("  [U] 用量与输出：" + DISPLAYS[prefs.display])
             print("  [0] 返回 AI 选择菜单")
             print("  [Q] 退出")
             if self.unavailable:
@@ -1773,6 +1794,11 @@ class Session:
                     self.choose_workspace()
                 elif action == "i":
                     self.check()
+                elif action == "u":
+                    modes = list(DISPLAYS)
+                    choice = numbered("用量与输出（仅下次交互会话生效，指标取决于账号支持）",
+                                      list(DISPLAYS.values()), default=modes.index(prefs.display) + 1)
+                    self.save(replace(prefs, display=modes[choice]))
                 elif action == "t":
                     print("如果小窗口出现重影，可切换显示方式。仅下次启动生效，不影响账号和颜色。")
                     modes = list(SCREENS)

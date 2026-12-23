@@ -886,6 +886,84 @@ CORE_CANDIDATE_MEMBERS = RUNTIME_FILES | {
 }
 
 
+# One reviewed delta from the previous 8,726-member release. Both ends of
+# every transition are pinned. Once promoted, only the new full lock applies.
+SETTINGS_BASE = "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
+SETTINGS_DELTA = {
+    "env.ps1": [
+        {
+            "size": 28443,
+            "sha256": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a"
+        },
+        {
+            "size": 29788,
+            "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa"
+        }
+    ],
+    "run-codex.ps1": [
+        {
+            "size": 249910,
+            "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
+        },
+        {
+            "size": 252516,
+            "sha256": "ff66f5e647f970107125ccde8eaaebdad39b10ae07c5c894e4a70183873fcbaa"
+        }
+    ],
+    "tool/antigravity/menu.py": [
+        {
+            "size": 100976,
+            "sha256": "d176db6d664b13915c62a1f5df755d4ae88ee4948e7e9cd0b94403ad3624c2e0"
+        },
+        {
+            "size": 102420,
+            "sha256": "b8ed0123851d6fb0476349b99b3b21c7b30548ca297c3233857f26f9f5792731"
+        }
+    ],
+    "README.md": [
+        {
+            "size": 3605,
+            "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403"
+        },
+        {
+            "size": 5351,
+            "sha256": "9d88d1770ca550edc36ad37b8d6ebac879a14f5702b3dfdc52f46b74fe03bfca"
+        }
+    ],
+    "Version_History/YOLO mode专用包-env.ps1": [
+        {
+            "size": 28440,
+            "sha256": "d997f60eba4c66dac932d15f31b089992867d273b0b8b654f68c6b4293c7ddfb"
+        },
+        {
+            "size": 29785,
+            "sha256": "66d9709068b7fb3e796177b1a9c46f69607fab6c7bf946b5654d7de021327001"
+        }
+    ],
+    "Version_History/常用模式专用包-env.ps1": [
+        {
+            "size": 28443,
+            "sha256": "64c87774f10c9600186fb9b6400b12d00d89ae5ebb069186bd4862034c88fe7a"
+        },
+        {
+            "size": 29788,
+            "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa"
+        }
+    ]
+}
+
+
+def reviewed_settings_baseline(files, approved):
+    if approved != SETTINGS_BASE:
+        return files
+    prior = files.copy()
+    for name, (previous, expected) in SETTINGS_DELTA.items():
+        if files.get(name) != expected:
+            raise ValueError("Unreviewed portable settings change: " + name)
+        prior[name] = previous
+    return prior
+
+
 def candidate_baseline_inventory(root, files, base, current):
     """Recover the prior approved map from the candidate map and precise Git blobs.
 
@@ -905,7 +983,13 @@ def candidate_baseline_inventory(root, files, base, current):
     if CHERRY_LEGACY in touched or CLEANER in touched:
         raise ValueError("Candidate cannot change the pinned Cherry file or cleaner source.")
     if not ({AGY_MEMBER, "cores/codex/codex.exe"} & touched):
-        raise ValueError("Candidate does not change a core.")
+        if touched != {"tool/package-release.py"} or old_pin.strip() != SETTINGS_BASE.encode():
+            raise ValueError("Candidate does not change a core.")
+        before = git(root, "cat-file", "blob", base + ":tool/package-release.py")
+        after = git(root, "cat-file", "blob", current + ":tool/package-release.py")
+        expected = before.replace(b"-portable.2-rc.1" + bytes([34]), b"-portable.2-rc.2" + bytes([34]), 1)
+        if expected == before or expected != after:
+            raise ValueError("Adapter-only candidate must only advance the R2 tag")
     baseline = files.copy()
     for name in baseline:
         path = OWNER_MAP.get(name, name)
@@ -948,6 +1032,7 @@ def verify_owner(root, files, *, candidate_base=None):
     reviewed = {**files, CLEANER: identify(template), CHERRY_LEGACY: {"git_blob": "HEAD:" + CHERRY_LEGACY}}
     baseline = (reviewed if candidate_base is None else
                 candidate_baseline_inventory(root, reviewed, candidate_base, sha))
+    baseline = reviewed_settings_baseline(baseline, approved)
     if owner_inventory(baseline) != approved:
         raise ValueError("Local package inventory is not the exact reviewed revision.")
     cherry = git(root, "cat-file", "blob", sha + ":" + CHERRY_LEGACY)

@@ -123,6 +123,16 @@ try {
     Assert-Case (-not (Get-LaunchState -Arguments @() -HostInteractive $false).Menu) 'Noninteractive host opened menu.'
     $native=Get-LaunchState -Arguments @('exec','synthetic prompt')
     Assert-Case (-not $native.Menu -and ($native.Args -join '|') -ceq 'exec|synthetic prompt') 'Existing native arguments changed.'
+    foreach ($option in @('--approvals-reviewer','--approvals-reviewer=auto-review','--service-tier','--service-tier=fast')) {
+        $rejected=$false
+        try { $null=Get-LaunchState -Arguments @('exec',$option,'synthetic prompt') } catch {
+            if ($_.Exception.Message -notlike 'CLI_REJECT:*') { throw }
+            $rejected=$true
+        }
+        Assert-Case $rejected 'Preset-only option was forwarded.'
+        $literal=Get-LaunchState -Arguments @('exec','--',$option)
+        Assert-Case (($literal.Args -join '|') -ceq ('exec|--|'+$option)) 'Changed literal text.'
+    }
     foreach ($cloud in @('--cloud','--cloud=example')) {
         $rejected=$false
         try { $null=Get-LaunchState -Arguments @('exec',$cloud,'synthetic prompt') } catch {

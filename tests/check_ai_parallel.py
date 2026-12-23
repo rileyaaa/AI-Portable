@@ -224,7 +224,11 @@ def local_env(path, port, extended=False):
         settings.update(CODEX_PROVIDER_ID="portable_probe", CODEX_PROVIDER_NAME="Portable probe",
                         CODEX_REASONING_EFFORT="high", CODEX_MODEL_CONTEXT_WINDOW="131072",
                         CODEX_MODEL_MODALITIES="text", CODEX_STATUS_LINE_DIR_ITEM="current-dir",
-                        CODEX_TUI_FULLSCREEN_TRANSCRIPT="true",
+                        CODEX_TUI_FULLSCREEN_TRANSCRIPT="true", CODEX_WEB_SEARCH="disabled",
+                        CODEX_AUTO_COMPACT_LIMIT="96000", CODEX_MAX_AGENT_THREADS="3",
+                        CODEX_VERBOSITY="low", CODEX_REASONING_SUMMARY="none",
+                        CODEX_IMAGE_STORAGE="codex_home", CODEX_USE_MEMORIES="false",
+                        CODEX_TUI_ANIMATIONS="false", CODEX_TUI_COPY_ON_SELECT="never",
                         CODEX_QUERY_PARAMS_TOML="{ 'portable_probe' = 'active' }")
     with path.open("x", encoding="utf-8") as stream:
         for key, value in settings.items():
@@ -373,6 +377,18 @@ def observe_cache(root, version, preview):
 
 
 def check_settings(root, cfg, provider, extended):
+    require(cfg.get("approvals_reviewer") == "user", "Reviewer differs from common preset")
+    for section, fields in (
+        (cfg, {"web_search":"disabled", "model_auto_compact_token_limit":96000,
+               "model_verbosity":"low", "model_reasoning_summary":"none"}),
+        (cfg.get("agents", {}), {"max_concurrent_threads_per_session":3}),
+        (cfg.get("memories", {}), {"use_memories":False}),
+        (cfg.get("tools", {}).get("image_generation", {}), {"storage":"codex_home"}),
+        (cfg["tui"], {"animations":False, "copy_on_select":"never"}),
+    ):
+        for key, expected in fields.items():
+            require((key in section and section[key] == expected and type(section[key]) is type(expected))
+                    if extended else key not in section, "Missing or stale typed setting: " + key)
     require(cfg["tui"]["fullscreen_transcript"] is extended, "Fullscreen setting ignored or stale")
     status = (["current-dir"] if extended else []) + ["model-with-reasoning"]
     require(cfg["tui"]["status_line"] == status, "Status line setting ignored or stale")

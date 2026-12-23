@@ -188,12 +188,12 @@ class OwnerTest(unittest.TestCase):
 
 
     def test_r2_owner_revision_and_legacy_receipt_line_are_separate(self):
-        self.assertEqual(pkg.OWNER_TAGS, {
-            "r1": "v0.177.3-portable.1-rc.1",
-            "r2": "v0.179.0-portable.2-rc.1",
-        })
+        self.assertEqual(set(pkg.OWNER_TAGS), {"r1", "r2"})
+        self.assertEqual(pkg.OWNER_TAGS["r1"], "v0.177.3-portable.1-rc.1")
+        self.assertEqual(pkg.OWNER_TAGS["r2"].split("-")[0], "v" + pkg.AI_CODEX_VERSION)
+        self.assertRegex(pkg.OWNER_TAGS["r2"], r"^v\d+\.\d+\.\d+-portable\.2-rc\.[1-9]\d*$")
         self.assertEqual(ctl.REVISION, "r2")
-        self.assertEqual(ctl.TAG, pkg.OWNER_TAGS[ctl.REVISION])
+        self.assertEqual(ctl.TAG, "v0.179.0-portable.2-rc.1")
         self.assertEqual(ctl.ZIP, "AI-Portable-v0.179.0-portable.2-rc.1-windows-x64.zip")
         class StopAfterInputs(Exception):
             pass
@@ -215,23 +215,29 @@ class OwnerTest(unittest.TestCase):
         path = ROOT / ".github/workflows"
         raw = (path / "owner-preview.yml").read_text(encoding="utf-8")
         wf = yaml.load(raw, Loader=yaml.BaseLoader)
-        self.assertEqual(list(wf["on"]), ["workflow_dispatch"])
+        self.assertEqual(set(wf["on"]), {"workflow_dispatch", "workflow_call"})
         self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["authorized"]["default"], "false")
         self.assertEqual(wf["permissions"], {})
         self.assertEqual(set(wf["jobs"]), {"publish"})
         pub = wf["jobs"]["publish"]
-        self.assertIn("inputs.release_tag == '" + ctl.TAG + "'", pub["if"])
+        self.assertIn("inputs.authorized && inputs.release_tag != ''", pub["if"])
+        self.assertIn("github.event.inputs.profile == 'release' && inputs.source != ''", pub["if"])
+        self.assertEqual(wf["on"]["workflow_call"]["inputs"]["source"], {"type":"string","required":"true"})
         self.assertIn("github.actor_id == '" + str(ctl.OWNER_ID) + "'", pub["if"])
         self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["release_tag"]["type"], "string")
         self.assertEqual(pub["steps"][-1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
-        self.assertEqual(pub["steps"][-1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
-        checkouts = {s["with"]["path"]: s["with"] for s in pub["steps"] if "uses" in s}
-        self.assertEqual(checkouts["release-source"]["ref"], ctl.SOURCE)
-        self.assertEqual(checkouts["release-source"]["lfs"], "true")
-        self.assertEqual(checkouts["release-control"]["lfs"], "false")
-        self.assertTrue(all(s["persist-credentials"] == "false" for s in checkouts.values()))
+        self.assertEqual(pub["steps"][-1]["env"]["SUMS_DIGEST"], "${{ steps.build.outputs.digest }}")
+        checkouts = [step for step in pub["steps"] if "uses" in step]
+        self.assertEqual(len(checkouts), 1)
+        self.assertTrue(checkouts[0]["uses"].startswith("actions/checkout@"))
+        checkout = checkouts[0]["with"]
+        self.assertEqual(checkout["ref"], "${{ inputs.source || github.sha }}")
+        self.assertEqual(checkout["lfs"], "true")
+        self.assertEqual(checkout["persist-credentials"], "false")
+        self.assertEqual(checkout["fetch-depth"], "2")
+        self.assertIn("ci/ai-upgrade/release.py publish", pub["steps"][-1]["run"])
         build = next(s for s in pub["steps"] if s.get("id") == "build")
-        self.assertIn("owner-preview.py prepare", build["run"])
+        self.assertIn("ci/ai-upgrade/release.py build", build["run"])
         self.assertNotIn("GH_TOKEN", str(pub["steps"][:-1]))
         self.assertEqual(pub["permissions"], {"contents": "write", "actions": "read"})
         for job in wf["jobs"].values():

@@ -67,13 +67,21 @@ def promote(root, receipt, raw, paths, cache):
     plan = receipt["sources"]
     message = "Upgrade Codex {} and Antigravity {} after Windows validation".format(
         plan["codex"]["version"], plan["google"]["version"])
+    if paths == [up["PACKAGER"]]:
+        message = "Promote verified portable settings without changing native cores"
     # Keep the ZIP timestamp identical to the tested candidate. Use a single new parent edge.
     stamp = git(root, "show", "-s", "--format=%ct", base) + " +0000"
     sha = git(root, "-c", "user.name=github-actions[bot]",
               "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
               "commit-tree", git(root, "write-tree"), "-p", base, "-m", message,
               env={**os.environ, "GIT_COMMITTER_DATE": stamp})
-    upload(root, receipt["tracked_changes"], cache)
+    if paths == [up["PACKAGER"]]:
+        require(not any(up["changed"](plan, k) for k in ("google", "codex"))
+                and git(root, "show", base + ":" + LOCK) == "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
+                and not receipt["tracked_changes"][up["PACKAGER"]].get("lfs"),
+                "Unexpected adapter-only promotion")
+    else:
+        upload(root, receipt["tracked_changes"], cache)
     require(remote(root) == base, "main changed before promotion")
     git(root, "push", "origin", sha + ":refs/heads/main")
     require(remote(root) == sha, "Remote main differs after push")

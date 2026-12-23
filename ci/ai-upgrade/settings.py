@@ -2,12 +2,19 @@
 import json
 import mmap
 import re
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 
 FIELDS = {
-    "root": "model model_context_window model_instructions_file developer_instructions model_reasoning_effort service_tier model_catalog_json check_for_update_on_startup cli_auth_credentials_store mcp_oauth_credentials_store log_dir sqlite_home sandbox_mode approval_policy allow_login_shell project_root_markers chatgpt_base_url model_provider openai_base_url",
+    "root": "approvals_reviewer web_search model_auto_compact_token_limit model_verbosity model_reasoning_summary model model_context_window model_instructions_file developer_instructions model_reasoning_effort service_tier model_catalog_json check_for_update_on_startup cli_auth_credentials_store mcp_oauth_credentials_store log_dir sqlite_home sandbox_mode approval_policy allow_login_shell project_root_markers chatgpt_base_url model_provider openai_base_url",
     "ModelProviderInfo": "name base_url wire_api requires_openai_auth supports_websockets supports_standalone_web_search env_key http_headers env_http_headers query_params",
     "features": "in_app_voice in_app_dictation image_generation fast_mode apps plugins plugin_sharing",
-    "Tui": "fullscreen_transcript resume_cwd status_line",
+    "Tui": "fullscreen_transcript resume_cwd status_line animations copy_on_select",
+    "AgentsToml": "max_concurrent_threads_per_session",
+    "MemoriesToml": "use_memories",
+    "ImageGenerationToolConfig": "storage",
     "TuiChatKeymap": "toggle_voice toggle_voice_mute",
     "AnalyticsConfigToml": "enabled",
     "History": "persistence",
@@ -45,6 +52,13 @@ def contract(schema):
                 raise ValueError("Missing upstream setting: " + name)
             result[name] = node["properties"][key]
             include(result[name])
+    # Keep the TOML parent links in scope without locking unrelated sibling fields.
+    for group, key in (("root", "agents"), ("root", "memories"), ("root", "tui"),
+                       ("root", "tools"), ("ToolsToml", "image_generation")):
+        node = schema if group == "root" else schema["definitions"][group]
+        if key not in node["properties"]:
+            raise ValueError("Missing upstream table: " + key)
+        result["table." + group + "." + key] = node["properties"][key]
     return result
 
 
@@ -61,6 +75,76 @@ def compare(previous, current):
     if changed:
         raise ValueError("Review changed upstream settings: " + ", ".join(changed))
     return sum(len(v.split()) for v in FIELDS.values())
+
+
+def surface(schema):
+    """Name every schema property and definition, including opt-in flags.
+    Compare leaf constraints separately from documentation and child names.
+    """
+    out = {}
+    def walk(node, name):
+        if isinstance(node, dict):
+            row = {k: v for k, v in node.items() if k not in
+                   ("properties", "definitions", "title", "description", "examples")}
+            out[name] = row
+            for key, value in node.get("properties", {}).items():
+                walk(value, name + "." + key)
+        else:
+            out[name] = node
+    walk(schema, "root")
+    for key, value in schema.get("definitions", {}).items():
+        walk(value, "definitions." + key)
+    return out
+
+
+def difference(previous, current):
+    return {"added": sorted(current.keys() - previous.keys()),
+            "removed": sorted(previous.keys() - current.keys()),
+            "changed": sorted(k for k in previous.keys() & current.keys() if previous[k] != current[k])}
+
+
+def native_names(root, scratch):
+    """Only record public option names and possible env markers, never values or raw output."""
+    result = {}
+    with tempfile.TemporaryDirectory(dir=scratch) as directory:
+        tmp = Path(directory)
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "COMSPEC", "PATH", "PATHEXT",
+                                         "PROCESSOR_ARCHITECTURE", "OS") if k in os.environ}
+        for key in ("HOME", "USERPROFILE", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA",
+                    "CODEX_HOME", "GEMINI_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
+            (tmp / key).mkdir()
+            env[key] = str(tmp / key)
+        env.update(AGY_CLI_DISABLE_AUTO_UPDATE="true", AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", NO_COLOR="1")
+        for cli, path, commands in (
+            ("google", "cores/antigravity/agy.exe", ("",)),
+            ("codex", "cores/codex/codex.exe", ("", "exec", "review", "resume", "fork")),
+        ):
+            exe = root / path
+            with exe.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                result[cli + ".possible_env"] = sorted({
+                    m[0].decode() for m in re.finditer(
+                        rb"(?:AGY_|ANTIGRAVITY_|GEMINI_|CODEX_|OPENAI_)[A-Z][A-Z0-9_]{1,75}(?![A-Z0-9_])", data)
+                    if not re.search(rb"[A-Z0-9]{24}", m[0])})
+            for command in commands:
+                try:
+                    proc = subprocess.run([str(exe), *command.split(), "--help"], env=env, cwd=tmp,
+                                          stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+                except subprocess.TimeoutExpired:
+                    print("::warning::Help timed out for " + cli + " " + command)
+                    result[cli + "." + (command or "main")] = []
+                    continue
+                options = sorted(set(re.findall(r"(?m)^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b",
+                                     (proc.stdout + proc.stderr).decode("utf-8", "replace"))))
+                if proc.returncode or not options:
+                    print("::warning::Cannot enumerate help for " + cli + " " + command)
+                    options = []
+                result[cli + "." + (command or "main")] = options
+    return result
+
+
+def native_delta(previous, current):
+    return {group: difference(dict.fromkeys(previous[group]), dict.fromkeys(current[group]))
+            for group in current}
 
 
 def audit(root, plan, updates, codex):
@@ -86,4 +170,5 @@ def audit(root, plan, updates, codex):
                 raise ValueError("Google CLI dropped an environment marker: " + name)
             flags[name] = present
     print("GOOGLE_STATIC_ENV_MARKERS", flags)
-    return {"codex_schema_fields": count, "google_static_markers": flags}
+    return {"codex_schema_fields": count, "google_static_markers": flags,
+            "codex_surface": difference(surface(schema(old)), surface(schema(new)))}

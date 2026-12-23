@@ -50,6 +50,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /ci/ai-upgrade/upgrade.py
+            /ci/ai-release/inventory.sha256
             /.github/maintenance/01-upgrade-runtime.py
             /cores/codex/runtime-manifest.json
             /cores/antigravity/antigravity-core.json
@@ -99,6 +100,8 @@ jobs:
         run: |
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Extracted environment contract failed.' }
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_launcher_argument_boundaries.ps1
+          if ($LASTEXITCODE) { throw 'Protected CLI settings or argument boundaries failed.' }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_local_env_atomic.ps1
           if ($LASTEXITCODE) { throw 'Preset import regression.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case environment-contract

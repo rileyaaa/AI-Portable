@@ -979,6 +979,37 @@ class GoogleMenuTest(unittest.TestCase):
         self.assertEqual(self.session.prefs.proxy, original.proxy)
         self.assertEqual(official.read_bytes(), content)
 
+    def test_usage_menu_persists_without_auth_or_server(self):
+        self.session.save(menu.Preferences(mode="plan"))
+        self.assertNotIn("display", json.loads((self.home / "menu.json").read_bytes()))
+        with patch.object(self.session, "native", side_effect=AssertionError), patch(
+                "builtins.input", side_effect=["4", "u", "0", "u", "4", "0"]):
+            self.assertEqual(self.session.guided(settings=True), menu.BACK)
+        session = menu.Session(self.root, self.home, self.work)
+        self.assertTrue(session.saved)
+        self.assertEqual(session.prefs.display, "quiet")
+        self.assertEqual(session.prefs.mode, "plan")
+        self.assertEqual(menu.session_args(["--print", "task"], session.prefs, interactive_display=True),
+                         ["--sandbox", "--mode", "plan", "--print", "task"])
+        with self.assertRaises(menu.PortableError):
+            menu.Preferences(display="untrusted").validate()
+
+    def test_indicators_do_not_override_explicit_values_or_enter_print_mode(self):
+        for mode, expected in (("all", ["context", "quota", "reset"]), ("context", ["context"]),
+                               ("off", []), ("quiet", ["context", "quota", "reset"])):
+            prefs = menu.Preferences(display=mode)
+            args = menu.session_args([], prefs, interactive_display=True)
+            values = json.loads(args[2])
+            self.assertEqual(values["usageIndicators"], expected)
+            self.assertEqual(values["altScreenMode"], "always")
+            self.assertEqual(menu.session_args([], prefs), ["--sandbox"])
+        explicit = '{"usageIndicators":[],"verbosity":"high"}'
+        args = menu.check_file_options(["--settings", explicit], self.work, saved_screen="always", display="quiet")
+        settings = json.loads(args[1])
+        self.assertEqual(settings, dict(usageIndicators=[], verbosity="high", runningLightSpeed="off",
+                                        altScreenMode="always", showTips=False))
+        self.assertEqual(menu.display_with_saved_screen(explicit, None, "quiet"), explicit)
+
     def test_settings_accept_session_appearance_without_reading_or_writing_files(self):
         # CLI 1.5.29 accepts both an inline settings object and a file name.
         for value in ('{"colorScheme":"tokyo night"}', '{"showTips":true,"usageIndicators":["context"]}',

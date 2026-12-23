@@ -76,6 +76,57 @@ class TestPromotion(unittest.TestCase):
             with self.assertRaises(ValueError):
                 P["validate"]({**r, **delta}, plan, plan["base"])
 
+    def test_reviewed_adapter_only_upgrade(self):
+        pack = runpy.run_path(str(ROOT / up["PACKAGER"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "src"
+            root.mkdir()
+            bare = Path(tmp) / "store.git"
+            git(root, "init", "--bare", "-q", "-b", "main", str(bare))
+            git(root, "init", "-q", "-b", "main")
+            git(root, "config", "user.name", "test")
+            git(root, "config", "user.email", "test@example.invalid")
+            git(root, "remote", "add", "origin", str(bare))
+            for rel in [P["LOCK"], P["RECORD"], up["PACKAGER"]]:
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((ROOT / rel).read_bytes())
+            if not up["pending_adapter"](root):
+                # A later release already consumed this one-time transition.
+                self.assertNotEqual((root / P["LOCK"]).read_text().strip(), pack["SETTINGS_BASE"])
+                return
+            git(root, "add", ".")
+            git(root, "commit", "-qm", "base")
+            git(root, "push", "-q", "origin", "main")
+            git(root, "checkout", "--detach", "-q")
+            base = up["head"](root)
+            plan = {"base":base}
+            for kind, v in (("codex", pack["AI_CODEX_VERSION"]), ("google", pack["AGY_PIN"]["version"])):
+                plan[kind] = {"version":v, "old_version":v}
+            updates = up["make_updates"](root, Path(tmp), plan, None)
+            self.assertEqual(list(updates), [up["PACKAGER"]])
+            data = updates[up["PACKAGER"]]
+            self.assertIn(b"-portable.2-rc.2", data)
+            paths = up["stage"](root, plan, updates)
+            files = {}
+            for name in pack["SETTINGS_DELTA"]:
+                blob = (ROOT / pack["OWNER_MAP"].get(name, name)).read_bytes()
+                files[name] = {"size":len(blob), "sha256":hashlib.sha256(blob).hexdigest()}
+            baseline = pack["candidate_baseline_inventory"](root, files, base, up["head"](root))
+            old = pack["reviewed_settings_baseline"](baseline, pack["SETTINGS_BASE"])
+            self.assertEqual(old, {k:v[0] for k,v in pack["SETTINGS_DELTA"].items()})
+            for key in files:
+                with self.assertRaises(ValueError):
+                    pack["reviewed_settings_baseline"]({**files, key:{}}, pack["SETTINGS_BASE"])
+            row = {"size":len(data), "sha256":hashlib.sha256(data).hexdigest()}
+            receipt = {"sources":plan, "tracked_changes":{up["PACKAGER"]:row},
+                       "base":base, "candidate_commit":up["head"](root),
+                       "proposed_owner_inventory_sha256":"b"*64}
+            sha = P["promote"](root, receipt, json.dumps(receipt).encode(), paths, Path(tmp)/"cache")
+            git(root, "checkout", "--detach", "-q", sha)
+            self.assertFalse(up["pending_adapter"](root))
+            self.assertEqual(up["make_updates"](root, Path(tmp), plan, None), {})
+
     def test_local_lfs_and_single_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "src"

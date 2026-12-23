@@ -46,7 +46,7 @@ $paths = @{
     APK_LAB_CACHE_DIR='cache\android\apk-lab'; APK_LAB_TMP_DIR='tmp\android'; APK_LAB_JOBS_DIR='work\apk-jobs'
 }
 $expectedNames = @($paths.Keys) + @($defaults | ForEach-Object { $_.Groups[1].Value })
-Require ($assigned.Count -eq 59 -and -not (Compare-Object $assigned $expectedNames)) 'Review changed default surface'
+Require ($assigned.Count -eq 69 -and -not (Compare-Object $assigned $expectedNames)) 'Review changed default surface'
 foreach ($key in $assigned) { Put-Env $key 'inherited-host-marker' }
 . $local
 foreach ($item in $defaults) {
@@ -109,7 +109,7 @@ try {
     $content=[IO.File]::ReadAllText($local)
     $part=$content.Split([string[]]@('$supportedCodex ='),[StringSplitOptions]::None)[1].Split([string[]]@('[void]$supportedCodex.Add'),[StringSplitOptions]::None)[0]
     $controls=@([regex]::Matches($part,"'(CODEX_[A-Z0-9_]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    Require ($controls.Count -eq 43) 'Missing full whitelist, do not sample'
+    Require ($controls.Count -eq 52) 'Missing full whitelist, do not sample'
     $protectedNames = @($assigned | Where-Object { $_ -ne 'OPENAI_API_KEY' -and $_ -notin $controls })
     foreach ($key in $protectedNames) {
         Write-Fixture @(('$env:' + $key + ' = "blocked-override"'))
@@ -117,7 +117,7 @@ try {
         try { Import-CodexPortableLocalEnv $fixture } catch { $denied=$true }
         Require ($denied -and (Read-Env $key) -ne 'blocked-override') ("Unprotected setting: " + $key)
     }
-    Require ($protectedNames.Count -eq 20) 'Protected control surface changed'
+    Require ($protectedNames.Count -eq 21) 'Protected control surface changed'
     $controls += 'OPENAI_API_KEY'
     Write-Fixture @($controls | ForEach-Object { '$env:' + $_ + ' = "fixture-' + $_ + '"' })
     Import-CodexPortableLocalEnv $fixture
@@ -141,4 +141,23 @@ try {
     }
 } finally {
     Remove-Item -LiteralPath $fixture -Force -ErrorAction SilentlyContinue
+}
+
+# Validate the production scalar encoder in Windows PowerShell 5.1.
+. (Get-Fn (Join-Path $Package 'run-codex.ps1') 'Add-PortableSetting')
+$Builder = New-Object System.Text.StringBuilder
+Add-PortableSetting 'web_search' ' LIVE ' @('disabled','live')
+Add-PortableSetting 'animations' 'False' @('true','false') -Literal
+Add-PortableSetting 'max_concurrent_threads_per_session' '3' -Limit 8
+Add-PortableSetting 'storage' '' @('workspace','codex_home')
+Require ($Builder.ToString().Trim() -ceq "web_search = `"live`"`r`nanimations = false`r`nmax_concurrent_threads_per_session = 3") 'TOML scalar formatting'
+foreach ($value in '0','-1','1.2','9','999999999999','1E2') {
+    $failed=$false
+    try { Add-PortableSetting 'count' $value -Limit 8 } catch { $failed=$true }
+    Require $failed 'Invalid numeric override was accepted'
+}
+foreach ($value in 'unknown', "live`"`nother = `"x") {
+    $failed=$false
+    try { Add-PortableSetting 'web_search' $value @('disabled','live') } catch { $failed=$true }
+    Require $failed 'Invalid search override was accepted'
 }

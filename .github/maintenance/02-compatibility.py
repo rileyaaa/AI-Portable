@@ -26,6 +26,7 @@ NORMAL = {
     "CODEX_SANDBOX_MODE": "workspace-write",
     "CODEX_SANDBOX_NETWORK_ACCESS": "false",
     "CODEX_AUTH_MODE": "menu",
+    "CODEX_APPROVALS_REVIEWER": "user",
     "CODEX_FAST_MODE": "false",
     "CODEX_DISABLE_WEBSOCKET": "true",
     "CODEX_DISABLE_APPS": "true",
@@ -87,7 +88,7 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/core-upgrade.yml": "45ce00f38c12d49dca34d0c402946687ff90e93c5ea4d2b99b98fc595e0cd76f",
+        "workflows/core-upgrade.yml": "5184325e4fba5771351269eab1321cff264c5f88fbe863007c3fd9a97792712a",
         "workflows/owner-preview.yml": "ac8e8711be08031d9c4c17e97da5ba5353579e52ff95166b13147e98e0a575a8",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
         "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
@@ -411,10 +412,16 @@ def native_check(root: Path, info: dict) -> None:
                 'approval_policy = "on-request"\n'
                 'sandbox_mode = "workspace-write"\n'
                 'service_tier = "default"\n'
+                'approvals_reviewer = "user"\nweb_search = "disabled"\n'
+                'model_verbosity = "low"\nmodel_reasoning_summary = "none"\n'
+                'model_auto_compact_token_limit = 96000\n'
+                '[agents]\nmax_concurrent_threads_per_session = 3\n'
+                '[memories]\nuse_memories = false\n'
+                '[tools.image_generation]\nstorage = "codex_home"\n'
                 '[features]\n'
                 'in_app_voice = false\n'
                 'in_app_dictation = false\n'
-                '[tui]\n'
+                '[tui]\nanimations = false\ncopy_on_select = "never"\n'
                 'fullscreen_transcript = false\n'
             )
             (Path(env["CODEX_HOME"]) / "config.toml").write_text(

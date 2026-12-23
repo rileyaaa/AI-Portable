@@ -260,6 +260,19 @@ $env:CODEX_MODEL_CONTEXT_WINDOW = ""
 # 如中转站明确支持 reasoning.effort，可填 low / medium / high / xhigh 或上游接受的自定义非空值。
 $env:CODEX_REASONING_EFFORT = ""
 
+# 可选项留空沿用客户端默认，不影响原有中转接口。搜索可能联网，图片保存位置仅在启用生图时有效。
+$env:CODEX_WEB_SEARCH = ""                 # disabled / cached / indexed / live
+$env:CODEX_VERBOSITY = ""                  # low / medium / high，取决于模型支持
+$env:CODEX_REASONING_SUMMARY = ""          # auto / concise / detailed / none
+$env:CODEX_AUTO_COMPACT_LIMIT = ""         # 自动压缩阈值，正整数 token，不超过手动指定的窗口
+$env:CODEX_MAX_AGENT_THREADS = ""          # 每个会话可同时打开的子代理线程数，正整数
+$env:CODEX_USE_MEMORIES = ""               # true / false，控制记忆使用提示，不清空记录
+$env:CODEX_IMAGE_STORAGE = ""              # codex_home / workspace
+$env:CODEX_TUI_ANIMATIONS = ""             # true / false
+$env:CODEX_TUI_COPY_ON_SELECT = ""         # auto / always / never
+# 审批人只允许在本预设指定。user 为人工审批，空白交由上游决定。auto_review 仅限内置官方连接。
+$env:CODEX_APPROVALS_REVIEWER = "user"
+
 # 底部状态栏的目录项。当前 Codex TUI 会异步加入右侧状态信息；中文/CJK
 # 终端还可能把中点分隔符“·”显示为 2 列，而 TUI 布局按 1 列计算，最终覆盖左侧
 # 最后 1 个字符（例如 medium 变成 mediu）。
@@ -312,7 +325,7 @@ function Import-CodexPortableLocalEnv {
         'PATH','HOME','USERPROFILE','HOMEDRIVE','HOMEPATH','APPDATA','LOCALAPPDATA','PROGRAMDATA','ALLUSERSPROFILE',
         'SYSTEMROOT','WINDIR','SYSTEMDRIVE','COMSPEC','PATHEXT','OS','PROCESSOR_ARCHITECTURE','PROCESSOR_IDENTIFIER','NUMBER_OF_PROCESSORS','USERNAME','COMPUTERNAME',
         'TEMP','TMP','TMPDIR','CODEX_HOME','CODEX_SQLITE_HOME','CODEX_INSTALL_DIR','CODEX_PYTHON','CODEX_PORTABLE_PROFILE',
-        'CODEX_APPROVAL_POLICY','CODEX_SANDBOX_MODE','CODEX_SANDBOX_NETWORK_ACCESS','CODEX_FAST_MODE','GOTOOLCHAIN','GIT_CONFIG_NOSYSTEM',
+        'CODEX_APPROVAL_POLICY','CODEX_APPROVALS_REVIEWER','CODEX_SANDBOX_MODE','CODEX_SANDBOX_NETWORK_ACCESS','CODEX_FAST_MODE','GOTOOLCHAIN','GIT_CONFIG_NOSYSTEM',
         'MAVEN_OPTS','POWERSHELL_TELEMETRY_OPTOUT','PSModuleAnalysisCachePath','PSModulePath','PSExecutionPolicyPreference','JAVA_HOME','ADB_VENDOR_KEYS',
         'APKTOOL_FRAMEWORK_DIR','FRIDA_CACHE_DIR','MITMPROXY_HOME','APPIUM_HOME'
     )) { [void]$protectedExact.Add($name) }
@@ -342,7 +355,9 @@ function Import-CodexPortableLocalEnv {
         'CODEX_PROXY_BRIDGE_HOST','CODEX_PROXY_BRIDGE_PORT','CODEX_PROXY_BYPASS_MODEL','CODEX_PROXY_ENABLED',
         'CODEX_PROXY_FOR_SUBPROCESS','CODEX_PROXY_HOST','CODEX_PROXY_HTTP_BRIDGE','CODEX_PROXY_PORT','CODEX_PROXY_PROTOCOL',
         'CODEX_REASONING_EFFORT','CODEX_STARTUP_INTERACTIVE','CODEX_STATUS_LINE_DIR_ITEM','CODEX_WIRE_API',
-        'CODEX_TUI_FULLSCREEN_TRANSCRIPT'
+        'CODEX_WEB_SEARCH','CODEX_VERBOSITY','CODEX_REASONING_SUMMARY','CODEX_AUTO_COMPACT_LIMIT',
+        'CODEX_MAX_AGENT_THREADS','CODEX_USE_MEMORIES','CODEX_IMAGE_STORAGE',
+        'CODEX_TUI_ANIMATIONS','CODEX_TUI_COPY_ON_SELECT','CODEX_TUI_FULLSCREEN_TRANSCRIPT'
     )) { [void]$supportedCodex.Add($name) }
 
     # 双引号值按字面量读取（不做 PowerShell 插值）；单引号值仅支持数据文件常见的 '' -> '。

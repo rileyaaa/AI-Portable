@@ -189,6 +189,12 @@ def discover(root, codex_version, google_version, *, codex=None, feed=None):
             "google": {**g, "old_version": current_g["version"], "metadata": GOOGLE}}
 
 
+def pending_adapter(root):
+    # One reviewed R2 delta. A successful promotion rotates this inventory.
+    lock = root / "ci/ai-release/inventory.sha256"
+    return lock.is_file() and lock.read_text(encoding="ascii").strip() == "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
+
+
 def changed(plan, name):
     return plan[name]["version"] != plan[name]["old_version"]
 
@@ -265,6 +271,8 @@ def make_updates(root, directory, plan, codex):
                              (PACKAGE_README, "Antigravity CLI ")):
             raw = updates.get(path, (root / path).read_bytes())
             updates[path] = replace_once(raw, marker + new["old_version"], marker + new["version"], path)
+    if not updates and pending_adapter(root):
+        updates[PACKAGER] = (root / PACKAGER).read_bytes()
     if updates:
         # Reserve the R2 release tag. The tested ZIP keeps its distinct candidate filename.
         raw = updates[PACKAGER]
@@ -361,14 +369,29 @@ def candidate(root, scratch, plan, profile):
             and os.environ["GITHUB_SHA"] == plan["base"], "Base SHA changed")
     rechecked = discover(root, plan["codex"]["version"], plan["google"]["version"])
     require(rechecked == plan, "Official upstream metadata changed between discovery and Windows")
-    require((profile == "upgrade") == any(changed(plan, x) for x in ("codex", "google")),
-            "Windows lane does not match the plan")
+    new_core = any(changed(plan, x) for x in ("codex", "google"))
+    require((profile == "upgrade" and (new_core or pending_adapter(root))) or
+            (profile == "baseline" and not new_core), "Windows lane does not match the plan")
     codex = module(root / ".github/maintenance/01-upgrade-runtime.py", "locked_codex")
     updates = make_updates(root, scratch, plan, codex) if profile == "upgrade" else {}
     settings = module(root / "ci/ai-upgrade/settings.py", "settings_contract")
     upstream = settings.audit(root, plan, updates, codex)
     contracts = env_proof(root, plan, updates, codex)
+    native_before = settings.native_names(root, scratch)
     touched = stage(root, plan, updates) if updates else []
+    native_after = settings.native_names(root, scratch) if new_core else native_before
+    upstream["native_names"] = native_after
+    upstream["native_changes"] = settings.native_delta(native_before, native_after)
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
+        report.write("## 配置差异（仅名称，二进制标记不能证明变量生效）\n\n")
+        for group, delta in {"codex.schema": upstream["codex_surface"], **upstream["native_changes"]}.items():
+            for kind, keys in delta.items():
+                if keys:
+                    names = [key for key in keys if re.fullmatch(r"[-A-Za-z0-9_.]+", key)]
+                    report.write(f"- {group} {kind} ({len(keys)}): " + ", ".join(names[:40]) + "\n")
+        for group, keys in native_after.items():
+            report.write(f"- {group} ({len(keys)})" + ("" if keys else " — 未取得，需核查") + "\n")
+        report.write("\n完整名称差异见收据 upstream_settings。Google 设置文档需单独复核。\n")
     for selector in ("--pointers", "--objects"):
         git(root, "lfs", "fsck", selector, "HEAD")
     result, meta, paths, root_unzip = package_bundle(root, scratch, plan, profile)
@@ -412,7 +435,7 @@ def read_result(scratch):
 
 
 def verify_evidence(evidence):
-    sizes = {"defaults": 59, "overrides": 44, "protected": 20}
+    sizes = {"defaults": 69, "overrides": 53, "protected": 21}
     require(evidence.keys() == sizes.keys(), "Unexpected settings evidence")
     for key, size in sizes.items():
         values = evidence[key]
@@ -471,7 +494,10 @@ def main():
         plan = discover(ROOT, *versions)
         require(os.environ["GITHUB_SHA"] == plan["base"], "Wrong checkout")
         updates = any(changed(plan, x) for x in ("codex", "google"))
-        condition = "upgrade" if updates else ("baseline" if profile == "baseline-test" else "noop")
+        condition = ("baseline" if profile == "baseline-test" else
+                     "upgrade" if updates or pending_adapter(ROOT) else "noop")
+        if condition == "upgrade" and not updates:
+            print("Reviewed portable settings update; upstream versions unchanged")
         require(profile != "baseline-test" or not updates, "Run normal check for real upgrades; fixture cannot suppress one")
         brief = " / ".join(f"{name}: {plan[name]['old_version']} → {plan[name]['version']}" for name in ("codex", "google"))
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:

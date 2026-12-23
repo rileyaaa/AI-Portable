@@ -22,3 +22,23 @@
 - 查詢模型的 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 必須留在原路徑；清理後仍可使用。
 - 不更動系統層級執行原則；Windows 自身、網頁授權、原生程式與第三方工具的寫入不等於包內管理目錄。真實帳號、乾淨標準權限 Windows 電腦、跨機搬移與原生 ADB 仍待實機驗收。部分 PDF 功能依賴系統 Microsoft Visual C++ 執行階段（MSVCP140），未另外複製系統 DLL。
 - 本包只供擁有使用權者依各元件條款個人測試；非公開再散布版。官方程式、第三方依賴及其授權聲明保留原狀。CLI 及工具版本見 `cores`、`tool/cli-versions.json`；Python 授權及來源見各套件及 `tool/optional-python-manifest.json`。
+
+## 本版追加的設定
+
+Google 進入 G → 4 → U，可依序選擇沿用官方設定、只顯示上下文、全部指標、全部指標並減少工具輸出與動畫、隱藏指標。全部指標包括上下文、模型額度及重置時間，實際顯示依帳號而定。只影響互動會話，T 仍可獨立選擇全螢幕緩衝。
+
+Codex 可在根目錄 env.local.ps1 逐行寫入，例如 `$env:CODEX_TUI_ANIMATIONS = "false"`。新選項預設留空，依模型、服務商與原生客戶端決定效果。
+
+| 選項 | 可用值 |
+|---|---|
+| CODEX_WEB_SEARCH | disabled、cached、indexed、live。控制內建搜尋，不能代替網路隔離。完整權限下 cached 可能提升為 live。 |
+| CODEX_VERBOSITY | low、medium、high。部分模型忽略或拒絕。 |
+| CODEX_REASONING_SUMMARY | auto、concise、detailed、none。控制模型提供的摘要。 |
+| CODEX_AUTO_COMPACT_LIMIT | 正整數 token，不超過手動設定的上下文長度。 |
+| CODEX_MAX_AGENT_THREADS | 正整數，限制同一會話同時開啟的子代理執行緒。 |
+| CODEX_USE_MEMORIES | true、false。控制使用記憶的提示，不刪除或停用記憶寫入。 |
+| CODEX_IMAGE_STORAGE | codex_home、workspace。只決定原生生圖工具的儲存位置。 |
+| CODEX_TUI_ANIMATIONS | true、false。 |
+| CODEX_TUI_COPY_ON_SELECT | auto、always、never。 |
+
+常用預設把 CODEX_APPROVALS_REVIEWER 固定為 user，保留人工審批。該值只能在 env.ps1 預設調整，留空沿用官方行為。auto_review 僅可選用內建官方連線，須關閉便攜 HTTP 替代模式，實際可用性受帳號與管理政策限制。YOLO 仍採 never，不寫入審批人。啟動器不接受命令列覆寫審批人或服務級別。

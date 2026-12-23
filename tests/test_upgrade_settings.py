@@ -24,23 +24,63 @@ def fake_schema():
             props = {}
             schema["definitions"][group] = {"properties": props}
         props.update({name: {"type": "string"} for name in names.split()})
+    for name in ("agents", "memories", "tui", "tools"):
+        schema["properties"][name] = {"type": "object"}
+    schema["definitions"]["ToolsToml"] = {"properties":{"image_generation":{"type":"object"}}}
     schema["properties"]["approval_policy"] = {"$ref": "#/definitions/Policy"}
     schema["definitions"]["Policy"] = {"enum": ["on-request", "never"]}
     return schema
 
 
 class TestUpgradeSettings(unittest.TestCase):
+    def test_surface_includes_new_optional_settings_and_default_drift(self):
+        a = fake_schema()
+        b = deepcopy(a)
+        b["properties"]["optional"] = {"type":"boolean"}
+        b["properties"]["model"]["default"] = "new"
+        del b["properties"]["web_search"]
+        delta = settings["difference"](settings["surface"](a), settings["surface"](b))
+        self.assertEqual(delta, {"added":["root.optional"], "changed":["root.model"],
+                                 "removed":["root.web_search"]})
+        native = settings["native_delta"]({"google.main":["--one"]}, {"google.main":["--two"]})
+        self.assertEqual(native["google.main"]["removed"], ["--one"])
+        self.assertEqual(native["google.main"]["added"], ["--two"])
+
     def test_schema_and_indirect_enum(self):
         base = fake_schema()
         after = deepcopy(base)
         after["properties"]["model"]["description"] = "reworded"
-        self.assertEqual(settings["compare"](base, after), 51)
+        self.assertEqual(settings["compare"](base, after), 61)
         after["definitions"]["Policy"]["enum"].remove("never")
         with self.assertRaisesRegex(ValueError, "Policy"):
             settings["compare"](base, after)
         del after["definitions"]["ModelProviderInfo"]["properties"]["env_http_headers"]
         with self.assertRaisesRegex(ValueError, "env_http_headers"):
             settings["compare"](base, after)
+
+    def test_parent_link_and_help_inventory(self):
+        from unittest.mock import patch
+        base = fake_schema()
+        after = deepcopy(base)
+        del after["properties"]["tools"]
+        with self.assertRaisesRegex(ValueError, "Missing upstream table"):
+            settings["compare"](base, after)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for exe in ("cores/codex/codex.exe", "cores/antigravity/agy.exe"):
+                path = root / exe
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"AGY_CLI_GRAPHICS=sample-value CODEX_HOME=fake")
+            def offline(args, **kwargs):
+                self.assertNotIn("GITHUB_TOKEN", kwargs["env"])
+                self.assertEqual(args[-1], "--help")
+                return SimpleNamespace(returncode=0, stdout=b"  -c, --continue\n  --settings=<demo>", stderr=b"")
+            with patch("subprocess.run", side_effect=offline):
+                report = settings["native_names"](root, root)
+            self.assertEqual(report["google.main"], ["--continue", "--settings"])
+            self.assertEqual(report["codex.exec"], ["--continue", "--settings"])
+            self.assertEqual(report["codex.possible_env"], ["AGY_CLI_GRAPHICS", "CODEX_HOME"])
+            self.assertNotIn("sample-value", str(report))
 
     def test_lost_google_flag_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
