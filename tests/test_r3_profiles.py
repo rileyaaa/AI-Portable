@@ -62,7 +62,7 @@ class Profiles(unittest.TestCase):
                             self.assertEqual(r3['load']('network',self.root)['proxy']['port'],0)
                             continue
                         got = r3['connect'](provider,port,self.root)
-                        self.assertEqual(got['protocol'],choices[0 if provider=='codex' else -1])
+                        self.assertEqual(got['protocol'],choices[-1])
                         self.assertEqual(r3['load']('network',self.root)['proxy']['port'],port)
             finally:
                 srv.shutdown()

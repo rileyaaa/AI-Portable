@@ -105,7 +105,12 @@ function Get-R3ReaderOverride {
     $readerPath = Join-Path $Root 'system\public-web.js'
     Assert-PortableRegularInputFile 'node.exe' $nodePath
     Assert-PortableRegularInputFile 'public-web.js' $readerPath
-    if ($Proxy -and $Proxy -notmatch '^http://(\[[a-fA-F0-9:]+\]|[a-zA-Z0-9.-]+):[0-9]+$') {
+    $proxyEnv = ''
+    if ($Proxy -cmatch '^http://codex:[0-9a-f]{64}@(127[.]0[.]0[.]1|localhost|\[::1\]):[0-9]+$') {
+        # Never pass the transient bridge password on either command line.
+        $proxyEnv = 'env_vars=["HTTPS_PROXY"],'
+        $Proxy = '--session-bridge'
+    } elseif ($Proxy -and $Proxy -notmatch '^http://(\[[a-fA-F0-9:]+\]|[a-zA-Z0-9.-]+):[0-9]+$') {
         throw '网页工具需要 HTTP 代理或本机 SOCKS5 转换桥。'
     }
     $readerArgs = @($readerPath,$Workspace)
@@ -117,6 +122,6 @@ function Get-R3ReaderOverride {
     $tools = ($allowed | ForEach-Object { $_ + '={approval_mode="approve"}' }) -join ','
     # Entire per-session table, never persisted to portable-extensions.toml.
     return ('mcp_servers.portable_public={command=' + $command + ',args=[' + ($values -join ',') +
-        '],enabled_tools=[' + $names + '],default_tools_approval_mode="prompt",tools={' + $tools +
+        '],' + $proxyEnv + 'enabled_tools=[' + $names + '],default_tools_approval_mode="prompt",tools={' + $tools +
         '},supports_parallel_tool_calls=false,tool_timeout_sec=120}')
 }

@@ -42,6 +42,11 @@ foreach ($kind in 'browser','api','account_json') {
     Select-R3Model $cfg $kind
     if ([string]$env:CODEX_MODEL -cne $cfg.$kind.model -or [string]$env:CODEX_REASONING_EFFORT -cne $cfg.$kind.effort) { throw $kind }
 }
+$token = 'a' * 64
+$bridge = Get-R3ReaderOverride $workspace "http://codex:${token}@127.0.0.1:10808"
+if ($bridge.Contains($token) -or !$bridge.Contains('--session-bridge') -or !$bridge.Contains('env_vars=["HTTPS_PROXY"]')) {
+    throw 'Invalid private bridge handoff'
+}
 $override = Get-R3ReaderOverride $workspace ''
 $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'r3-test-home'
 [void][IO.Directory]::CreateDirectory($env:CODEX_HOME)

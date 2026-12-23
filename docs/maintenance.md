@@ -1,6 +1,6 @@
 # AI Portable 维护与发版
 
-仓库只维护 `main`。仅修改 `ci/ai-windows/r3.py` 的 main 推送触发只读 R3 验证。此入口不上传工件、不写入仓库、不会发版。所有者可手动启动第 6 项，选 `release` 后由它在验证、入库成功后调用第 1 项。
+仓库只维护 `main`。main 推送涉及 `ci/ai-windows/r3.py` 或 `tests/test_r3_native.py` 时触发只读 R3 验证。提交说明包含 `[profiles-only]` 时只跑快速验证。此入口不上传工件、不写入仓库、不会发版。所有者可手动启动第 6 项，选 `release` 后由它在验证、入库成功后调用第 1 项。
 
 ## 升级和发版手动启动
 

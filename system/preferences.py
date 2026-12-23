@@ -152,7 +152,7 @@ def connect(provider, port=0, root=ROOT):
     port = port or cfg['port']
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('network.toml - proxy.port 须为 1 到 65535')
-    protocols = (['http','socks5'] if provider == 'codex' else ['socks5','http'])
+    protocols = ['socks5','http']
     target = {'codex':'chatgpt.com','antigravity':'accounts.google.com'}[provider]
     for protocol in protocols if cfg['protocol'] == 'auto' else [cfg['protocol']]:
         try:

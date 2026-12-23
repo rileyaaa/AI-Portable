@@ -32,6 +32,20 @@ async function target(raw, lookup = dns.lookup) {
 
 // The application proxy receives a pinned address, not another DNS lookup.
 // SNI and certificate validation still use the original HTTPS hostname.
+function proxyOptions(proxy, address, env = process.env) {
+  const authenticated = proxy === '--session-bridge';
+  const raw = authenticated ? env.HTTPS_PROXY : proxy;
+  if (authenticated && !/^http:\/\/codex:[0-9a-f]{64}@(127[.]0[.]0[.]1|localhost|\[::1\]):[0-9]+$/.test(raw))
+    throw Error('Missing authenticated session bridge');
+  const via = new URL(raw);
+  if (via.protocol !== 'http:' || (!authenticated && (via.username || via.password)))
+    throw Error('HTTP bridge required');
+  const headers = {Host:address+':443'};
+  if (authenticated) headers['Proxy-Authorization'] = 'Basic '+Buffer.from('codex:'+via.password).toString('base64');
+  return {host:via.hostname.replace(/^\[|\]$/g,''), port:via.port || 80,
+    method:'CONNECT', path:address+':443', headers, agent:false};
+}
+
 async function get(raw, proxy, limit) {
   const {url, address} = await target(raw);
   const agent = new https.Agent({keepAlive:false});
@@ -43,10 +57,10 @@ async function get(raw, proxy, limit) {
       done(null, secure);
     };
     if (!proxy) return void connect(undefined);
-    const via = new URL(proxy);
-    if (via.protocol !== 'http:' || via.username || via.password) return done(Error('HTTP bridge required'));
-    const tunnel = http.request({host:via.hostname.replace(/^\[|\]$/g,''), port:via.port || 80,
-      method:'CONNECT', path:address+':443', headers:{Host:address+':443'}, agent:false});
+    let optionsForTunnel;
+    try { optionsForTunnel = proxyOptions(proxy, address); }
+    catch (e) { return done(e); }
+    const tunnel = http.request(optionsForTunnel);
     tunnel.setTimeout(15000, () => tunnel.destroy(Error('Proxy timeout')));
     tunnel.once('error', done);
     tunnel.once('connect', (res, socket, head) => {
@@ -205,5 +219,5 @@ async function serve(work, proxy) {
     fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
   }
 }
-module.exports = {target,download,save,validate};
+module.exports = {proxyOptions,target,download,save,validate};
 if (require.main===module) serve(process.argv[2],process.argv[3]).catch(()=>{process.exitCode=1;});

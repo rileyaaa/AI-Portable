@@ -38,11 +38,15 @@ def main(override):
             if ns is not None:
                 item['namespace']=ns
             return item
-        raise AssertionError('native model did not expose the isolated reader')
+        raise AssertionError('missing reader among '+repr([(ns,t.get('type'),t.get('name')) for ns,t in entries]))
 
     with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp, \
          fixture['serving'](fixture['provider']('', handler=reply, max_requests=13)) as port:
-        home = Path(tmp)
+        home = Path(tmp)/'home'
+        home.mkdir()
+        scratch = Path(tmp)/'temp'
+        scratch.mkdir()
+        override = override[:-1] + ',required=true}'
         (home/'config.toml').write_text(f'''model="gpt-6-sol"
 model_provider="offline_test"
 sandbox_mode="workspace-write"
@@ -50,6 +54,8 @@ approval_policy="on-request"
 check_for_update_on_startup=false
 [windows]
 sandbox="unelevated"
+[projects.{json.dumps(str(root/'work'))}]
+trust_level="untrusted"
 [sandbox_workspace_write]
 network_access=false
 [model_providers.offline_test]
@@ -61,15 +67,15 @@ supports_websockets=false
 ''',encoding='utf8')
         env = {k:os.environ[k] for k in ('SystemRoot','WINDIR','SystemDrive','ComSpec','PATHEXT','OS',
                'PROCESSOR_ARCHITECTURE','USERNAME','COMPUTERNAME') if k in os.environ}
-        env.update(OPENAI_API_KEY='offline-fixture',CODEX_HOME=tmp,HOME=tmp,USERPROFILE=tmp,
-                   TEMP=tmp,TMP=tmp,PATH=str(Path(os.environ['SystemRoot'])/'System32'))
+        env.update(OPENAI_API_KEY='offline-fixture',CODEX_HOME=str(home),HOME=tmp,USERPROFILE=tmp,
+                   TEMP=str(scratch),TMP=str(scratch),PATH=str(Path(os.environ['SystemRoot'])/'System32'))
         cmd = [root/'cores/codex/codex.exe','-c',override,'exec','--skip-git-repo-check','--json',
                'Use portable_public to open ten blank tabs, one per call.']
         result = subprocess.run(cmd,env=env,cwd=root/'work',stdin=subprocess.DEVNULL,capture_output=True,timeout=165)
         if result.returncode or errors or len(calls)!=11 or b'ten-tabs-complete' not in result.stdout:
             print('request count',len(calls),'errors',errors[:2])
             print(result.stdout.decode('utf8','replace')[-1600:])
-            print(result.stderr.decode('utf8','replace')[-1200:])
+            print(result.stderr.decode('utf8','replace')[-3000:])
             raise AssertionError('Native Codex to restricted MCP roundtrip failed')
         print('PASS native exec, 10 browser opens, stdin unavailable, synthetic Responses only')
 

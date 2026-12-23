@@ -1,5 +1,5 @@
 'use strict';
-const {target,download,save,validate} = require('../system/public-web.js');
+const {proxyOptions,target,download,save,validate} = require('../system/public-web.js');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 (async()=>{
@@ -14,6 +14,16 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   for(const address of ['0.0.0.0','127.0.0.1','172.16.0.1','192.168.1.1','169.254.169.254','10.1.2.3','224.0.0.1','::1']) {
     await assert.rejects(target('https://example.com',async()=>[{address}]));
   }
+  const token = 'a'.repeat(64);
+  const env = {HTTPS_PROXY:'http://codex:'+token+'@127.0.0.1:10808'};
+  const opts = proxyOptions('--session-bridge','1.1.1.1',env);
+  assert.equal(opts.path,'1.1.1.1:443');
+  assert.equal(opts.host,'127.0.0.1');
+  assert.equal(opts.headers['Proxy-Authorization'],'Basic '+Buffer.from('codex:'+token).toString('base64'));
+  assert.throws(()=>proxyOptions('--session-bridge','1.1.1.1',{}));
+  assert.throws(()=>proxyOptions('--session-bridge','1.1.1.1',{HTTPS_PROXY:env.HTTPS_PROXY.replace('127.0.0.1','example.org')}));
+  assert.throws(()=>proxyOptions(env.HTTPS_PROXY,'1.1.1.1'));
+  assert.deepEqual(proxyOptions('http://localhost:8080','1.1.1.1',env).headers,{Host:'1.1.1.1:443'});
   let hits=0;
   await assert.rejects(download('https://example.com',null,async raw=>{
     hits++;
