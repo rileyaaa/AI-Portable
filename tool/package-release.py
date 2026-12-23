@@ -928,8 +928,8 @@ SETTINGS_DELTA = {
             "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403"
         },
         {
-            "size": 5351,
-            "sha256": "9d88d1770ca550edc36ad37b8d6ebac879a14f5702b3dfdc52f46b74fe03bfca"
+            "size": 4278,
+            "sha256": "c1152e63787d0485667fe8c1bf63fcf5df6d5cebc84e5a2cb4f57588f9b3b403"
         }
     ],
     "Version_History/YOLO mode专用包-env.ps1": [

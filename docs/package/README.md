@@ -1,44 +1,41 @@
-# AI Portable｜Windows x64 個人測試版
+# AI Portable R3 · Windows x64
 
-## 先開始
+将 ZIP 完整解压到新的本机 NTFS 目录，使用 Windows PowerShell 5.1。包内包含 Codex 0.180.0、Antigravity CLI 1.6.3 和自动化浏览器。两种 AI 可同时运行，每种限开一个实例。避免在两个窗口同时修改同一项目。技能见 [SKILLS.md](SKILLS.md)。
 
-1. 關閉舊版，以 Windows x64、Windows PowerShell 5.1 將整份 ZIP 解壓到一個**新的本機 NTFS 資料夾**。不要在壓縮檔內執行，也不要覆蓋舊版、從網路磁碟啟動或混入舊程式檔。
-2. 執行 `启动AI.bat`，按 1 使用 Codex 0.180.0，按 2 使用 Antigravity CLI 1.6.3。再次執行同一入口可開另一個 AI；每個 AI 各限一個實例，請避免同時修改同一個檔案。
-3. 工作資料放在 `work`。Codex 狀態在 `home` 與 `sqlite`；Google 狀態在 `antigravity/home`。兩者共用 `home/skills`、工具與自動化瀏覽器。瀏覽器被占用時，等該次瀏覽器工作完成再用。10 份專案技能與適用範圍見 [SKILLS.md](SKILLS.md)。
+## R3 日常使用
 
-## 登入與移機
+从 `启动AI.bat` 按 **1** 进入 Codex，按 **2** 进入 Google。Google 第一次进入自动保存默认值。按 **G** 管理账号、备份和历史。脚本命令只使用明确传入的参数及兼容配置，不会从交互菜单继承上次选择的 YOLO。
 
-- Antigravity 首次先按 G 儲存設定，可按 D 一次儲存全部預設。之後按 2 使用已存設定；無效或未儲存會請你回到 G。登入另外檢查，缺官方登入才引導手動授權。
-- Codex 的 API 與 JSON 匯入模式沿用設定檔的模型。官方帳號及裝置碼可選擇同一設定，或從內建目錄選模型及該型號支援的思考檔位；目錄缺資訊時交由 Codex 自己決定。
+| 模式 | Codex | Google |
+| --- | --- | --- |
+| 安全 | 只读沙箱，关闭内置搜索 | 规划模式，写入及命令请求审核 |
+| 智能（默认） | 工作区可写，附带隔离的公开网页工具。常规命令仍受联网限制 | 工作区自动编辑，请求沙箱内执行命令。Windows 沙箱不可用时可能询问 |
+| YOLO | 关闭常规审批和沙箱 | 请求跳过常规权限确认，关闭终端沙箱 |
 
-- 從入口選擇官方帳號登入，將終端完整網址複製到自己選的瀏覽器，依提示完成授權。Codex 也保留 API、既有 JSON 及手動備用裝置碼；Google 僅支援官方帳號。請勿分享授權網址、授權碼或帳號檔案。
-- 兩個主程式、Chrome for Testing 158.0.8127.88 和執行工具已在包內，首次使用不需另載元件；帳號登入及線上模型仍需網路。包內瀏覽器供自動化工作使用，並非授權入口。直接操作官方原生程式，含原生介面中途再次認證，仍可能叫出系統瀏覽器；可退出後從統一入口重新登入。
-- 換電腦時先關閉兩個程式，保留舊包至確認新環境正常。要沿用工作檔，請只複製 `work` 中需要的檔案。自行新增的技能可逐項複製到 `home/skills`，同名先比對，不要整包覆蓋。請勿把個人資料夾或設定檔上傳至公開位置；跨機授權可能須重新登入。
+智能模式允许在工作区内执行命令，不能保证每一次删除都有确认。使用陌生项目时选安全模式。YOLO 只对本次菜单启动生效。系统、账号和管理员策略仍有效。
 
-## 檢查與維護
+### 三份长期配置
 
-- `检查隔离.bat` 可檢查環境；`启动AI.bat --antigravity --antigravity-check` 檢查 Google 環境，不執行技能同步。檢查只核對固定的登入檔路徑類型，不讀取登入內容；暫存與日誌僅統計頂層項目，不代表包外寫入。
-- 確認兩個 AI 已退出，再執行 `清理缓存.bat`。工作區、外掛與技能可各自選擇，預設保留。選清理時恢復發佈內容。其餘新增資料（含工作階段、暫存和日誌）會被移除，保留登入所需檔與所有 PS1。仔細核對預覽後才輸入 `RESET`；若不能還原，請改用全新解壓的同版包。
-- 查詢模型的 `Version_History/AI_API_Get_Models_Cherry_Rules.bat` 必須留在原路徑；清理後仍可使用。
-- 不更動系統層級執行原則；Windows 自身、網頁授權、原生程式與第三方工具的寫入不等於包內管理目錄。真實帳號、乾淨標準權限 Windows 電腦、跨機搬移與原生 ADB 仍待實機驗收。部分 PDF 功能依賴系統 Microsoft Visual C++ 執行階段（MSVCP140），未另外複製系統 DLL。
-- 本包只供擁有使用權者依各元件條款個人測試；非公開再散布版。官方程式、第三方依賴及其授權聲明保留原狀。CLI 及工具版本見 `cores`、`tool/cli-versions.json`；Python 授權及來源見各套件及 `tool/optional-python-manifest.json`。
+- `config/codex.toml` 分开设置官方账号、API 和 JSON。模型填 `ask` 每次选，填模型名固定，留空省略模型字段。API 或 JSON 选择 `ask` 时要填写自己的 `models` 列表。API 的 `legacy` 兼容原模型设置。推理强度留空不发送。密钥继续使用本机私有设置。
+- `config/antigravity.toml` 控制 Google。未填模型、目录或显示方式时沿用 G 菜单保存的设置。默认不连接共享服务，不开启远程控制。
+- `config/network.toml` 保存共用代理地址。本次是否启用由各自的菜单决定。首次选代理输入端口，握手成功才保存。混合端口在 Codex 先试 HTTP，避免多一层转换，Google 先试 SOCKS5。探测会向对应服务建立连接，不发送令牌。失败后可重新选择直连。
 
-## 本版追加的設定
+### 网页与下载
 
-Google 進入 G → 4 → U，可依序選擇沿用官方設定、只顯示上下文、全部指標、全部指標並減少工具輸出與動畫、隱藏指標。全部指標包括上下文、模型額度及重置時間，實際顯示依帳號而定。只影響互動會話，T 仍可獨立選擇全螢幕緩衝。
+Codex 智能模式可调用 `portable_public` 打开独立标签、读取可见文字与控制台、查看请求路径、截图或下载。只读公开 HTTPS，使用 IPv4，单个下载上限 256 MiB，文件只能新建到选定工作区。网站登录、表单、上传、执行下载程序和个人浏览器不属于该授权。需要交互或登录的网站仍可按任务使用原有 Playwright 工具。
 
-Codex 可在根目錄 env.local.ps1 逐行寫入，例如 `$env:CODEX_TUI_ANIMATIONS = "false"`。新選項預設留空，依模型、服務商與原生客戶端決定效果。
+### 升级与账号
 
-| 選項 | 可用值 |
-|---|---|
-| CODEX_WEB_SEARCH | disabled、cached、indexed、live。控制內建搜尋，不能代替網路隔離。完整權限下 cached 可能提升為 live。 |
-| CODEX_VERBOSITY | low、medium、high。部分模型忽略或拒絕。 |
-| CODEX_REASONING_SUMMARY | auto、concise、detailed、none。控制模型提供的摘要。 |
-| CODEX_AUTO_COMPACT_LIMIT | 正整數 token，不超過手動設定的上下文長度。 |
-| CODEX_MAX_AGENT_THREADS | 正整數，限制同一會話同時開啟的子代理執行緒。 |
-| CODEX_USE_MEMORIES | true、false。控制使用記憶的提示，不刪除或停用記憶寫入。 |
-| CODEX_IMAGE_STORAGE | codex_home、workspace。只決定原生生圖工具的儲存位置。 |
-| CODEX_TUI_ANIMATIONS | true、false。 |
-| CODEX_TUI_COPY_ON_SELECT | auto、always、never。 |
+在新的本地 NTFS 目录解压，退出旧程序后按需复制工作项目、用户配置与凭证。不要覆盖新包的核心和脚本。
 
-常用預設把 CODEX_APPROVALS_REVIEWER 固定為 user，保留人工審批。該值只能在 env.ps1 預設調整，留空沿用官方行為。auto_review 僅可選用內建官方連線，須關閉便攜 HTTP 替代模式，實際可用性受帳號與管理政策限制。YOLO 仍採 never，不寫入審批人。啟動器不接受命令列覆寫審批人或服務級別。
+- Codex 的两个快照在 `data/codex/auth/`。旧 `home` 下的 `auth-browser.json` 和 `auth-account-json.json` 随首次启动迁移。同名冲突会停止，不会覆盖。官方活动凭证、会话、技能和插件仍使用原生目录。
+- Google 在 G → 4 → B 备份或恢复。把 `data/antigravity/auth/auth-google-antigravity.dat` 放到新包相同位置。旧 `home` 下的单文件备份在进入备份操作时兼容迁移。Windows DPAPI 只保证同机同用户，跨机器请重新登录。
+- 原有 `home/portable-extensions.toml` 仍可读。可分别在 `extensions/mcp/codex.toml` 与 `extensions/plugins/codex.toml` 配置对应命名空间。不要重复定义同一服务。第三方扩展仍需开启相应开关并指定 `--portable-extensions`。
+- 清理前检查预览。三份配置与账号备份会保留。完整重置可删除历史会话和浏览器网站登录。
+
+## 维护
+
+- `检查隔离.bat` 检查包内环境。仅检查 Google 可运行 `启动AI.bat --antigravity --antigravity-check`。
+- 登录时将终端的完整授权网址复制到自己的浏览器，按提示完成操作。自动化浏览器独立于个人浏览器。
+- 在两个 AI 退出后运行 `清理缓存.bat`。工作区、插件和技能默认保留，核对预览后输入 `RESET` 才执行。
+- 本包供拥有相应使用权的用户个人测试。上游授权及第三方声明保留原状。部分 PDF 功能依赖系统 Microsoft Visual C++ 运行库。Windows 服务、事件日志、证书缓存和原生浏览器可能写入包外。

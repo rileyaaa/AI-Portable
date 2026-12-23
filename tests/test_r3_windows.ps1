@@ -7,7 +7,7 @@ $workspace = Join-Path $Root 'work'
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'run-codex.ps1'),[ref]$null,[ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
-foreach ($name in @('Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots')) {
+foreach ($name in @('ConvertTo-WindowsCommandLineArgument','Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots')) {
     $fn = $tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     Set-Item "Function:$name" -Value $fn.Body.GetScriptBlock()
 }
@@ -46,6 +46,18 @@ $override = Get-R3ReaderOverride $workspace ''
 $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'r3-test-home'
 [void][IO.Directory]::CreateDirectory($env:CODEX_HOME)
 $cli = Join-Path $Root 'cores/codex/codex.exe'
-$list = & $cli -c ($override.Replace('"','\"')) mcp list --json
-if ($LASTEXITCODE -or ($list -join '') -notmatch 'portable_public') { throw 'Native MCP config' }
+# Exercise the same CommandLineToArgvW escaping as the launcher, including spaces.
+$info = New-Object System.Diagnostics.ProcessStartInfo
+$info.FileName = $cli
+$info.WorkingDirectory = $workspace
+$info.UseShellExecute = $false
+$info.RedirectStandardOutput = $true
+$info.StandardOutputEncoding = [Text.Encoding]::UTF8
+$info.Arguments = (@('-c',$override,'mcp','list','--json') | ForEach-Object { ConvertTo-WindowsCommandLineArgument $_ }) -join ' '
+$process = [Diagnostics.Process]::Start($info)
+try {
+    $output = $process.StandardOutput.ReadToEndAsync()
+    if (!$process.WaitForExit(45000)) { $process.Kill(); throw 'MCP readback timeout' }
+    if ($process.ExitCode -or $output.Result -notmatch 'portable_public') { throw 'Native MCP config' }
+} finally { $process.Dispose() }
 Write-Host 'PASS Windows profile settings, actual CLI MCP config'
