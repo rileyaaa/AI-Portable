@@ -1,0 +1,78 @@
+"""Use a disposable local Responses endpoint and no stdin to exercise the production MCP override."""
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import sys
+
+
+def main(override):
+    root = Path(os.environ['AI_ROOT'])
+    fixture = runpy.run_path(str(Path(__file__).with_name('check_codex_browser_mcp.py')))
+    calls = fixture['MODEL_REQUESTS']
+    errors = fixture['MODEL_ERRORS']
+
+    def reply(body, _):
+        n = len(calls)
+        if n > 1:
+            previous = fixture['call_output'](body, f'tab-{n-1}')
+            if not previous or 'tab' not in json.dumps(previous) or 'title' not in json.dumps(previous):
+                raise AssertionError('missing browser result for call '+str(n-1))
+        if n == 11:
+            return dict(id='msg_ok',type='message',role='assistant',status='completed',
+                        content=[dict(type='output_text',text='ten-tabs-complete',annotations=[])])
+        entries = list(fixture['tool_entries'](body.get('tools', [])))
+        item = {'call_id':f'tab-{n}'}
+        for ns, tool in entries:
+            name = tool.get('name','')
+            if tool.get('type')=='custom' and name=='exec':
+                item.update(name=name,type='custom_tool_call',input=(
+                    'const t=ALL_TOOLS.find(x=>x.name.includes("portable_public") && x.name.endsWith("open_tab"));'
+                    'const v=await tools[t.name]({url:"about:blank"}); text(JSON.stringify(v));'))
+            elif tool.get('type')=='function' and 'portable_public' in (str(ns)+name) and name.endswith('open_tab'):
+                item.update(name=name,type='function_call',arguments=json.dumps({'url':'about:blank'}))
+            else:
+                continue
+            if ns is not None:
+                item['namespace']=ns
+            return item
+        raise AssertionError('native model did not expose the isolated reader')
+
+    with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp, \
+         fixture['serving'](fixture['provider']('', handler=reply, max_requests=13)) as port:
+        home = Path(tmp)
+        (home/'config.toml').write_text(f'''model="gpt-6-sol"
+model_provider="offline_test"
+sandbox_mode="workspace-write"
+approval_policy="on-request"
+check_for_update_on_startup=false
+[windows]
+sandbox="unelevated"
+[sandbox_workspace_write]
+network_access=false
+[model_providers.offline_test]
+name="fixture"
+base_url="http://127.0.0.1:{port}/v1"
+env_key="OPENAI_API_KEY"
+wire_api="responses"
+supports_websockets=false
+''',encoding='utf8')
+        env = {k:os.environ[k] for k in ('SystemRoot','WINDIR','SystemDrive','ComSpec','PATHEXT','OS',
+               'PROCESSOR_ARCHITECTURE','USERNAME','COMPUTERNAME') if k in os.environ}
+        env.update(OPENAI_API_KEY='offline-fixture',CODEX_HOME=tmp,HOME=tmp,USERPROFILE=tmp,
+                   TEMP=tmp,TMP=tmp,PATH=str(Path(os.environ['SystemRoot'])/'System32'))
+        cmd = [root/'cores/codex/codex.exe','-c',override,'exec','--skip-git-repo-check','--json',
+               'Use portable_public to open ten blank tabs, one per call.']
+        result = subprocess.run(cmd,env=env,cwd=root/'work',stdin=subprocess.DEVNULL,capture_output=True,timeout=165)
+        if result.returncode or errors or len(calls)!=11 or b'ten-tabs-complete' not in result.stdout:
+            print('request count',len(calls),'errors',errors[:2])
+            print(result.stdout.decode('utf8','replace')[-1600:])
+            print(result.stderr.decode('utf8','replace')[-1200:])
+            raise AssertionError('Native Codex to restricted MCP roundtrip failed')
+        print('PASS native exec, 10 browser opens, stdin unavailable, synthetic Responses only')
+
+
+if __name__ == '__main__':
+    main(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))

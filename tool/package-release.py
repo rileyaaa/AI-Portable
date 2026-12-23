@@ -908,8 +908,8 @@ SETTINGS_DELTA = {
             "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
         },
         {
-            "size": 246058,
-            "sha256": "dcc91841f44599a232052b690454f9258d7a4cfc60b7920394b47f6392a2c066"
+            "size": 246573,
+            "sha256": "f4107c258595b9d8a1ce62918e4ea5950e55408f139cb84c981e4ae015371c64"
         }
     ],
     "tool/antigravity/menu.py": [

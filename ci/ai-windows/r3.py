@@ -15,6 +15,11 @@ def main():
     if meta['source_commit'] != os.environ['GITHUB_SHA']:
         raise ValueError('unexpected source')
     archive = Path(meta['archive'])
+    manifest = json.loads(Path(meta['manifest']).read_bytes())
+    if (manifest['package_kind'] != 'owner-local'
+            or any(name.split('/')[0] in {'work','cache','tmp','logs','data','extensions'} for name in manifest['files'])):
+        raise RuntimeError('Unexpected R3 package state')
+    print('OWNER_INVENTORY',manifest['inventory_sha256'])
     stage = runpy.run_path('ci/ai-windows/google-account-recovery.py')['stage']
     root = stage(archive, temp / '移动 R3', meta['archive_sha256'])
     for member in ('config/codex.toml','config/antigravity.toml','config/network.toml',
