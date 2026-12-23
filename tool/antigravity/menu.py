@@ -1222,7 +1222,7 @@ class Session:
             version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
             if action == "export":
                 component.export(version, self.status)
-                say("已保存加密备份：home/auth-google-antigravity.dat。只私下保存，不要上传。")
+                say("已保存加密备份：data/antigravity/auth/auth-google-antigravity.dat。只私下保存，不要上传。")
                 return 0
             component.restore(version, self.status)
         except location["BackupError"] as exc:
@@ -1241,7 +1241,7 @@ class Session:
     def backup_menu(self):
         print("\nGoogle 登录备份（Windows 同一用户）")
         print("  [1] 备份当前 Google 登录")
-        print("  [2] 从 home/auth-google-antigravity.dat 还原到未登录的新包")
+        print("  [2] 从 data/antigravity/auth/auth-google-antigravity.dat 还原到未登录的新包")
         print("  [0] 返回")
         choice = menu_key(input("选择 > "))
         if choice in ("1", "2"):

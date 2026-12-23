@@ -43,13 +43,14 @@ PROFILE = "antigravity/home/.gemini/antigravity-cli"
 SLOT = "antigravity-oauth-token"
 INERT = b"DPAPI fixture native slot; no actual Google account"
 EXISTING = b"disposable existing credential marker"
-BOX = "home/auth-google-antigravity.dat"
+BOX = "data/antigravity/auth/auth-google-antigravity.dat"
 
 
 def fixture(parent, name, checkout):
     p = parent / name
     (p / PROFILE).mkdir(parents=True)
     (p / "home").mkdir()
+    (p / BOX).parent.mkdir(parents=True)
     (p / "tool").mkdir()
     shutil.copyfile(checkout / "tool/portable-reset.py", p / "tool/portable-reset.py")
     return p

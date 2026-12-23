@@ -7,11 +7,27 @@ $workspace = Join-Path $Root 'work'
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'run-codex.ps1'),[ref]$null,[ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
-foreach ($name in @('Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile')) {
+foreach ($name in @('Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots')) {
     $fn = $tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     Set-Item "Function:$name" -Value $fn.Body.GetScriptBlock()
 }
 . (Join-Path $Root 'system/codex.ps1')
+$old = Join-Path $workspace '旧版'
+$new = Join-Path $workspace '新版'
+[void][IO.Directory]::CreateDirectory($old)
+[void][IO.Directory]::CreateDirectory($new)
+[IO.File]::WriteAllText((Join-Path $old 'auth-browser.json'),'first')
+[IO.File]::WriteAllText((Join-Path $old 'auth-account-json.json'),'second')
+[IO.File]::WriteAllText((Join-Path $new 'auth-account-json.json'),'conflict')
+$refused = $false
+try { Move-PortableSnapshots $old $new } catch { $refused = $_.Exception.Message.Contains('新旧目录') }
+if (!$refused -or (Test-Path (Join-Path $new 'auth-browser.json'))) { throw 'Partial migration on conflict' }
+[IO.File]::Delete((Join-Path $new 'auth-account-json.json'))
+Move-PortableSnapshots $old $new
+Move-PortableSnapshots $old $new
+if ([IO.File]::ReadAllText((Join-Path $new 'auth-browser.json')) -ne 'first' -or
+    [IO.File]::ReadAllText((Join-Path $new 'auth-account-json.json')) -ne 'second') { throw 'Snapshot mismatch' }
+Remove-Item -LiteralPath $old,$new -Recurse
 $cfg = Get-R3Profile 'codex'
 foreach ($choice in 1,2,3) {
     Set-R3Policy $cfg $choice

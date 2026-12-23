@@ -673,6 +673,13 @@ foreach ($rel in $ObsoleteCacheDirs) {
 
 $Dirs = @(
     "home",
+    "data",
+    "data\codex",
+    "data\codex\auth",
+    "extensions",
+    "extensions\mcp",
+    "extensions\plugins",
+    "extensions\skills",
     "home\sessions",
     "home\skills",
     "home\plugins",
@@ -1564,8 +1571,34 @@ $UseBrowserLogin = $false
 $BrowserLoginRequired = $false
 $ExplicitBrowserLogin = $false
 $ActiveAuthPath = Join-Path $env:CODEX_HOME "auth.json"
-$AccountJsonAuthPath = Join-Path $env:CODEX_HOME "auth-account-json.json"
-$BrowserAuthPath = Join-Path $env:CODEX_HOME "auth-browser.json"
+# The native active account stays in CODEX_HOME. Saved accounts are user data.
+$SnapshotRoot = Join-Path $Root 'data\codex\auth'
+$AccountJsonAuthPath = Join-Path $SnapshotRoot "auth-account-json.json"
+$BrowserAuthPath = Join-Path $SnapshotRoot "auth-browser.json"
+function Move-PortableSnapshots {
+    param([string]$Old, [string]$New)
+    $pending = @()
+    foreach ($leaf in 'auth-browser.json','auth-account-json.json') {
+        $src = Join-Path $Old $leaf
+        $dst = Join-Path $New $leaf
+        Assert-PortablePath 'snapshot migration' $src
+        Assert-PortablePath 'snapshot destination' $dst
+        if (Test-Path -LiteralPath $src -ErrorAction Stop) {
+            Assert-PortableRegularInputFile 'legacy account' $src
+            if (Test-Path -LiteralPath $dst -ErrorAction Stop) {
+                throw "新旧目录都有 $leaf，未覆盖任何账号。请将旧文件另存后再启动。"
+            }
+            $pending += [pscustomobject]@{ From=$src; To=$dst }
+        }
+    }
+    # Same volume, no replace. Interrupted runs resume with the remaining files.
+    foreach ($entry in $pending) {
+        Assert-PortableRegularInputFile 'legacy account' $entry.From
+        Assert-PortablePath 'new snapshot' $entry.To
+        [IO.File]::Move($entry.From,$entry.To)
+    }
+}
+Move-PortableSnapshots $env:CODEX_HOME $SnapshotRoot
 $AuthModePath = Join-Path $env:CODEX_HOME "mode"
 foreach ($authStatePath in @($ActiveAuthPath, $AccountJsonAuthPath, $BrowserAuthPath, $AuthModePath)) {
     Assert-PortablePath "auth state" $authStatePath
@@ -4159,6 +4192,17 @@ if ($ProxyEnabled -and $ProxyForSubprocess -and $SandboxNetworkAccess -eq "true"
 # Legacy extensions are already durable before early startup can fail. Existing
 # sidecar bytes are not rewritten just to build this session's filtered view.
 $EffectiveExtensionToml = Get-PersistableCodexExtensionToml -Path $ExtensionStorePath -AllowedNamespaces $PortableExtensionPolicy.AllowedNamespaces
+# Keep the R2 store readable. The separate files never activate a server on their own.
+foreach ($group in $PortableExtensionPolicy.AllowedNamespaces) {
+    $folder = if ($group -eq 'mcp_servers') { 'mcp' } else { 'plugins' }
+    $source = Join-Path $Root "extensions\$folder\codex.toml"
+    Assert-PortablePath 'extension settings' $source
+    if (Test-Path -LiteralPath $source) {
+        Assert-PortableRegularInputFile 'extension settings' $source
+        $filtered = Get-PersistableCodexExtensionToml -Path $source -AllowedNamespaces @($group)
+        if ($filtered) { $EffectiveExtensionToml += "`n" + $filtered }
+    }
+}
 if (-not [string]::IsNullOrWhiteSpace($EffectiveExtensionToml)) {
     [void]$Builder.AppendLine("")
     [void]$Builder.AppendLine("# Preserved portable extension configuration")

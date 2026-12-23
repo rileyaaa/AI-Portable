@@ -2953,6 +2953,9 @@ function Write-AuthJson {
         }
         last_refresh = (Get-Date).ToUniversalTime().ToString("o")
     }
+    if (-not $SkipPackageMutex -and (Test-Path -LiteralPath (Join-Path $HomeDir 'auth-account-json.json'))) {
+        throw '请先启动一次 Codex 完成旧账号迁移，再使用独立账号导入。'
+    }
     $authPath = Join-Path $HomeDir "auth.json"
     if (-not (Test-Path -LiteralPath $transitionPath)) {
         Write-PortableNewUtf8File -Path $transitionPath -Text 'Auth transition not committed; do not recycle active credentials.'
@@ -2974,7 +2977,9 @@ function Write-AuthJson {
     if (-not $SkipPackageMutex) {
         # Standalone Select owns the whole transition; the runner commits its own
         # selection when it holds the package lock and passes the internal token.
-        Write-Utf8JsonFile -Path (Join-Path $HomeDir 'auth-account-json.json') -InputObject $auth -Depth 16
+        $snapshots = Join-Path $Root 'data\codex\auth'
+        New-Dir $snapshots
+        Write-Utf8JsonFile -Path (Join-Path $snapshots 'auth-account-json.json') -InputObject $auth -Depth 16
         $modePath = Join-Path $HomeDir 'mode'
         $modeTemp = $modePath + '.tmp-' + [Guid]::NewGuid().ToString('N')
         $modeReplaceBackup = $modePath + '.bak-' + [Guid]::NewGuid().ToString('N')

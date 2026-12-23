@@ -68,3 +68,7 @@ __pycache__/
 /cores/antigravity/agy.exe
 /cores/antigravity/agy.exe.*
 /cores/antigravity/.agy-*
+
+# R3 local account snapshots and user extensions
+/data/
+/extensions/

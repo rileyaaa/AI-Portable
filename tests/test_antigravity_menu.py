@@ -47,7 +47,7 @@ class GoogleMenuTest(unittest.TestCase):
               patch("builtins.input", side_effect=["4", "b", "1", "b", "2", "0"])):
             self.assertEqual(self.session.guided(settings=True), menu.BACK)
         self.assertEqual(backup.call_args_list, [call("export"), call("restore")])
-        self.assertIn("home/auth-google-antigravity.dat", self.output.getvalue())
+        self.assertIn("data/antigravity/auth/auth-google-antigravity.dat", self.output.getvalue())
         with patch.object(self.session, "backup_action", return_value=0) as direct:
             self.assertEqual(self.session.dispatch(["--antigravity-backup-restore"]), 0)
             direct.assert_called_once_with("restore")

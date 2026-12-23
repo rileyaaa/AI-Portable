@@ -13,7 +13,7 @@ SOURCE = HERE.parents[2]
 OLD_SUM = "91638db1c13e467a47eaca00b97585907438fe87ba37491a55e2a9b5ee5b8f3f"
 PROFILE = "antigravity/home/.gemini/antigravity-cli"
 GOOGLE_SLOT = PROFILE + "/antigravity-oauth-token"
-BOX = "home/auth-google-antigravity.dat"
+BOX = "data/antigravity/auth/auth-google-antigravity.dat"
 MARKER = "home/.agy-google-restore.pending"
 LABELS = ("工作区 work：还原为发布状态", "插件 plugins：还原为发布状态", "技能 skills：还原为发布状态")
 

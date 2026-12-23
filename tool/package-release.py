@@ -908,8 +908,8 @@ SETTINGS_DELTA = {
             "sha256": "6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2"
         },
         {
-            "size": 244031,
-            "sha256": "e4cb8bcf36043a5f55d5759401575b3e966d851878032620753f52e1b2104e82"
+            "size": 246058,
+            "sha256": "dcc91841f44599a232052b690454f9258d7a4cfc60b7920394b47f6392a2c066"
         }
     ],
     "tool/antigravity/menu.py": [
@@ -918,8 +918,8 @@ SETTINGS_DELTA = {
             "sha256": "d176db6d664b13915c62a1f5df755d4ae88ee4948e7e9cd0b94403ad3624c2e0"
         },
         {
-            "size": 106487,
-            "sha256": "b0fc25faf968a422a262d4131824ec3f4ad5cc2c955ddfbb5d632d137458fcee"
+            "size": 106521,
+            "sha256": "efed0f4519b7ec746f08d5845aeead968457e777abcbdd262e71a3f705b8ada6"
         }
     ],
     "README.md": [
@@ -952,14 +952,24 @@ SETTINGS_DELTA = {
             "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa"
         }
     ],
+    "检查隔离.ps1": [
+        {
+            "size": 41922,
+            "sha256": "9f1675ed15df2cf307475a5814733ba3771b97bfe649c98d6fb55196c820c55b"
+        },
+        {
+            "size": 42131,
+            "sha256": "ac3bae6311bd1dcc8d881f540f1350865208ca76a60803a63f3ab283a08c64bc"
+        }
+    ],
     "login-json.ps1": [
         {
             "size": 155265,
             "sha256": "ce67f37bc9a760146217a1fe9fd3bc15eb2a4b26219bd14de2fe82cd298f153d"
         },
         {
-            "size": 155337,
-            "sha256": "c0c0dacc3ab4625d77ee2111a9f415bf4b5cfa854ca961dd5739f5f4d5e11300"
+            "size": 155638,
+            "sha256": "ac1ba1bd018c9d47a133e7a81d19be63246432771eb3687a8e7669697619ced9"
         }
     ],
     "tool/automation/browser-bridge.js": [
@@ -978,8 +988,18 @@ SETTINGS_DELTA = {
             "sha256": "bb160826897c07d462e24ee038c59a8931999a1ac19f34bf77d53e62ec0d4f9e"
         },
         {
-            "size": 35553,
-            "sha256": "427befbfdb301669d3a074450a66cd35cda5946a35d1f92cedb5af7b43fa4a85"
+            "size": 35781,
+            "sha256": "d9331a8a02e704d1842cc1a5f379ae6c9a138f270f7a0414fa8d7daf27f99df1"
+        }
+    ],
+    "tool/antigravity/backup.py": [
+        {
+            "size": 14095,
+            "sha256": "5bd1d6270c8c843ab265f60c6501e8ca89863c29e59741946e8522c44b5ce82d"
+        },
+        {
+            "size": 14997,
+            "sha256": "9aba0e13bcff22e4d32db15ba17c5d027d468a78709a919e0ffcbe2ede21e967"
         }
     ],
     "config/antigravity.toml": [

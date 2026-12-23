@@ -150,6 +150,8 @@ class TestReset(unittest.TestCase):
                       ["home/mode", "home/logout-browser.block", "home/logout-account_json.block"],
                       [AGY], [AGY + "-unified", AGY + "-unified-session"],
                       ["home/auth-google-antigravity.dat"],
+                      ["data/antigravity/auth/auth-google-antigravity.dat"],
+                      ["data/codex/auth/auth-browser.json", "data/codex/auth/auth-account-json.json"],
                       ["antigravity/home/.gemini/jetski-standalone-oauth-token"]):
             with self.subTest(login=login):
                 for n in clean.AUTH:

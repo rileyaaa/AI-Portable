@@ -213,7 +213,9 @@ function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
 foreach ($relative in @(
     'home\auth.json','home\auth-account-json.json','home\auth-browser.json','home\mode',
     'home\auth-transition.block','home\logout-account_json.block','home\logout-browser.block',
-    'home\auth-google-antigravity.dat',
+    'home\auth-google-antigravity.dat','data\antigravity\auth\auth-google-antigravity.dat',
+    'data\codex\auth\auth-browser.json','data\codex\auth\auth-account-json.json',
+    'config\network.toml','config\codex.toml','config\antigravity.toml',
     'env.local.ps1','home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token-unified',

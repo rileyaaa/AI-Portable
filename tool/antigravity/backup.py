@@ -10,7 +10,8 @@ import stat
 from pathlib import Path
 from ctypes import wintypes as W
 
-BOX = "home/auth-google-antigravity.dat"
+BOX = "data/antigravity/auth/auth-google-antigravity.dat"
+LEGACY_BOX = "home/auth-google-antigravity.dat"
 PENDING = "home/.agy-google-restore.pending"
 PROFILE = "antigravity/home/.gemini"
 STEMS = ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
@@ -219,11 +220,27 @@ class AccountBackup:
         else:
             path.unlink()
 
+    @contextlib.contextmanager
+    def storage(self):
+        with self.dirs("home", PROFILE), contextlib.ExitStack() as parents:
+            for folder in ("data", "data/antigravity", "data/antigravity/auth"):
+                (self.root / folder).mkdir(exist_ok=True)
+                parents.enter_context(self.dirs(folder))
+            old, new = self.root / LEGACY_BOX, self.root / BOX
+            if self.present(old):
+                if self.present(new):
+                    raise BackupError("新旧目录都有备份，未覆盖任何文件。[AGY-BACKUP-CONFLICT]")
+                if self.status(old)[0]:
+                    raise BackupError("旧备份不是普通文件。[AGY-BACKUP-PATH]")
+                # Windows rename refuses an existing destination and preserves ACLs.
+                os.rename(old, new)
+            yield
+
     def export(self, version, provider_status):
         if provider_status() != 0:
             raise BackupError("先确认 Google 官方账号已登录。[AGY-BACKUP-STATUS]")
         box = self.root / BOX
-        with self.dirs("home", PROFILE):
+        with self.storage():
             if self.present(self.root / PENDING):
                 raise BackupError("有未完成的 Google 还原，请先重试还原。[AGY-BACKUP-PENDING]")
             if self.present(box):
@@ -245,9 +262,9 @@ class AccountBackup:
         if running_version not in VERSIONS:
             raise BackupError("此版本尚不支持还原 Google 登录备份。[AGY-BACKUP-FORMAT]")
         box, pending, profile = self.root / BOX, self.root / PENDING, self.root / PROFILE
-        with self.dirs("home", PROFILE):
+        with self.storage():
             if not self.present(box):
-                raise BackupError("请先把备份原档放到 home/auth-google-antigravity.dat。[AGY-BACKUP-MISSING]")
+                raise BackupError("请先把备份原档放到 data/antigravity/auth/auth-google-antigravity.dat。[AGY-BACKUP-MISSING]")
             blob = self.read(box, BOX_LIMIT)
             if not blob.startswith(MAGIC) or len(blob) == len(MAGIC):
                 raise BackupError("不是有效的 Google 便携备份。[AGY-BACKUP-FORMAT]")

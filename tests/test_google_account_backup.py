@@ -48,6 +48,7 @@ class AccountBackupTests(unittest.TestCase):
         root = self.temp / name
         (root / PROFILE / "antigravity-cli").mkdir(parents=True)
         (root / "home").mkdir()
+        (root / BOX).parent.mkdir(parents=True)
         (root / "tool").mkdir()
         shutil.copyfile(ROOT / "tool/portable-reset.py", root / "tool/portable-reset.py")
         return root
@@ -86,6 +87,19 @@ class AccountBackupTests(unittest.TestCase):
                     (self.dst / PROFILE / slot).unlink()
                 (self.src / BOX).unlink()
                 (self.dst / BOX).unlink()
+
+    def test_previous_box_and_conflicting_new_box(self):
+        contents = self.carry()
+        old = self.dst / B["LEGACY_BOX"]
+        old.write_bytes(contents)
+        with self.assertRaisesRegex(Error, "CONFLICT"):
+            self.receiver.restore(CURRENT, forbidden)
+        self.assertEqual(old.read_bytes(), contents)
+        self.assertEqual((self.dst / BOX).read_bytes(), contents)
+        (self.dst / BOX).unlink()
+        self.receiver.restore(CURRENT, lambda: 1)
+        self.assertFalse(old.exists())
+        self.assertEqual((self.dst / BOX).read_bytes(), contents)
 
     def test_export_never_overwrites_and_refuses_unknown_login(self):
         with self.assertRaises(Error):

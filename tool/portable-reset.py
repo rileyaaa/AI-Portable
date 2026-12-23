@@ -14,9 +14,10 @@ import sys
 SCRIPT = "清理缓存.ps1"
 LOCKS = (".codex-portable.instance.lock", ".antigravity.instance.lock",
          ".codex-browser.instance.lock")
-GROUPS = {"work": ("work",), "plugins": ("home/plugins", "home/.agents/plugins"),
-          "skills": ("home/skills",)}
-AUTH = {"home/auth.json", "home/auth-browser.json", "home/auth-account-json.json",
+GROUPS = {"work": ("work",), "plugins": ("home/plugins", "home/.agents/plugins", "extensions/plugins"),
+          "skills": ("home/skills", "extensions/skills")}
+AUTH = {"data/codex/auth/auth-browser.json","data/codex/auth/auth-account-json.json",
+        "data/antigravity/auth/auth-google-antigravity.dat","home/auth.json", "home/auth-browser.json", "home/auth-account-json.json",
         "home/mode", "home/logout-browser.block", "home/logout-account_json.block",
         "home/auth-transition.block", "home/auth-google-antigravity.dat"}
 # AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1. Official CLI file slots and the shared
@@ -359,7 +360,7 @@ def in_group(key, preserve):
 def protected(key, preserve):
     if key == "home/.agy-google-restore.pending":
         raise Stop("Google 登录还原尚未完成，请先完成还原；未清理。")
-    if key in AUTH or key.endswith(".ps1") or in_group(key, preserve):
+    if key in AUTH or key.startswith(("extensions/mcp/", "data/")) or key.endswith(".ps1") or in_group(key, preserve):
         return True
     if key.startswith("home/auth.json.invalid-transition-"):
         raise Stop("有待恢复的登录切换，请先通过启动器恢复。")
