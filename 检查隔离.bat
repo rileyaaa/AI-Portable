@@ -61,6 +61,12 @@ if not exist "%~dpn0.ps1" (
   echo [Codex] Safety stop: required script is missing: "%~dpn0.ps1"
   exit /b 3
 )
+set "_CODEX_READONLY_PROFILE_ATTR="
+for %%A in ("%~dpn0.ps1") do set "_CODEX_READONLY_PROFILE_ATTR=%%~aA"
+if not "%_CODEX_READONLY_PROFILE_ATTR:~0,1%"=="-" (
+  echo [Codex] Safety stop: isolation script is not an ordinary file.
+  exit /b 3
+)
 set "CODEX_REPARSE_TARGET=%~dpn0.ps1"
 call :RejectReparse
 if errorlevel 1 (
@@ -79,17 +85,23 @@ for %%D in ("home" "sqlite" "tmp" "home-runtime" "appdata" "localappdata" "progr
 )
 set "CODEX_HOME=%~dp0home"
 set "CODEX_SQLITE_HOME=%~dp0sqlite"
-set "HOME=%~dp0home-runtime"
-set "USERPROFILE=%~dp0home-runtime"
+rem The WinPS 5.1 console host resolves its .NET startup profile before
+rem our PS1 begins. A validated ordinary file as this read-only probe's
+rem profile anchor cannot have AppData children. Do not use a real home.
+set "_CODEX_READONLY_PROFILE=%~dpn0.ps1"
+set "HOME=%_CODEX_READONLY_PROFILE%"
+set "USERPROFILE=%_CODEX_READONLY_PROFILE%"
 set "HOMEDRIVE=%~d0"
-set "HOMEPATH=%~p0home-runtime"
-set "APPDATA=%~dp0appdata"
-set "LOCALAPPDATA=%~dp0localappdata"
-set "PROGRAMDATA=%~dp0programdata"
-set "ALLUSERSPROFILE=%~dp0programdata"
-set "TEMP=%~dp0tmp"
-set "TMP=%~dp0tmp"
-set "TMPDIR=%~dp0tmp"
+set "HOMEPATH=%~pn0.ps1"
+set "APPDATA=%_CODEX_READONLY_PROFILE%"
+set "LOCALAPPDATA=%_CODEX_READONLY_PROFILE%"
+set "PROGRAMDATA=%_CODEX_READONLY_PROFILE%"
+set "ALLUSERSPROFILE=%_CODEX_READONLY_PROFILE%"
+rem Windows may need transient script-policy probes. The existing package
+rem directory is the scratch root; don't create a runtime tmp directory.
+set "TEMP=%~dp0."
+set "TMP=%~dp0."
+set "TMPDIR=%~dp0."
 set "POWERSHELL_TELEMETRY_OPTOUT=1"
 rem WinPS 5.1: disable analysis cache for this read-only command before process start.
 set "PSModuleAnalysisCachePath=NUL"

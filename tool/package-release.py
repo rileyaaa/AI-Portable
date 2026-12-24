@@ -1060,8 +1060,8 @@ SETTINGS_DELTA = {
             "sha256": "a8e888c5234113d7b1b99ffa392fb5115c358000228d62efa56bedd92ac472e1"
         },
         {
-            "size": 10980,
-            "sha256": "f73487b84bfdda9ba6ca0a339e2f58465683d69433490a8c104ab4e6d0e2f182"
+            "size": 11681,
+            "sha256": "cfa911aafe65c61d67fc6062460761cb06839c629f1540db31f972b08820a98f"
         }
     ]
 }

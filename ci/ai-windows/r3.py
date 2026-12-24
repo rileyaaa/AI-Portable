@@ -41,14 +41,22 @@ def main():
 
     command = [str(win_cmd), "/d", "/v:off", "/c", "检查隔离.bat", "-PackageOnly"]
     names = snapshot()
-    scan = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    outside = temp / "r3-isolation-host-fixture"
+    outside.mkdir()
+    launch_env = dict(os.environ)
+    launch_env.update({k: str(outside) for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+                                               "PROGRAMDATA", "ALLUSERSPROFILE", "TEMP", "TMP", "TMPDIR")})
+    scan = subprocess.run(command, cwd=root, env=launch_env, stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=120)
+    untouched_fixture = not any(outside.iterdir())
     expected = (b"PACKAGE_PROFILES=VALID_STATIC", b"PACKAGE_PATH_SNAPSHOT=READ_ONLY_FIXED_PATHS_ONLY",
                 b"HOST_RESIDUE_SCOPE=NOT_SCANNED", b"PACKAGE_CHECK=OK")
     scan_output = scan.stdout + scan.stderr
     after = snapshot()
-    failed = bool(scan.returncode or any(x not in scan_output for x in expected) or names != after)
+    failed = bool(scan.returncode or any(x not in scan_output for x in expected) or names != after or not untouched_fixture)
     print(f"R3_PACKAGED_ISOLATION_READONLY_FIRST_RUN={'FAIL' if failed else 'PASS'} "
-          f"exit={scan.returncode} added={sorted(after - names)[:12]} removed={sorted(names - after)[:12]}", flush=True)
+          f"exit={scan.returncode} host_fixture_unchanged={untouched_fixture} "
+          f"added={sorted(after - names)[:12]} removed={sorted(names - after)[:12]}", flush=True)
     if failed:
         print("PRISTINE_MISSING_MARKERS", [x.decode() for x in expected if x not in scan_output], flush=True)
         for line in scan_output.decode("utf-8", errors="replace").splitlines():

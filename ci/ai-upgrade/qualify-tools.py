@@ -270,7 +270,8 @@ def native(root, source):
     scratch = root / "tmp" / "tool-candidate"
     scratch.mkdir(parents=True, exist_ok=True)
     env = fixtures["fixture_environment"](scratch)
-    win = Path(env["SystemRoot"]) / "System32"
+    # os.environ honors Windows key casing; the fixture is a plain dict.
+    win = Path(os.environ["SystemRoot"]) / "System32"
     env.update(AI_ROOT=str(root), PATH=str(win), PSModuleAnalysisCachePath="NUL")
 
     def run(args, expected=None, timeout=100, cwd=root):
