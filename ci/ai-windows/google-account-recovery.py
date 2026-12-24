@@ -88,6 +88,8 @@ def witness(root, *, candidate, r3_layout=False):
             "extensions/skills/review-fixture/SKILL.md": b"---\nname: review-fixture\ndescription: Synthetic local test only\n---\n",
             "extensions/plugins/fixture-owned.txt": b"inert user plugin",
             "extensions/mcp/fixture-owned.toml": b"# inert user MCP configuration\n",
+            "home/portable-extensions.toml": b"# preserved legacy extension settings",
+            "antigravity/home/.gemini/config/mcp_config.json": b'{"mcpServers":{}}',
             "work/demo_codex/child/reset.txt": b"selected work",
             "work/demo_google/reset.txt": b"selected work",
         })

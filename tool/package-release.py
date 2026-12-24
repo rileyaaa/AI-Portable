@@ -1127,16 +1127,26 @@ SETTINGS_DELTA.update({
     ]
 })
 
-# Preserve long-term Google preferences without packaging a user profile.
+# Reviewed user-facing documentation and persistent settings protection.
 SETTINGS_DELTA.update({
+    "SKILLS.md": [
+        {
+            "sha256": "21afd4f3ed8fa4d6b4b48f15a44ce67b916dedb2b46d33fb1f613c63f6ddf5f0",
+            "size": 3665
+        },
+        {
+            "sha256": "15efc73c160b7600e0aa44188a031143d16905822e8e2d229604ed282505b796",
+            "size": 3680
+        }
+    ],
     "README.md": [
         {
             "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403",
             "size": 3605
         },
         {
-            "sha256": "d1d799861c29f3a5ce3aa4eff41182abcc334b6551631606c81ac2c44bec439b",
-            "size": 5183
+            "sha256": "18c739beb23b159d869f10d010b1995948b25598f561b7260f236ae56598d0cd",
+            "size": 5334
         }
     ],
     "tool/portable-reset.py": [
@@ -1145,8 +1155,8 @@ SETTINGS_DELTA.update({
             "size": 35386
         },
         {
-            "sha256": "10af8181d7fa5ee051066c5777b378206a852133fd92084752061568e65f0bbf",
-            "size": 40289
+            "sha256": "518c65d204ecb3fd821b829bd59610b9c33394d19263e23a5a586e5dba30f94e",
+            "size": 40464
         }
     ]
 })

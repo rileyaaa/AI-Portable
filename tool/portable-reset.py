@@ -24,8 +24,9 @@ AUTH = {"data/codex/auth/auth-browser.json","data/codex/auth/auth-account-json.j
 # AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1. Official CLI file slots and the shared
 # Code Assist slot are extensionless. No keyring, cookie or JSON inspection.
 GOOGLE_MENU = "antigravity/home/menu.json"
-PERSISTENT_SETTINGS = {GOOGLE_MENU}
 GEMINI = "antigravity/home/.gemini/"
+# The legacy file may mix MCP and plugin settings. Never parse or split user data on reset.
+PERSISTENT_SETTINGS = {GOOGLE_MENU, "home/portable-extensions.toml", GEMINI + "config/mcp_config.json"}
 AUTH.update(GEMINI + stem + suffix
             for stem in ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
             for suffix in ("", "-unified", "-unified-session"))
@@ -623,7 +624,7 @@ def plan(root, files, preserve, startup):
             if key in AUTH:
                 raise Stop("登录文件被目录占用。")
             if key in PERSISTENT_SETTINGS:
-                raise Stop("Google 保存的菜单设置被目录占用；未清理。")
+                raise Stop("长期设置文件被目录占用，未清理。")
             if in_group(key, preserve):
                 required_dirs.add(key)
                 keep_parents(name)
@@ -823,7 +824,7 @@ def run(root, expected, options, startup=""):
         approved = plan(root, files, preserve, startup)
         phase("PREVIEW")
         print("CLEANUP_PREVIEW", flush=True)
-        print("保留所有 .ps1、现存 AI 登录凭证、有效格式的账号导入原件与 Google 长期菜单设置。")
+        print("保留所有 .ps1、现存 AI 登录凭证、有效格式的账号导入原件、Google 长期菜单设置及两家用户 MCP 配置。")
         for group in GROUPS:
             print(group, "还原" if group in selected else "保留")
         _, restore, remove, dirs = approved

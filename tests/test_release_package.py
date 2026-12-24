@@ -219,6 +219,12 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, "User Google menu settings"):
                 release.require_ai_members(release.AI_REQUIRED | {rel})
 
+    def test_package_rejects_personal_mcp_settings_even_if_tracked(self):
+        for rel in ("home/portable-extensions.toml", "antigravity/home/.gemini/config/mcp_config.json"):
+            for path in (rel, rel.upper()):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Private (home|runtime) state cannot be released"):
+                    release.require_ai_members(release.AI_REQUIRED | {path})
+
     def test_packager_rejects_unpinned_cpp_runtime_not_wheel_private_names(self):
         for path in ("tool/python/msvcp140.dll", "tool/python/Lib/site-packages/pymupdf/MSVCP140.DLL"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unpinned MSVCP140"):

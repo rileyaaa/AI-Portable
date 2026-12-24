@@ -50,13 +50,21 @@ class TestUpgradeSettings(unittest.TestCase):
         base = fake_schema()
         after = deepcopy(base)
         after["properties"]["model"]["description"] = "reworded"
-        self.assertEqual(settings["compare"](base, after), 69)
+        self.assertEqual(settings["compare"](base, after), 70)
         after["definitions"]["Policy"]["enum"].remove("never")
         with self.assertRaisesRegex(ValueError, "Policy"):
             settings["compare"](base, after)
         del after["definitions"]["ModelProviderInfo"]["properties"]["env_http_headers"]
         with self.assertRaisesRegex(ValueError, "env_http_headers"):
             settings["compare"](base, after)
+
+    def test_reader_proxy_env_forwarding_is_in_upgrade_contract(self):
+        before = fake_schema()
+        after = deepcopy(before)
+        fields = after["definitions"]["RawMcpServerConfig"]["properties"]
+        fields.pop("env_vars", None)
+        with self.assertRaisesRegex(ValueError, r"RawMcpServerConfig\.env_vars"):
+            settings["compare"](before, after)
 
     def test_parent_link_and_help_inventory(self):
         from unittest.mock import patch

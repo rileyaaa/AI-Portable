@@ -32,7 +32,7 @@ Codex 智能模式可调用 `portable_public` 打开或关闭本次任务的独�
 - Google 在 G → 4 → B 备份或恢复。把 `data/antigravity/auth/auth-google-antigravity.dat` 放到新包相同位置。旧 `home` 下的单文件备份在进入备份操作时兼容迁移。Windows DPAPI 只保证同机同用户，跨机器请重新登录。
 - 个人共享技能放在 `extensions/skills/英文小写名称/SKILL.md`，目录名可含数字和单连字符。两个客户端按需生成指引，Codex 加 `portable-` 前缀，Google 加 `antigravity-` 前缀。脚本和资源只保留一份。Google 遇到同名旧技能会沿用旧版。
 - 原有 `home/portable-extensions.toml` 仍可读。可分别在 `extensions/mcp/codex.toml` 与 `extensions/plugins/codex.toml` 配置对应命名空间。不要重复定义同一服务。第三方扩展仍需开启相应开关并指定 `--portable-extensions`。
-- 清理前检查预览。三份配置、Google 的长期 G 菜单设置（模型、思考强度、显示和工作目录等）与账号备份会保留。完整重置可删除历史会话和浏览器网站登录。
+- 清理前检查预览。三份配置、Google 的长期 G 菜单设置（模型、思考强度、显示和工作目录等）与账号备份会保留。还原插件时也会完整保留旧版混合配置 `home/portable-extensions.toml` 和 Google 的 `antigravity/home/.gemini/config/mcp_config.json`。完整重置可删除历史会话和浏览器网站登录。
 
 ## 维护
 

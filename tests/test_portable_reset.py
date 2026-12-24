@@ -235,6 +235,24 @@ class TestReset(unittest.TestCase):
         self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], {"--menu","--keep-work","--keep-plugins","--keep-skills"}))
         self.assertEqual((self.root/menu).read_bytes(), raw)
 
+    def test_mcp_settings_survive_cancel_keep_and_repeated_reset(self):
+        saved = {
+            "home/portable-extensions.toml": b"# mixed plugin and MCP settings",
+            "antigravity/home/.gemini/config/mcp_config.json": b'{"mcpServers":{}}',
+            "extensions/mcp/codex.toml": b"# current user config",
+        }
+        for name, value in saved.items():
+            self.put(name, value)
+        self.put("antigravity/home/.gemini/config/disposable.tmp")
+        before = self.snapshot()
+        self.invoke(["n", "n", "n", ""], {"--menu"})
+        self.assertEqual(before, self.snapshot())
+        for answer in ("n", "y", "y"):
+            self.invoke([answer, answer, answer, "RESET"], {"--menu"})
+            for name, value in saved.items():
+                self.assertEqual((self.root / name).read_bytes(), value)
+            self.assertFalse((self.root / "antigravity/home/.gemini/config/disposable.tmp").exists())
+
     def test_google_preference_links_or_directory_never_bypassed(self):
         menu = self.root / "antigravity/home/menu.json"
         menu.parent.mkdir(parents=True,exist_ok=True)
