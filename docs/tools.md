@@ -1,0 +1,22 @@
+# R3 组件清单与升级证据
+
+基线：源码 **7f3e749**、已发布 ZIP **v0.180.0-portable.2-rc.1**。在 2026-12-24 重新从发布页读回 640,098,687 字节的 ZIP，核对资产 SHA-256 **0160005f713b06269b6bed490ef4bbc9e568cda8560ce1b36ad5216d2b70a8f9**，并逐一读取 **8,726** 个文件、重算清单中的大小和 SHA-256。源码共有 **9,446** 个跟踪文件，**313** 个 LFS 载荷均与旧发布包同名文件的大小、SHA-256 一致。源码与旧包的配置和内部脚本并非相同版本。
+
+- 清单程序：[asset-audit.py](../ci/ai-release/asset-audit.py)。它读 Git 提交和已取得的发布资产，不扫描本地用户目录，也不运行包内程序。用系统 Python 3.11+ 运行：python -I -B -X utf8 ci/ai-release/asset-audit.py --members。比较已有发布时传 --manifest，读回 ZIP 时同时加 --archive 与发布页的 --archive-sha256。
+- 原生与模拟证据分开：[Windows 开发基线 #51406141304](https://github.com/rileyaaa/AI-Portable/actions/runs/51406141304)通过本地开发 ZIP、中文目录、原生 BAT、Loopback、双开、部分环境实效及清理。它不是下面尚未装入的新版工具验收，也不是用户真账号测试。
+- 后续按原版工具域分别更新和回退。不要直接改受审核的发行清单，或用更新候选替换已发布资产。
+
+| 组件/包内位置 | 基线 | 已查官方稳定版及处理 |
+|---|---|---|
+| Codex 与 Host、搜索、沙箱辅助 / cores/codex | 0.180.0，Windows x64 | [官方 Release](https://github.com/openai/codex/releases/latest)仍 0.180.0。用 runtime-manifest 逐项核对，不混合旧 Host。 |
+| Antigravity / cores/antigravity | 1.6.3，Windows x64 | [Google Windows 稳定通道](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json)仍 1.6.3。验证源 SHA-512；不要以别站下载代替。 |
+| 浏览器、Playwright Core、内部浏览器 MCP / b01、tool/automation | 158.0.8127.88、1.65.1 | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) 159.0.8154.112；[Playwright Core](https://www.npmjs.com/package/playwright-core) 1.66.1。有候选；须在同一 Windows 上验实际 Chrome、MCP、CDP 和关机回收。微软独立 MCP 不在基线，不另加一份浏览器。 |
+| Node、npm、Corepack / tool/node | Node 26.14.0 及随包工具 | [Node](https://nodejs.org/dist/index.json) 26 LTS 26.15.1。拒绝 27 alpha；按官方包内 npm 配套验证，不能删掉仍被调用的 Corepack。 |
+| CPython 与 Python 直接／间接库 / tool/python | 3.14.10；49 个顶层已装分发另有其自带组件 | [Python Windows](https://www.python.org/downloads/windows/) 同 ABI 稳定修补 3.14.11；3.15 系列另验所有原生 wheel，不直接替。按 [PyPI](https://pypi.org/) 查齐 49 个已安装分发，28 个有较新稳定的 3.14 x64 wheel。存在 wheel 不代表 OCR、文档或间接依赖相容。 |
+| PyMuPDF、PyMuPDF4LLM、OCR | 1.26.6／0.2.9；包内 Tesseract | 上述两个库均有 2.3 候选；须独立查许可证、PDF API 与 OCR。保留原冻版直至同一测试通过。 |
+| Android / tool/android、portable-adb | Platform Tools 37.0.1 | 以 [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) 官方仓清单裁决；普通包没有完整 SDK/JDK。物理配对另验。 |
+| 7-Zip、rg、fd、jq / tool/bin | 26.06 / 16.0.0 / 10.5.2 / 1.8.2 | [7-Zip](https://github.com/ip7z/7zip/releases/latest)、[rg](https://github.com/BurntSushi/ripgrep/releases/latest)、[fd](https://github.com/sharkdp/fd/releases/latest)、[jq](https://github.com/jqlang/jq/releases/latest) 此轮没有需更换的版本。现有锁档也记录各自官方工件摘要。 |
+| Git、uv 与额外工具 | 清包内仅有包内指引／目录初始化，不把主机安装说成已捆绑 | [Git for Windows](https://github.com/git-for-windows/git/releases/latest) 2.56.1.windows.2、[uv](https://github.com/astral-sh/uv/releases/latest) 0.14.0；不扩大默认包、不自动安装。 |
+| 技能、插件和 MCP | 10 个随包技能，另有 3 个指南/脚本；源码额外插件与技能不自动装入 | [模板](package/)及 [技能来源](package/sources.md)；保留有用途的文档、版本与许可。只用同版本原生调用验通过的能力。 |
+
+实际字节以 [共享工具锁](../tool/cli-versions.json)、[浏览器锁](../tool/automation/browser-manifest.json)、[Python 依赖锁](../tool/python-packages.lock.txt) 和各组件原版锁为准。第三方版权与声明在 [tool/licenses](../tool/licenses) 及原版内置 LICENSE/NOTICE，必要的上游声明不随文档精简删除。本文不替代许可证，也不自动批准再分发或改变仓库可见性。

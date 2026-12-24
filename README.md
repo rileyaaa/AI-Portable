@@ -5,5 +5,6 @@
 从 [私有版本列表](https://github.com/rileyaaa/AI-Portable/releases) 下载有权使用的 Windows ZIP，选择标准文件名，不用 `.previous-91638db1` 备份或 GitHub 自动生成的源码 ZIP。完整解压到新目录，运行 `启动AI.bat`：按 **1** 进 Codex，按 **2** 进 Antigravity；R3 开发版首次进入 Google 自动保存默认值，按 **G** 管理账号和历史。已发布的 R2 仍需先按 **G** 保存偏好。
 
 - [使用指南](docs/usage.md)：登录、模型与思考强度、代理、迁移、清理和故障排查。
+- [组件清单](docs/tools.md)：上游、固定版本、发布包字节和验证边界。
 - [维护与发版](docs/maintenance.md)：只读验证、手动发版、更新工具、打包边界及验收入口。
 - [开发记录](docs/development.md) · [版本记录](docs/releases/README.md)
