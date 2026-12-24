@@ -18,14 +18,39 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 LEDGER = ROOT / "ci/ai-release/parameter-contract.json"
+# Use the package's actual npm declarations, not the user's .npmrc or
+# installed host npm. Hash descriptions/types/default declarations, since
+# some default paths are calculated from the temporary profile at startup.
+NPM_DECLARATIONS = r"""
+const {definitions}=require(process.argv[1]);
+const crypto=require('node:crypto');
+const norm=x=>typeof x==='string'?x.trim().replace(/\s+/g,' '):x;
+const shape=x=>Array.isArray(x)?x.map(shape):typeof x==='function'?('constructor:'+x.name):
+  x!==null&&typeof x==='object'?('module:'+Object.keys(x).sort().join(',')):x;
+const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x??null)).digest('hex');
+const rows={};
+for(const key of Object.keys(definitions).sort()){
+  const d=definitions[key];
+  rows[key]={default:hash(norm(d.defaultDescription)),type_enum:hash(shape(d.type)),
+    meaning:hash(norm(d.description)),deprecated:hash(norm(d.deprecated)),
+    env_export:hash(d.envExport??null),usage:hash(norm(d.usage))};
+}
+const critical={
+ strictTls:definitions['strict-ssl'].default===true,
+ proxyDefault:definitions.proxy.default===null,
+ httpsProxyDefault:definitions['https-proxy'].default===null,
+ registryDefault:definitions.registry.default==='https://registry.npmjs.org/',
+ retryIsNumber:definitions['fetch-retries'].type===Number
+};
+process.stdout.write(JSON.stringify({keys:Object.keys(rows),declarations:rows,critical}));
+"""
 NATIVE = {
     "codex": ("cores/codex/codex.exe", (("--help",), ("exec", "--help"), ("login", "--help"),
                                     ("resume", "--help"), ("fork", "--help"), ("mcp", "--help"))),
     "antigravity": ("cores/antigravity/agy.exe", (("--help",),)),
     "node": ("tool/node/node.exe", (("--help",),)),
     "python": ("tool/python/python.exe", (("--help-all",),)),
-    "npm": ("tool/node/node.exe", (("-e", "const x=require(process.argv[1]);"
-                                    "process.stdout.write(JSON.stringify(Object.keys(x.definitions).sort()))",
+    "npm": ("tool/node/node.exe", (("-e", NPM_DECLARATIONS,
                                     "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/index.js"),)),
     "corepack": ("tool/node/node.exe", (("tool/node/node_modules/corepack/dist/corepack.js", "--help"),)),
     "7zip": ("tool/bin/7z.exe", (("-h",),)),
@@ -133,7 +158,15 @@ def member(root, files, name):
 
 def extract_names(kind, text):
     if kind == "npm":
-        names = json.loads(text)
+        payload = json.loads(text)
+        names = payload["keys"] if isinstance(payload,dict) else payload
+        if isinstance(payload,dict):
+            decl=payload["declarations"]
+            check(set(decl)==set(names) and all(set(row)=={"default","type_enum","meaning","deprecated","env_export","usage"}
+                and all(re.fullmatch("[a-f0-9]{64}",value) for value in row.values()) for row in decl.values()),
+                "Incomplete npm default/type/enum/semantic declarations")
+            check(set(payload["critical"])=={"strictTls","proxyDefault","httpsProxyDefault","registryDefault","retryIsNumber"}
+                  and all(payload["critical"].values()),"Reviewed npm security/transport defaults differ")
         check(type(names) is list and all(type(k) is str and re.fullmatch(r"[a-z_][a-z0-9_.-]*", k)
                                            for k in names), "Unexpected npm native config key")
         return {"config_keys": sorted(set(names))}
@@ -143,7 +176,7 @@ def extract_names(kind, text):
     }
 
 
-def package_help(root, manifest, plan, *, shared_only=False):
+def package_help(root, manifest, plan, *, shared_only=False, semantic_details=None):
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true",
           "Native help collection only in the owned Windows runner")
     verified_candidate = os.environ.get("AI_VERIFIED_SOURCE")
@@ -159,6 +192,8 @@ def package_help(root, manifest, plan, *, shared_only=False):
     changed_cores = {kind for kind,value in actual_core_versions.items()
                      if value != plan["scope"]["versions"][kind]} if not shared_only else set()
     reports = {}
+    settings=runpy.run_path(str(ROOT/"ci/ai-upgrade/settings.py"))
+    details={}
     (root/"tmp").mkdir(exist_ok=True)
     sysroot = Path(os.environ["SystemRoot"])
     with tempfile.TemporaryDirectory(prefix="parameter-help-", dir=root / "tmp") as profile:
@@ -192,12 +227,33 @@ def package_help(root, manifest, plan, *, shared_only=False):
                           "Native npm catalogue changed")
                 label = (argv[0] if kind == "codex" and len(argv) > 1 else "default")
                 data[label] = {"help_exit": p.returncode, **values}
+                if kind=="npm":
+                    actual=json.loads(text)["declarations"]
+                    baseline=plan["npm_declarations"]
+                    # The original static definitions were computed with the
+                    # exact npm on Linux. Only OS-independent critical
+                    # declaration fields are hard-compared cross-platform.
+                    for key in baseline["stable_compare"]:
+                        for field in ("default","type_enum"):
+                            check(actual[key][field]==baseline["names"][key][field],
+                                  "Reviewed npm transport declaration changed: "+key+"."+field)
+                    details[kind+"."+label]=actual
+                else:
+                    # This captures actual public declarations/meaning,
+                    # not just option names. The accepted names reference
+                    # is still compared independently of semantic hashes.
+                    details[kind+"."+label]={"declarations":settings["help_contract"](text,values["flags"]),
+                        "normalized_help_sha256":hashlib.sha256(settings["normalize_prose"](text).encode()).hexdigest()}
             reports[kind] = data
             # Only names, never raw stdout, path values or environment values.
             print("R3_NATIVE_PARAMETER_NAMES " + kind + " " +
                   json.dumps(data, separators=(",", ":"), sort_keys=True), flush=True)
     reference = {k:v for k,v in plan["native_reference"]["names"].items() if k in reports}
     check_native_change(reference, reports, changed_cores)
+    if semantic_details is not None:
+        semantic_details.update(details)
+    for group,value in details.items():
+        print("R3_NATIVE_DECLARATION_HASHES "+group+" "+json.dumps(value,sort_keys=True,separators=(",",":")),flush=True)
     return reports
 
 
@@ -215,7 +271,9 @@ def main():
     report = audit["make_report"](ROOT, manifest["files"] if manifest else None)
     if args.native_root:
         check(manifest is not None, "Package-native catalogue needs the verified manifest")
-        report["native_help"] = package_help(args.native_root.resolve(), manifest, plan, shared_only=args.shared_only)
+        report["native_semantics"]={}
+        report["native_help"] = package_help(args.native_root.resolve(), manifest, plan,
+                                              shared_only=args.shared_only,semantic_details=report["native_semantics"])
     report["effect_boundary"] = "Native help recognises option names; independent loopback/real process tests and manual account limitations remain separate."
     if args.output:
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")

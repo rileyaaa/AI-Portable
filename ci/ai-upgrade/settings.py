@@ -1,4 +1,5 @@
 """Guard the Codex config surface emitted by run-codex.ps1, including optional paths."""
+import hashlib
 import json
 import mmap
 import re
@@ -105,7 +106,99 @@ def difference(previous, current):
             "changed": sorted(k for k in previous.keys() & current.keys() if previous[k] != current[k])}
 
 
-def native_names(root, scratch):
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def normalize_prose(value):
+    # A line-wrap or whitespace-only editing change is not a new meaning.
+    # Case, punctuation, numbers, qualifiers and defaults remain significant.
+    return " ".join(re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value).split())
+
+
+def semantic_surface(schema):
+    """Public schema field-by-field constraints and wording, without raw values."""
+    result = {}
+    def walk(value, key):
+        if isinstance(value, list):
+            for i, child in enumerate(value):
+                walk(child, f"{key}[{i}]")
+        elif isinstance(value, dict):
+            fields = {}
+            for name, entry in value.items():
+                if name in {"default","type","enum","const","format","pattern","minimum","maximum",
+                            "exclusiveMinimum","exclusiveMaximum","minItems","maxItems","required","$ref"}:
+                    fields[name] = _digest(entry)
+                elif name == "description" and isinstance(entry,str):
+                    fields["meaning"] = _digest(normalize_prose(entry))
+            if fields:
+                result[key] = fields
+            for name, child in value.items():
+                if name not in {"examples","description","title","default","enum","const"}:
+                    walk(child, key + "." + name)
+    walk(schema,"root")
+    return result
+
+
+def semantic_changes(before, after):
+    a,b = semantic_surface(before),semantic_surface(after)
+    changes={}
+    for key in sorted(a.keys() | b.keys()):
+        old,new=a.get(key,{}),b.get(key,{})
+        for name in sorted(old.keys() | new.keys()):
+            if old.get(name)!=new.get(name):
+                changes.setdefault(name,[]).append(key)
+    return changes
+
+
+def contract_meaning_changes(before, after):
+    # A managed setting's description is evidence of semantics, not proof of
+    # executable behavior. Stop automatic adoption for significant wording
+    # changes in the portable boundary until the new behavior is reviewed.
+    before,after=contract(before),contract(after)
+    return [k for k in sorted(before.keys() & after.keys())
+            if semantic_changes(before[k],after[k]).get("meaning")]
+
+
+def help_contract(text, options):
+    """Hash native declaration/description blocks, including types, defaults,
+    aliases, enum/possible-value lines and meaningful wording. Never store
+    arbitrary output or concrete environment values."""
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    blocks={}
+    current=None
+    for line in text.splitlines():
+        declared = re.match(r"^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b", line)
+        if declared:
+            current=declared[1] if declared[1] in options else None
+            if current:
+                blocks[current]=[line.strip()]
+        elif current and line.startswith((" ", "\t")):
+            blocks[current].append(line.strip())
+        elif line.strip():
+            current=None
+    return {name:_digest(normalize_prose(" ".join(lines))) for name,lines in blocks.items()}
+
+
+def native_semantic_changes(previous,current):
+    return {group:difference(previous[group],current[group]) for group in previous if group in current}
+
+
+def require_managed_native_semantics(previous,current):
+    delta=native_semantic_changes(previous,current)
+    review=[]
+    for group,managed in MANAGED_HELP.items():
+        old,new=previous.get(group,{}),current.get(group,{})
+        if not old or not new:
+            raise ValueError("Missing native declaration/semantic catalogue: "+group)
+        changed=(set(delta.get(group,{}).get("changed",())) | set(old)-set(new)) & managed
+        review.extend(group+"."+option for option in sorted(changed))
+    if review:
+        raise ValueError("Review changed portable native option declarations: "+", ".join(review))
+
+
+def native_names(root, scratch, *, help_contracts=None):
     """Only record public option names and possible env markers, never values or raw output."""
     result = {}
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
@@ -135,12 +228,15 @@ def native_names(root, scratch):
                     print("::warning::Help timed out for " + cli + " " + command)
                     result[cli + "." + (command or "main")] = []
                     continue
-                options = sorted(set(re.findall(r"(?m)^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b",
-                                     (proc.stdout + proc.stderr).decode("utf-8", "replace"))))
+                text = (proc.stdout + proc.stderr).decode("utf-8", "replace")
+                options = sorted(set(re.findall(r"(?m)^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b",text)))
                 if proc.returncode or not options:
                     print("::warning::Cannot enumerate help for " + cli + " " + command)
                     options = []
-                result[cli + "." + (command or "main")] = options
+                group=cli + "." + (command or "main")
+                result[group] = options
+                if help_contracts is not None:
+                    help_contracts[group] = help_contract(text, options)
     return result
 
 
@@ -188,6 +284,11 @@ def audit(root, plan, updates, codex):
             cache[version] = json.loads(codex.github_request(url))
         return cache[version]
     old, new = plan["codex"]["old_version"], plan["codex"]["version"]
+    schema_delta = semantic_changes(schema(old),schema(new))
+    meaning_changes=contract_meaning_changes(schema(old),schema(new))
+    print("CODEX_UPSTREAM_CONSTRAINT_CHANGES",json.dumps(schema_delta,sort_keys=True),flush=True)
+    if meaning_changes:
+        raise ValueError("Review changed portable setting semantics: " + ", ".join(meaning_changes))
     count = compare(schema(old), schema(new))
     print("CODEX_UPSTREAM_SCHEMA_OK", old, new, count)
     # A missing previously present marker deserves review. Presence alone is not proof of behavior.
@@ -202,4 +303,5 @@ def audit(root, plan, updates, codex):
             flags[name] = present
     print("GOOGLE_STATIC_ENV_MARKERS", flags)
     return {"codex_schema_fields": count, "google_static_markers": flags,
-            "codex_surface": difference(surface(schema(old)), surface(schema(new)))}
+            "codex_surface": difference(surface(schema(old)), surface(schema(new))),
+            "codex_constraint_and_meaning_changes": schema_delta}

@@ -88,11 +88,27 @@ def witness(root, *, candidate, r3_layout=False):
             "extensions/skills/review-fixture/SKILL.md": b"---\nname: review-fixture\ndescription: Synthetic local test only\n---\n",
             "extensions/plugins/fixture-owned.txt": b"inert user plugin",
             "extensions/mcp/fixture-owned.toml": b"# inert user MCP configuration\n",
-            "home/portable-extensions.toml": b"# preserved legacy extension settings",
-            "antigravity/home/.gemini/config/mcp_config.json": b'{"mcpServers":{}}',
             "work/demo_codex/child/reset.txt": b"selected work",
             "work/demo_google/reset.txt": b"selected work",
         })
+        # Use the bundled public reader as an inert local stdio endpoint,
+        # with actual valid config tables and distinct names in each slot.
+        from json import dumps
+        command=str(root/"tool/node/node.exe")
+        args=[str(root/"system/public-web.js"),str(root/"work")]
+        def server(name):
+            return (f"[mcp_servers.{name}]\ncommand = "+dumps(command)
+                    +"\nargs = "+dumps(args)+"\n").encode()
+        personal={
+            "home/portable-extensions.toml":server("r3_retained_codex"),
+            "home/portable-extensions.legacy.toml":server("r3_pending_recovery"),
+            "extensions/mcp/codex.toml":server("r3_retained_extension"),
+            "antigravity/home/.gemini/config/mcp_config.json":dumps({"mcpServers":{
+                "r3_retained_google":{"command":command,"args":args}}},ensure_ascii=True).encode(),
+        }
+        check(not any((root/rel).exists() for rel in personal),
+              "Personal MCP configuration must not be present in the original release ZIP")
+        values.update(personal)
         rel = "config/codex.toml"
         data = (root / rel).read_bytes()
         replacement, n = re.subn(rb'(?m)^workspace\s*=\s*"[^"]*"', b'workspace = "demo_codex/child"', data)

@@ -76,6 +76,70 @@ def google_menu_readback(root, host, harness, expected):
     print("R3_GOOGLE_REAL_BAT_MENU_REOPEN=PASS saved model, saved workspace, screen and display; no native account launch")
 
 
+def mcp_reset_readback(root, host, recovery, harness, values):
+    """The actual packaged launchers and native MCP listing, no real account."""
+    import tomllib
+    personal=("home/portable-extensions.toml","home/portable-extensions.legacy.toml",
+              "extensions/mcp/codex.toml","antigravity/home/.gemini/config/mcp_config.json")
+    check(all((root/rel).read_bytes()==values[rel] for rel in personal),"MCP setting byte witness after reset")
+    # Google has an official unauthenticated local MCP list command. No
+    # tool action, browser authorization, cloud model or device is requested.
+    code,out=recovery["call"](root,host,harness,("启动AI.bat","--antigravity","mcp","list"))
+    google_seen=code==0 and b"r3_retained_google" in out
+    if not google_seen:
+        # Genuine account-gated upstream behavior is an unmet proof, not a
+        # successful MCP consumption or a product defect. Other failures
+        # remain hard failures.
+        text=out.decode("utf-8","replace").casefold()
+        check(code!=0 and any(marker in text for marker in ("not logged in","not signed in",
+                  "please sign in","authentication required","尚未登录","未登录")),
+              "Native Google MCP list failed outside the signed-out boundary")
+        print("R3_GOOGLE_MCP_NATIVE=NOT_RUN_AUTH retained valid file, official account required",flush=True)
+    check(not any(path.stat().st_size for path in (root/"antigravity/home").rglob("*oauth-token*") if path.is_file()),
+          "Signed-out Google MCP list created credentials")
+    fixture=root/"env.local.ps1"
+    check(not fixture.exists(),"No pre-existing private local settings in the test ZIP")
+    # Only synthetic local API state. The command is a read-only native MCP
+    # list; no real remote request or previously saved account is used.
+    fixture.write_text(
+        '$env:CODEX_AUTH_MODE = "api"\n'
+        '$env:CODEX_PROVIDER_MODE = "custom_provider"\n'
+        '$env:CODEX_BASE_URL = "http://127.0.0.1:1/v1"\n'
+        '$env:OPENAI_API_KEY = "synthetic-reset-mcp-test-only"\n'
+        '$env:CODEX_MODEL = "fixture-mcp-model"\n'
+        '$env:CODEX_PROXY_ENABLED = "false"\n'
+        '$env:CODEX_PORTABLE_ALLOW_USER_MCP = "true"\n',encoding="utf-8")
+    import json
+    names={"r3_retained_codex","r3_retained_extension"}
+    for enabled in (False,True,False):
+        command=("启动AI.bat","--codex","--portable-auth=api",
+                 *(("--portable-extensions",) if enabled else ()),"mcp","list","--json")
+        code,out=recovery["call"](root,host,harness,command)
+        check(code==0,"Codex native read-only MCP listing failed")
+        decoded=out.decode("utf-8","replace")
+        # The BAT also writes explanatory text; identify the native JSON
+        # array rather than accepting names in a wrapper diagnostic.
+        listings=[]
+        decoder=json.JSONDecoder()
+        for hit in re.finditer(r"(?m)^\s*\[",decoded):
+            try:
+                value,_=decoder.raw_decode(decoded[hit.start():].lstrip())
+            except ValueError:
+                continue
+            if isinstance(value,list) and all(isinstance(row,dict) and "name" in row for row in value):
+                listings.append({row["name"] for row in value})
+        check(bool(listings),"Native Codex MCP list JSON absent")
+        listed=listings[-1]
+        cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
+        actual=set(cfg.get("mcp_servers",{}))
+        check((names<=listed and names<=actual) if enabled else (not names&listed and not names&actual),
+              "User MCP must consume retained settings only with the explicit task opt-in")
+        check("r3_pending_recovery" not in listed,"Pending original must not override active configuration")
+        check(all((root/rel).read_bytes()==values[rel] for rel in personal),
+              "MCP listing or repeat launch rewrote personal settings")
+    print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled native readback; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or tool execution",flush=True)
+
+
 def reset(archive, recovery, harness):
     with tempfile.TemporaryDirectory(prefix="ai-cleanproof-", dir=os.environ["RUNNER_TEMP"]) as d:
         lab = Path(d)
@@ -105,6 +169,12 @@ def reset(archive, recovery, harness):
         recovery["drive"](root, host, harness, fixtures, refusal=False)
         recovery["drive"](root, host, harness, fixtures, refusal=False, approval=True)
         if r3_layout:
+            # Repeat the exact Y/N/N confirmation once more after cleanup,
+            # without recreating cleared project/cache/user data.
+            retained={key:value for key,value in fixtures[0].items()
+                      if not key.startswith(("work/","tmp/"))}
+            recovery["drive"](root, host, harness,(retained,*recovery["seed_log"](root)),
+                              refusal=False,approval=True)
             for rel in ("work/demo_codex/child", "work/demo_google"):
                 path = root / rel
                 check(path.is_dir() and not list(path.iterdir()), "configured workspace did not remain empty")
@@ -136,6 +206,7 @@ def reset(archive, recovery, harness):
                     check(hashlib.sha256((root/rel).read_bytes()).digest()==hashlib.sha256(value).digest(),
                           "post-reset extension or configured workspace metadata changed")
             print("R3_RESET_CONFIGURED_WORKSPACE_RESTART=PASS both configured directories, data/auth and extensions hashes, no newly generated auth")
+            mcp_reset_readback(root,host,recovery,harness,values)
         check(not list(host.iterdir()), "Unexpected write to the isolated host fixture")
     print("WINDOWS_RESET_YNN_CANCEL_CONFIRM_KEEP=PASS")
 

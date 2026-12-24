@@ -21,3 +21,10 @@
 [Windows #51534557573](https://github.com/rileyaaa/AI-Portable/actions/runs/51534557573) 已完成一次性 Node、CPython、Corepack 入库：Windows 验证 15/15，入库 7/7，源码 `df4bd8f`。原工作流已退役，历史控制脚本和固定验收记录仍可追溯，不应重复运行。
 
 以后使用 01 的 `check`（有待采用修改时也会验证）或 02 的 `full`。01 的 `check` 只建本地候选并留下去敏 JSON 收据；不是 `release`，不会入库或发布。02 的全量检查不上传工件。新增发布必须另经所有者明确选择 01 的 `release` 或适用的 03；旧标签及资产不覆盖。真人账户认证、再次打开和聊天显示仍由真实用户验证。
+
+
+## 非核心组件独立升级与回退
+
+仍使用 02 的既有范围；`versions` 查官方稳定工具和 49 个 CPython 兼容 wheel，不安装；`tools` 从已核验的干净包分别验证 ADB、Chromium/Playwright 配对，检查允许改变的组件路径，再回到完全相同的原 ZIP 成员摘要。不会下载已采用的 Node/Python 再做重复升级，不在主线或用户目录上覆盖。只需查已选技能或扩展时使用 `extensions`。
+
+维护者如要另审 Python 依赖或技能候选，沿现有 `tool/python-lock.py`、固定 wheel/技能清单与打包器在独立干净源码候选中构建。使用 [noncore-transaction.py](../ci/ai-upgrade/noncore-transaction.py) 指定组件、前后两份经核验的 ZIP 和 manifest 及各自 SHA-256；它拒绝非所属产品成员的变动，逐件核对两份真实清单，在独立测试树还原原 ZIP，最后再走 02 full。新版本、许可、锁或服务权限不合格时不入库；不会自动写 main，不操作用户安装，保留旧发行用于回退。三模式与用户 MCP 的最终原生验证也在 02 full 和 01 正式候选门槛里，不另开入口。

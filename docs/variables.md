@@ -39,3 +39,12 @@ R3 [Windows 7f3e749 基线](https://github.com/rileyaaa/AI-Portable/actions/runs
 [Node v26.15.1 CLI](https://github.com/nodejs/node/blob/v26.15.1/doc/api/cli.md) 对 v26.14.0：252 个公开标题、31 个变量名称不增不减；VFS 装载说明变化与现有入口无关。[CPython v3.14.11](https://github.com/python/cpython/blob/v3.14.11/Doc/using/cmdline.rst) 对 v3.14.10：76 个参数指令、50 个变量名称不增不减；保留隔离的 `-I` 和包内路径。[Corepack v0.37.0](https://github.com/nodejs/corepack/tree/v0.37.0) 新增公开 `COREPACK_ON_UNVERIFIED_DOWNLOAD`；官方 Node 和包内 Corepack 的本地实验证明显式 `strict-error` 能在未核验下载前拒绝。保留上游默认，不新增设置，也不允许覆盖完整性密钥或不安全自定义 URL。版本相容的默认不等于功能全部已启用。
 
 `NODE_USE_ENV_PROXY` 是 Node 运行时启动参数，不应透传宿主任意值。npm/npx 仍由自己的代理实现读取既有设置；Corepack 使用 Node 26 原生传输，仅在明确 HTTP/HTTPS/SOCKS5 代理时由包内启动器为自己的子进程设置。SOCKS5h 别名以已实测代理端解析域名的 SOCKS5 处理，不能自动改成直连；用户明确的 NO_PROXY 仍保留。实际测试用合成 HTTP 鉴权、代理端收到域名、直连和明确本机 bypass，另验 TLS 拒绝和显式严格完整性。真实 Windows 门槛和真人服务限制见[测试证据](testing.md)。同版本原生参数名称和退出状态的固定参考已保存到机器可读决策表；名称变动须复核，非功能通过证明。
+
+
+### 第二轮独立复核
+
+自动维护不再只比名称。[核心设置审计器](../ci/ai-upgrade/settings.py) 比较官方 schema 的显式默认值、类型、枚举、引用及约束；公开文义变化与真正运行行为分开记录。已接管关键字段（包括 MCP 的 `env_vars`、代理 provider、凭证、缓存和更新控制）结构或文义变化时停止待审；原生帮助声明规范化后记录摘要，避免仅字符串存在即判有效。未知内部变量依旧不可穷举。
+
+真实 bundled npm 的 181 个原生配置定义已逐项取默认声明、类型/枚举、文义及环境导出的哈希；特别是 strict-ssl 默认开启、HTTP/HTTPS proxy 初值、registry 和 retry 类型必须与已验收定义相符。Linux 同版 Node/npm 的真实本地 `npm ping` 5/5（直连、代理、代理认证、显式 NO_PROXY、CLI registry 覆盖环境）通过；Corepack 代理 8/8、TLS 2/2 是另一实际消费者。Windows CMD/PS 和真人账户尚需各自证据。
+
+最后整包验收还用纯 TOML 与故意冲突的环境值启动 Codex 实际原生 TUI，以本地合成模型请求观察用户选择、沙箱/审批人/模型/配置优先级和真正工具返回；安全模式拒绝默认写入，单次明确批准仅针对实验室内文件；智能工作区正常写、包外实验哨兵拒绝；YOLO 只验明确手选和包内写入，不声称它是隔离沙箱。无需真实账号，只在一次 Windows full 中执行；Google 真账号后的审批及聊天仍未验。

@@ -83,7 +83,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
       (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         shell: powershell
@@ -125,6 +125,8 @@ jobs:
         run: |
           python -I -B -X utf8 ci/ai-upgrade/windows.py native
           if ($LASTEXITCODE) { throw 'launchers step 1 failed.' }
+          python -I -B -X utf8 ci/ai-windows/r3-approval-modes.py
+          if ($LASTEXITCODE) { throw 'Native interactive approval matrix.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case launchers
           if ($LASTEXITCODE) { throw 'launchers step 2 failed.' }
       - name: Observe host isolation and actual Google HTTP/SOCKS5/TLS proxy handshakes
@@ -176,12 +178,22 @@ jobs:
           .\ci\ai-windows\r3-checks.ps1
           if ($LASTEXITCODE) { throw 'R3 behavior checks failed.' }
           $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
+          & $python -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
+          if ($LASTEXITCODE) { throw 'Non-core version review ledger.' }
+          & $python -I -B -X utf8 ci/ai-upgrade/noncore-native.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Python dependency closure.' }
+          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
           & $python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native parameter catalogue or used options changed.' }
           & $python -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Corepack TLS boundary.' }
           & $python -I -B -X utf8 tests/test_tool_proxy_boundary.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Corepack explicit proxy transport.' }
+          & $python -I -B -X utf8 tests/test_npm_transport.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native npm actual proxy and registry precedence.' }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
           if ($LASTEXITCODE) { throw 'Portable npm/npx/Corepack entrypoints.' }
           & $python -I -B -X utf8 tests/test_mcp_parameter_contract.py --package "$env:AI_ROOT"

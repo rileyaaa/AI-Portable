@@ -287,7 +287,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertNotIn("upload-artifact",paths["r3-windows.yml"].read_text())
         verify=windows["jobs"]["verify"]
         self.assertIn("inputs.scope == 'full'",verify["if"])
-        for required in ("test_environment_contract.ps1","host-writes.ps1","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","parameter-audit.py",
+        for required in ("test_environment_contract.ps1","host-writes.ps1","r3-approval-modes.py","noncore-native.py","noncore-metadata.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","test_npm_transport.py","parameter-audit.py",
                          "test_mcp_parameter_contract.py","windows.py reset","portable-cross-volume.py"):
             self.assertIn(required,str(verify["steps"]))
         for job in windows["jobs"].values():
@@ -317,7 +317,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertIn("needs.candidate.result == 'success'",core["jobs"]["promote"]["if"])
         self.assertIn("inputs.profile == 'release'",core["jobs"]["promote"]["if"])
         self.assertIn("needs.promote.result == 'success'",core["jobs"]["release"]["if"])
-        for marker in ("portable-cross-volume.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","parameter-audit.py"):
+        for marker in ("portable-cross-volume.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","test_npm_transport.py","parameter-audit.py","r3-approval-modes.py","noncore-native.py"):
             self.assertIn(marker,str(core["jobs"]["candidate"]["steps"]))
         for retired in (".github/maintenance/archive-action-runs.py",".github/scripts/release-draft.ps1",
                         "tests/test_archive_action_runs.py","tests/test_refresh_rc1.py"):

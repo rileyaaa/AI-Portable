@@ -42,6 +42,33 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected official archive"):
             candidate["verify"]("fixture", self.archive)
 
+    def test_independent_component_and_exact_rollback(self):
+        m=runpy.run_path(str(ROOT/"ci/ai-upgrade/noncore-transaction.py"))
+        path=self.root/"active"; path.mkdir()
+        product=path/"AI-Portable"; product.mkdir()
+        (product/"b01").mkdir()
+        (product/"b01/chrome.exe").write_bytes(b"original")
+        (product/"startup.bat").write_bytes(b"same")
+        before=m["snapshot"](product)
+        (product/"b01/chrome.exe").write_bytes(b"candidate")
+        (product/"b01/new.dll").write_bytes(b"new")
+        after=m["snapshot"](product)
+        self.assertEqual(m["compare"](before,after,"browser")["added"],["b01/new.dll"])
+        with self.assertRaisesRegex(ValueError,"unrelated"):
+            m["compare"](before,after,"adb")
+        self.assertFalse(m["selected_path"]("tool/python/python314._pth","runtime"))
+        with zipfile.ZipFile(self.archive,"w") as z:
+            z.writestr("AI-Portable/b01/chrome.exe",b"original")
+            z.writestr("AI-Portable/startup.bat",b"same")
+        sha=hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        def stage(archive,location,expected):
+            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),expected)
+            with zipfile.ZipFile(archive) as z:z.extractall(location)
+            return location/"AI-Portable"
+        restored=m["rollback"](self.root,path,self.archive,sha,before,stage)
+        self.assertEqual(m["snapshot"](restored),before)
+        self.assertEqual((self.root/"old-candidate/AI-Portable/b01/chrome.exe").read_bytes(),b"candidate")
+
 
 if __name__ == "__main__":
     unittest.main()

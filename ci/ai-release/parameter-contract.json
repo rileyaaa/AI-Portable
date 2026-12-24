@@ -6511,5 +6511,1475 @@
       "decision": "Retain closest external project env file disabled, no automatic pin, official registry integrity checks retained. Explicit strict-error is consumed in actual loopback test but is not forced on legitimate signed hashless packages. Honor explicitly selected HTTP/SOCKS5 using a fresh package Node with scoped startup variable, never silently direct.",
       "evidence": "Actual official Linux Node26 same version and checked Corepack: old direct origin=1/proxy=0, after HTTP and authenticated bridge proxy only, SOCKS5 hostname delegated, mixed uses explicit scheme proxy, local bypass intentional, invalid proxy refused; strict opt-in blocks before HTTP. Windows shims pending new regression."
     }
+  },
+  "npm_declarations": {
+    "version": "11.21.3",
+    "platform": "official same-version Linux Node 26.15.1 with exact shipped npm definitions",
+    "qualification": "Declarations, not host configuration. Windows computed paths are deliberately not inferred from Linux.",
+    "critical": {
+      "strictTls": true,
+      "proxyDefault": true,
+      "httpsProxyDefault": true,
+      "registryDefault": true,
+      "retryIsNumber": true
+    },
+    "names": {
+      "_auth": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "3c142cbb5cde75967b0e20ea9d150d414921e9e4af4a12542a8a49282fe792b4",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "c564a3a2f1a51fb80cfc0f85ba35972e185f9c82e649e4b6434a609cc4b67b0f"
+      },
+      "access": {
+        "default": "bdb9cbba79b97a5f1f5012a9cfc5b4e9e1675fe4a20390a8afc32aeefa45833e",
+        "type_enum": "3727e18d5ae06cabc7fbd4c0e50f5b54755ca0536dc51d5ab48254e2ff86a322",
+        "meaning": "3f2291b25dc87bfd09f9021d8dba86412c54dcf639fb863481e0c60e71a951ff",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e22d02b12d0a154878c29d876d328a499faadd978b091cb9e54e298af08a56d7"
+      },
+      "all": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "b4bd6c28bf969d245420563f980e54a8bc803a61332e3d31cdd552cdb3de6111",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "5f696151fd8673d89cdb7c1c2f9755eed66c16282b809c30ad7bfda0ae0934b5"
+      },
+      "allow-directory": {
+        "default": "c471354d39f0b6ecc14cdaa06cfc6743527c2fe2fa7c7dc34de1c21d43857ff6",
+        "type_enum": "faa2768e0feca1146a34f6d1d2fd288c0314c74d22f0301dcb8e51cbe083cf8a",
+        "meaning": "ad9f2ebe6162c3cea14582a00d01da729d3816878cf9ec16b8bb8d23582d663f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "c7d9123909d9c28d3ca8ce0414fd3e92be4d4b4cefa550d355822a387b316466"
+      },
+      "allow-file": {
+        "default": "c471354d39f0b6ecc14cdaa06cfc6743527c2fe2fa7c7dc34de1c21d43857ff6",
+        "type_enum": "faa2768e0feca1146a34f6d1d2fd288c0314c74d22f0301dcb8e51cbe083cf8a",
+        "meaning": "cad7ddd81a2d15b5507ab160781b9a34c324d636400d4ce88020a5eb14524085",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f38e3a006f1b6f9a05cdfbf4cc02ca72e2c8c228b40da9ad7c432af12229b33f"
+      },
+      "allow-git": {
+        "default": "c471354d39f0b6ecc14cdaa06cfc6743527c2fe2fa7c7dc34de1c21d43857ff6",
+        "type_enum": "faa2768e0feca1146a34f6d1d2fd288c0314c74d22f0301dcb8e51cbe083cf8a",
+        "meaning": "7d56a7372805b63f860f811d3f8a50f3bb14854c99f00de9cb1eb7d2910ee953",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "758461bf806d434a01411c331a70e02fbefdfba89bb758c3a79aca30dc5e99a0"
+      },
+      "allow-remote": {
+        "default": "c471354d39f0b6ecc14cdaa06cfc6743527c2fe2fa7c7dc34de1c21d43857ff6",
+        "type_enum": "faa2768e0feca1146a34f6d1d2fd288c0314c74d22f0301dcb8e51cbe083cf8a",
+        "meaning": "b5a19cc026c679501dfbd80b903ad4863ac8a41b9ed17e53be0696c917417563",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "dc5a4c90f97d2de07e0724e0720460e94417cf6104ca8487742f599dbe5d3537"
+      },
+      "allow-same-version": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ad9637e2edafe0c65047abf9f65ebedbfe4241a1ff6e6f369a8b73353286184a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "dd19021b01501be48fd0f6811ff6a3b0a19dfcd79ab4fe56fce07f1d607611c8"
+      },
+      "allow-scripts": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "64e81ebbdb049701e0f1ebe262bf9579dc05dfec40953dba73ffe4259d014d83",
+        "meaning": "c3020824c5131c0a03b4a594cc1bcbea5ce73ec04e946bc070219c19569805ac",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "f8af0d850062b9ad227a675ecf739399f7be0e0947e35f8f7b7bdf5bd47a83c5"
+      },
+      "allow-scripts-pending": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "75658da7e7324c1ec421e8b05f5c6639a08f5ec14f6d4ff1ccb21eb0df8af820",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8a321a30106fefade54c222f559e66bd286088b74cdf66cbb2c2f920ed68f377"
+      },
+      "allow-scripts-pin": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "06ffe4511e77921bfe2117c4e9bd7884d3760226feb0f32c70c29c5f82709692",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "bdbbdf3c5e4d0d0a7d31466e755d84075465b6715f140fd86b5c5c88f131746e"
+      },
+      "also": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "22b87c4c44cf3c34674c229e2e51066b32c1a4cef4e7cac58712ada774666aa6",
+        "meaning": "fea28fef93878120291042c999e4f786a3d2ee7aa0e9432dd034bc33042234ab",
+        "deprecated": "e2f79e6f3c1f9503bb283c9ea85e4562a1155580590cc2bc1d78f28ff2b7d875",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d84dce0ec4abc7bd4b791d49a4da8eafdacc1d67ca23218047aa9ca1e63d89cf"
+      },
+      "audit": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "044e026ab10df58bba3513c80b75ab5fb8df799a0b574cf879cf7a0c7aa8f74b",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "3710a9c736c3706632c2135b007259653655b8d0ed2641f79519dcd7f0146057"
+      },
+      "audit-level": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "7cd66c8c4603837a504f518f7f80486797d61084d6672ebb044ed5fd0e7987f6",
+        "meaning": "a9c257daea04de51b28174fc27e04bf989149de07251b02472efb3cfe922e518",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "807d68a04af6b02b468c23c50de726892ee125aea61c7a91b12d142d538c2214"
+      },
+      "auth-type": {
+        "default": "5ba7a7a4a6aa4adafd83b074901794ba7b82ce9ccc05e768d50c6d93a72fc9c3",
+        "type_enum": "4a79a98977dc61c79c6c380255c056efd2d86e49627caea100cb8bc654a51529",
+        "meaning": "6fccc685566857585dcb4c2776d0bf0b3decde7c7ce8251f5866a55b57604ee8",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "eb042a87804fa35f759901382c0aefbbf799de6dc05e868fc46fd41fb10728de"
+      },
+      "before": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "b1f6bab0191e7dee3e5d58972e41cf2a6de92903084d161cf3444412bf5dfdd8",
+        "meaning": "eda5ee200fa0aae5ba0cd62d26b436357279a0a49131773c2a55a805914f2e78",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "944cfb0b943c2e480743ba1a44a627435c5ea0b08d2f5257b12bcae11c871801"
+      },
+      "bin-links": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "fa06e8f9a3a8222f032f0b22d02da7b5be41a92d6f0022c6af5a6d3868fe92f7",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "27b491ce3b88d8dc56c1181e2665c9ab008efc3820b143051e833e3bad4c17bc"
+      },
+      "browser": {
+        "default": "94061bc943518f987403653e470a77461e869feba5681798786635cfcc0255a2",
+        "type_enum": "04e271d101d4328185c063b43aaf8784447a27bee0139011ace03387a54cedfa",
+        "meaning": "3d209c71311d26ecfee96342b31ebd8d9aa0b81b8a5513369210b8d7227b15bb",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "a9b09d019f08146df84d9aea6a3bee86febc662214a773eeee1e693c83c90fc8"
+      },
+      "bypass-2fa": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "facefe0bb1b15b976a607b3e6c8750e858052ed2bdc25bfe03b2eee91fa5fe62",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f1aedb25883bce4e6ec68fe7f533b40ad59119d15c178ea08c57d6338e70b363"
+      },
+      "ca": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "dfe1468fedfcc471b96d1120713a5904d5f1778dd349ee5c044d68c7a8e8f9c6",
+        "meaning": "20fdc34f4a726c322b28e506574239e8c141a4ce88a1964abd2d363c62f91f8f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "baea30574f2d8ba8aae7b56c3e08bb26ff7f1b450d0e0303606730c52e50ff49"
+      },
+      "cache": {
+        "default": "6a07e275e6158c94389a6601cc0dee2af1dd8f5bff2db582ef112eaa4b25ad15",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "c8fb3c2eea800a5ed631a87120a4e0a53948651b81c9d314870c92b386f4019d",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "053af79c36e336279068d133f3e725ad77883b174a8f6a0388626c5670bb8495"
+      },
+      "cache-max": {
+        "default": "f7240e746ae2e77280b7be8fcc04173492ee07cc820e3120431900a3449e71a3",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "e0f409c8e9f179153b1a610330b93094ca23d8ab5c13af4542b0396a11c04913",
+        "deprecated": "bdc90191c9ef0d6a35f97357d1b85891ab6535c619ae3e7648fee18a60030476",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "0a9ac714e045f88ef50e63c8de3af2c60f0842cc5b64c8d264c6acc2c76dcee1"
+      },
+      "cache-min": {
+        "default": "98089e6d36f78e9766c9ea34d5acb3611f3a92cd81c5eb102095d924ffc7d08b",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "1531017e0c2aaa65410add81440315e1e8d93a71deb6c2d187e5bc8737a1cb6a",
+        "deprecated": "2f1ede0af5b6dbe53e4ede08d7099e9803bbe1d07f13ba6e61c1a73acf3e3286",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "80073db778688bb0279500e21bd6e3b746bde168fe3354118f68465c60647eaf"
+      },
+      "cafile": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "d80f648565d25f4b33fca6b2aa8972c2c763e0924d83680d685e60b5e306bbff",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d92d77e4dbaf03e46950b0574e85b4c9863eea0c3a271b411fd5ad8c187ed173"
+      },
+      "call": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "cc138f9e54ca8a360b092f07129d3d4935861b145be7b7324adba495ab176d73",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4f8b0a2b521075d28bf833e54ef2695ac39d1d7dfb7e8226efaca081bdef68bc"
+      },
+      "cert": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "7d0734257b1073468849b2a1b8c099a99e105e67ffd6e3e71c178aa3c2bb0f62",
+        "deprecated": "88199c85a97293279ba677a4892cd9a602d32e64a2b44fbe29f392b3ce0b0753",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ea5109211b0a83afb8c1ee0dc15a3329f2f8ebc7540311f532efb5416a8a7114"
+      },
+      "cidr": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "dfe1468fedfcc471b96d1120713a5904d5f1778dd349ee5c044d68c7a8e8f9c6",
+        "meaning": "c0ec37a45104d50dea321aa180a142d7af0c8ec96d771cca531683b00b369e47",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "020a733a7f4c3e8b7dd81ee549d634ac418d9c1fbda33097d7b146ec2f3190a7"
+      },
+      "color": {
+        "default": "aed516f9c032c3ccb02ed5062e79c357d720978a1f9ba6edf86adffffdb1b64f",
+        "type_enum": "bdc0e3865ae303d1c17516db0433724771d242a347f70f8d04bae6262ffbfa5a",
+        "meaning": "47c37ad1872f77902866a39583ba45f2ab92b7573e120de593dec50143a84188",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "67cd8aef4f1abba6d59a32abac56d777ae441bde72e09ef411426279fb18ab7a"
+      },
+      "commit-hooks": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "f8437513694085c46bda5ee78da94f06785b145a65ce3607b63902002d07669f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8d0817f52d856ad30c49641994635ce2b3477e75bcfb29268e9f970bffd72c35"
+      },
+      "cpu": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "2f9f8f42554048de9a9b433492502d42c3d5ddecc369f7babdb98b3ec13beb1f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "6410891f32f6a6690d4376ce10be7126ef2567d79a56c75548a49a556df8f9f6"
+      },
+      "dangerously-allow-all-scripts": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "554555b365f12c99eef3d86d75bbf5b0afcac4a1ab0df4ed59dbb5c247f97ae8",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b2dd3ca12a45dc7c257112216d52fee6481311db7c626fa89746c5e3f325977a"
+      },
+      "depth": {
+        "default": "cf84e05ac2e93ddd7fbab0fac4746fb72b614d154f688b39e17d382318f599e2",
+        "type_enum": "2bd211a39b00570a1c17eaf7680df5704995debdec37b29ba9485599873e5df9",
+        "meaning": "b3bc2028dcdcb48f43bcee9a97d586a38e4b435b123e630d2a65f8c54d7c82af",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "79a9dd5872cdf7f203356402e03b42976a07ede5895f15db656cd02b1b64216f"
+      },
+      "description": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "2ef2ec856c3e32b8ce1a432ec2dbeb6db781bf8801668e2d360518500136a900",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8529d75d30eb5cc8568d65d2887be4a10d3999d633a61340dbb3cff7ef26c1da"
+      },
+      "dev": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "01e69df3d1e3dd57dd987d1d8efd5e821bacb481abc54a79dc1b8bfae017ecb0",
+        "deprecated": "e2f79e6f3c1f9503bb283c9ea85e4562a1155580590cc2bc1d78f28ff2b7d875",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "133bfbf8fb02ad5f7ce8f5acce349a59ec77cb6b909651e409ee47155bb72cba"
+      },
+      "diff": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "64e81ebbdb049701e0f1ebe262bf9579dc05dfec40953dba73ffe4259d014d83",
+        "meaning": "1d515bae3ea0a5bbf1e07cdc49bfa8ae59d5abbb0245721f9b9fc753a7d0b041",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "baa7de5a895d001829c1504aef11c639c02a25c35400a86d8738580bb603f791"
+      },
+      "diff-dst-prefix": {
+        "default": "442aa33a13b2d9d91fefd7f6ba71680d79cd7ddba4188f2dffa9500e15eb6237",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "71da31e2ee5b973412237d0c625a8ecd899d497ef8dc561f6d76e8317516464f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "0f303cf5c29bf9d3e5f02f5c7c13953109121be69bf54190a82ce705ee6bde71"
+      },
+      "diff-ignore-all-space": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "eeda66e2ae47fce2aae9cbcc0a1d70a14cf466ee41eed34d0782568c892e2944",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "601406612668845bc291dabfd43eb49fdcc33a6deb1a998029f3b364f7a9d9d6"
+      },
+      "diff-name-only": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "43b309af3edba5ed93e763ae0f21f52e0cfaa2f27c7203700fa1a0236e23986c",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "22d45e01442dca50519a8da41d7aeb5e75e927d63ab6387bb27720358ee981ee"
+      },
+      "diff-no-prefix": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "5883213d513a7d13d40a91a01f595d4654df701eb879d2e0ddd215f60e96c614",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "eb7921d7a00842fe46686507df829983dffd2da9338aa829ca24f893c2b0c50a"
+      },
+      "diff-src-prefix": {
+        "default": "f7fb74e69b385bbc49333fdce389fe23f71ced8097f6af864ea3cb7d4bdde42b",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "0296989d2f5253bcb16ee219ba578cf977631550c66d4f4014737a25c8a7d621",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "03ba590e9d8400adc3b68d97f64fefd3cdc1f7ddc9a6b0e2eb3bf36f3728e851"
+      },
+      "diff-text": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "fa85e685035394ca81793ca143194c40404b5966e396488124a83026620de779",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b884562636d16ab0ce5c8e8f3bddc90d4518c25b4f9b0e0b04529a3b6baa2f64"
+      },
+      "diff-unified": {
+        "default": "a4aab3f1f08004e907d2357fafe74cab56359bcb32e23f52e7eb1d3a9c0a2ad3",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "6467c761ce0ad434115a560c13c5393a7c85b55ca5bd9c6b61acf040c226aa07",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "af432c090a15d547b0ca8c1347da9c2cc5d9f002d37f3c5cfbb554401c2e4e29"
+      },
+      "dry-run": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "4737edb9c58f389566f8f10e99e83d9c1255a77f7f639b0bb7ea024b41148101",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "5e81837756de6d5508fd0266b866de6ce268d2254f0dbd6759147c77c301a57f"
+      },
+      "editor": {
+        "default": "707643ce315cd55aedb92b1335912be1a27bc7dd168bd27426e2f3fbd6f0022c",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "38fd42970ec685f186d9da0cbe14d1be5b501d7a9a33283e842320f3e750120a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4cea0aa46dfb76c6bcf5ac41dad0525c59f82a4d8260734050bf3d686c42ec20"
+      },
+      "engine-strict": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "76051622c4f027b4043d6c2b1f4076d842ef7038b6bf3246686a17fc054473bf",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8e72ea8dccfb515e20b16ef4f31259cca21c243c52e5578698e29279ab6c8e3b"
+      },
+      "expect-result-count": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "2bd211a39b00570a1c17eaf7680df5704995debdec37b29ba9485599873e5df9",
+        "meaning": "02e09bffb73a08b17b1e38cdedaba43f2a6063fe6b9c101250eb127d7db7e9e9",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "696d440a27fe1c2a34ab621b63fce67118c8ed77f4e3b41429ea8d7e395d204a"
+      },
+      "expect-results": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "36964e5318cb3c7ce162ec533e0092f3e39dc63e1a447b1437e20878c678ff3e",
+        "meaning": "c49c1a3c9232e5e8740fc83471e64a6fe01368cb326cb26677d2503f52af598a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "5e2c841cb527ae557337d726c78cfbc9f6b0215fe027c8a0efa343ac1c1960ab"
+      },
+      "expires": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "2bd211a39b00570a1c17eaf7680df5704995debdec37b29ba9485599873e5df9",
+        "meaning": "4add23b1ba7c200f4e61892788e544c0eabd3af68f33c3ec2859cee1f47d24fe",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "26d1950e90ab9750546e468ec79d0d893e43c25578637c2250341f555fa73286"
+      },
+      "fetch-retries": {
+        "default": "cc11310c456c3690d5a74c23aa31cc25b4e74cdae146c71e54ad9dbc1d109fde",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "77802ce2ccff69b848ba2b90c99a57679316179fe409a17c8d1595870d461516",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "de9d7dd33635b1bf685076be0321c4f3c25ff1e347146d5fb65e24cf0f984bae"
+      },
+      "fetch-retry-factor": {
+        "default": "536549599ec6c3b859cd3970025779a13d061783c73e663fea7f963e98379aa8",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "5d3c8043906dab30d2b82312b823eecf3847da3d3ca230474b096812cab318d8",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "7f2d09acfcee0a5df7a93ce8d653f75f22131e7322cd64bdd2d329c04cc2d7cf"
+      },
+      "fetch-retry-maxtimeout": {
+        "default": "6db2ff730229453a8f14a8a658a0e963eac2d3b53acc681a4b3cdac20dbb0c4e",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "f2a4b9deb6c3896a4e7cc820d94aead6a18dec2176b5100672954ad5e4c881cd",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "694802ecff3e6274cecde3596df5d9b2fc6527c396a9e662e4448225badb4764"
+      },
+      "fetch-retry-mintimeout": {
+        "default": "674e40a98e0210f4eaa6f8d5bb6ed0b090bd518518adb766d9864c84a669cfca",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "de2e00edb96689e705309c6c88888d9a6cd7815c3b98e290c8d255f208df6995",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "21dae4696719fda4291f23c8057535658122441ef8bd00428cc1b93a6df79f96"
+      },
+      "fetch-timeout": {
+        "default": "b156f713fb7cb3948e95160ed9c277a17623246aff278cb80b82e6dd8ab4d531",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "4e3c9fc098ef3de3b344b53f23412f2242716b191f947a6dd39702858e545743",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "397032c1e61c344e65c00ba011270d40d772d327182318bef095cba09fae9e51"
+      },
+      "force": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "fc72f1ac8ac755013a44a4e031246039dfae7dccb712498c94b94348bf42a6fc",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "58a5105049ada12b5a05ff300c96ecabe9a4377a3c5a58a03f7087f7ef6be2f2"
+      },
+      "foreground-scripts": {
+        "default": "b84da68c60f5128ad675f864dde142814c3e15f1d87d96007fd8308f424e9d93",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "c469c45d14fc33cf6a6fe7ca6dcc84739da01c24698273d812d3458683ab448a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "c969a6bd0d39e48777333722645682b925f2bb829d34b8daf2816aa8877c6485"
+      },
+      "format-package-lock": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "552b91198e1473d410b87b13940046bd37f88e83f71926c34ed62833c722cfe5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "0d8c9eb056693d47de7981960436e7c2e7eb7e854b6e66c30fde428ae5f21aae"
+      },
+      "fund": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "5f17aecc9b1c4d449e25b6d6548fe10bff582a43f9fb2cfb669fbad6fb0d2318",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "65dc464c83ada8492fa887873e14497ca058138b3fa34dc6448bb29f375bdab6"
+      },
+      "git": {
+        "default": "cc20432abdbc2c4338e8e627512bdfb7dfbe1510ec0c8297301d4622edd4d01d",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "31fd1be75d0cf14faee65145b44e6a6eefd0228d16318d705f3e68f0f0a59565",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "115679496f7f88976ba0665d4b1a68149e62be3736385605ea3f97b56903136a"
+      },
+      "git-tag-version": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "83137edf858735d152d28094a8955384afeec02ff0d1a4f829dc95c156111b4b",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e2d4f278597f68b65d5ab5c8c858d42b040052b5e50ae52f810f13d5d52bc090"
+      },
+      "global": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ad011ec8723b6d6032ab7e2e857b68a5591cbf7eeb7895efacbfb266c57b633a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "7ff7f58fcc36f5f276a925d2f039fdf0ed98a02f6f14b93d62dca0753371a56b"
+      },
+      "global-style": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "856d1ee11c36fef4e4b476dad3644e5481b3c22adeac273808c9ab4e1287c42c",
+        "deprecated": "d31ce490c3d2429405bfcf7812f59ac37c59424b457fcfc8e19fdc6fee8a2f6c",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ba05f4298bf3dbb2e0c3fb19ce10dd0fc5e6273f3e1f3308cc323d9ee3b5cb5c"
+      },
+      "globalconfig": {
+        "default": "7fb6cf9305a22f7e0724976bed3bf29d1eeda4f2aad0b6d23e64af85a9ac5ab5",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "11ac39c6a8c35d172eccac809d00df47ffe030043334f354e58a316526ea73c5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "3bf08a03de01fc1975e9c539f32d6b20cdf51b44c33e3b5ae0eb82ca753e8d1a"
+      },
+      "heading": {
+        "default": "661a863101e8ab7b1696725d5752c1a92f22ef851b4eebf9d8f8b590e6298a70",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "325cce2f4e716a192a5e97004dad27b66ac04909066f01a3c1740d3492327f98",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "666d8649df2ead323399d889cebf19fc243d17c3effd56a19d154ab1d9215da1"
+      },
+      "https-proxy": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "dfa47e5178a36d65692d31c88ac9ebbadeb284e9fe653f3294140b81b48aa96b",
+        "meaning": "951396b8a82e8c80ee4ce0f0a9c014ce9975cfad6e4b7a719a5efc58c0f56304",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d96e3fbd6e8028faca7959181fcadbec62bd8a4be64b2bf4b9af1e663c04856c"
+      },
+      "if-present": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "69bf5b060991a7b7a506aca03a461d70bfbd8f86f873c28baebf1a527f3c4142",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "0ba8b29abfce3972f85de3d8def78cbbcf18b28ce9870bdd72972dd7f229240f"
+      },
+      "ignore-scripts": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "a7002f0a9e1c14dc7947b0334d6978d4449af71f59fb463f0c3f3d5fc27b14fa",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "a4ec58a082d99f13a73e13f011815de965755cebc979c442be0de21334b620bf"
+      },
+      "include": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "6d047c2e8e77223112b4c4fd135a767f614f43454f23682ea0a584784ccc8eb5",
+        "meaning": "662e4a4adcf6ff94e74c7bac5381added4d909a74b04d9d51abf93ea93114d76",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "9ac2abfcdc32b079f655f7ab0403cba97d2848c444ce48478adfde0b25c9482d"
+      },
+      "include-attestations": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "3075139ffaa2321a3c22d8e0882389b1a9b91c87a70e51d8e3efbf3e7310d421",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e1194bbe9627d646a51885140cf222615f72e3ecaeab545fce9d0e8d9e98fcea"
+      },
+      "include-staged": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "6caececf975ef6809c18d359974efa5e92dd2c15c3a358a7700ed884467b2179",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "01db841a1108aefe2d5f7586c2d60fa75cec07357544eb9b05d8585a2e071528"
+      },
+      "include-workspace-root": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "7308fd57446f06765dc3d66ce46179745e44f8dbb02c2606ba1e6ade2a7e3398",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "2c0517090e55a4fb840131a9025e65ad20eb2b4fb9defa505e0da6c3da947e6f"
+      },
+      "init-author-email": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "ccb09de08001d1126710c9c5a868b1a0f6e58b8b7bffe24a7af553baef964e68",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "afcd50b20d7a0dd9f0dd2c284a509ae6ca39de1909d04e3ef21771a806ab1b46"
+      },
+      "init-author-name": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "0f120aa083b585270a46ad06c59553d9db09a8ef07e7dbdd9aba8e06917cec3e",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "afcf8e8ee944d4923b1cf81c2c13b1fce177d524224e0a68073a9de3657c47cf"
+      },
+      "init-author-url": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "64d01b6e67b74a5a6cee71095de5ddbc8eb2f0b235e99702a9c12466b6742d97",
+        "meaning": "92e657dce9e6e0ddf0a8479064a3657324e29bbdcd1d33c00f432cb204a3bfd6",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "1e6adffec8f6c080807d48e47a0e70c89f29d8206919296646ab6471b15dd9df"
+      },
+      "init-license": {
+        "default": "cef347125391e73a55f9297da0bd33e4bfd188164322b5527bff8636a0a241f5",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "88a47bf9da8079cc5f4785b6134f5de6855d656c2fc5613d84d5f65931e512eb",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e0eec5b2aef16b9dcb42e858b39dce796dac67bd7844b3b915d7069e31561fab"
+      },
+      "init-module": {
+        "default": "1061ce8300df3dfd63fb096751a6e175da1c365b26ef046db4fcb5d7cff76d50",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "1e406fc91f8e3755dab47eee06d08a3b5925a82d1b300eba9c494f1d488a0b83",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "26a31dacf5c24b4afaf3086ce70e06e406646c333d737a48238fdb32c1b4f350"
+      },
+      "init-private": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "25ab6cfd2d0e8b602125c34de793067ea97dc79bb716551e4a914d0f3f380682",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e54a2f64f456f950f030d2976d41eac626cdfbfa4720c8843fda8fe81156a883"
+      },
+      "init-type": {
+        "default": "bf104d4dfa091aa4773b560155426b2153e83db476ed3de4b85fef253b4847b1",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "ea0b7939b3724c96a223e8d6ada3e3e26c194734607820460ebc241b26b7c146",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "19f167c0d709ea9fea5c63bba4308282784dd1cc32525f812c57e5bf960af2d2"
+      },
+      "init-version": {
+        "default": "bab08a5c8f9ddb6f31d96781bcdd0e2e96b4753fb11cbaf7473dad3dbd61abcd",
+        "type_enum": "cf7ce717277bcd1d761f2c72016035e69c82319ad3b2eec4759d229ece8c5305",
+        "meaning": "42f682fecdfcefa928213947360c0ab8aded2ed346833370aee93a01f04ead78",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "cbecd2d4c5fa0c1c7b31536c6e59d814611b6cbe661756bf4935c44203f383c2"
+      },
+      "init.author.email": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "554353ab55c098c67dd0aedf7d429013ee33390e5274fb1016ad3cdc9b804eea",
+        "deprecated": "16108ef497ce8070add89d5fb545837bb64578ef57f4ae4660d366e413bda5ec",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "86feab1008e3399ede5f4b910d9ccd62dba595588d9a190dbf6fdf35204fcdc3"
+      },
+      "init.author.name": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "74b7258ec609e558b4b0f469fa34bac0d8d9acf0fb14af593900d5e9b6e3391d",
+        "deprecated": "0c4802712d9a6ee24c93ffb8c16d20a6fd397dadfe12a2727ab25a3c20052967",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d91d99732c915704ddc3650f2deb2b8c7c1cc5e78f9ed5beeed4ab97ea942a3c"
+      },
+      "init.author.url": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "64d01b6e67b74a5a6cee71095de5ddbc8eb2f0b235e99702a9c12466b6742d97",
+        "meaning": "2d0951b4a1c49e164573da19e8133ef4108c5bcba2c15d2a54f0f718f3a1a4fa",
+        "deprecated": "53e5648aa773319bef443b97f915ec248bafbb1288d458aa8ff8eefd8ecd457e",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "dba321fc1a7ef92e5b497f17ff3dfbdddc71f5ce230da6399a0075f4dcf272a7"
+      },
+      "init.license": {
+        "default": "cef347125391e73a55f9297da0bd33e4bfd188164322b5527bff8636a0a241f5",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "b00faf4f9ff4d9f65231e3fde717d8bfdbfb6046a09353d04d8d693d0018253d",
+        "deprecated": "11ffc007cd4a4697e157a4150c2c930b985b38387f49ed7955a32c87f640e281",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "211c4e28b8820bb8cf043baea1467fc785219afe5f4817ea28e2c27ef1cecab1"
+      },
+      "init.module": {
+        "default": "1061ce8300df3dfd63fb096751a6e175da1c365b26ef046db4fcb5d7cff76d50",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "a0e27437052e9c5fc0222b4d79f880ed83d0ef42b067edad6e4e2e111d4cf775",
+        "deprecated": "e84a18a9b0468ecbfb21e56c102fae26064361c5cc0bdcc4e65922704560a200",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "5769b238fc8ca6a7b9896d39deafe01fca6ccd7043679e5fb793de3e326e5ca1"
+      },
+      "init.version": {
+        "default": "bab08a5c8f9ddb6f31d96781bcdd0e2e96b4753fb11cbaf7473dad3dbd61abcd",
+        "type_enum": "cf7ce717277bcd1d761f2c72016035e69c82319ad3b2eec4759d229ece8c5305",
+        "meaning": "c6d0f3c2339e92eaa5b1dcb41bf4bf4df6d4e6dea6e1a3198ee5384256ddfd52",
+        "deprecated": "242d8cd2ea95a9cc7a06928a1cffa58324b081df8b897bfc8e36398c6fececee",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "04363eecf5c628e8a7a3ec42bcb0a8399ec862ba90d68091310f1320009b51de"
+      },
+      "install-links": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "066110d10788ddc1f9b07a4fcc42dd3df68962ba3f1c31d117ec7ca0220caf6f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "33c3bd11d19ec58f575f3d0b8c30dda36a36b39d52618f0c6a06c757a1ba30ca"
+      },
+      "install-strategy": {
+        "default": "15faacebdaf9122ed87fd73c6611aeb58dfbd3189b4a2648b504d17133670154",
+        "type_enum": "6eea4fdb96552365ed0c15659051f6e57ad05d34f9cc56d279d2f4d3d0353979",
+        "meaning": "f801d4d0aa26cdd59c31662684ad2031de49239ab41c92c70ea1bf079365b321",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "07c0f5eff6adba1205552f3e2b2e1abb53505203794b34edba244bf9401625c6"
+      },
+      "json": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ff5faadd79dc809c511190f1d26121c21d996e6ba1915190d0103848c3ccbacf",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ec8dcf8355d11e5b796cabf638bc2e4b6811f55aa4ea6042c4255a0f7c3f4f2f"
+      },
+      "key": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "5fcd7cc1b464601600ed788ba3fc84c25139e88292f47bda9b4dffd9316b4ae0",
+        "deprecated": "88199c85a97293279ba677a4892cd9a602d32e64a2b44fbe29f392b3ce0b0753",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4ed722b8c3c20193718ae3cba46de06454ae23a8f9c7f458c1a50c5e1b6747ef"
+      },
+      "legacy-bundling": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "c56c4c8b065e547c271f34b4522a191c1722fafb9c54993566eb89bc9778b911",
+        "deprecated": "0a2f7f365d2fcaa6f4199bcd2357b05880ab505efa95065e3a6b51bb3123d24e",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "eec4eb86af7421052a6a775fd62e4dafce0b29769b59590113a77aefe61875ac"
+      },
+      "legacy-peer-deps": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "e550e418392da1cb5c017e283640e14ead7adba45e8a61bf6a4d5cc39fd76d85",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "9a5b615eea469a8cee150e7de992d76626035c06091729da761d10fa581591b3"
+      },
+      "libc": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "608cdb6530d7005abbb6e6698ba0f0d52c25f3caa34933c12c815f6428971f2d",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "1bb038fea403b648c251f89482493eee2d3d3d3fd7546ddebd16176c82647bd9"
+      },
+      "link": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "dd14ad65379302a11bf89a45f243e3bb44123baf552647d1b39ce03db805444c",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "9c4f01db0a934684d138440a2f3eadb7a4a7ea576a0afde14f74a19c8e33b669"
+      },
+      "local-address": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "1d8fc6ceb1f94c6326d6d5483d258fcb2e179e9869325b245d105c2219bf69fd",
+        "meaning": "0dba9a62782028854ae5560f609f6355da15f72b27ddcf194717b284cb4ade0c",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "df3957e1d9b6436395b8d7e5f0ae751b67ad6690514601bd9a7f6b0458d6c384"
+      },
+      "location": {
+        "default": "8740966e47fd29b49198c66cb82d7e437a9ace741727acfda73a7fbf048bf7cc",
+        "type_enum": "c8a21415690ea265c5e27ae8e67b86950e2d6bb35cd63d0961bdba00f38416bc",
+        "meaning": "9cb4a5e6ee63bdeafe9e2d5775e2e45b05ac751046fb7404f869fd36dc16e887",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "31a7c5510979bbf76663155ab319cfd044031531bb4f5ef92d02f72a0484d551"
+      },
+      "lockfile-version": {
+        "default": "db79a8fbf0a51b4b946a175a6979f313c2f77fdad0d6e747d234250c27c7f9b6",
+        "type_enum": "c45a8144724ece815b87d1df42cca90ed05e6fe88acd5567c71ed1c764a179c6",
+        "meaning": "6c5c125689eba5dd1834c22102857f433f6617aed587d4934f7daeea9bf67522",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "11faf37092fe3bc0b52a3f0bdd01ab2a2c0042da7bf13aa696537acde8d53497"
+      },
+      "loglevel": {
+        "default": "7541e5a9126eac40df9a61ab216aaf0451c1f9dbd1f9d591e868eb261ccb3f5d",
+        "type_enum": "1cebcdbf100ae570495b8754c5fd41ad498e01432adcc6b65ad3efb6fc6df553",
+        "meaning": "9d73269da437bd7637812293d56b8c3eb31919c9e1107f2380d7c81c78b4a4b8",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4ae024dade320f066cea0f1001a15041c2f9a3523a0840a41d12706d537cb9a5"
+      },
+      "logs-dir": {
+        "default": "e795f745c1080175a49e3d8631e54ddc4063f124b6d72baf0626692b968671ca",
+        "type_enum": "cb99808658e98212866c6ec8aec31d496913fb2806665cf4e06f50ad3a8d45e7",
+        "meaning": "430baed2bf2f08884d0d32bb363a26a966b1139a94423eeebd5796851bbdc0d9",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "80d78bb6d4b08c9af78b9f2a918932ffcd188494b2e659b5b2a0099ae7c14c26"
+      },
+      "logs-max": {
+        "default": "536549599ec6c3b859cd3970025779a13d061783c73e663fea7f963e98379aa8",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "8672c8bdf4b0bef035bdd00d9ee4ba749da3e77385d87ce98b0bbddb01c8e0f5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "175746f62b81332615b81ccb3b87a2daadcaa7681be2f4f233abd0f1b1ccb6e3"
+      },
+      "long": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "67ca6e0ec13ff10e91f957055841180b1f68c945d7cfba489434d444b4c4d2c5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f3f33abe738a924cd66e1902dc967f2d94f6a767699066c9503abc3696484396"
+      },
+      "maxsockets": {
+        "default": "47cea6234e51694af3ba37750e249b15a6cd79dce68ac582e3075bb28393b5ea",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "bb44bef8ea3d164e88c4c6ba348d57c4830b85fd17a934f55f5a9d6b12d1b037",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "168ad09228c5a97ceba0f9daeb3930b278bf4048ca5dd3fefa660dc772c1198f"
+      },
+      "message": {
+        "default": "9d9eff8efa2f809c1959e0db19bdd4878a3d113a837939da79259c4515fd4c83",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "faaa4c0034a730cfa264bfddd9abc6a58104beb0f7b62a243be60f936e165304",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4e3b0b7a174503b17bd29fc5bb37db59a87d6176c8dddb69c84923693665b2b6"
+      },
+      "min-release-age": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "2bd211a39b00570a1c17eaf7680df5704995debdec37b29ba9485599873e5df9",
+        "meaning": "c1a23584811b7309dfc0fbaa3c4207ac3da533520029ce619fdd5008616a7d6d",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "0994c3048b1aa8dd522fa4a63834475b5f3ffe735214f5972c6b26c85fbe4b2a"
+      },
+      "min-release-age-exclude": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "908e6fb8b4d5936e4d17cfe6b00bff2dceca1a897923b1a2c02f1fc6bd5ced74",
+        "meaning": "2b59784a675e3aa7231806539b74662313b4ee6c9d4e1f55b3d3d46d8ac3d0ae",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "16f23d6d09352628975ab74a9ed3967b7aaa39706116ec004fe6e680ab215f58"
+      },
+      "name": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "117052a483d3254ba12ed919fbe87a545d3c373e8d792ee7aa5911e3b65fed0f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4b4f3e24fd1e07ddc7dfee9d31aa6ce9fb5d7d751a4a21b2cec2d62251b65a58"
+      },
+      "node-gyp": {
+        "default": "4386d877f30d49ae0b707da6e66c6393a6f999e1c465b6dd2f3840c6b95df2b3",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "d0229510a7c97bb1df25e0f7fbedf8343e6f616749e3d1efb2f6711dcf6241c4",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e2ec1ff1fa73c4807cc805eca838567f484485035002f6290b51dfc48401e5bb"
+      },
+      "node-options": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "b9382bbe1d2f27a8ccd323c4a9e1545c5405b0807ed1ddc27c9c218a2c018b12",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "cf3ccc14e64379478656aec0c5484471fdef8b2b40786046dd999571e52b4e76"
+      },
+      "noproxy": {
+        "default": "6e6711cc60e7a0967a50c3db698e9431871cac3dd199fc7f874984448f969bc1",
+        "type_enum": "64e81ebbdb049701e0f1ebe262bf9579dc05dfec40953dba73ffe4259d014d83",
+        "meaning": "cf7dfb732b2f9282710381af38be6eb6a2fee073f7402f52dce25618521014a5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "87f3ac766b62d884df2b0d9c6f7054477153f615dea120d08061edfe7be3acee"
+      },
+      "offline": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "f279231ec6e65539f6e3dc8bc896cc369bc3d161f0f8751ad0eef0a2efbd0be6",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "cbe1c6f8f5eb85350199dc3deee8e1cedff0c5f98bdea985c06e8f247949956b"
+      },
+      "omit": {
+        "default": "8be2217093bb433deaab1a365f1e92c694fd12015eb3cdbc685b72d5b1c7eda0",
+        "type_enum": "6759912bd0797d2be706c0ff80ba52e7b0580c3cc73af0bd39ae93344fa863d0",
+        "meaning": "11320277d627d31c349b303aea6444d06d28e6e5999b1151e5e7c2c8168e3f32",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ff1c2b07128307a1e9b5cc83ec4e20b7460085ef6fd850116230da3cbb707f1b"
+      },
+      "omit-lockfile-registry-resolved": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "86179c95e9b9da915a2484c8028853e88d6458a935c9d51ffe4e4647cbe93093",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "a85ced8eb2adc84ddf33d297116831e5b6e9a1a6e8cb2ef0e46f38f58a8ee60a"
+      },
+      "only": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "5115575b38bdac8f464b122f0c8da264f88c6b0d12ff6d166dbeecc65a4fb82e",
+        "meaning": "3dd787aff7bbfe44767109231c0c1d58b740c839545bda0f8695c77ff321abfa",
+        "deprecated": "5a7477d18f7a8109cde223c32f263079fe9e481659722e853a095fc31d32e9b7",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "189dfe739531aa8ecd6c84fc30c5f872b867bfd5382b03dae689bb39fcae189f"
+      },
+      "optional": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "36964e5318cb3c7ce162ec533e0092f3e39dc63e1a447b1437e20878c678ff3e",
+        "meaning": "d0a58b1a8f5d708211b6bafaae6443a8f2ddebcb1e1910247b0c57d9e61373e9",
+        "deprecated": "4ff1e6822be2831cdd936769258746d834e82de34ccc05269648ea59791ce688",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "0a4671a02b3915fa5e81e9ce7c4c0aa8fa95fb4a9672d779ef98f6022f9b46d3"
+      },
+      "orgs": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "dfe1468fedfcc471b96d1120713a5904d5f1778dd349ee5c044d68c7a8e8f9c6",
+        "meaning": "e0a32075c256f57b2d7e397aad99ba14f5b9d570030d8c16044ad1f380adbd7a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "699d86b3ec6f7571e58a0377e325b156ffaa8598d3fcc470dffb254523995e10"
+      },
+      "orgs-permission": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "2bf2146f1fcfae257f256668c1c35ed3c6442be511e8dbacec966a34c7055e44",
+        "meaning": "1a5777c3648dc09bea36d1c23a920da8d5db8fb4def07031f9ca8faecc0d6571",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b4c9ebb53a758b4eb5217c5a9cc6bfc5a5fbdcfbea662ec02de1009f9adb765e"
+      },
+      "os": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "6e220f2a3aa904392f3b2c262df72beefede793d4b59787e23886f45ede80a32",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ef2f46024494d6a69de47443fac8e294d2acf7c4cfa8f02a14cfeb55f1acc3d1"
+      },
+      "otp": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "36443eb15fbd77514b79f11928b60795f888ff67d494d9be78da1f3942cfd350",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "1337dd26ed10301ee7160732f37fa7ce042647409f3d4506e58e6bc70a85c031"
+      },
+      "pack-destination": {
+        "default": "7f495f520082aa13ae1923d9ca32d82de39d6072853f09a056ab7abcbef66d38",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "d5f0ce9bd725606f23a675077428a23b3652f931723cbadcd532f69ed7be2734",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "bdd94065ba330bd909f9b69bd20bb243cbffc41592d51e9df5e83dc5c3682027"
+      },
+      "package": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "64e81ebbdb049701e0f1ebe262bf9579dc05dfec40953dba73ffe4259d014d83",
+        "meaning": "30a390625083fde2e024290e667ec2516ec4905feb999180892b8d77ae91238f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f15a2dafbb2371f5b5f260cc64e707fb29e376aa9a3ba9847348218d5b900c58"
+      },
+      "package-lock": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "899537103f223ec602af58e4680d2a8f85256828be5dd893fce12b3622909000",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "34286a08e5e86d8f2b491b752bb9c309d7e47b7cfdcad857861dd3aef17ee32d"
+      },
+      "package-lock-only": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "318960a18bb6996e9bc8d62d2067955772295e6706d512b73f878cab94d27659",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "dff5a4d3eb13c16b129ccccb0bb55f2e50f7e83b7262cdbbceaddf4285aaf941"
+      },
+      "packages": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "dfe1468fedfcc471b96d1120713a5904d5f1778dd349ee5c044d68c7a8e8f9c6",
+        "meaning": "bebe14573768a49b1656c77510d05e9cbd272bf3a2b276ad14fddd7bb37a80e4",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "428fc52d3f86e74014cb1f5e9d1ba526490c408a3fb0a17b05482ad838604580"
+      },
+      "packages-all": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "d6097c1daaf39ebca606c4d1512ae464480424a6365b67c0d42ec11a5f6b5064",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "2f7567246474c90dfaa3826ce828ed7ba2dcfbb675369fed3dea8a69f9151833"
+      },
+      "packages-and-scopes-permission": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "bd3bc3df682dc588e615e7ffd9df27a861aad9f6847c938482bb252255ea4554",
+        "meaning": "f75933712a312e96a56fcc49a3b12bb507cd65f43ba2cf3d2fc1c39831474bbd",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "73cc31dab35d13de45cd05c3eeb94e010b8e048449cd465dd6278e9a3270ac74"
+      },
+      "parseable": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "945b22b69ebc2a4924671cf87e72097f11fd35fae13a992696716ace4f8d7774",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "c08df03b9d1f1e5f89c2bc6fe0a760c14de075b0048ab371700a4fedbd475dc9"
+      },
+      "password": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "772511d8d8a304ab4a4956a310d00a4b6d1fa19d6e40b57e963997f1f840086e",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "c8e4ddf24ffa2b4a6fe7e6f2717ac9020b33102c6f733401d27851ac3c01f501"
+      },
+      "prefer-dedupe": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "d63e1e59fd3b3d70182df2560c0564314d92f0e15577b20935bb2f3de237cf65",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ce9281b342ad3db6061f5ca5971440fbc46af020c7aedd6e96e28fd68911d525"
+      },
+      "prefer-offline": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "544852f4c2b256b772faf5f89df207ff5cbea56f079e74355b9b4465a57052cc",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "9aa3e686caa0ddfc6a31be33927bce9b795ef323e65d58fb1ca90277470b21e6"
+      },
+      "prefer-online": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "a0c93511ab7580ea0711a2e6342d36cba5072e550702c63870cf1909a5d8ede0",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d4b35c882dd83dc060da2d7bb43870603b837c43a257dd5051f3e3506ca13773"
+      },
+      "prefix": {
+        "default": "a1de359ea3f122d4e30ac6b292ffecd88d2414a8467eb3700d40417b61696e18",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "58f7db93664b35d1fb9ac00e7c93d7aa0b0c9348d285cb6b21f70b2c3fb3ec6a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "9af6df59e8b53b79cf63f634ec77dbbd594fd57af7d3e80927593e965025ff07"
+      },
+      "preid": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "e3602809a632aaeaa3b41c1b2afd1c396de31112b9b45e4910e6b2e836feeb9a",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "7acc65226190f26a80922bf0fba500eff99b818de29f3622efb40a515a0a6cd4"
+      },
+      "production": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "36964e5318cb3c7ce162ec533e0092f3e39dc63e1a447b1437e20878c678ff3e",
+        "meaning": "562f9260050e48444bcf710ed7e8c2ba8c7fbcfffa10918cd86da1acc7bd2b81",
+        "deprecated": "4597ed5c7b30fe32e084bd30bc8d24ed0e04e7f75047baad45e2de6f0531fafe",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d441a0fc03e48d8f10c2ba8dc969322a1e4c9838ea3a23a2e310bde3747d7d72"
+      },
+      "progress": {
+        "default": "750a61f70eebf5dd67ac6419bf8dc8385ed2df2d0434d26829bac4e9de0a0043",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ef2ec751bd6f91e9b0898160962486bfac9bf512f934d24457782ad7e852f107",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "2d665636e99db88bc66a761268d3f46feb995907a9e765475b95018c765e0334"
+      },
+      "provenance": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "51f3eea588cb59ea6273b1ade76036675493edc23115fc1b6542ff218a103c19",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "e9f0e21dfb5146059c6a89ecb9d1f5fb37d51dd797aeea4c64f38ac418006e15"
+      },
+      "provenance-file": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "8b225940c777858588184db0c3568ed0b3f6108618ef8ce2b4142b20d4c9c869",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "30418b5b307419e239d6be0bd345c19ddc1637513e5d8c5c512f1f570144ef27"
+      },
+      "proxy": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "d22ba6a5247cf49d99f409d37c100431e30c499c5ca81d7fb757f6d68bca773e",
+        "meaning": "307c1bc11eade8d14e98b3ca2000247530cac860eb3462be3a3f37649a074586",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "133ebca1a8ed1986a56f3317b4d2d5886421c8bda68d16d121127212ffe43014"
+      },
+      "read-only": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "b83f6e91a1d48e07d6b5e5513fc3ac88f8eb8295ad6963fc1f033c8754d29a7c",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "7db384323b846b0fdacff7cd86fed6ab5339e5e86e900ba8e3a39f34fde804ae"
+      },
+      "rebuild-bundle": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "1aa5cc24a72130735034519a9c1883f21440503d5878c25bd3b7f75c97992968",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "67d88024f284bbffc2a3bd03adc34cd4730af318440454a071aaeab11a12b4d7"
+      },
+      "registry": {
+        "default": "aebc519e287ae234bb4250f9cfcf04cdd496d4fde45c449652b66373256d5852",
+        "type_enum": "04a73af0d5e653f119e9cf97215c99d125e19919fb5560741c56c57913f4f93d",
+        "meaning": "5fc21e8461cdbc76f8b214673ba01b6afd90321e2db2794543e48e6e86fecd60",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "bf5a80c96269f510312e7631272d39b06e222f6aba1170c9913edebd477f0b7d"
+      },
+      "replace-registry-host": {
+        "default": "f886525d87436eea53125db68de74b4763fa6e5f93183552bf18237195d42b60",
+        "type_enum": "c7aa873bd874e265716106fa31169f736c525f797b31dbc6319a7d2b5edd1cf7",
+        "meaning": "55c2d0a2b27396f8b9e7b0ed5f2bf8d091f680bc59eb3ba78934aa08c48d0a95",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4b2bf65664fed75adbd315f7bec13e8f7211b8bbbac840aa03f2963d4df96a29"
+      },
+      "save": {
+        "default": "083a1c7f11a7512e3034b9cc671c505612e7ff7d6b51bc3886499ebe46d85c89",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "627b8c17394d6e5c531e736e91b866bed34216142b97f991de88b04f6235cf5e",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "28dcfa430572416c86d5ccdc797fc54ddb5eebf8b44b2a30a6ded195a242ce1b"
+      },
+      "save-bundle": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "424dad998aac3f106a2979ec8e68108a28a4207641f042884c8ff027d6318c37",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f4679de41895bad40696af5c450e65116997ec130ba67668849e20faa29cad12"
+      },
+      "save-dev": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "c874946e271a2764e8e3206bba571dda8f255259761963e883ac9cefd2916eb1",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f1e4ab1d1ee355c610e8dedc19ca09910a106ad785dcc166c81f08c5d3800a35"
+      },
+      "save-exact": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "11b032a22193c7b3033e8af08795a0e4eea4dd18bedf24eace57c3514a525fc6",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "57d4d8d2281f51f674e781e2f49f0fe189668de2da5857f24dc13a8827130fed"
+      },
+      "save-optional": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "e4c98da4c2f4b4d7d364ba502b732213a5400901b3ff4bec297d5f2f0683be60",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "7d4187baf78fd9e56f22a0288abb248ab38e438c0678d352bac6c96e01917e70"
+      },
+      "save-peer": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ba639a2528b6d7e44d189da3b1113658db2a93d28280954e51035c006ef5fe6b",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "512f0072a297f23425691c6961a497d703caaa60b8261d8c2cc72a55e8127f56"
+      },
+      "save-prefix": {
+        "default": "10829450b4d8ac8b354dfc3e2945b0cf0b16cd5fdbc46f1cef84c1439418f35a",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "108a110b5ecc4458584dd755a9f567651295a0bc94ddbfb7d70ef1f9fcf7a772",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4a126c4f2a8204ee3ccdc4a2081292a3eab5e6a163d63d6e26c9a3966e711743"
+      },
+      "save-prod": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "b35ec535e0289c0843409f542cd55d53457c758fdc0811dfd36eebb2100507fa",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "fb0ace828063961339bd2e785e4bf0448fe154df98175985863a613db1331316"
+      },
+      "sbom-format": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "c2e250f5a1ecc44757548d58bc798dea813a1fc39b1c4c7e7f00e87e9c5c3b2e",
+        "meaning": "fce2aa0248cef44b454f5352fb438c31894923cde9290d1bf5f7d090931ba7fa",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b2654c41bd7fd38fbe0c9cb8101e4711f32553bb99403d5ffdf9dbd4565e5b88"
+      },
+      "sbom-type": {
+        "default": "6537dddb7c74c5efcdc52ce74c49da7024840d98347f514f36b908d13da157fe",
+        "type_enum": "5e6119a8b586ec85ab108bae57d82808a72fc8fc6e132a6483a0580c58871350",
+        "meaning": "23436e0971326cb76a989461a335a290a4b57610f5a5eec1958d125e61f07f14",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "137ba4d46a887280a5c654c80c67b2b6a0c41a866f48b8a5df9a40a4224edabf"
+      },
+      "scope": {
+        "default": "ace0c11d9058692a6ea28d46d3fddc0783a155f61730fb2be4f7b3fca29907ea",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "10d12e211edc2c84e4d8f9d67e0e66b737a2f07071cb4bbaaa2ab71460518758",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b9fd43fba48ac0558b3f1f5db0a147a9192b9f466e2a7831e282d407f5d40765"
+      },
+      "scopes": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "dfe1468fedfcc471b96d1120713a5904d5f1778dd349ee5c044d68c7a8e8f9c6",
+        "meaning": "2722e556ca132f9a9666fde01f1333453d02d45657555d8cabea59d28aa98152",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4d7741ea29bf2f1db71d4770a0b02dc510bc3b070559dda9b3b0bf10d44ae86b"
+      },
+      "script-shell": {
+        "default": "e921052a0705f76a45cb47a6d63121892df6d74ddc93b830fb18471f798aac2f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "e6a544cf6480d9d115a0391269da021b4b24892d796477eba9eac675ad911c3f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "1c12e8db659aa9fc0a8b45cf9f384f72eff71314830112ae0e24fa4d065c6df9"
+      },
+      "searchexclude": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "026495631541afeaec65ba3226120eb461969bb13d1b1d43e41d839acc9e6107",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "62bb84a5315996b786d4e2ddac112ebd3a187f137d33b12de005d07c3bac4e0d"
+      },
+      "searchlimit": {
+        "default": "046419ca5ecebeb34fdfe9dde8106ccee5ce39f8e4dd115e8ef20b869f8bed82",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "d27fa6a5637f9293b7558a5f364c58cde4dcf32e1a9ce3f8404b915ed2c1e3e5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b59b62a8478afd07199e17a40c5cd4f2a22162ab120a1100c2f79430d79ba4c5"
+      },
+      "searchopts": {
+        "default": "8bacbf15a33959ee066af7a77e9ef87e393725f4d28307d3f1496fb2c47b0d36",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "c0ba0cea71e4e129c7a2d20122e957a300007f09c0c4a4da442c7b1bf30347aa",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "b666c3eb534a2cc2925fa7626fdf7964e307243334df5da85ece4a2a39a073d3"
+      },
+      "searchstaleness": {
+        "default": "bdad863a6835d5f6f862dc39079e92343238d8020b5758443e85a844c771b28c",
+        "type_enum": "1f3aca792cca1b407ead7beae3d0e78c6ac1742c204725363ed84439373dfd19",
+        "meaning": "2bdc85df9b002918a8faf7f5d8b5619d5ad955c9101d012567ad6dd207bd38fd",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ecf5e9d7a1faa6cbd82587c8d552ba1293ec48672389fe0999ccbe68c3af6b65"
+      },
+      "shell": {
+        "default": "befb80b234b3d9b3e26920fd171e506759b269706360b451663f57f7834d9048",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "bbc8894d55e96c36c74ab03ff5d243c953dc9fdc8351d48828f31778e41f1fcc",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "46b299e517c7d5a1d966062e235776bb0858d86a99517fd4a1b38aa0ebf64f46"
+      },
+      "shrinkwrap": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "8610106ec9db296678d4feb19e0bc6acc5e6fdb1ad1fe8b26f444e3b58aa4f4e",
+        "deprecated": "af654307ed5ec3a99170d22272baa542deae4739498b807e388ca5c0955176b3",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "a188721706219ce2db2a7339015681a65fdb13cfa7ca11abdddaf8a9b4e8c5db"
+      },
+      "sign-git-commit": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "a06a1c1a41985bf24d5c9737ffe4821eabf24221b2499ab2f819075169b28f1d",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "3637fc8df7e12bd2813bf3b280a0aae0688fbee4e973a5b4b5d638c9c35837bc"
+      },
+      "sign-git-tag": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "cb42217297d0809e9aef4b9607b303ef3d7c64c07455f6ebc35540066a7b06f6",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ac8bdf6014f7669d0b852bc998e2d9d8efd40da8ad26e304cb3ca26cb67f4359"
+      },
+      "strict-allow-scripts": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "17f62851fd1f8e1f1b0015a34bd8d6049c8a4d80d9751e180d9c0986c9dbcd75",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "6175189c2b6154186746ee9d9a461d9dd35b9e74ec0575e4e2018854ae4cbda7"
+      },
+      "strict-peer-deps": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "e1df4acfe4ccf26742be164fd10cc9299405bdaa010adc2806fd626844786dc5",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "aeef56fd3a2c19722c9b4c276cf4639a37d4dbd7773c90606db76c38b4b6d2b0"
+      },
+      "strict-ssl": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "92a00de29b9bfc52596cbae002845ecfe16f5fe306953d080cd2860bcf934bb7",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "54261c1b726ea0e8c3171225b2fce58ec18b1fb87a8dc038a9109c24ad658f39"
+      },
+      "tag": {
+        "default": "352c7611ad524f223c8293a2a38f2c8efdc85e83b8cc01c1df7b9c3204418252",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "b1a5cdfa9c162e1c0db3fa431619788589ae97f650f915e42805528a7283f10b",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "673b9a985c0fc3cd1d72e0f2c687edc795b4d9eadb11888812565c7d48128505"
+      },
+      "tag-version-prefix": {
+        "default": "a7ac2224f05baf89aedf9451cc48d9eee281b7162461956f4e43ebd6cd08c604",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "71927530cf5be08c08f944a875760ae82ec3671fcc4655d31ec5bf924065e994",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8c6abdcad49318a2b017baf8bbc6ebcf652eee65619e6fa8c1987ba572aedbb5"
+      },
+      "timing": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "46a421698194d9fb0ba5f536c0f57911a91584e142df98cd59b77da3ec99088c",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ec75729a5937a0a04df2ff8831133cc1d5a657b940f738f6ac15b507850a0b3a"
+      },
+      "token-description": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "f41cb02e93d68c23101182435dc663a605f09ab0bdb0261250fba5cd12da0012",
+        "meaning": "d9b4d7d008971888d6efab28c0d00eb4da59c331ef00ef7163f651e007f2128b",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "4f55a8df3fcf8aab40e7376dbd59c131148cd67ab2a7a785ecc5317e31893121"
+      },
+      "umask": {
+        "default": "98089e6d36f78e9766c9ea34d5acb3611f3a92cd81c5eb102095d924ffc7d08b",
+        "type_enum": "9f82756431fba4c89d164b6a599fca694792c090b6cb981235fa6d47c2497468",
+        "meaning": "db4159877133813c7ae5b86a6d49fddfe71be6226420adb4550fb09b0522a39f",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "008caa170365ac4b768437f9bd515f2e63f7e48e8346239b5d4dced2b06ddeab"
+      },
+      "unicode": {
+        "default": "2dddd7a981e560e6dfefb5458269275fe5f1067ff824512cb6378bb709b7be48",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "c72c64c297d6bbbdf7a24e260ca5704740ff6ff6fc8122500490415fd904ca53",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "afdd2f6c9eba114fd5e9d942712e503edc274f0f7685dd3791bb60a4aa6acd04"
+      },
+      "update-notifier": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "ca48982a3f0d7b48a3fb0911cbb59ca495cea5484b516c008695addab3e97fdf",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "0ab239588f916663f627d0d97bd214ef0da728216d1862b521d9fc88d595a536"
+      },
+      "usage": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "69ed093f27f7e24853d1548d67032af8cd05aa3a622c7211e9c97eae55d25234",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "ff1c8ee6f84649487039ab0647420b1f3d2909c93621a47e4ed0507cd91e4fcd"
+      },
+      "user-agent": {
+        "default": "2e1fcb78c3668e5bbcad38dd76f3ee3fdea2b6433cba15082dd00dbe8188f433",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "cd705eaae43630b183f9f8cd41e3a644e38e697c110f90500cd27179891d2bb0",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "f6466ef92835887a43d7c04ca0e1adeb82796c284043bbab47f22aa3a1e5adb7"
+      },
+      "userconfig": {
+        "default": "65d2b44421314ad58e2acf894101a672e22e13a003675b078501c6e0ed1a0251",
+        "type_enum": "68833545fe7a90554b06958dc50ef26e00819fec7bd28d65c989d6aa00ba1d4d",
+        "meaning": "6aa5486d42b43fe388923cbffe2f36c1add08ac0b3c6f37efa0e6e98118b56f6",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d05d7f23237a3b0a4f6c9b431e7726da8933e995514c4d4ff0f0df8c2da240fe"
+      },
+      "version": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "0403c56f6546449bfe905fa68f2098321751e884013d82365fa0bea72eacacda",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "817c5dee0a819ae0546554713ccc197c96ce7359b85c734298863eb24ffda2ab"
+      },
+      "versions": {
+        "default": "076de6e730df0b4c3860877a0f619c6ac11f8aefd78313ac793a2a703c026869",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "84b3cf926c78981082cff2bd32d987d1b32d0ae7504baf4e9f103eae199eaa23",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "16177345d442524335fa3f791782c8b29a2a53cb2d8a2996582a4a7eda8229a2"
+      },
+      "viewer": {
+        "default": "06df3415e992f3ec321ba09201fd73501725d4e887ec33f2f3807827084d218a",
+        "type_enum": "14b6b0dc933c22d4ea98b5009eda303898d6005661e24a5d55e8a4f7eb3fd4ce",
+        "meaning": "c1ea4867562b72e1c418331481fb8eba25cc4c3d8fb9dfeb4142c23554307a33",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "d3226275669e5b9e27bf44d6a951333092641f0e9de1453cdbfa368590c185b8"
+      },
+      "which": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "2bd211a39b00570a1c17eaf7680df5704995debdec37b29ba9485599873e5df9",
+        "meaning": "3416539c717ef111efb1ffaebeee5b201633aa52ddd0d47bf69d5d4b2fe5bced",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "eebc1f1c7bec0a27642bb6e7a668cc9bb6b7a3b4c556577d56e22fe04c890bae"
+      },
+      "workspace": {
+        "default": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+        "type_enum": "64e81ebbdb049701e0f1ebe262bf9579dc05dfec40953dba73ffe4259d014d83",
+        "meaning": "0eac389188fef314b60022cbbf373b62a60687b227b87681017225b76623bafd",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "c35a7dad1c95e083e0e520f0c84c7d02c064922a4e44f0c3c4a28e67bd1533d3"
+      },
+      "workspaces": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "36964e5318cb3c7ce162ec533e0092f3e39dc63e1a447b1437e20878c678ff3e",
+        "meaning": "cb84b46db41b4e6ed86f81509e1b75d43d920f613159801e54b5f655cc2f6dd0",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+        "usage": "ea6e50486effcf6e5f5c234b4ddc0e64bb988bb8b9243bdc35a16f0543e90fa0"
+      },
+      "workspaces-update": {
+        "default": "18d10c7d2b4b04aaf04254d1ae5d655a5dc0407cbcdd5a8c3986e985370f36ee",
+        "type_enum": "0f462d3241f48d1a218eee985aaf5eb1e7f8d49744ea607781b8397fcb911f8f",
+        "meaning": "44bc16170ef1177743311abdcb9cad3c4faa67aef61f65393bd5a63c3e7f44b8",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "3b82d53e95f79fb0b080d6c04880b2909ce9ed340a599569d38b8bd6be67fc32"
+      },
+      "yes": {
+        "default": "f072cbec3bf8841871d4284230c5e983dc211a56837aed862487148f947d1a1f",
+        "type_enum": "36964e5318cb3c7ce162ec533e0092f3e39dc63e1a447b1437e20878c678ff3e",
+        "meaning": "77bb1422ab77f4d06e310d642f418edbddea26af943ead5bbc4c0b9f81a6d3a0",
+        "deprecated": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "env_export": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b",
+        "usage": "8a6e0966557d599565b7bc611f66347e92c4a5f1ddb3bc24dff80da607f5705a"
+      }
+    },
+    "stable_compare": [
+      "strict-ssl",
+      "proxy",
+      "https-proxy",
+      "registry",
+      "fetch-retries"
+    ],
+    "actual_transport": "Linux actual package npm local ping 5/5 direct, explicit proxy, authenticated proxy, NO_PROXY, CLI registry overrides environment; Windows CMD/PowerShell awaits final full"
   }
 }

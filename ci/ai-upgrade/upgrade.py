@@ -379,22 +379,30 @@ def candidate(root, scratch, plan, profile):
     settings = module(root / "ci/ai-upgrade/settings.py", "settings_contract")
     upstream = settings.audit(root, plan, updates, codex)
     contracts = env_proof(root, plan, updates, codex)
-    native_before = settings.native_names(root, scratch)
+    grammar_before = {}
+    native_before = settings.native_names(root, scratch, help_contracts=grammar_before)
     touched = stage(root, plan, updates) if updates else []
-    native_after = settings.native_names(root, scratch) if new_core else native_before
+    grammar_after = {} if new_core else grammar_before
+    native_after = settings.native_names(root,scratch,help_contracts=grammar_after) if new_core else native_before
     upstream["native_names"] = native_after
     upstream["native_changes"] = settings.native_delta(native_before, native_after)
+    upstream["native_declaration_changes"] = settings.native_semantic_changes(grammar_before,grammar_after)
+    upstream["native_declaration_hashes"] = grammar_after
     settings.require_native_compatible(native_before, native_after)
+    settings.require_managed_native_semantics(grammar_before,grammar_after)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
         report.write("## 配置差异（仅名称，二进制标记不能证明变量生效）\n\n")
-        for group, delta in {"codex.schema": upstream["codex_surface"], **upstream["native_changes"]}.items():
+        for group, delta in {"codex.schema": upstream["codex_surface"], **upstream["native_changes"],
+                **{"declaration."+k:v for k,v in upstream["native_declaration_changes"].items()}}.items():
             for kind, keys in delta.items():
                 if keys:
                     names = [key for key in keys if re.fullmatch(r"[-A-Za-z0-9_.]+", key)]
                     report.write(f"- {group} {kind} ({len(keys)}): " + ", ".join(names[:40]) + "\n")
         for group, keys in native_after.items():
             report.write(f"- {group} ({len(keys)})" + ("" if keys else " — 未取得，需核查") + "\n")
-        report.write("\n完整名称差异见收据 upstream_settings。Google 设置文档需单独复核。\n")
+        for category,keys in upstream["codex_constraint_and_meaning_changes"].items():
+            report.write(f"- Codex {category} ({len(keys)}): " + ", ".join(keys[:30]) + "\n")
+        report.write("\n完整名称、默认值/类型/枚举/约束、公开语义与帮助声明差异见收据 upstream_settings；不是实际消费证明。Google 未公开设置需另审。\n")
     for selector in ("--pointers", "--objects"):
         git(root, "lfs", "fsck", selector, "HEAD")
     result, meta, paths, root_unzip = package_bundle(root, scratch, plan, profile)

@@ -51,6 +51,16 @@ def example(env):
         with self.assertRaises(ValueError):
             m["check_native_change"](old,candidate,{"antigravity"})
 
+    def test_npm_native_default_and_type_catalogue_is_complete(self):
+        import json
+        m=runpy.run_path(str(ROOT/"ci/ai-release/parameter-audit.py"))
+        payload=m["review"]()["npm_declarations"]
+        actual={"keys":sorted(payload["names"]),"declarations":payload["names"],"critical":payload["critical"]}
+        self.assertEqual(len(m["extract_names"]("npm",json.dumps(actual))["config_keys"]),181)
+        actual["critical"]["strictTls"]=False
+        with self.assertRaisesRegex(ValueError,"transport defaults"):
+            m["extract_names"]("npm",json.dumps(actual))
+
     def test_product_google_proxy_and_storage_covered(self):
         names=audit["variables"]((ROOT/"tool/antigravity/menu.py").read_text(),".py")
         for name in ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE","AGY_CLI_DISABLE_AUTO_UPDATE",

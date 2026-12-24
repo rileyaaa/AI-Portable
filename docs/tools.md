@@ -34,3 +34,19 @@
 只采用已审原件的 Node 26.15.1、CPython 3.14.11、Corepack 0.37.0。数字摘要、旧／新文件映射与构建条件见 [审核表](../ci/ai-upgrade/r3-runtime-adoption.json)；完整第三方通知保留 Node 上游 LICENSE、Python PSF LICENSE、Corepack MIT LICENSE。Node 继续使用 Git LFS，本方案不会改发布标签、旧资产或权限。[维护入口](maintenance.md#已完成的-r3-工具接纳) 记录实际 Windows 15/15 和入库 7/7。后续适配修复须用新候选重验。
 
 新版工具与扩展可分别通过 02 检查；现行双核心允许 01 自动发现和候选验证。共享运行库、浏览器配对、原生 wheel、技能或插件的大改与再分发权不能自动批准，应按官方来源、兼容和许可另审固定输入后重新走整包验证。02 不暗中入库或发版。
+
+
+## 独立复核（R3 最后整改）
+
+[逐组件四态及来源/锁定/证据清单](../ci/ai-upgrade/noncore-review.json) 使用本轮实际官方查询，不把候选称为已升级。
+
+| 状态 | 本次结论 |
+| --- | --- |
+| 已升级 | Node 26.15.1 LTS、Python 3.14.11、Corepack 0.37.0，沿用真实 Windows 入库收据。 |
+| 无需升级 | 7-Zip 26.06、rg 16.0.0、fd 10.5.2、jq 1.8.2 已是查到的稳定版本；49 个锁定 Python wheel 中 21 个同版，10 份项目自研技能按自身功能维护。Git/uv 不是默认随包工具，不增加工具链。 |
+| 暂缓升级 | Chrome 159／Playwright 1.66.1 与 ADB 37.0.3 分别用官方原件真实解包覆盖、检查差异、再恢复原全部 8,732 个文件哈希：ADB 14 改、浏览器配对 24 增/15 删/129 改、两组回退均过。保留当前 158／1.65.1、37.0.1：新增版的再分发条件、实体设备或配对限制不能由离线覆盖推定。Python 3.15.3 是新 ABI；npm 12.2.3 是新的独立大版，不拆开已验 Node 配对。Tesseract 5.5.6 上游标签不等于新的合法 Windows 二进位/模型闭包。 |
+| 无法验证 | 真人 Google/Codex 服务权限、物理 ADB/MuMu、任意用户远端 MCP/私有插件的许可或行为。不能由原生 help 或本地模拟证明。 |
+
+49/49 个 Windows CPython 3.14 wheel 的现版官方 SHA 和兼容稳定版本实际查询。28 个有更新候选，逐项在清单中写明原因：ABI/PDF/Office/SSH/CA/TLS/固定 HTTPX 构建输入/解析及依赖关系，非自动全量升级。
+
+Anthropic 官方当前源码 `719bc4d7` 四项 Office/PDF 指引仍引用未随包的 LibreOffice、Pandoc、Poppler、pypdf、ReportLab、pptxgenjs、MarkItDown 或公式工具；最新 docx 的指定许可文件本轮未能取得，不推定授权。OpenAI 外部技能库当前 `49f948fa`，不复制 CLI 自维护的系统缓存；Playwright 内嵌三技能跟随成对运行库。保留现用 10 个便携技能以及真实本机功能，不新增外部工具链。

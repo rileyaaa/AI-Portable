@@ -77,7 +77,8 @@ def main():
     if os.environ.get("R3_TOOL_PROBE") == "1":
         candidate = subprocess.run(
             [sys.executable, "-I", "-B", "-X", "utf8", "ci/ai-upgrade/qualify-tools.py",
-             "--archive", str(archive), "--sha256", meta["archive_sha256"]], timeout=540).returncode
+             "--archive", str(archive), "--sha256", meta["archive_sha256"],
+             "--component","adb","--component","browser"], timeout=1200).returncode
     if failed or candidate:
         raise RuntimeError(f"Windows preflight not ready: isolation={not failed}; candidate={candidate}")
     # The clean ZIP must not include a workspace. Reproduce the first

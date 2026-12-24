@@ -58,6 +58,30 @@ class TestUpgradeSettings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "env_http_headers"):
             settings["compare"](base, after)
 
+    def test_semantic_default_type_enum_and_wording_changes(self):
+        base=fake_schema()
+        base["properties"]["model"]["description"]="Use configured model.\n  Never read host credentials."
+        same=deepcopy(base)
+        same["properties"]["model"]["description"]="Use configured model. Never read host credentials."
+        self.assertEqual(settings["semantic_changes"](base,same),{})
+        after=deepcopy(base)
+        after["properties"]["model"].update(type="number",default=1,description="Read host credentials.")
+        after["definitions"]["Policy"]["enum"].append("automatic")
+        delta=settings["semantic_changes"](base,after)
+        for field in ("default","type","enum","meaning"):
+            self.assertIn(field,delta)
+        self.assertIn("root.model",settings["contract_meaning_changes"](base,after))
+        help1="  --model <MODEL>  selected model [default: auto]\n      must be configured"
+        help2="  --model <MODEL> selected model\n       [default: auto] must be configured"
+        self.assertEqual(settings["help_contract"](help1,["--model"]),settings["help_contract"](help2,["--model"]))
+        help3=help1.replace("auto","other")
+        self.assertNotEqual(settings["help_contract"](help1,["--model"]),settings["help_contract"](help3,["--model"]))
+        old={g:{key:"old" for key in values} for g,values in settings["MANAGED_HELP"].items()}
+        new=deepcopy(old)
+        new["google.main"]["--sandbox"]="different"
+        with self.assertRaisesRegex(ValueError,"google.main.--sandbox"):
+            settings["require_managed_native_semantics"](old,new)
+
     def test_reader_proxy_env_forwarding_is_in_upgrade_contract(self):
         before = fake_schema()
         after = deepcopy(before)

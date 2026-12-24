@@ -39,7 +39,7 @@ jobs:
   verify:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'tools' || inputs.scope == 'relocation')
     runs-on: windows-2022
-    timeout-minutes: 55
+    timeout-minutes: 75
     env:
       R3_TOOL_PROBE: ${{ inputs.scope == 'tools' && '1' || '0' }}
     defaults:
@@ -63,6 +63,9 @@ jobs:
       - name: Real BATs and signed-out CLI
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py native
+      - name: Exercise all three actual Codex TUI approval modes with a bounded local model fixture
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
+        run: python -I -B -X utf8 ci/ai-windows/r3-approval-modes.py
       - name: Observe runner-host writes and actual Google proxy handshakes
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: .\ci\ai-windows\host-writes.ps1
@@ -82,12 +85,22 @@ jobs:
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: |
           $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
+          & $python -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
+          if ($LASTEXITCODE) { throw 'Non-core version and skill review ledger.' }
+          & $python -I -B -X utf8 ci/ai-upgrade/noncore-native.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Python dependency closure and consumers.' }
+          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
           & $python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native parameter catalogue changed.' }
           & $python -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Corepack TLS boundary.' }
           & $python -I -B -X utf8 tests/test_tool_proxy_boundary.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Corepack explicit proxy transport.' }
+          & $python -I -B -X utf8 tests/test_npm_transport.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native npm actual proxy and registry precedence.' }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
           if ($LASTEXITCODE) { throw 'Portable npm/npx/Corepack entrypoints.' }
       - name: Validate real browser MCP, bundled skill entrypoints and encrypted backup
@@ -126,7 +139,9 @@ jobs:
           lfs: true
       - name: Verify shipped skills, adapters and local MCP schema without live accounts
         run: |
-          foreach ($test in 'test_release_skills', 'test_antigravity_skills', 'test_skill_guidance', 'test_r3_stdio', 'test_android_extension') {
+          .\tool\python\python.exe -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
+          if ($LASTEXITCODE) { throw 'Selected extension/skill inventory' }
+          foreach ($test in 'test_release_skills', 'test_antigravity_skills', 'test_skill_guidance', 'test_r3_stdio', 'test_android_extension','test_isolated_skill_imports','test_portable_extension_toml','test_instruction_installer') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
@@ -134,7 +149,7 @@ jobs:
   stable-tools:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'versions'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -142,3 +157,4 @@ jobs:
           lfs: false
       - run: python3 -I -B -X utf8 tests/test_tool_sources.py
       - run: python3 -I -B -X utf8 ci/ai-upgrade/tool-sources.py
+      - run: python3 -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py --discover

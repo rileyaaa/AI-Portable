@@ -1,0 +1,1362 @@
+{
+  "format": 1,
+  "reviewed_date": "2026-12-24",
+  "base": "79465900bb36b32665a32a3a8a900d9552b2eac4",
+  "runtime_versions": {
+    "7zip": "26.06",
+    "corepack": "0.37.0",
+    "node": "26.15.1",
+    "npm": "11.21.3",
+    "platform_tools": "37.0.1",
+    "pymupdf": "1.26.6",
+    "pymupdf4llm": "0.2.9",
+    "python": "3.14.11",
+    "pyyaml": "6.0.3"
+  },
+  "states": {
+    "已升级": "adopted with real evidence",
+    "无需升级": "same stable or intentionally not bundled",
+    "暂缓升级": "candidate exists; compatibility or distribution unresolved",
+    "无法验证": "required external proof unavailable"
+  },
+  "official_tool_catalog": {
+    "evidence": "official-live-metadata",
+    "policy": "Review only; no source, candidate or release is changed.",
+    "stable": {
+      "node_lts": {
+        "version": "26.15.1",
+        "version_catalog": "https://nodejs.org/dist/index.json"
+      },
+      "python_next_patch": {
+        "version": "3.14.11",
+        "version_catalog": "https://www.python.org/downloads/windows/"
+      },
+      "python_latest_line": {
+        "version": "3.15.3",
+        "version_catalog": "https://www.python.org/downloads/windows/"
+      },
+      "chrome": {
+        "version": "159.0.8154.112",
+        "revision": "1739869",
+        "url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip",
+        "version_catalog": "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
+      },
+      "adb": {
+        "version": "37.0.3",
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip",
+        "upstream_sha1": "7fea85bc18d0480bc81d3603952d666f49496e5a",
+        "version_catalog": "https://dl.google.com/android/repository/repository2-1.xml"
+      },
+      "npm": {
+        "version": "12.2.3",
+        "url": "https://registry.npmjs.org/npm/-/npm-12.2.3.tgz",
+        "integrity": "sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==",
+        "version_catalog": "https://registry.npmjs.org/npm/latest"
+      },
+      "corepack": {
+        "version": "0.37.0",
+        "url": "https://registry.npmjs.org/corepack/-/corepack-0.37.0.tgz",
+        "integrity": "sha512-UUwGVbTx7z3torUdJiXulXyhbU5T1KCpXamE5ol0COoO17+brpf26jy5ehZvG0Lo4tj2KRI1/c7oQkhYGWrTiw==",
+        "version_catalog": "https://registry.npmjs.org/corepack/latest"
+      },
+      "playwright": {
+        "version": "1.66.1",
+        "url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.1.tgz",
+        "integrity": "sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==",
+        "version_catalog": "https://registry.npmjs.org/playwright-core/latest"
+      },
+      "7zip": {
+        "version": "26.06",
+        "url": "https://github.com/ip7z/7zip/releases/tag/26.06",
+        "version_catalog": "https://api.github.com/repos/ip7z/7zip/releases/latest"
+      },
+      "rg": {
+        "version": "16.0.0",
+        "url": "https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0",
+        "version_catalog": "https://api.github.com/repos/BurntSushi/ripgrep/releases/latest"
+      },
+      "fd": {
+        "version": "10.5.2",
+        "url": "https://github.com/sharkdp/fd/releases/tag/v10.5.2",
+        "version_catalog": "https://api.github.com/repos/sharkdp/fd/releases/latest"
+      },
+      "jq": {
+        "version": "1.8.2",
+        "url": "https://github.com/jqlang/jq/releases/tag/jq-1.8.2",
+        "version_catalog": "https://api.github.com/repos/jqlang/jq/releases/latest"
+      },
+      "git": {
+        "version": "2.56.1.windows.2",
+        "url": "https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2",
+        "version_catalog": "https://api.github.com/repos/git-for-windows/git/releases/latest"
+      },
+      "uv": {
+        "version": "0.14.0",
+        "url": "https://github.com/astral-sh/uv/releases/tag/0.14.0",
+        "version_catalog": "https://api.github.com/repos/astral-sh/uv/releases/latest"
+      },
+      "tesseract": {
+        "version": "5.5.6",
+        "url": "https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.6",
+        "version_catalog": "https://api.github.com/repos/tesseract-ocr/tesseract/releases/latest"
+      }
+    },
+    "unverified": {}
+  },
+  "components": {
+    "node": {
+      "current": "26.15.1",
+      "latest_stable": "26.15.1",
+      "state": "已升级",
+      "reason": "Adopted same official LTS, npm pairing exact",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://nodejs.org/dist/index.json"
+    },
+    "python-abi": {
+      "current": "3.14.11",
+      "latest_stable": "3.14.11",
+      "state": "已升级",
+      "reason": "Adopted same ABI CPython 3.14 patch; existing wheel closure retained",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://www.python.org/downloads/windows/"
+    },
+    "python-new-line": {
+      "current": "3.14.11",
+      "latest_stable": "3.15.3",
+      "state": "暂缓升级",
+      "reason": "3.15 requires new native wheel ABI and entire dependency closure",
+      "evidence": "official Windows stable metadata, no 3.15 native qualification",
+      "source": "https://www.python.org/downloads/windows/"
+    },
+    "corepack": {
+      "current": "0.37.0",
+      "latest_stable": "0.37.0",
+      "state": "已升级",
+      "reason": "Official version plus actual Node startup proxy/TLS fix",
+      "evidence": "Windows adoption; independent official Linux real proxy 8/8 and TLS 2/2",
+      "source": "https://registry.npmjs.org/corepack/latest"
+    },
+    "npm": {
+      "current": "11.21.3",
+      "latest_stable": "12.2.3",
+      "state": "暂缓升级",
+      "reason": "Keep Node 26.15.1 official paired npm 11.21.3; npm12 major requires wrapper/command compatibility",
+      "evidence": "1927 same files verified against Node official distribution",
+      "source": "https://registry.npmjs.org/npm/latest"
+    },
+    "chromium": {
+      "current": "158.0.8127.88",
+      "latest_stable": "159.0.8154.112",
+      "state": "暂缓升级",
+      "reason": "New browser paired native candidate passed; redistribution qualification and paired dependency adoption still needed",
+      "evidence": "Windows candidate #51490084923; verified official archive/metadata",
+      "source": "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
+    },
+    "playwright": {
+      "current": "1.65.1",
+      "latest_stable": "1.66.1",
+      "state": "暂缓升级",
+      "reason": "Retain matched Chrome/CDP/browser-MCP pair; no unqualified partial update",
+      "evidence": "Windows candidate #51490084923; actual local page and MCP",
+      "source": "https://registry.npmjs.org/playwright-core/latest"
+    },
+    "adb": {
+      "current": "37.0.1",
+      "latest_stable": "37.0.3",
+      "state": "暂缓升级",
+      "reason": "New official binary tested with hard pin and guarded offline launch; device and redistribution terms remain unverified",
+      "evidence": "Windows #51491281512, ADB/Fastboot versions and guard, no physical device",
+      "source": "https://dl.google.com/android/repository/repository2-1.xml"
+    },
+    "adb-device": {
+      "current": "37.0.1",
+      "latest_stable": null,
+      "state": "无法验证",
+      "reason": "No authorized physical Android/MuMu device in cloud runner; no pairing attempted",
+      "evidence": "Version/guard proof only",
+      "source": "https://dl.google.com/android/repository/repository2-1.xml"
+    },
+    "tesseract": {
+      "current": "5.5.4",
+      "latest_stable": "5.5.6",
+      "state": "暂缓升级",
+      "reason": "Pinned Windows OEM binary, language models/native DLL and distribution closure; upstream source tag alone not a matching redistributable binary",
+      "evidence": "Current OCR fixture and distribution lock",
+      "source": "https://api.github.com/repos/tesseract-ocr/tesseract/releases/latest"
+    },
+    "7zip": {
+      "current": "26.06",
+      "latest_stable": "26.06",
+      "state": "无需升级",
+      "reason": "Current pinned official stable binary",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://api.github.com/repos/ip7z/7zip/releases/latest"
+    },
+    "rg": {
+      "current": "16.0.0",
+      "latest_stable": "16.0.0",
+      "state": "无需升级",
+      "reason": "Current pinned official stable binary",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://api.github.com/repos/BurntSushi/ripgrep/releases/latest"
+    },
+    "fd": {
+      "current": "10.5.2",
+      "latest_stable": "10.5.2",
+      "state": "无需升级",
+      "reason": "Current pinned official stable binary",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://api.github.com/repos/sharkdp/fd/releases/latest"
+    },
+    "jq": {
+      "current": "1.8.2",
+      "latest_stable": "1.8.2",
+      "state": "无需升级",
+      "reason": "Current pinned official stable binary",
+      "evidence": "Windows #51534557573 real package and runtime adoption",
+      "source": "https://api.github.com/repos/jqlang/jq/releases/latest"
+    },
+    "git": {
+      "current": "not default bundled",
+      "latest_stable": "2.56.1.windows.2",
+      "state": "无需升级",
+      "reason": "User explicitly chose no additional toolchain; optional guide only",
+      "evidence": "Official metadata checked; intentionally not installed",
+      "source": "https://api.github.com/repos/git-for-windows/git/releases/latest"
+    },
+    "uv": {
+      "current": "not default bundled",
+      "latest_stable": "0.14.0",
+      "state": "无需升级",
+      "reason": "User explicitly chose no additional toolchain; optional guide only",
+      "evidence": "Official metadata checked; intentionally not installed",
+      "source": "https://api.github.com/repos/astral-sh/uv/releases/latest"
+    },
+    "python-wheels": {
+      "current": "49 locked distributions",
+      "latest_stable": "28 newer compatible metadata",
+      "state": "暂缓升级",
+      "reason": "Per-wheel current selection and latest compatible stable verified; new wheel installation/ABI/license needs reviewed lock and native tests",
+      "evidence": "49 official PyPI metadata checks, 21 same / 28 candidates; no updates installed",
+      "source": "https://pypi.org/"
+    },
+    "authored-skills": {
+      "current": "10 selected package guides",
+      "latest_stable": null,
+      "state": "无需升级",
+      "reason": "Independent authored/portable-adapted guides, not a third-party version number; preserve tested entry paths",
+      "evidence": "test_release_skills, test_skill_guidance and native entry/import tests",
+      "source": "docs/package/sources.md"
+    },
+    "playwright-skills": {
+      "current": "3 embedded guides at 1.65.1",
+      "latest_stable": "1.66.1",
+      "state": "暂缓升级",
+      "reason": "Embedded upstream guides belong to the fixed driver; updating guides alone breaks the reviewed dependency identity",
+      "evidence": "Pinned npm archive and official Git blob match",
+      "source": "https://github.com/microsoft/playwright"
+    },
+    "upstream-office-skills": {
+      "current": "not packaged as external skills",
+      "latest_stable": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "state": "暂缓升级",
+      "reason": "The current official four guides still name unbundled LibreOffice, Pandoc, Poppler, pypdf, ReportLab, pptxgenjs, MarkItDown or formula tools; current docx exact license file was not retrieved. Preserve the portable-authored guides; no automatic toolchain or license substitution.",
+      "evidence": "Original compatibility/third-party license review",
+      "source": "https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills"
+    },
+    "proprietary-plugins": {
+      "current": "not distributed",
+      "latest_stable": null,
+      "state": "无法验证",
+      "reason": "No verified independent redistribution permission; never copy private plugin cache or install automatically",
+      "evidence": "No execution or upload",
+      "source": "docs/package/sources.md"
+    },
+    "user-mcp": {
+      "current": "local opt-in configuration",
+      "latest_stable": null,
+      "state": "无法验证",
+      "reason": "Arbitrary user-configured remote servers and real credentials cannot be qualified without user authorization; local synthetic native MCP regression is separate",
+      "evidence": "Actual browser MCP and local read-only config qualification",
+      "source": "docs/configuration-audit.md"
+    }
+  },
+  "python_wheels": {
+    "altgraph": {
+      "component": "altgraph",
+      "current": "0.17.5",
+      "current_lock_sha256": "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597",
+      "source": "https://pypi.org/pypi/altgraph/json",
+      "metadata_sha256": "f96e87a37385278bc8e0510594943dd89e6590db99cf9e0a25b0dd9d5810bc90",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.17.5",
+      "candidate_wheels": [
+        {
+          "file": "altgraph-0.17.5-py2.py3-none-any.whl",
+          "size": 21228,
+          "sha256": "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597",
+          "url": "https://files.pythonhosted.org/packages/a9/ba/000a1996d4308bc65120167c21241a3b205464a2e0b58deda26ae8ac21d1/altgraph-0.17.5-py2.py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "anyio": {
+      "component": "anyio",
+      "current": "4.13.0",
+      "current_lock_sha256": "08b310f9e24a9594186fd75b4f73f4a4152069e3853f1ed8bfbf58369f4ad708",
+      "source": "https://pypi.org/pypi/anyio/json",
+      "metadata_sha256": "00f4748f63a708c237d66b173efea5bc93ec9e674214d2d66dd5a963b8851e96",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.16.0",
+      "candidate_wheels": [
+        {
+          "file": "anyio-4.16.0-py3-none-any.whl",
+          "size": 134521,
+          "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+          "url": "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "HTTPX/async cancellation, network error and timeout semantics; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "bcrypt": {
+      "component": "bcrypt",
+      "current": "5.0.0",
+      "current_lock_sha256": "64ee8434b0da054d830fa8e89e1c8bf30061d539044a39524ff7dec90481e5c2",
+      "source": "https://pypi.org/pypi/bcrypt/json",
+      "metadata_sha256": "eae14d7760258b8243264c911011fef5b489e37496da0f9991e021a565f87f02",
+      "current_official_pin_found": true,
+      "latest_compatible": "5.1.0",
+      "candidate_wheels": [
+        {
+          "file": "bcrypt-5.1.0-cp39-abi3-win_amd64.whl",
+          "size": 146364,
+          "sha256": "d9e79c79748f58817e1b74dcf9b6d838b6079e4b6a5065bb8a2dd8dcc4e62629",
+          "url": "https://files.pythonhosted.org/packages/81/51/1bdc534261dcf82057a9918077542e1ada017df96edaa68ae265f57092a6/bcrypt-5.1.0-cp39-abi3-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Native password/SSH wheel compatibility and dependency closure; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "beautifulsoup4": {
+      "component": "beautifulsoup4",
+      "current": "4.15.0",
+      "current_lock_sha256": "d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9",
+      "source": "https://pypi.org/pypi/beautifulsoup4/json",
+      "metadata_sha256": "0434c8678c65c3db2eb58edc7bd4a7c2d81170ba9d6cab9d81718eab19b3dfb5",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.15.0",
+      "candidate_wheels": [
+        {
+          "file": "beautifulsoup4-4.15.0-py3-none-any.whl",
+          "size": 109924,
+          "sha256": "d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9",
+          "url": "https://files.pythonhosted.org/packages/88/c6/92fcd42f1ba33e1184263f25bfabf3d27c383410470f169e4b8163bf9c17/beautifulsoup4-4.15.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "certifi": {
+      "component": "certifi",
+      "current": "2026.5.20",
+      "current_lock_sha256": "3c52e209ba0a4ad7aebe60436a4ab349c39e1e602e8c134221e546902ad25897",
+      "source": "https://pypi.org/pypi/certifi/json",
+      "metadata_sha256": "67cc2b2e2f4b91a4d324f1d0bc842dc36e0184d7939649b02f07c89884713359",
+      "current_official_pin_found": true,
+      "latest_compatible": "2026.11.20",
+      "candidate_wheels": [
+        {
+          "file": "certifi-2026.11.20-py3-none-any.whl",
+          "size": 127913,
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Trust-root and HTTPS behavior; verify CA selection and the new official certificate bundle without weakening TLS validation; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "cffi": {
+      "component": "cffi",
+      "current": "2.1.1",
+      "current_lock_sha256": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+      "source": "https://pypi.org/pypi/cffi/json",
+      "metadata_sha256": "ea59a663b5779e4e6bca654cfa65fcbae449a08ecd5ed576b6cbbed0c77d90fc",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.1.1",
+      "candidate_wheels": [
+        {
+          "file": "cffi-2.1.1-cp314-cp314-win_amd64.whl",
+          "size": 187949,
+          "sha256": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+          "url": "https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "charset-normalizer": {
+      "component": "charset-normalizer",
+      "current": "3.4.7",
+      "current_lock_sha256": "92a0a01ead5e668468e952e4238cccd7c537364eb7d851ab144ab6627dbbe12f",
+      "source": "https://pypi.org/pypi/charset-normalizer/json",
+      "metadata_sha256": "a107e848bd3849960d016fd8ee10a8e69a1e31c8bedc4352df471fe61f35d7a9",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.5.3",
+      "candidate_wheels": [
+        {
+          "file": "charset_normalizer-3.5.3-cp314-cp314-win_amd64.whl",
+          "size": 218705,
+          "sha256": "b66a0e045cf859d7418f26a554509b65f21ebb6d90a95152460781939e8264f4",
+          "url": "https://files.pythonhosted.org/packages/a0/4e/0d31216be12c3146dd282b043957805d4dda8806cd7b99c90273d251f0f2/charset_normalizer-3.5.3-cp314-cp314-win_amd64.whl"
+        },
+        {
+          "file": "charset_normalizer-3.5.3-cp37-abi3-win_amd64.whl",
+          "size": 200667,
+          "sha256": "a5a7e0326566759f9a7bc44f4b9a179cc40a297e09e759b0bc7c848c06347527",
+          "url": "https://files.pythonhosted.org/packages/a3/a5/cc188879ab8e8a36d295f888335f0a2875e39bcdacc6fe3207427c14036f/charset_normalizer-3.5.3-cp37-abi3-win_amd64.whl"
+        },
+        {
+          "file": "charset_normalizer-3.5.3-py3-none-any.whl",
+          "size": 68878,
+          "sha256": "96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132",
+          "url": "https://files.pythonhosted.org/packages/d2/0d/07ab8eb9b7015274353eac2add4067bde1ab1b51912bbae505392905eedd/charset_normalizer-3.5.3-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Native/text-decoding handling and Requests compatibility; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "cryptography": {
+      "component": "cryptography",
+      "current": "50.0.2",
+      "current_lock_sha256": "7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c",
+      "source": "https://pypi.org/pypi/cryptography/json",
+      "metadata_sha256": "faaf83758a26530ad63773260ea41eb5adbd2de5a57cf3850664166c0208d918",
+      "current_official_pin_found": true,
+      "latest_compatible": "51.0.1",
+      "candidate_wheels": [
+        {
+          "file": "cryptography-51.0.1-cp311-abi3-win_amd64.whl",
+          "size": 3968981,
+          "sha256": "4cff43c6fde29acf0466adca952a9be5832e08fc4486d2e2bc500578b15c4854",
+          "url": "https://files.pythonhosted.org/packages/18/83/bf4889a36372945397435ab22b9129de03c8c3c6ae5f511fdb160e97797f/cryptography-51.0.1-cp311-abi3-win_amd64.whl"
+        },
+        {
+          "file": "cryptography-51.0.1-cp39-abi3-win_amd64.whl",
+          "size": 4002915,
+          "sha256": "f2fba05f966c2b3e7f04b7978ffaf79c6c857d1535b8345968bd81958ff3f89b",
+          "url": "https://files.pythonhosted.org/packages/ce/c6/45e5c33ea2d06740f297fb44a351cf9b8d1bc8d633bff45c66716ee7b149/cryptography-51.0.1-cp39-abi3-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Native cryptographic ABI, certificate/SSH and host-owned secret boundaries need real Windows verification; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "defusedxml": {
+      "component": "defusedxml",
+      "current": "0.7.1",
+      "current_lock_sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "source": "https://pypi.org/pypi/defusedxml/json",
+      "metadata_sha256": "77e1fa1122827b5627570913c5a65ff6226b41589dd596a6dbee53a556b5ca9e",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.7.1",
+      "candidate_wheels": [
+        {
+          "file": "defusedxml-0.7.1-py2.py3-none-any.whl",
+          "size": 25604,
+          "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+          "url": "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "et-xmlfile": {
+      "component": "et-xmlfile",
+      "current": "2.0.0",
+      "current_lock_sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "source": "https://pypi.org/pypi/et-xmlfile/json",
+      "metadata_sha256": "4d048bcac405d7e062778d55f44cb956650a77554b51df161219b1a7d435a41e",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.0.0",
+      "candidate_wheels": [
+        {
+          "file": "et_xmlfile-2.0.0-py3-none-any.whl",
+          "size": 18059,
+          "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+          "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "h11": {
+      "component": "h11",
+      "current": "0.16.0",
+      "current_lock_sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "source": "https://pypi.org/pypi/h11/json",
+      "metadata_sha256": "82edaa88c2cda51615d444a45e725eeaa7693f6821ab1422de1f031753d9556c",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.16.0",
+      "candidate_wheels": [
+        {
+          "file": "h11-0.16.0-py3-none-any.whl",
+          "size": 37515,
+          "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+          "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "httpcore": {
+      "component": "httpcore",
+      "current": "1.0.9",
+      "current_lock_sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "source": "https://pypi.org/pypi/httpcore/json",
+      "metadata_sha256": "d73786f0235ce97aa3239d411456be526320325e3b259b6fd25a0ce93775771c",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.0.9",
+      "candidate_wheels": [
+        {
+          "file": "httpcore-1.0.9-py3-none-any.whl",
+          "size": 78784,
+          "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+          "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "httpx": {
+      "component": "httpx",
+      "current": "0.28.1",
+      "current_lock_sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "source": "https://pypi.org/pypi/httpx/json",
+      "metadata_sha256": "117dfe205e97c505896660609c1248a87b41d0ef681274324bf99d5f1ec1b8e4",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.29.0",
+      "candidate_wheels": [
+        {
+          "file": "httpx-0.29.0-py3-none-any.whl",
+          "size": 73532,
+          "sha256": "6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1",
+          "url": "https://files.pythonhosted.org/packages/82/c6/dddba524648da23345e446e6413530474e19e44122dba752d34ae7c4ae57/httpx-0.29.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Fixed offline HTTPX build input and Responses transport contract; qualify its exact wheel, dependency closure and TLS/proxy before replacing; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "idna": {
+      "component": "idna",
+      "current": "3.18",
+      "current_lock_sha256": "7f952cbe720b688055e3f87de14f5c3e5fdaa8bc3928985c4077ca689de849a2",
+      "source": "https://pypi.org/pypi/idna/json",
+      "metadata_sha256": "71d366b797fa749e0c3f152ebc3bdb6fe12f9f3d6688ac0d956715d22f7e313f",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.22",
+      "candidate_wheels": [
+        {
+          "file": "idna-3.22-py3-none-any.whl",
+          "size": 70668,
+          "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+          "url": "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Host normalization and proxy-target compatibility must be rechecked; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "invoke": {
+      "component": "invoke",
+      "current": "3.0.3",
+      "current_lock_sha256": "f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053",
+      "source": "https://pypi.org/pypi/invoke/json",
+      "metadata_sha256": "222f0d81cbdb654d20734d6ed87af888004312d3e8b04f80afd5acb379ed1154",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.0.3",
+      "candidate_wheels": [
+        {
+          "file": "invoke-3.0.3-py3-none-any.whl",
+          "size": 160958,
+          "sha256": "f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053",
+          "url": "https://files.pythonhosted.org/packages/5a/de/bbc12563bbf979618d17625a4e753ff7a078523e28d870d3626daa97261a/invoke-3.0.3-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "lxml": {
+      "component": "lxml",
+      "current": "6.1.1",
+      "current_lock_sha256": "b2d444f2e66624d68e9c6b211e28a76e22fff5fcabcfff4deac18b529b7d4137",
+      "source": "https://pypi.org/pypi/lxml/json",
+      "metadata_sha256": "3166e92c78139c320c707450e0d4f5a4b9e7ccc518bf579834af13a0018254a4",
+      "current_official_pin_found": true,
+      "latest_compatible": "6.2.1",
+      "candidate_wheels": [
+        {
+          "file": "lxml-6.2.1-cp314-cp314-win_amd64.whl",
+          "size": 4143787,
+          "sha256": "4507e3c6e0586c7d26aae76afe0c397a438f428ec8b9924ed60b2a482b6c24c7",
+          "url": "https://files.pythonhosted.org/packages/48/35/d901dff630dee146b0c3efeb4d1038c46bb30654bcb021d6f0f797bb4acc/lxml-6.2.1-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Windows native XML ABI and Office XML parsing security/format; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "markdown-it-py": {
+      "component": "markdown-it-py",
+      "current": "4.2.0",
+      "current_lock_sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a",
+      "source": "https://pypi.org/pypi/markdown-it-py/json",
+      "metadata_sha256": "1287b0a9dae2a0f762aff1303a1e3411db329256b5908fe27391d85806f2c1c5",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.4.0",
+      "candidate_wheels": [
+        {
+          "file": "markdown_it_py-4.4.0-py3-none-any.whl",
+          "size": 100181,
+          "sha256": "54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad",
+          "url": "https://files.pythonhosted.org/packages/18/9e/fe8e0e95757f448e97099819bdfcd0efeea28b85abb4944c13fa9165fe16/markdown_it_py-4.4.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Markdown render/parser compatibility with rich; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "mdurl": {
+      "component": "mdurl",
+      "current": "0.1.2",
+      "current_lock_sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+      "source": "https://pypi.org/pypi/mdurl/json",
+      "metadata_sha256": "94e52e3e2762e1f295ad5fca55265aa255c1f6b859f6efb67dbab77cb438f57d",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.1.2",
+      "candidate_wheels": [
+        {
+          "file": "mdurl-0.1.2-py3-none-any.whl",
+          "size": 9979,
+          "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+          "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "numpy": {
+      "component": "numpy",
+      "current": "2.4.6",
+      "current_lock_sha256": "b507f5c4c1d508876d1819b6bf9a49d365b96320b5d4993426b33a23ca4b8261",
+      "source": "https://pypi.org/pypi/numpy/json",
+      "metadata_sha256": "10d91786fcf2e82de96eed03bf278257bd28db8285462841f0bc2af2e56873fa",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.5.5",
+      "candidate_wheels": [
+        {
+          "file": "numpy-2.5.5-cp314-cp314-win_amd64.whl",
+          "size": 12710543,
+          "sha256": "20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710",
+          "url": "https://files.pythonhosted.org/packages/74/e2/494516771374b43060c1b778b371cba53d576abd3aee1275eecd73896e3b/numpy-2.5.5-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Windows native wheel/ABI and document calculation dependencies; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "openpyxl": {
+      "component": "openpyxl",
+      "current": "3.1.5",
+      "current_lock_sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "source": "https://pypi.org/pypi/openpyxl/json",
+      "metadata_sha256": "2bbf01d2a1146e878113777019080e8f8d0b14fd07d431a3f743dd54978718c4",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.1.5",
+      "candidate_wheels": [
+        {
+          "file": "openpyxl-3.1.5-py2.py3-none-any.whl",
+          "size": 250910,
+          "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+          "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "packaging": {
+      "component": "packaging",
+      "current": "26.2",
+      "current_lock_sha256": "5fc45236b9446107ff2415ce77c807cee2862cb6fac22b8a73826d0693b0980e",
+      "source": "https://pypi.org/pypi/packaging/json",
+      "metadata_sha256": "d7fdd48d52e059be8ccdfba3e0a0cb4809809e2a27fd7c84ea1f9a5ccce33c69",
+      "current_official_pin_found": true,
+      "latest_compatible": "26.4",
+      "candidate_wheels": [
+        {
+          "file": "packaging-26.4-py3-none-any.whl",
+          "size": 140049,
+          "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+          "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Wheel/platform/tag selection and lock parsing behavior; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pandas": {
+      "component": "pandas",
+      "current": "3.0.3",
+      "current_lock_sha256": "3c20a521bbb85902f79f7270c80a59e1b5452d96d170c034f207181870f97ac5",
+      "source": "https://pypi.org/pypi/pandas/json",
+      "metadata_sha256": "44628c7e8e779ed9bf7458bae1bd7791e7007b1ddb8a559ab9e343a5346be99b",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.1.2",
+      "candidate_wheels": [
+        {
+          "file": "pandas-3.1.2-cp314-cp314-win_amd64.whl",
+          "size": 10813635,
+          "sha256": "0849f0025cac1a7f08f0a30c1896893b20fdd2254941b1b62c34a95de0ac65a6",
+          "url": "https://files.pythonhosted.org/packages/73/b5/b576756829e1d28782e23486c42c1609add406a716daa4caff4b453efff6/pandas-3.1.2-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "NumPy and spreadsheet parsing/export compatibility; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "paramiko": {
+      "component": "paramiko",
+      "current": "5.1.0",
+      "current_lock_sha256": "d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1",
+      "source": "https://pypi.org/pypi/paramiko/json",
+      "metadata_sha256": "e85fd7e9092fafd6c01737c1be2496048549f3a64a1cdd653160ebfe5fc4e946",
+      "current_official_pin_found": true,
+      "latest_compatible": "5.1.0",
+      "candidate_wheels": [
+        {
+          "file": "paramiko-5.1.0-py3-none-any.whl",
+          "size": 211623,
+          "sha256": "d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1",
+          "url": "https://files.pythonhosted.org/packages/13/45/fa0e8d70cb25d2dae06bc238e580a84834f6ca53a4e2408cccc19a78db7b/paramiko-5.1.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pefile": {
+      "component": "pefile",
+      "current": "2024.8.26",
+      "current_lock_sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f",
+      "source": "https://pypi.org/pypi/pefile/json",
+      "metadata_sha256": "812ac224ad72ce8b9424da448d0bfc6d4015313cf98e6551f774ce76f9b1f2d4",
+      "current_official_pin_found": true,
+      "latest_compatible": "2024.8.26",
+      "candidate_wheels": [
+        {
+          "file": "pefile-2024.8.26-py3-none-any.whl",
+          "size": 74766,
+          "sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f",
+          "url": "https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pillow": {
+      "component": "pillow",
+      "current": "12.2.0",
+      "current_lock_sha256": "4e6c62e9d237e9b65fac06857d511e90d8461a32adcc1b9065ea0c0fa3a28150",
+      "source": "https://pypi.org/pypi/pillow/json",
+      "metadata_sha256": "5dcdb64905353164842fae5a38e971d8c77a5cf38b8e397e4d68548107bfe614",
+      "current_official_pin_found": true,
+      "latest_compatible": "13.0.0",
+      "candidate_wheels": [
+        {
+          "file": "pillow-13.0.0-cp314-cp314-win_amd64.whl",
+          "size": 7281830,
+          "sha256": "f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a",
+          "url": "https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "New major image ABI, OCR/rendering dependencies; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pip": {
+      "component": "pip",
+      "current": "26.1.2",
+      "current_lock_sha256": "382ff9f685ee3bc25864f820aa50505825f10f5458ffff07e30a6d96e5715cab",
+      "source": "https://pypi.org/pypi/pip/json",
+      "metadata_sha256": "f8f1b8c5cd50e5d3b920014901c33e41c045acc036da20d19363b6e482ca3833",
+      "current_official_pin_found": true,
+      "latest_compatible": "26.3.1",
+      "candidate_wheels": [
+        {
+          "file": "pip-26.3.1-py3-none-any.whl",
+          "size": 1951159,
+          "sha256": "5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb",
+          "url": "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Avoid a major resolver/installer change until lock repair and isolation behavior are verified; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pycparser": {
+      "component": "pycparser",
+      "current": "3.12",
+      "current_lock_sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "source": "https://pypi.org/pypi/pycparser/json",
+      "metadata_sha256": "670e730ae15d0c0fcebbf1606120abcaaf9d436e3e3604dcf3e563e5ae745871",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.12",
+      "candidate_wheels": [
+        {
+          "file": "pycparser-3.12-py3-none-any.whl",
+          "size": 62600,
+          "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+          "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pygments": {
+      "component": "pygments",
+      "current": "2.20.0",
+      "current_lock_sha256": "81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176",
+      "source": "https://pypi.org/pypi/pygments/json",
+      "metadata_sha256": "579db08e450803179388d00335c4ff0a5f960f0eb8feac79fa8cf431951c2383",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.21.1",
+      "candidate_wheels": [
+        {
+          "file": "pygments-2.21.1-py3-none-any.whl",
+          "size": 1256096,
+          "sha256": "25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6",
+          "url": "https://files.pythonhosted.org/packages/1e/69/7571ad1e4f4bc84a53d917d18e4cf0b75c2c71b2ee5baeb44637a91c47f6/pygments-2.21.1-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Rendering/lexer behavior and rich integration; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pyinstaller": {
+      "component": "pyinstaller",
+      "current": "6.21.0",
+      "current_lock_sha256": "7fae06c494ce0ebfe6bd3055c0e409def884f63af2e3705d06bd431ad9237fc7",
+      "source": "https://pypi.org/pypi/pyinstaller/json",
+      "metadata_sha256": "d89a305e68655755bd5428eb5d73533c114c0999abfa02712948b46f840f517c",
+      "current_official_pin_found": true,
+      "latest_compatible": "6.22.3",
+      "candidate_wheels": [
+        {
+          "file": "pyinstaller-6.22.3-py3-none-win_amd64.whl",
+          "size": 1454907,
+          "sha256": "500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b",
+          "url": "https://files.pythonhosted.org/packages/24/83/c5422204772a27aef643280fdc887b7ef55679989096b21dceb1b9625fc4/pyinstaller-6.22.3-py3-none-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Native Windows packaging compatibility and exact hook pairing; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pyinstaller-hooks-contrib": {
+      "component": "pyinstaller-hooks-contrib",
+      "current": "2026.6",
+      "current_lock_sha256": "fd13b8ac126b35361175edacd41a0d97080b75dd5f4b594ecefefff969509dd3",
+      "source": "https://pypi.org/pypi/pyinstaller-hooks-contrib/json",
+      "metadata_sha256": "c4a982882003922116d7deae79dd35b6f3609b3f9cb9a5d6670dd1263c957b9f",
+      "current_official_pin_found": true,
+      "latest_compatible": "2026.11",
+      "candidate_wheels": [
+        {
+          "file": "pyinstaller_hooks_contrib-2026.11-py3-none-any.whl",
+          "size": 469359,
+          "sha256": "20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b",
+          "url": "https://files.pythonhosted.org/packages/7d/4b/999373355238e75063445b3ac917c03047a4e9ced0e9d470180553a0c250/pyinstaller_hooks_contrib-2026.11-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Keep the tested PyInstaller/hook closure; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pymupdf": {
+      "component": "pymupdf",
+      "current": "1.26.6",
+      "current_lock_sha256": "ce02ca96ed0d1acfd00331a4d41a34c98584d034155b06fd4ec0f051718de7ba",
+      "source": "https://pypi.org/pypi/pymupdf/json",
+      "metadata_sha256": "81ac7013070d43ff8395b8af24e4c9a153518d834ad8f33c7fc0a7703c0041e0",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.3",
+      "candidate_wheels": [
+        {
+          "file": "pymupdf-2.3-cp311-abi3-win_amd64.whl",
+          "size": 63087546,
+          "sha256": "d6c767516bfe00c9b36edbd6f699f8a49638a1504bfeb07b46e248de15513bec",
+          "url": "https://files.pythonhosted.org/packages/9b/26/6456d1f90d0099b0ad6b058c0ccc6bc779fd2a1f6c7e0875028b50426554/pymupdf-2.3-cp311-abi3-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "New major PDF API/AGPL or commercial license and native document operations; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pymupdf4llm": {
+      "component": "pymupdf4llm",
+      "current": "0.2.9",
+      "current_lock_sha256": "ea9eb3b72765e1970374a37ba7bdc6b1117b0e3ceea5d48b530f49654d8adc94",
+      "source": "https://pypi.org/pypi/pymupdf4llm/json",
+      "metadata_sha256": "bb18653aee8ee880d63a45db76ab8a9d3608544475ff0afee03654d81f708cce",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.3",
+      "candidate_wheels": [
+        {
+          "file": "pymupdf4llm-2.3-py3-none-any.whl",
+          "size": 1024,
+          "sha256": "aa7d6925e5d0955a6eaaec41c4e8a50248c80fadc9a4ff6a80e16b781f4818e2",
+          "url": "https://files.pythonhosted.org/packages/d5/dd/4dd5ebb6a76ebc7041cbc1a64498f834c7f6fe623369202cb56d94bf4213/pymupdf4llm-2.3-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "New major PDF extraction and PyMuPDF paired compatibility; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "pynacl": {
+      "component": "pynacl",
+      "current": "1.6.2",
+      "current_lock_sha256": "62985f233210dee6548c223301b6c25440852e13d59a8b81490203c3227c5ba0",
+      "source": "https://pypi.org/pypi/pynacl/json",
+      "metadata_sha256": "589484e34640e25863ca67f03a6588dd1dec31d16102d77dcfe6330f7daeebe7",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.6.2",
+      "candidate_wheels": [
+        {
+          "file": "pynacl-1.6.2-cp38-abi3-win_amd64.whl",
+          "size": 239754,
+          "sha256": "62985f233210dee6548c223301b6c25440852e13d59a8b81490203c3227c5ba0",
+          "url": "https://files.pythonhosted.org/packages/41/ad/334600e8cacc7d86587fe5f565480fde569dfb487389c8e1be56ac21d8ac/pynacl-1.6.2-cp38-abi3-win_amd64.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pysocks": {
+      "component": "pysocks",
+      "current": "1.7.1",
+      "current_lock_sha256": "2725bd0a9925919b9b51739eea5f9e2bae91e83288108a9ad338b2e3a4435ee5",
+      "source": "https://pypi.org/pypi/pysocks/json",
+      "metadata_sha256": "b1d672bf59a44d961ba732a2aad14e5b6d8d73be8e13cc47d7ed09a30819db4e",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.7.1",
+      "candidate_wheels": [
+        {
+          "file": "PySocks-1.7.1-py3-none-any.whl",
+          "size": 16725,
+          "sha256": "2725bd0a9925919b9b51739eea5f9e2bae91e83288108a9ad338b2e3a4435ee5",
+          "url": "https://files.pythonhosted.org/packages/8d/59/b4572118e098ac8e46e399a1dd0f2d85403ce8bbaad9ec79373ed6badaf9/PySocks-1.7.1-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "python-dateutil": {
+      "component": "python-dateutil",
+      "current": "2.9.0.post0",
+      "current_lock_sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "source": "https://pypi.org/pypi/python-dateutil/json",
+      "metadata_sha256": "e43cdabdd268ffa17384b8cddf16e687fa2cbcccaaeaf0766e40a0b6f2e3f864",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.0.0",
+      "candidate_wheels": [
+        {
+          "file": "python_dateutil-4.0.0-py3-none-any.whl",
+          "size": 92853,
+          "sha256": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c",
+          "url": "https://files.pythonhosted.org/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "New major Excel/date parser behavior and pandas dependency closure; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "python-docx": {
+      "component": "python-docx",
+      "current": "1.2.0",
+      "current_lock_sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+      "source": "https://pypi.org/pypi/python-docx/json",
+      "metadata_sha256": "95eecaefd9734330d53f53a862847578a0deed24a16df2a261fdd828f7e50597",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.2.0",
+      "candidate_wheels": [
+        {
+          "file": "python_docx-1.2.0-py3-none-any.whl",
+          "size": 252987,
+          "sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+          "url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "python-pptx": {
+      "component": "python-pptx",
+      "current": "1.0.2",
+      "current_lock_sha256": "160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba",
+      "source": "https://pypi.org/pypi/python-pptx/json",
+      "metadata_sha256": "f1822c66f354c5ec9df481c324c93dc02c303375fafbe08f37685f802d07018d",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.0.2",
+      "candidate_wheels": [
+        {
+          "file": "python_pptx-1.0.2-py3-none-any.whl",
+          "size": 472788,
+          "sha256": "160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba",
+          "url": "https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pywin32-ctypes": {
+      "component": "pywin32-ctypes",
+      "current": "0.2.3",
+      "current_lock_sha256": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8",
+      "source": "https://pypi.org/pypi/pywin32-ctypes/json",
+      "metadata_sha256": "1e640bb390084cfb6510b5f25308691ec80f953467e9dc2d40d1f2bf61808ce1",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.2.3",
+      "candidate_wheels": [
+        {
+          "file": "pywin32_ctypes-0.2.3-py3-none-any.whl",
+          "size": 30756,
+          "sha256": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8",
+          "url": "https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "pyyaml": {
+      "component": "pyyaml",
+      "current": "6.0.3",
+      "current_lock_sha256": "4a2e8cebe2ff6ab7d1050ecd59c25d4c8bd7e6f400f5f82b96557ac0abafd0ac",
+      "source": "https://pypi.org/pypi/pyyaml/json",
+      "metadata_sha256": "b3cff670793d1f60847ca790df0bd65ecf1bfc337da9f0a34366e2fa1ff1c478",
+      "current_official_pin_found": true,
+      "latest_compatible": "6.0.5",
+      "candidate_wheels": [
+        {
+          "file": "pyyaml-6.0.5-cp314-cp314-win_amd64.whl",
+          "size": 158137,
+          "sha256": "141dbb7ddd9207ca020721adc8e4ab8ace1e05303a9c92d0d22f1a40201d30e1",
+          "url": "https://files.pythonhosted.org/packages/f5/a6/6228daf3b34fcc1a168870ccb88caa62eebf29b526970da7ec22ed2571c7/pyyaml-6.0.5-cp314-cp314-win_amd64.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Native accelerator/skill loader and safe YAML parsing; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "requests": {
+      "component": "requests",
+      "current": "2.34.2",
+      "current_lock_sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "source": "https://pypi.org/pypi/requests/json",
+      "metadata_sha256": "bcfc6a202592e4e90f5a28ff002694eaa7c58ba741b76077f432b8bee1480111",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.34.2",
+      "candidate_wheels": [
+        {
+          "file": "requests-2.34.2-py3-none-any.whl",
+          "size": 73075,
+          "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+          "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "rich": {
+      "component": "rich",
+      "current": "15.0.0",
+      "current_lock_sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+      "source": "https://pypi.org/pypi/rich/json",
+      "metadata_sha256": "f1746d8854449e5787bc506d4f15f3d84bed1dea878a1b5ba171bc3793a0e1bb",
+      "current_official_pin_found": true,
+      "latest_compatible": "15.0.0",
+      "candidate_wheels": [
+        {
+          "file": "rich-15.0.0-py3-none-any.whl",
+          "size": 310654,
+          "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+          "url": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "setuptools": {
+      "component": "setuptools",
+      "current": "82.0.1",
+      "current_lock_sha256": "a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb",
+      "source": "https://pypi.org/pypi/setuptools/json",
+      "metadata_sha256": "1b84d1a1e6d5469d9ac64f06e612b57d2d049b73df26f46e29771eaf34ed7006",
+      "current_official_pin_found": true,
+      "latest_compatible": "84.2.1",
+      "candidate_wheels": [
+        {
+          "file": "setuptools-84.2.1-py3-none-any.whl",
+          "size": 876263,
+          "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+          "url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "New major wheel build/metadata behavior; package is wheel-only; no automatic build backend change; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "six": {
+      "component": "six",
+      "current": "1.17.0",
+      "current_lock_sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "source": "https://pypi.org/pypi/six/json",
+      "metadata_sha256": "5d33fd0c1128bc0266f96f36ced03c47abefa31a29ed185d24b490e108bd04e8",
+      "current_official_pin_found": true,
+      "latest_compatible": "1.17.0",
+      "candidate_wheels": [
+        {
+          "file": "six-1.17.0-py2.py3-none-any.whl",
+          "size": 11050,
+          "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+          "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl"
+        }
+      ],
+      "state": "无需升级",
+      "reason": "same stable compatible wheel and current selected digest confirmed"
+    },
+    "soupsieve": {
+      "component": "soupsieve",
+      "current": "2.8.4",
+      "current_lock_sha256": "e7e6b0769c8f51ed59acab6e994b00621096cfb1c640a7509295987388fbaf65",
+      "source": "https://pypi.org/pypi/soupsieve/json",
+      "metadata_sha256": "c56d6e60932df3e786c2a6912113666f26202c9ecb0ab878fa8686ef72a347c5",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.1.6",
+      "candidate_wheels": [
+        {
+          "file": "soupsieve-4.1.6-py3-none-any.whl",
+          "size": 66010,
+          "sha256": "85558f511c7d71e6695637939f3ff5997d54100abeca44df0d02903fe9368808",
+          "url": "https://files.pythonhosted.org/packages/68/61/738a07f9d9db838bb0b81d3c99f3e0c812cbff141863174fcd6d5dea5517/soupsieve-4.1.6-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "HTML/CSS selector semantics and BeautifulSoup integration; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "tabulate": {
+      "component": "tabulate",
+      "current": "0.9.0",
+      "current_lock_sha256": "024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f",
+      "source": "https://pypi.org/pypi/tabulate/json",
+      "metadata_sha256": "5d389e91b80ed1d726a656a4371a0e5a1049d6e567681511b375cc862796ccbe",
+      "current_official_pin_found": true,
+      "latest_compatible": "0.10.0",
+      "candidate_wheels": [
+        {
+          "file": "tabulate-0.10.0-py3-none-any.whl",
+          "size": 39814,
+          "sha256": "f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3",
+          "url": "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "PDF/document/table formatting compatibility; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "typing-extensions": {
+      "component": "typing-extensions",
+      "current": "4.15.0",
+      "current_lock_sha256": "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+      "source": "https://pypi.org/pypi/typing-extensions/json",
+      "metadata_sha256": "2e567d7ca1b1c70a8e8f23b7204a8bd51b0bacd39e2fe53b33b153cff255ac68",
+      "current_official_pin_found": true,
+      "latest_compatible": "4.16.0",
+      "candidate_wheels": [
+        {
+          "file": "typing_extensions-4.16.0-py3-none-any.whl",
+          "size": 45571,
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Type/runtime compatibility with direct/transitive dependencies; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "tzdata": {
+      "component": "tzdata",
+      "current": "2026.2",
+      "current_lock_sha256": "bbe9af844f658da81a5f95019480da3a89415801f6cc966806612cc7169bffe7",
+      "source": "https://pypi.org/pypi/tzdata/json",
+      "metadata_sha256": "d7bfa1388cc819c77ea79faf419f9f95a09f6a32350977dfdfb1aec0baa91cb0",
+      "current_official_pin_found": true,
+      "latest_compatible": "2026.6",
+      "candidate_wheels": [
+        {
+          "file": "tzdata-2026.6-py2.py3-none-any.whl",
+          "size": 348210,
+          "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec",
+          "url": "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Time zone database change; compare date/time output for current portable workflows; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "urllib3": {
+      "component": "urllib3",
+      "current": "2.7.0",
+      "current_lock_sha256": "9fb4c81ebbb1ce9531cce37674bbc6f1360472bc18ca9a553ede278ef7276897",
+      "source": "https://pypi.org/pypi/urllib3/json",
+      "metadata_sha256": "169d68dff952044f981010ed320f9263a2e5f757176c714378046e7bc8f168da",
+      "current_official_pin_found": true,
+      "latest_compatible": "2.8.1",
+      "candidate_wheels": [
+        {
+          "file": "urllib3-2.8.1-py3-none-any.whl",
+          "size": 137362,
+          "sha256": "12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435",
+          "url": "https://files.pythonhosted.org/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "HTTP/TLS/proxy consumer changes, verify Requests and browser reader transport; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    },
+    "xlsxwriter": {
+      "component": "xlsxwriter",
+      "current": "3.2.9",
+      "current_lock_sha256": "9a5db42bc5dff014806c58a20b9eae7322a134abb6fce3c92c181bfb275ec5b3",
+      "source": "https://pypi.org/pypi/xlsxwriter/json",
+      "metadata_sha256": "4b32d55b96cd91e7cb962e6d7edd611e521c48113abdae4d14eea749107ae291",
+      "current_official_pin_found": true,
+      "latest_compatible": "3.3.7",
+      "candidate_wheels": [
+        {
+          "file": "xlsxwriter-3.3.7-py3-none-any.whl",
+          "size": 194569,
+          "sha256": "84de3a3305e003b4d5a8dfaa48af9b62dc0f3c8a216bda967d032e9e6ec738ae",
+          "url": "https://files.pythonhosted.org/packages/ec/ae/fff452ce6310e87e8b94ea9b941123320b0b1567367466afab7c9ef8d60c/xlsxwriter-3.3.7-py3-none-any.whl"
+        }
+      ],
+      "state": "暂缓升级",
+      "reason": "Formula, cell typing and Excel round-trip behavior; candidate metadata and current official digest verified, candidate is not yet native-qualified."
+    }
+  },
+  "authored_skill_sources": {
+    "home/skills/browser-debug/SKILL.md": "7f7146a123f065bafbd8dd607565cd264b32e727e078d59136b8757d11f838e2",
+    "home/skills/course-assistant/SKILL.md": "eb951ec4eaf23e9d9f8594db57d0b96c1e402029aa02fc96462e6b8aa0eb56eb",
+    "home/skills/mumu-adb/SKILL.md": "4327be01c4b43820b785be2717db255b74985670d61cbade76b02a789e695115",
+    "home/skills/pdf-library/SKILL.md": "f971d2fc780207e7aa22814175fd01c96263b9da3efb42f21ebaf72f09d3cffa",
+    "home/skills/portable-ssh/SKILL.md": "6b55b3aafba4444ef5d4546ae84fd80e7fe520138315bb6648f57535b2f802ba",
+    "home/skills/windows-desktop/SKILL.md": "830f71d6d98bd6a9bd76fa1ddc0a12116b3354f8bd6737e61fd4b20e6aafb695",
+    "docs/package/skills/docx/SKILL.md": "943dae93396db14f41fa7b45edafeb3276ad41e2c97129807817191330ebc4ad",
+    "docs/package/skills/pdf/SKILL.md": "4987e7ac1779963b8df8ba5dabd89256c74a07fb035dca5a3967466330649ae1",
+    "docs/package/skills/pptx/SKILL.md": "839b4e8b9ae334e33e9512774a572a56d026d752396b5f4efe2f65f4b4afac22",
+    "docs/package/skills/xlsx/SKILL.md": "39f6ed10eec6a3fb504b03755969e617415cbe1321bae467712b893ba3c8165d"
+  },
+  "official_skill_review": {
+    "anthropic_head": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "openai_skills_head": "49f948faa9258a0c61caceaf225e179651397431",
+    "guides": {
+      "docx": {
+        "SKILL.md": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/docx/SKILL.md",
+          "size": 7488,
+          "sha256": "895d5aa6c4cd98e4aed4c995d846f056f3549086e79bcd6617afea6014f82288",
+          "dependency_mentions": [
+            "libreoffice",
+            "soffice",
+            "pandoc",
+            "poppler",
+            "pdftoppm",
+            "docx"
+          ],
+          "identical_to_portable_guide": false
+        },
+        "LICENSE.txt": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/docx/LICENSE.txt",
+          "unverified": "URLError"
+        }
+      },
+      "pdf": {
+        "SKILL.md": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/pdf/SKILL.md",
+          "size": 8058,
+          "sha256": "d1c7caf5f35eb7d37877dd7fc33a095037be2b34fb5d2f7f4d43bde3165bb4ee",
+          "dependency_mentions": [
+            "poppler",
+            "pypdf",
+            "pdfplumber",
+            "reportlab",
+            "qpdf"
+          ],
+          "identical_to_portable_guide": false
+        },
+        "LICENSE.txt": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/pdf/LICENSE.txt",
+          "size": 11357,
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "apache_2_0_text": true
+        }
+      },
+      "pptx": {
+        "SKILL.md": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/pptx/SKILL.md",
+          "size": 28365,
+          "sha256": "598c981d93f2173b251f86a4bc94e9fb4e4f5ddaa314ba2dd4eca24b7a07808e",
+          "dependency_mentions": [
+            "libreoffice",
+            "soffice",
+            "poppler",
+            "pdftoppm",
+            "pptxgenjs",
+            "pillow"
+          ],
+          "identical_to_portable_guide": false
+        },
+        "LICENSE.txt": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/pptx/LICENSE.txt",
+          "size": 11357,
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "apache_2_0_text": true
+        }
+      },
+      "xlsx": {
+        "SKILL.md": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/xlsx/SKILL.md",
+          "size": 9770,
+          "sha256": "f32b1c2b5d5d31e02964df110d6489613d9345f86830c118cfe24159d8448ce6",
+          "dependency_mentions": [
+            "libreoffice",
+            "soffice",
+            "markitdown",
+            "openpyxl",
+            "formulas",
+            "recalc"
+          ],
+          "identical_to_portable_guide": false
+        },
+        "LICENSE.txt": {
+          "source": "https://raw.githubusercontent.com/anthropics/skills/719bc4d770751e89b8937629f83a2f87bcdef070/skills/xlsx/LICENSE.txt",
+          "size": 11357,
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "apache_2_0_text": true
+        }
+      }
+    }
+  },
+  "component_rollback_evidence": {
+    "classification": "actual local official Windows-asset staging and byte-for-byte rollback; native Windows execution not run in this local Linux stage",
+    "base_inventory": "c721d0654a0739cefae90818b09310a8c68bc5c5d1ea6a169d5cdd39ef0584c5",
+    "base_zip_sha256": "0aeefc66f0c366334b15d669bdfa33b80312dceea9f083e44fb03a926439705c",
+    "reason_reusable": "Independent review changes after 4ae3f752 are packaged docs and cleanup protection only; component runtime files are unchanged.",
+    "adb": {
+      "version": "37.0.3",
+      "official_bytes": 8188601,
+      "added": 0,
+      "removed": 0,
+      "changed": 14,
+      "guard_pin": "6d9c38facaf145985646c764ca544749620dddd2",
+      "rollback": "PASS"
+    },
+    "browser_pair": {
+      "chrome": "159.0.8154.112",
+      "playwright": "1.66.1",
+      "official_chrome_bytes": 218390088,
+      "added": 24,
+      "removed": 15,
+      "changed": 129,
+      "rollback": "PASS"
+    }
+  }
+}

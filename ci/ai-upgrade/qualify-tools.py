@@ -202,96 +202,114 @@ def stage_adb(root, source):
     print("R3_ADB_CANDIDATE_GUARD_PIN=PASS", ADB, size, oid.hexdigest(), flush=True)
 
 
-def stage(root, laboratory, input_dir=None):
-    archives = {}
-    dl = laboratory / "official"
+COMPONENT_INPUTS = {
+    "runtime": ("node-zip","python-patch-zip"),
+    "adb": ("adb-stable-src",),
+    "browser": ("chrome-stable-src","playwright-stable-tar","playwright-wrapper-stable-tar"),
+}
+PREFIXES = {"node-zip":f"node-v{NODE}-win-x64","python-patch-zip":"",
+            "adb-stable-src":"platform-tools","chrome-stable-src":"chrome-win64",
+            "playwright-stable-tar":"package","playwright-wrapper-stable-tar":"package"}
+
+
+def stage(root, laboratory, input_dir=None, *, components=None):
+    selected=tuple(components) if components is not None else tuple(COMPONENT_INPUTS)
+    if not selected or len(set(selected))!=len(selected) or not set(selected)<=set(COMPONENT_INPUTS):
+        raise ValueError("Unknown or repeated tool component")
+    needed={name for group in selected for name in COMPONENT_INPUTS[group]}
+    archives={}
+    dl=laboratory/"official"
     dl.mkdir()
     for name in UPSTREAM:
-        path = input_dir / (name + ".raw") if input_dir else download(name, dl)
-        verify(name, path)
-        archives[name] = path
-    srcs = {}
-    for name, prefix in zip(UPSTREAM, (f"node-v{NODE}-win-x64", "", "platform-tools",
-                                     "chrome-win64", "package", "package"), strict=True):
-        srcs[name] = source = dl / name
-        unpack(archives[name], source, prefix, is_tar=name in DIST)
-    for name, executable in (("node-zip", "node.exe"), ("python-patch-zip", "python.exe"),
-                            ("chrome-stable-src", "chrome.exe"), ("adb-stable-src", "adb.exe")):
-        # Google ships the same Win32 ABI as the old ADB; the other tools are native x64.
-        pe_arch(srcs[name] / executable, 0x014c if name == "adb-stable-src" else 0x8664)
+        if name not in needed:
+            continue
+        path=input_dir/(name+".raw") if input_dir else download(name,dl)
+        verify(name,path)
+        archives[name]=path
+    srcs={}
+    for name,path in archives.items():
+        srcs[name]=source=dl/name
+        unpack(path,source,PREFIXES[name],is_tar=name in DIST)
+    for name,executable in (("node-zip","node.exe"),("python-patch-zip","python.exe"),
+                            ("chrome-stable-src","chrome.exe"),("adb-stable-src","adb.exe")):
+        if name in srcs:
+            pe_arch(srcs[name]/executable,0x014c if name=="adb-stable-src" else 0x8664)
     tool = root / "tool"
     runtime_path = tool / "cli-versions.json"
     runtime = read(runtime_path)
     for name, sha in runtime["runtime_sha256"].items():
         if digest(root / name).hex() != sha:
             raise ValueError("Original runtime does not match the package pin: " + name)
-    # Keep project's npm wrappers, bundled Corepack, Python _pth, shims and
-    # existing third-party wheels; test the same CPython ABI deliberately.
-    node = srcs["node-zip"]
-    npm = Path("node_modules/npm/package.json")
-    if read(node / npm)["version"] != read(tool / "node" / npm)["version"]:
-        raise ValueError("New Node changes its npm pairing")
-    for name in ("node.exe", "CHANGELOG.md", "LICENSE", "README.md"):
-        shutil.copyfile(node / name, tool / "node" / name)
-    python = srcs["python-patch-zip"]
-    prior_python = set(p.name for p in (tool / "python").iterdir() if p.is_file())
-    if (not set(p.name for p in python.iterdir()) <= prior_python or
-            not all(p.is_file() for p in python.iterdir())):
-        raise ValueError("Python changed its embeddable layout")
-    for p in python.iterdir():
-        if p.name != "python314._pth":
-            shutil.copyfile(p, tool / "python" / p.name)
-    runtime["runtime_versions"].update(node=NODE, python=PYTHON)
-    for name in runtime["runtime_sha256"]:
-        if name == "tool/node/node.exe" or name.startswith("tool/python/") and name.count("/") == 2:
-            runtime["runtime_sha256"][name] = digest(root / name).hex()
-    write(runtime_path, runtime)
-    stage_adb(root, srcs["adb-stable-src"])
-    autom = tool / "automation"
-    vendored = autom / "playwright"
-    metadata, npm_lock, dependency = (read(vendored / "package.json"), read(vendored / "package-lock.json"),
-                                      read(autom / "dependency-manifest.json"))
-    metadata["dependencies"]["playwright"] = npm_lock["packages"][""]["dependencies"]["playwright"] = PLAYWRIGHT
-    for package, key in (("playwright", "playwright-wrapper-stable-tar"),
-                         ("playwright-core", "playwright-stable-tar")):
-        folder = vendored / "node_modules" / package
-        src = srcs[key]
-        pkg = read(src / "package.json")
-        if pkg["version"] != PLAYWRIGHT or pkg["name"] != package or pkg["license"] != "Apache-2.0":
-            raise ValueError("Unexpected Playwright package")
-        shutil.rmtree(folder)
-        shutil.copytree(src, folder)
-        npm_row = npm_lock["packages"]["node_modules/" + package]
-        npm_row.update(version=PLAYWRIGHT, resolved=UPSTREAM[key][0], integrity=DIST[key])
-        if package == "playwright":
-            npm_row["dependencies"]["playwright-core"] = PLAYWRIGHT
-        dependency["officialPackages"][package] = {"version": PLAYWRIGHT, "url": UPSTREAM[key][0],
-            "integrity": DIST[key], "sha256": UPSTREAM[key][2]}
-    dependency["files"] = manifest(root, vendored / "node_modules", sha_only=True)
-    write(vendored / "package.json", metadata)
-    write(vendored / "package-lock.json", npm_lock)
-    write(autom / "dependency-manifest.json", dependency)
-    chromium = next(x for x in read(vendored / "node_modules/playwright-core/browsers.json")["browsers"]
-                    if x["name"] == "chromium")
-    version_path = autom / "versions.json"
-    versions = read(version_path)
-    versions.update(playwright=PLAYWRIGHT, playwrightMcp=PLAYWRIGHT)
-    versions["browser"].update(version=CHROME, revision=CHROME_REV, downloadUrl=CHROME_URL,
-                               driverDefaultVersion=chromium["browserVersion"], driverDefaultRevision=chromium["revision"])
-    write(version_path, versions)
-    shutil.rmtree(root / "b01")
-    shutil.copytree(srcs["chrome-stable-src"], root / "b01")
-    browser_path = autom / "browser-manifest.json"
-    listing = manifest(root, root / "b01")
-    browser = read(browser_path)
-    browser.update(browserVersion=CHROME, revision=CHROME_REV, files=listing, fileCount=len(listing),
-                   uncompressedBytes=sum(v["size"] for v in listing.values()))
-    browser["archive"] = {"sourceUrl": CHROME_URL, "resolvedUrl": CHROME_URL,
-                          "size": UPSTREAM["chrome-stable-src"][1], "sha256": UPSTREAM["chrome-stable-src"][2],
-                          "googleHashes": {"md5": "n805TS5BR6/HGvExUs03qQ==", "crc32c": "aYNsVg=="},
-                          "googleGeneration": "1797462935127114"}
-    write(browser_path, browser)
-    print("R3_TOOL_CANDIDATE_PINS=PASS", NODE, PYTHON, ADB, CHROME, PLAYWRIGHT, len(listing), flush=True)
+    if "runtime" in selected:
+        # Keep project's npm wrappers, bundled Corepack, Python _pth, shims and
+        # existing third-party wheels; test the same CPython ABI deliberately.
+        node = srcs["node-zip"]
+        npm = Path("node_modules/npm/package.json")
+        if read(node / npm)["version"] != read(tool / "node" / npm)["version"]:
+            raise ValueError("New Node changes its npm pairing")
+        for name in ("node.exe", "CHANGELOG.md", "LICENSE", "README.md"):
+            shutil.copyfile(node / name, tool / "node" / name)
+        python = srcs["python-patch-zip"]
+        prior_python = set(p.name for p in (tool / "python").iterdir() if p.is_file())
+        if (not set(p.name for p in python.iterdir()) <= prior_python or
+                not all(p.is_file() for p in python.iterdir())):
+            raise ValueError("Python changed its embeddable layout")
+        for p in python.iterdir():
+            if p.name != "python314._pth":
+                shutil.copyfile(p, tool / "python" / p.name)
+        runtime["runtime_versions"].update(node=NODE, python=PYTHON)
+        for name in runtime["runtime_sha256"]:
+            if name == "tool/node/node.exe" or name.startswith("tool/python/") and name.count("/") == 2:
+                runtime["runtime_sha256"][name] = digest(root / name).hex()
+        write(runtime_path, runtime)
+    if "adb" in selected:
+        stage_adb(root,srcs["adb-stable-src"])
+    if "browser" in selected:
+        autom = tool / "automation"
+        vendored = autom / "playwright"
+        metadata, npm_lock, dependency = (read(vendored / "package.json"), read(vendored / "package-lock.json"),
+                                          read(autom / "dependency-manifest.json"))
+        metadata["dependencies"]["playwright"] = npm_lock["packages"][""]["dependencies"]["playwright"] = PLAYWRIGHT
+        for package, key in (("playwright", "playwright-wrapper-stable-tar"),
+                             ("playwright-core", "playwright-stable-tar")):
+            folder = vendored / "node_modules" / package
+            src = srcs[key]
+            pkg = read(src / "package.json")
+            if pkg["version"] != PLAYWRIGHT or pkg["name"] != package or pkg["license"] != "Apache-2.0":
+                raise ValueError("Unexpected Playwright package")
+            shutil.rmtree(folder)
+            shutil.copytree(src, folder)
+            npm_row = npm_lock["packages"]["node_modules/" + package]
+            npm_row.update(version=PLAYWRIGHT, resolved=UPSTREAM[key][0], integrity=DIST[key])
+            if package == "playwright":
+                npm_row["dependencies"]["playwright-core"] = PLAYWRIGHT
+            dependency["officialPackages"][package] = {"version": PLAYWRIGHT, "url": UPSTREAM[key][0],
+                "integrity": DIST[key], "sha256": UPSTREAM[key][2]}
+        dependency["files"] = manifest(root, vendored / "node_modules", sha_only=True)
+        write(vendored / "package.json", metadata)
+        write(vendored / "package-lock.json", npm_lock)
+        write(autom / "dependency-manifest.json", dependency)
+        chromium = next(x for x in read(vendored / "node_modules/playwright-core/browsers.json")["browsers"]
+                        if x["name"] == "chromium")
+        version_path = autom / "versions.json"
+        versions = read(version_path)
+        versions.update(playwright=PLAYWRIGHT, playwrightMcp=PLAYWRIGHT)
+        versions["browser"].update(version=CHROME, revision=CHROME_REV, downloadUrl=CHROME_URL,
+                                   driverDefaultVersion=chromium["browserVersion"], driverDefaultRevision=chromium["revision"])
+        write(version_path, versions)
+        shutil.rmtree(root / "b01")
+        shutil.copytree(srcs["chrome-stable-src"], root / "b01")
+        browser_path = autom / "browser-manifest.json"
+        listing = manifest(root, root / "b01")
+        browser = read(browser_path)
+        browser.update(browserVersion=CHROME, revision=CHROME_REV, files=listing, fileCount=len(listing),
+                       uncompressedBytes=sum(v["size"] for v in listing.values()))
+        browser["archive"] = {"sourceUrl": CHROME_URL, "resolvedUrl": CHROME_URL,
+                              "size": UPSTREAM["chrome-stable-src"][1], "sha256": UPSTREAM["chrome-stable-src"][2],
+                              "googleHashes": {"md5": "n805TS5BR6/HGvExUs03qQ==", "crc32c": "aYNsVg=="},
+                              "googleGeneration": "1797462935127114"}
+        write(browser_path, browser)
+    print("R3_TOOL_CANDIDATE_PINS=PASS", ",".join(selected), flush=True)
 
 
 def stage_adb_only(root, laboratory, input_dir):
@@ -303,7 +321,7 @@ def stage_adb_only(root, laboratory, input_dir):
     stage_adb(root, source)
 
 
-def native(root, source, adb_only=False, runtime_only=False):
+def native(root, source, adb_only=False, runtime_only=False, *, components=None):
     # The candidate uses the existing test fixture's private HOME, PATH and
     # loopback sinks. No host settings, real logins or Android pairing.
     fixtures = runpy.run_path(str(source / "ci/ai-windows/public-launchers.py"))
@@ -332,59 +350,64 @@ def native(root, source, adb_only=False, runtime_only=False):
             raise ValueError("ADB preflight did not keep the native device safeguard")
         print("R3_ADB_CANDIDATE_NATIVE=PASS adb_fastboot_versions,official_Google_guard,no_device_launch", flush=True)
 
-    if adb_only:
-        # Match the complete candidate's verified working directory without opening an account.
-        (root / "work").mkdir(exist_ok=True)
+    selected=set(components) if components is not None else ({"adb"} if adb_only else
+              {"runtime"} if runtime_only else set(COMPONENT_INPUTS))
+    if not selected or not selected<=set(COMPONENT_INPUTS):
+        raise ValueError("Unknown native tool component")
+    (root/"work").mkdir(exist_ok=True)
+    if "adb" in selected:
         adb_version_and_guard()
-        return
-    python = root / "tool/python/python.exe"
-    node = root / "tool/node/node.exe"
-    run([python, "--version"], PYTHON.encode())
-    run([python, "-I", "-B", "-X", "utf8", "-c",
-         "import io,sys,ssl,sqlite3,requests,numpy,openpyxl,pymupdf,docx,pptx,yaml;"
-         "assert sys.flags.isolated and sqlite3.connect(':memory:').execute('select 42').fetchone()==(42,);"
-         "assert yaml.safe_load('a: 6')['a']==6 and numpy.arange(4).sum()==6;"
-         "w=openpyxl.Workbook();w.active['A1']=42;b=io.BytesIO();w.save(b);"
-         "assert openpyxl.load_workbook(b).active['A1'].value==42;"
-         "d=pymupdf.open();d.new_page();assert pymupdf.open(stream=d.tobytes()).page_count==1;"
-         "print('PORTABLE_PYTHON_NATIVE_IMPORT_CONSUMPTION=PASS')"],
-        b"PORTABLE_PYTHON_NATIVE_IMPORT_CONSUMPTION=PASS")
-    run([node, "--version"], ("v" + NODE).encode())
-    npm = json.loads((root / "tool/node/node_modules/npm/package.json").read_text(encoding="utf8"))["version"]
-    run([node, root / "tool/node/node_modules/npm/bin/npm-cli.js", "--version"], npm.encode())
-    corepack = json.loads((root / "tool/node/node_modules/corepack/package.json").read_text(encoding="utf8"))["version"]
-    run([node, root / "tool/node/node_modules/corepack/dist/corepack.js", "--version"], corepack.encode())
-    if runtime_only:
-        print("R3_INTEGRATED_RUNTIME_NATIVE=PASS Python_SQLite_XLSX_PDF_YAML_NumPy,Node,npm,Corepack", flush=True)
-        return
-    run([python, "-I", "-B", "-X", "utf8", root / "tool/automation/install-browser.py", "--check"], CHROME.encode())
-    run([node, "-e", "require(process.argv[1]).checkPlaywright(process.cwd()); console.log('PLAYWRIGHT_PIN_OK')",
-         root / "tool/automation/browser-bridge.js"], b"PLAYWRIGHT_PIN_OK")
-    work = root / "work" / "浏览器 验收"
-    work.mkdir(parents=True)
-    task = work / "version.cjs"
-    task.write_text(
-        "module.exports = async ({context}) => {"
-        "const page = await context.newPage();"
-        "await page.setContent('<title>portable-r3</title>');"
-        "if(await page.title()!=='portable-r3') throw Error('page');"
-        "console.log('R3_CHROME_REAL_VERSION=' + context.browser().version());"
-        "};\n", encoding="utf8")
-    ps = win / "WindowsPowerShell/v1.0/powershell.exe"
-    run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-         root / "tool/automation/start-browser.ps1", "-TaskAuthorized", "-Workspace", work,
-         "-TaskScript", task], ("R3_CHROME_REAL_VERSION=" + CHROME).encode(), timeout=150)
-    mcp = runpy.run_path(str(source / "tests/check_browser_mcp_stdio.py"))
-    with mcp["serving"](mcp["Page"]) as port, mcp["Client"](root, work) as client:
-        client.initialize()
-        client.call("browser_navigate", url=f"http://127.0.0.1:{port}/")
-        snap = client.call("browser_snapshot")
-        if "Portable MCP smoke" not in json.dumps(snap):
-            raise RuntimeError("Browser MCP did not return rendered content")
-        client.call("browser_close")
-    adb_version_and_guard()
+        if adb_only:
+            return
+    python=root/"tool/python/python.exe"
+    node=root/"tool/node/node.exe"
+    if "runtime" in selected:
+        run([python, "--version"], PYTHON.encode())
+        run([python, "-I", "-B", "-X", "utf8", "-c",
+             "import io,sys,ssl,sqlite3,requests,numpy,openpyxl,pymupdf,docx,pptx,yaml;"
+             "assert sys.flags.isolated and sqlite3.connect(':memory:').execute('select 42').fetchone()==(42,);"
+             "assert yaml.safe_load('a: 6')['a']==6 and numpy.arange(4).sum()==6;"
+             "w=openpyxl.Workbook();w.active['A1']=42;b=io.BytesIO();w.save(b);"
+             "assert openpyxl.load_workbook(b).active['A1'].value==42;"
+             "d=pymupdf.open();d.new_page();assert pymupdf.open(stream=d.tobytes()).page_count==1;"
+             "print('PORTABLE_PYTHON_NATIVE_IMPORT_CONSUMPTION=PASS')"],
+            b"PORTABLE_PYTHON_NATIVE_IMPORT_CONSUMPTION=PASS")
+        run([node, "--version"], ("v" + NODE).encode())
+        npm = json.loads((root / "tool/node/node_modules/npm/package.json").read_text(encoding="utf8"))["version"]
+        run([node, root / "tool/node/node_modules/npm/bin/npm-cli.js", "--version"], npm.encode())
+        corepack = json.loads((root / "tool/node/node_modules/corepack/package.json").read_text(encoding="utf8"))["version"]
+        run([node, root / "tool/node/node_modules/corepack/dist/corepack.js", "--version"], corepack.encode())
+        print("R3_INTEGRATED_RUNTIME_NATIVE=PASS Python_SQLite_XLSX_PDF_YAML_NumPy,Node,npm,Corepack",flush=True)
+        if runtime_only:
+            return
+    if "browser" in selected:
+        run([python, "-I", "-B", "-X", "utf8", root / "tool/automation/install-browser.py", "--check"], CHROME.encode())
+        run([node, "-e", "require(process.argv[1]).checkPlaywright(process.cwd()); console.log('PLAYWRIGHT_PIN_OK')",
+             root / "tool/automation/browser-bridge.js"], b"PLAYWRIGHT_PIN_OK")
+        work = root / "work" / "浏览器 验收"
+        work.mkdir(parents=True)
+        task = work / "version.cjs"
+        task.write_text(
+            "module.exports = async ({context}) => {"
+            "const page = await context.newPage();"
+            "await page.setContent('<title>portable-r3</title>');"
+            "if(await page.title()!=='portable-r3') throw Error('page');"
+            "console.log('R3_CHROME_REAL_VERSION=' + context.browser().version());"
+            "};\n", encoding="utf8")
+        ps = win / "WindowsPowerShell/v1.0/powershell.exe"
+        run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+             root / "tool/automation/start-browser.ps1", "-TaskAuthorized", "-Workspace", work,
+             "-TaskScript", task], ("R3_CHROME_REAL_VERSION=" + CHROME).encode(), timeout=150)
+        mcp = runpy.run_path(str(source / "tests/check_browser_mcp_stdio.py"))
+        with mcp["serving"](mcp["Page"]) as port, mcp["Client"](root, work) as client:
+            client.initialize()
+            client.call("browser_navigate", url=f"http://127.0.0.1:{port}/")
+            snap = client.call("browser_snapshot")
+            if "Portable MCP smoke" not in json.dumps(snap):
+                raise RuntimeError("Browser MCP did not return rendered content")
+            client.call("browser_close")
     run([cmd, "/d", "/v:off", "/c", "启动AI.bat", "--codex", "--version"])
-    print("R3_TOOL_CANDIDATE_NATIVE=PASS runtime_imports,npm,corepack,adb,fastboot,chrome_cdp,mcp,bats", flush=True)
+    print("R3_TOOL_CANDIDATE_NATIVE=PASS",",".join(sorted(selected)),flush=True)
 
 
 def main():
@@ -394,27 +417,41 @@ def main():
     parser.add_argument("--archives", type=Path, help="pre-downloaded official inputs; same pins apply")
     parser.add_argument("--inspect-only", action="store_true")
     parser.add_argument("--adb-only", action="store_true", help="recheck only the official ADB and its fail-closed launcher")
+    parser.add_argument("--component",choices=tuple(COMPONENT_INPUTS),action="append",
+                        help="Qualify each selected official component independently; no installed package change")
     args = parser.parse_args()
+    if args.adb_only and args.component:
+        parser.error("Use either --adb-only or --component")
+    components=args.component or (["adb"] if args.adb_only else list(COMPONENT_INPUTS))
+    if len(set(components))!=len(components):
+        parser.error("Repeated component")
     source = Path(__file__).resolve().parents[2]
     if not re.fullmatch("[a-f0-9]{64}", args.sha256) or digest(args.archive).hex() != args.sha256:
         raise ValueError("Only the verified development archive may be staged")
     if not args.inspect_only and os.name != "nt":
         raise ValueError("Native qualification requires Windows")
-    # On the controlled Windows runner keep the lab on the same volume as
-    # the native validation checkout, outside the packaged branch.
-    temp = os.environ.get("RUNNER_TEMP")
-    with tempfile.TemporaryDirectory(prefix="工具 候选-", dir=temp) as d:
-        lab = Path(d)
-        loader = runpy.run_path(str(source / "ci/ai-windows/google-account-recovery.py"))
-        root = loader["stage"](args.archive, lab / "解包", args.sha256)
-        if args.adb_only:
-            stage_adb_only(root, lab, args.archives)
-        else:
-            stage(root, lab, args.archives)
-        if args.inspect_only:
-            print("R3_TOOL_CANDIDATE_NATIVE=NOT_RUN")
-        else:
-            native(root, source, adb_only=args.adb_only)
+    # Each candidate uses the same clean package, not the result of a
+    # previous upgrade. Native qualification is followed by real rollback
+    # of the disposable candidate to every original member hash.
+    transaction=runpy.run_path(str(source/"ci/ai-upgrade/noncore-transaction.py"))
+    extract=transaction["trusted_extract"]
+    temp=os.environ.get("RUNNER_TEMP")
+    for component in components:
+        with tempfile.TemporaryDirectory(prefix="工具 候選-",dir=temp) as d:
+            lab=Path(d)
+            location=lab/"解包"
+            root=extract(args.archive,location,args.sha256)
+            before=transaction["snapshot"](root)
+            stage(root,lab,args.archives,components=[component])
+            after=transaction["snapshot"](root)
+            changes=transaction["compare"](before,after,component)
+            print("R3_COMPONENT_DIFF",component,json.dumps({k:len(v) for k,v in changes.items()}),flush=True)
+            if args.inspect_only:
+                print("R3_TOOL_CANDIDATE_NATIVE=NOT_RUN",component)
+            else:
+                native(root,source,components=[component])
+            transaction["rollback"](lab,location,args.archive,args.sha256,before,extract)
+            print("R3_COMPONENT_ROLLBACK=PASS",component,transaction["hash_map"](before),flush=True)
 
 
 if __name__ == "__main__":
