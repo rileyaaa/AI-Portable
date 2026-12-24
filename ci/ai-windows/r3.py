@@ -68,12 +68,14 @@ def main():
 
     # Separate, disposable tool overlay. This run exercises new official
     # binaries without installing them in the checkout or rebinding R3 pins.
-    message = subprocess.check_output(["git", "log", "-1", "--format=%B"]).decode("utf-8")
     candidate = None
-    if "[tool-probe]" in message:
+    message = subprocess.check_output(["git", "log", "-1", "--format=%B"]).decode("utf-8")
+    adb_only = "[adb-probe]" in message
+    if os.environ.get("R3_TOOL_PROBE") == "1" or "[tool-probe]" in message or adb_only:
         candidate = subprocess.run(
             [sys.executable, "-I", "-B", "-X", "utf8", "ci/ai-upgrade/qualify-tools.py",
-             "--archive", str(archive), "--sha256", meta["archive_sha256"]], timeout=540).returncode
+             "--archive", str(archive), "--sha256", meta["archive_sha256"]]
+            + (["--adb-only"] if adb_only else []), timeout=540).returncode
     if failed or candidate:
         raise RuntimeError(f"Windows preflight not ready: isolation={not failed}; candidate={candidate}")
     # The clean ZIP must not include a workspace. Reproduce the first

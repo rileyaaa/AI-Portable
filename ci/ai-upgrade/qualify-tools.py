@@ -165,6 +165,43 @@ def manifest(root, directory, *, sha_only=False):
             for p in sorted(directory.rglob("*")) if p.is_file()}
 
 
+def stage_adb(root, source):
+    """Qualify the new ADB with its exact pin; never loosen the original guard."""
+    if f"Pkg.Revision={ADB}" not in (source / "source.properties").read_text(encoding="ascii").splitlines():
+        raise ValueError("Android package revision mismatch")
+    pe_arch(source / "adb.exe", 0x014c)
+    destination = root / "tool/android/platform-tools"
+    guard = root / "tool/portable-adb.py"
+    runpy.run_path(str(guard))["checked_binary"](root)
+    text = guard.read_bytes()
+    binary = source / "adb.exe"
+    size = binary.stat().st_size
+    oid = hashlib.sha1(f"blob {size}".encode() + b"\0", usedforsecurity=False)
+    with binary.open("rb") as stream:
+        for part in iter(lambda: stream.read(CHUNK), b""):
+            oid.update(part)
+    text, a = re.subn(rb'(?m)^FIXED_ADB_BLOB = "[a-f0-9]{40}"$',
+                     f'FIXED_ADB_BLOB = "{oid.hexdigest()}"'.encode(), text)
+    text, b = re.subn(rb"(?m)^FIXED_ADB_SIZE = [1-9][0-9]*$",
+                     f"FIXED_ADB_SIZE = {size}".encode(), text)
+    if (a, b) != (1, 1):
+        raise ValueError("ADB candidate needs the original unique hard pins")
+    for member in source.iterdir():
+        shutil.copyfile(member, destination / member.name)
+    runtime_path = root / "tool/cli-versions.json"
+    runtime = read(runtime_path)
+    runtime["runtime_versions"]["platform_tools"] = ADB
+    for name in ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll"):
+        relative = "tool/android/platform-tools/" + name
+        if relative not in runtime["runtime_sha256"]:
+            raise ValueError("Original ADB runtime pin is missing")
+        runtime["runtime_sha256"][relative] = digest(root / relative).hex()
+    write(runtime_path, runtime)
+    guard.write_bytes(text)
+    runpy.run_path(str(guard))["checked_binary"](root)
+    print("R3_ADB_CANDIDATE_GUARD_PIN=PASS", ADB, size, oid.hexdigest(), flush=True)
+
+
 def stage(root, laboratory, input_dir=None):
     archives = {}
     dl = laboratory / "official"
@@ -204,18 +241,12 @@ def stage(root, laboratory, input_dir=None):
     for p in python.iterdir():
         if p.name != "python314._pth":
             shutil.copyfile(p, tool / "python" / p.name)
-    adb = srcs["adb-stable-src"]
-    if f"Pkg.Revision={ADB}" not in (adb / "source.properties").read_text(encoding="ascii").splitlines():
-        raise ValueError("Android package revision mismatch")
-    # Preserve older accompanying files outside the current official input
-    # rather than deleting tools without a verified compatibility reason.
-    for p in adb.iterdir():
-        shutil.copyfile(p, tool / "android/platform-tools" / p.name)
-    runtime["runtime_versions"].update(node=NODE, python=PYTHON, platform_tools=ADB)
+    runtime["runtime_versions"].update(node=NODE, python=PYTHON)
     for name in runtime["runtime_sha256"]:
-        if name == "tool/node/node.exe" or name.startswith("tool/python/") and name.count("/") == 2 or name.startswith("tool/android/platform-tools/"):
+        if name == "tool/node/node.exe" or name.startswith("tool/python/") and name.count("/") == 2:
             runtime["runtime_sha256"][name] = digest(root / name).hex()
     write(runtime_path, runtime)
+    stage_adb(root, srcs["adb-stable-src"])
     autom = tool / "automation"
     vendored = autom / "playwright"
     metadata, npm_lock, dependency = (read(vendored / "package.json"), read(vendored / "package-lock.json"),
@@ -263,7 +294,16 @@ def stage(root, laboratory, input_dir=None):
     print("R3_TOOL_CANDIDATE_PINS=PASS", NODE, PYTHON, ADB, CHROME, PLAYWRIGHT, len(listing), flush=True)
 
 
-def native(root, source):
+def stage_adb_only(root, laboratory, input_dir):
+    name = "adb-stable-src"
+    path = input_dir / (name + ".raw") if input_dir else download(name, laboratory)
+    verify(name, path)
+    source = laboratory / "adb-official"
+    unpack(path, source, "platform-tools")
+    stage_adb(root, source)
+
+
+def native(root, source, adb_only=False):
     # The candidate uses the existing test fixture's private HOME, PATH and
     # loopback sinks. No host settings, real logins or Android pairing.
     fixtures = runpy.run_path(str(source / "ci/ai-windows/public-launchers.py"))
@@ -281,6 +321,22 @@ def native(root, source):
             raise RuntimeError(f"Candidate Windows check failed: {Path(args[0]).name}")
         return p.stdout
 
+    cmd = win / "cmd.exe"
+
+    def adb_version_and_guard():
+        run([root / "tool/android/platform-tools/adb.exe", "version"], ADB.encode())
+        run([root / "tool/android/platform-tools/fastboot.exe", "--version"], ADB.encode())
+        out = run([cmd, "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", "--antigravity-check"],
+                  b"ANTIGRAVITY_OFFLINE_CHECK=OK")
+        if not re.search(rb"ADB_GUARD=BLOCKED_(PROFILE|NATIVE_UNVALIDATED) config=PASS temp=PASS native=NOT_RUN", out):
+            raise ValueError("ADB preflight did not keep the native device safeguard")
+        print("R3_ADB_CANDIDATE_NATIVE=PASS adb_fastboot_versions,official_Google_guard,no_device_launch", flush=True)
+
+    if adb_only:
+        # Match the complete candidate's verified working directory without opening an account.
+        (root / "work").mkdir(exist_ok=True)
+        adb_version_and_guard()
+        return
     python = root / "tool/python/python.exe"
     node = root / "tool/node/node.exe"
     run([python, "--version"], PYTHON.encode())
@@ -298,8 +354,6 @@ def native(root, source):
     run([node, root / "tool/node/node_modules/npm/bin/npm-cli.js", "--version"], npm.encode())
     corepack = json.loads((root / "tool/node/node_modules/corepack/package.json").read_text(encoding="utf8"))["version"]
     run([node, root / "tool/node/node_modules/corepack/dist/corepack.js", "--version"], corepack.encode())
-    run([root / "tool/android/platform-tools/adb.exe", "version"], ADB.encode())
-    run([root / "tool/android/platform-tools/fastboot.exe", "--version"], ADB.encode())
     run([python, "-I", "-B", "-X", "utf8", root / "tool/automation/install-browser.py", "--check"], CHROME.encode())
     run([node, "-e", "require(process.argv[1]).checkPlaywright(process.cwd()); console.log('PLAYWRIGHT_PIN_OK')",
          root / "tool/automation/browser-bridge.js"], b"PLAYWRIGHT_PIN_OK")
@@ -325,8 +379,7 @@ def native(root, source):
         if "Portable MCP smoke" not in json.dumps(snap):
             raise RuntimeError("Browser MCP did not return rendered content")
         client.call("browser_close")
-    cmd = win / "cmd.exe"
-    run([cmd, "/d", "/v:off", "/c", "启动AI.bat", "--antigravity", "--antigravity-check"])
+    adb_version_and_guard()
     run([cmd, "/d", "/v:off", "/c", "启动AI.bat", "--codex", "--version"])
     print("R3_TOOL_CANDIDATE_NATIVE=PASS runtime_imports,npm,corepack,adb,fastboot,chrome_cdp,mcp,bats", flush=True)
 
@@ -337,6 +390,7 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--archives", type=Path, help="pre-downloaded official inputs; same pins apply")
     parser.add_argument("--inspect-only", action="store_true")
+    parser.add_argument("--adb-only", action="store_true", help="recheck only the official ADB and its fail-closed launcher")
     args = parser.parse_args()
     source = Path(__file__).resolve().parents[2]
     if not re.fullmatch("[a-f0-9]{64}", args.sha256) or digest(args.archive).hex() != args.sha256:
@@ -350,11 +404,14 @@ def main():
         lab = Path(d)
         loader = runpy.run_path(str(source / "ci/ai-windows/google-account-recovery.py"))
         root = loader["stage"](args.archive, lab / "解包", args.sha256)
-        stage(root, lab, args.archives)
+        if args.adb_only:
+            stage_adb_only(root, lab, args.archives)
+        else:
+            stage(root, lab, args.archives)
         if args.inspect_only:
             print("R3_TOOL_CANDIDATE_NATIVE=NOT_RUN")
         else:
-            native(root, source)
+            native(root, source, adb_only=args.adb_only)
 
 
 if __name__ == "__main__":
