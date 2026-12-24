@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import json
 import runpy
+import sqlite3
 import unittest
 import threading
 from unittest.mock import Mock, patch
@@ -73,7 +74,7 @@ class Fixture(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             target = Path(tmp) / "outside.txt"
             event = threading.Event()
-            terminal = SimpleNamespace(text=m["DENY_LABEL"].encode(), mark=0, closed=False,
+            terminal = SimpleNamespace(text=f'{m["COMMAND_PROMPT"]} {target.name} {m["DENY_LABEL"]}'.encode(), mark=0, closed=False,
                                        keys=123, cv=threading.Condition(), need=Mock())
             with patch("os.write", side_effect=lambda *_: event.set()) as write:
                 event.set()
@@ -91,14 +92,52 @@ class Fixture(unittest.TestCase):
                     m["handle_decision"](terminal, target, "typo", event)
                 write.assert_not_called()
 
-    def test_only_explicit_fixture_approval_sends_yes(self):
+    def test_only_explicit_current_command_choice_sends_yes(self):
         with TemporaryDirectory() as tmp, patch("os.write") as write:
-            target = Path(tmp) / "inside.txt"
-            terminal = SimpleNamespace(text=b"", keys=123, cv=threading.Condition(), need=Mock())
-            for value in ("ordinary", "deny", "approve"):
-                m["handle_decision"](terminal, target, value, threading.Event())
-            self.assertEqual([c.args[1] for c in write.call_args_list], [b"d", b"y"])
-            self.assertEqual(terminal.need.call_count, 2)
+            target=Path(tmp)/"inside.txt"
+            base=f'{m["COMMAND_PROMPT"]} {target.name} {m["APPROVE_LABEL"]} '.encode()
+            terminal=SimpleNamespace(text=base+m["CANCEL_LABEL"].encode(),mark=0,closed=False,
+                                     keys=123,cv=threading.Condition())
+            self.assertEqual(m["handle_decision"](terminal,target,"ordinary",threading.Event()),"ordinary")
+            write.assert_not_called()
+            self.assertEqual(m["handle_decision"](terminal,target,"deny",threading.Event()),"cancel")
+            write.assert_called_once_with(123,b"n")
+            write.reset_mock();terminal.mark=0
+            terminal.text=base+m["DENY_LABEL"].encode()
+            self.assertEqual(m["handle_decision"](terminal,target,"deny",threading.Event()),"decline")
+            write.assert_called_once_with(123,b"d")
+            write.reset_mock();terminal.mark=0
+            self.assertEqual(m["handle_decision"](terminal,target,"approve",threading.Event()),"approve")
+            write.assert_called_once_with(123,b"y")
+            self.assertIsNone(m["approval_choice"](b"Different prompt "+base.split(b" ",1)[1],target,"approve"))
+            self.assertIsNone(m["approval_choice"](base.replace(b"inside.txt",b"different.txt"),target,"approve"))
+            self.assertIsNone(m["approval_choice"](base.replace(m["APPROVE_LABEL"].encode(),b"Yes, for this session"),target,"approve"))
+            self.assertIsNone(m["approval_choice"](base,target,"deny"))
+
+    def test_native_interrupted_turn_requires_new_matching_declined_item(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);folder=root/"sqlite";folder.mkdir()
+            target=root/"work/denied.txt"
+            db=folder/"thread_history_1.sqlite"
+            with sqlite3.connect(db) as con:
+                con.executescript("CREATE TABLE thread_turns(thread_id,turn_id,status);"
+                                  "CREATE TABLE thread_items(thread_id,turn_id,item_type,item_json);")
+                def ins(t,status,item_status,name):
+                    con.execute("INSERT INTO thread_turns VALUES (?,?,?)",("thread",t,status))
+                    con.execute("INSERT INTO thread_items VALUES (?,?,?,?)",
+                                ("thread",t,"commandExecution",json.dumps({"status":item_status,"command":name})))
+                    con.commit()
+                ins("old","interrupted","declined",target.name)
+                before=m["turn_snapshot"](root)
+                self.assertFalse(m["native_cancelled"](root,before,target))
+                ins("completed","completed","declined",target.name)
+                self.assertFalse(m["native_cancelled"](root,before,target))
+                ins("other","interrupted","declined","different.txt")
+                self.assertFalse(m["native_cancelled"](root,before,target))
+                ins("wrong","interrupted","completed",target.name)
+                self.assertFalse(m["native_cancelled"](root,before,target))
+                ins("new","interrupted","declined",target.name)
+                self.assertTrue(m["native_cancelled"](root,before,target))
 
     def test_windows_shell_schema_and_missing_escalation(self):
         fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}
@@ -203,6 +242,7 @@ class Fixture(unittest.TestCase):
 
     def test_explicit_denial_shortcut_from_pinned_official_keymap(self):
         self.assertEqual(m["DENY_KEY"],b"d")
+        self.assertEqual(m["CANCEL_KEY"],b"n")
         self.assertEqual(m["APPROVE_KEY"],b"y")
 
 

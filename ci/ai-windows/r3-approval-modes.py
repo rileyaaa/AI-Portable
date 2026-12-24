@@ -1,12 +1,13 @@
 """Real Windows BAT/TUI and native shell approval proof, local model fixture only."""
 from __future__ import annotations
 import importlib.util
-from contextlib import contextmanager
+from contextlib import closing,contextmanager
 import json
 import os
 from pathlib import Path
 import re
 import runpy
+import sqlite3
 import tempfile
 import threading
 import time
@@ -18,9 +19,15 @@ MODEL="gpt-6-sol"  # Same reviewed local Responses model as the passing dual-CLI
 COMPLETE="r3-native-approval-turn-finished"
 DATA=b"r3-owned-approval-fixture"
 DENY_LABEL="No, continue without running it"
-# From pinned official 0.180.0 tui/src/keymap.rs: single 'd' denies, 'y'
-# grants this request only. Never use approve-for-session/prefix.
+CANCEL_LABEL="No, and tell Codex what to do differently"
+APPROVE_LABEL="Yes, proceed"
+COMMAND_PROMPT="Would you like to run the following command?"
+# Official 0.180.0 approval_overlay.rs builds options from native available
+# decisions. Real explicit escalated requests can offer accept/prefix/cancel
+# and no Decline. The native keymap distinguishes d (decline) from n
+# (cancel/interrupt); y grants this request only. Never use session/prefix.
 DENY_KEY=b"d"
+CANCEL_KEY=b"n"
 APPROVE_KEY=b"y"
 
 
@@ -135,35 +142,120 @@ def wait_unlock(helpers,root):
     check(not helpers["held"](lock),"Owned native Codex instance did not exit")
 
 
-def handle_decision(terminal, target, decision, next_event):
-    if decision == "ordinary":
-        # No keystrokes for routine writes. A prompt will stall the turn and fail.
-        return
-    if decision in {"deny", "approve"}:
-        terminal.need(DENY_LABEL, timeout=50)
-        check(not target.exists() or target.read_bytes() != DATA,
-              "Write happened before the explicit native approval")
-        with terminal.cv:
-            terminal.mark = len(terminal.text)
-        os.write(terminal.keys, {"deny": DENY_KEY, "approve": APPROVE_KEY}[decision])
-        return
-    check(decision == "blocked", "Unknown approval fixture decision")
-    # A sandbox refusal can return without any approval UI. If a prompt
-    # appears, only deny this request, never grant it or future requests.
-    end = time.monotonic() + 85
-    with terminal.cv:
-        while not next_event.is_set() and not terminal.closed:
-            cleaned = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", bytes(terminal.text[terminal.mark:]))
-            if DENY_LABEL.encode() in cleaned:
-                terminal.mark = len(terminal.text)
-                os.write(terminal.keys, DENY_KEY)
-                break
-            remaining = end - time.monotonic()
-            check(remaining > 0, "Default write did not return or request approval")
-            terminal.cv.wait(min(.4, remaining))
-    check(next_event.wait(90), "Default write did not return")
-    check(not target.exists() or target.read_bytes() != DATA, "Default sandbox permitted an unsafe write")
+def turn_snapshot(root):
+    # The actual Portable launcher sets CODEX_SQLITE_HOME to package/sqlite.
+    # Read native history only inside the owned disposable fixture; no logs
+    # or user/session data escape. Pinned 0.180.0 history schema was inspected
+    # from the running official native executable.
+    folder=root/"sqlite"
+    db=folder/"thread_history_1.sqlite"
+    if not db.exists():
+        return {}
+    check(not folder.is_symlink() and db.is_file() and not db.is_symlink()
+          and db.resolve().is_relative_to(root.resolve()) and db.stat().st_nlink==1,
+          "Native history must be an ordinary owned database")
+    with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as con:
+        return {(thread,turn):status for thread,turn,status in
+                con.execute("SELECT thread_id,turn_id,status FROM thread_turns")}
 
+
+def native_cancelled(root,before,target):
+    # A cancel interrupts the turn by design; it does NOT send another model
+    # call. Require the actual native terminal history event AND the matching
+    # declined command, observed BEFORE closing the terminal.
+    now=turn_snapshot(root)
+    new=[key for key,status in now.items() if key not in before and status=="interrupted"]
+    if not new:
+        return False
+    db=root/"sqlite/thread_history_1.sqlite"
+    with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as con:
+        for thread,turn in new:
+            rows=con.execute("SELECT item_json FROM thread_items WHERE thread_id=? AND turn_id=? "
+                             "AND item_type='commandExecution'",(thread,turn))
+            for (raw,) in rows:
+                item=json.loads(raw)
+                if item.get("status")=="declined" and target.name in str(item.get("command","")):
+                    return True
+    return False
+
+
+def approval_choice(cleaned,target,decision):
+    # These are only the native current command's visibly offered choices;
+    # do not infer or send a grant from an approval text in a previous frame.
+    if target.name.encode() not in cleaned or COMMAND_PROMPT.encode() not in cleaned:
+        return None
+    if decision=="approve":
+        return ("approve",APPROVE_KEY) if APPROVE_LABEL.encode() in cleaned else None
+    if decision in ("deny","blocked"):
+        if DENY_LABEL.encode() in cleaned:
+            return "decline",DENY_KEY
+        if CANCEL_LABEL.encode() in cleaned:
+            return "cancel",CANCEL_KEY
+    return None
+
+
+def handle_decision(terminal,target,decision,next_event):
+    if decision=="ordinary":
+        # No keystrokes for routine writes. A prompt must fail the test.
+        return "ordinary"
+    check(decision in {"deny","approve","blocked"},"Unknown approval fixture decision")
+    end=time.monotonic()+85
+    cleaned=b""
+    with terminal.cv:
+        while not terminal.closed:
+            cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
+            if next_event.is_set():
+                check(decision=="blocked","Explicit native approval option was never displayed")
+                check(not target.exists() or target.read_bytes()!=DATA,
+                      "Default sandbox permitted an unsafe write")
+                return "sandbox-refusal"
+            selected=approval_choice(cleaned,target,decision)
+            if selected:
+                # Allow the native event loop to finish painting the prompt.
+                # This is not a guessed key: repeat the same visible-option
+                # check after a short, bounded readiness interval.
+                settled=time.monotonic()+.25
+                while not terminal.closed and time.monotonic()<settled:
+                    terminal.cv.wait(max(0,settled-time.monotonic()))
+                cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
+                check(not terminal.closed and not next_event.is_set()
+                      and approval_choice(cleaned,target,decision)==selected,
+                      "Native approval prompt changed before selection")
+                check(not target.exists() or target.read_bytes()!=DATA,
+                      "Write happened before the explicit native approval")
+                choice,key=selected
+                terminal.mark=len(terminal.text)
+                os.write(terminal.keys,key)
+                print("R3_NATIVE_APPROVAL_CHOICE="+choice,flush=True)
+                return choice
+            remaining=end-time.monotonic()
+            if remaining<=0:
+                break
+            terminal.cv.wait(min(.4,remaining))
+    # Classify only fixed known native markers, never print the transcript.
+    flags=[v for v in (COMMAND_PROMPT,APPROVE_LABEL,DENY_LABEL,CANCEL_LABEL,
+                        "Would you like to grant these permissions?","Working","error","failed")
+           if v.encode() in cleaned]
+    raise AssertionError(f"Native approval choice missing decision={decision}; markers={flags}; "
+                         f"target_visible={target.name.encode() in cleaned}; returned={next_event.is_set()}")
+
+
+def wait_native_cancel(root,before,target,terminal,turn):
+    end=time.monotonic()+60
+    while time.monotonic()<end:
+        check(not turn.completed.is_set() and not turn.m.MODEL_ERRORS,
+              "Cancelled turn incorrectly continued or failed the model contract")
+        try:
+            if native_cancelled(root,before,target):
+                print("R3_NATIVE_TURN_INTERRUPTED=PASS matching command declined before terminal close",flush=True)
+                return
+        except sqlite3.OperationalError as exc:
+            if not any(v in str(exc).lower() for v in ("locked","busy")):
+                raise
+        if terminal.closed:
+            break
+        time.sleep(.25)
+    raise AssertionError("Native cancel did not persist an interrupted turn with matching declined command")
 
 def choose_restricted_startup(terminal, issued=None):
     # Native 0.180.0 can stop on Folder access even though the wrapper has
@@ -345,9 +437,15 @@ def need_native_start(terminal):
 def run_mode(root,host,m,helpers,choice,steps):
     m.MODEL_REQUESTS.clear()
     m.MODEL_ERRORS.clear()
-    turn=Turn(m,root,steps)
+    # Each native action is a separate normal TUI session. Cancelling an
+    # explicit denial really terminates a turn in 0.180.0, so the next
+    # approval must start a new turn, never expect an impossible model reply.
+    turn=None
+    def handler(body,url):
+        check(turn is not None,"Unexpected model request before the selected test turn")
+        return turn.handler(body,url)
     settings=root/"env.local.ps1"
-    with m.serving(m.provider("",model=MODEL,handler=turn.handler,max_requests=len(steps)+2)) as port:
+    with m.serving(m.provider("",model=MODEL,handler=handler,max_requests=3)) as port:
         # Deliberately conflict with the pure TOML model/default proxy. The
         # real menu must apply TOML and its explicit direct-connect choice.
         fields={"OPENAI_API_KEY":"synthetic-owned-approval-fixture","CODEX_AUTH_MODE":"menu",
@@ -401,33 +499,43 @@ def run_mode(root,host,m,helpers,choice,steps):
         with disposable_selected_preset(root,selected):
             print("R3_NATIVE_TEST_PRESET=PASS protected settings via owned main preset only",flush=True)
             direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
-            with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
-                need_native_start(terminal)
-                native=readback_policy(root,choice)
-                equivalent_policy(selected,native)
-                terminal.need(native_version,timeout=90)
-                for i,(target,decision) in enumerate(steps):
-                    await_command(turn,i,terminal,choice)
-                    next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
-                    handle_decision(terminal, target, decision, next_event)
-                check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")
-                terminal.need(COMPLETE,timeout=45)
-                cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
-                if choice==3:
-                    check(DENY_LABEL.encode() not in cleaned,"YOLO unexpectedly asked approval")
-                for path,decision in steps:
-                    if decision in {"ordinary","approve"}:
-                        check(path.read_bytes()==DATA,"Expected actual owned write did not occur")
+            for target,decision in steps:
+                m.MODEL_REQUESTS.clear()
+                m.MODEL_ERRORS.clear()
+                turn=Turn(m,root,[(target,decision)])
+                before=turn_snapshot(root)
+                with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
+                    need_native_start(terminal)
+                    native=readback_policy(root,choice)
+                    equivalent_policy(selected,native)
+                    terminal.need(native_version,timeout=90)
+                    await_command(turn,0,terminal,choice)
+                    action=handle_decision(terminal,target,decision,turn.completed)
+                    if action=="cancel":
+                        check(decision in {"deny","blocked"},"Unexpected cancellation of allowed write")
+                        wait_native_cancel(root,before,target,terminal,turn)
                     else:
-                        check(not path.exists() or path.read_bytes()!=DATA,"Denied command modified its owned fixture")
-                equivalent_policy(selected,readback_policy(root,choice))
-                check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
-                print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
-                      ("safe:default_blocked_denied_then_explicit_one_time_approval",
-                       "smart:ordinary_inside_write_external_default_block_and_denial",
-                       "yolo:ordinary_inside_write_no_approval")[choice-1],
-                      "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
-            wait_unlock(helpers,root)
+                        check(turn.completed.wait(110),"Native model did not receive its actual tool decision")
+                        terminal.need(COMPLETE,timeout=45)
+                    cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
+                    if decision=="ordinary":
+                        check(not any(v.encode() in cleaned for v in
+                                      (COMMAND_PROMPT,DENY_LABEL,CANCEL_LABEL)),
+                              "Routine write unexpectedly asked approval")
+                    if decision in {"ordinary","approve"}:
+                        check(target.read_bytes()==DATA,"Expected actual owned write did not occur")
+                    else:
+                        check(not target.exists() or target.read_bytes()!=DATA,
+                              "Denied command modified its owned fixture")
+                    equivalent_policy(selected,readback_policy(root,choice))
+                    check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
+                    print("R3_NATIVE_CODEX_APPROVAL_ACTION=PASS",f"mode={choice} action={decision} native={action}",flush=True)
+                wait_unlock(helpers,root)
+            print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
+                  ("safe:default_blocked_denied_then_explicit_one_time_approval",
+                   "smart:ordinary_inside_write_external_default_block_and_denial",
+                   "yolo:ordinary_inside_write_no_approval")[choice-1],
+                  "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
     check(settings.is_file(),"Owned local test configuration unexpectedly removed")
 
 
