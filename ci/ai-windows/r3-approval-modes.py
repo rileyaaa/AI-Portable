@@ -1,5 +1,6 @@
 """Real Windows BAT/TUI and native shell approval proof, local model fixture only."""
 from __future__ import annotations
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -201,6 +202,32 @@ def readback_policy(root,choice):
     return cfg
 
 
+@contextmanager
+def staged_preset(root, choice):
+    # env.local.ps1 deliberately rejects these keys. Only change the documented
+    # preset literals in the disposable extraction, never the loader or ZIP.
+    check(choice in (1, 2, 3), "Unknown fixture preset")
+    path=root/"env.ps1"
+    original=path.read_bytes()
+    updated=original
+    for key, default, value in (
+        (b"CODEX_APPROVAL_POLICY", b"on-request", b"never" if choice==3 else b"on-request"),
+        (b"CODEX_SANDBOX_MODE", b"workspace-write",
+         (b"read-only", b"workspace-write", b"danger-full-access")[choice-1]),
+        (b"CODEX_SANDBOX_NETWORK_ACCESS", b"false", b"true" if choice==3 else b"false"),
+        (b"CODEX_APPROVALS_REVIEWER", b"user", b"user"),
+    ):
+        pattern=rb'(?m)^\$env:'+key+rb' = "([^"\r\n]*)"(?=\r?$)'
+        check(re.findall(pattern,original)==[default], "Unexpected preset: "+key.decode())
+        updated=re.sub(pattern, b'$env:'+key+b' = "'+value+b'"', updated)
+    try:
+        path.write_bytes(updated)
+        yield
+    finally:
+        path.write_bytes(original)
+        check(path.read_bytes()==original, "Fixture preset restoration failed")
+
+
 def equivalent_policy(first, second):
     for key in ("model","sandbox_mode","approval_policy","approvals_reviewer",
                 "sandbox_workspace_write","web_search","model_reasoning_effort",
@@ -210,6 +237,13 @@ def equivalent_policy(first, second):
         check(first["shell_environment_policy"]["set"].get(key)
               ==second["shell_environment_policy"]["set"].get(key),
               "Menu/normal initial-prompt environment differs: "+key)
+
+
+def local_settings(fields):
+    protected={"CODEX_APPROVAL_POLICY","CODEX_APPROVALS_REVIEWER","CODEX_SANDBOX_MODE",
+               "CODEX_SANDBOX_NETWORK_ACCESS","CODEX_FAST_MODE"}
+    check(protected.isdisjoint(k.upper() for k in fields), "Protected preset in local settings")
+    return "".join(f'$env:{k} = "{v}"\n' for k,v in fields.items())
 
 
 def run_mode(root,host,m,helpers,choice,steps):
@@ -226,7 +260,7 @@ def run_mode(root,host,m,helpers,choice,steps):
                 "CODEX_DISABLE_WEBSOCKET":"true","CODEX_STARTUP_INTERACTIVE":"true",
                 "CODEX_PROXY_ENABLED":"true","CODEX_ENABLE_PLUGINS":"false","CODEX_DISABLE_APPS":"true"}
         def write_fields():
-            settings.write_text("".join(f'$env:{k} = "{v}"\n' for k,v in fields.items()),encoding="utf8")
+            settings.write_text(local_settings(fields),encoding="utf8")
         write_fields()
         env=helpers["fixture_environment"](host)
         env.pop("OPENAI_API_KEY",None)
@@ -256,15 +290,11 @@ def run_mode(root,host,m,helpers,choice,steps):
         # path (already exercised by the owned TUI new-draft fixture).
         # This is a supported normal launcher, not a direct core or a
         # change to any production setting. First prove the exact selected
-        # mode above, then feed those same values into its local settings.
+        # mode above, then reproduce it in the staged preset.
         # The native TUI itself submits the one prompt after startup.
         selected_child=selected["shell_environment_policy"]["set"]
         fields.update(CODEX_AUTH_MODE="api",CODEX_MODEL=MODEL,
                       CODEX_PROXY_ENABLED="false",
-                      CODEX_SANDBOX_MODE=selected["sandbox_mode"],
-                      CODEX_APPROVAL_POLICY=selected["approval_policy"],
-                      CODEX_APPROVALS_REVIEWER="user",
-                      CODEX_SANDBOX_NETWORK_ACCESS=str(selected["sandbox_workspace_write"]["network_access"]).lower(),
                       CODEX_PROXY_FOR_SUBPROCESS=selected_child["CODEX_PROXY_FOR_SUBPROCESS"])
         if selected.get("web_search"):
             fields["CODEX_WEB_SEARCH"]=selected["web_search"]
@@ -273,7 +303,7 @@ def run_mode(root,host,m,helpers,choice,steps):
             fields["CODEX_IMAGE_STORAGE"]=selected["tools"]["image_generation"]["storage"]
         write_fields()
         direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
-        with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
+        with staged_preset(root,choice), helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
             terminal.need("Codex Portable 严格便携模式已启动",timeout=100)
             native=readback_policy(root,choice)
             equivalent_policy(selected,native)

@@ -118,6 +118,39 @@ class Fixture(unittest.TestCase):
                 m["choose_restricted_startup"](terminal)
             write.assert_not_called()
 
+    def test_reject_local_preset_before_launch(self):
+        for key in ("CODEX_APPROVAL_POLICY","CODEX_APPROVALS_REVIEWER",
+                    "CODEX_SANDBOX_MODE","codex_sandbox_network_access","CODEX_FAST_MODE"):
+            with self.assertRaisesRegex(AssertionError,"Protected preset"):
+                m["local_settings"]({key:"invalid"})
+        self.assertEqual(m["local_settings"]({"CODEX_AUTH_MODE":"api"}),
+                         '$env:CODEX_AUTH_MODE = "api"\n')
+
+    def test_staged_preset_roundtrip_and_guard(self):
+        original=(ROOT/"env.ps1").read_bytes()
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/"env.ps1"
+            path.write_bytes(original)
+            for choice, mode in enumerate((b"read-only",b"workspace-write",b"danger-full-access"),1):
+                with self.assertRaisesRegex(RuntimeError,"interrupt"):
+                    with m["staged_preset"](root,choice):
+                        data=path.read_bytes()
+                        self.assertIn(b'$env:CODEX_SANDBOX_MODE = "'+mode+b'"',data)
+                        self.assertIn(b'$env:CODEX_APPROVAL_POLICY = "'+
+                                      (b'never' if choice==3 else b'on-request')+b'"',data)
+                        self.assertIn(b'$env:CODEX_SANDBOX_NETWORK_ACCESS = "'+
+                                      (b'true' if choice==3 else b'false')+b'"',data)
+                        self.assertEqual(data.split(b"$protectedExact =",1)[1],
+                                         original.split(b"$protectedExact =",1)[1])
+                        raise RuntimeError("interrupt")
+                self.assertEqual(path.read_bytes(),original)
+            path.write_bytes(original+original)
+            with self.assertRaisesRegex(AssertionError,"Unexpected preset"):
+                with m["staged_preset"](root,1):
+                    self.fail("Duplicate presets accepted")
+            self.assertEqual(path.read_bytes(),original+original)
+
     def test_initial_prompt_permission_must_match_menu(self):
         config = {"sandbox_mode":"read-only", "approval_policy":"on-request",
                   "approvals_reviewer":"user",
