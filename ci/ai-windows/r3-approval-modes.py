@@ -38,7 +38,13 @@ def check(ok,label):
 
 def command_for(path):
     quote=lambda value:"'"+str(value).replace("'","''")+"'"
-    return "[IO.File]::WriteAllText("+quote(path)+","+quote(DATA.decode("ascii"))+")"
+    # Upstream rust-v0.180.0 core/tests/suite/mcp_sandbox_tests.rs
+    # explicitly uses Set-Content under PowerShell Constrained Language.
+    # Arbitrary .NET method invocation is not an ordinary sandbox command.
+    # Use the native cmdlet in EVERY mode, including outside-write denial
+    # and one-time approval; keep exact file bytes and permission assertions.
+    return ("Set-Content -LiteralPath "+quote(path)+" -Value "+quote(DATA.decode("ascii"))+
+            " -Encoding Ascii -NoNewline -ErrorAction Stop")
 
 
 def tool_item(m,body,call_id,args):
@@ -77,6 +83,38 @@ def tool_item(m,body,call_id,args):
     return item
 
 
+def native_result_receipt(items):
+    # Actual synthetic-only native tool result, never print raw output or
+    # paths/headers. Record bounded exit codes and recognized diagnostics.
+    parts=[]
+    for item in items:
+        output=item.get("output")
+        if isinstance(output,str):
+            parts.append(output)
+        elif isinstance(output,list):
+            parts.extend(str(part.get("text","")) for part in output
+                         if isinstance(part,dict) and part.get("type") in {"input_text","output_text"})
+    data="\n".join(parts)
+    lower=data.lower()
+    known={
+        "constrained-language":("constrainedlanguage","constrained language","methodinvocationnotsupported","method invocation is supported only on core types","cannot invoke method"),
+        "file-access-denied":("unauthorizedaccess","permissiondenied","access to the path","permission denied","access is denied"),
+        "native-sandbox":("sandbox","restricted token","restrictedtoken"),
+        "native-process":("createprocess","win32error","win32 error","failed to launch","failed to spawn"),
+        "native-acl":("acl","setnamedsecurityinfo","gettokeninformation"),
+        "native-rejection":("rejected by user","rejected by","approval request failed","declined"),
+        "command-not-found":("commandnotfoundexception","is not recognized","could not be found"),
+        "native-io":("ioexception","pathnotfound","itemnotfound"),
+        "powershell-parser":("parsererror","unexpected token","missing expression"),
+        "native-timeout":("timed out","timeout"),
+    }
+    codes=re.findall(r'(?i)(?:"(?:exit_code|exitCode)"\s*:\s*|(?:exited with|exit) code\s*[:=]?\s*)(-?\d{1,11})',data)
+    ids=re.findall(r"(?i)FullyQualifiedErrorId\s*:\s*([A-Za-z0-9_.-]+)",data)
+    return {"outputs":len(items),"exit_codes":list(dict.fromkeys(int(x) for x in codes))[:5],
+            "markers":[key for key,values in known.items() if any(value in lower for value in values)],
+            "powershell_error_ids":list(dict.fromkeys(ids))[:5]}
+
+
 TITLE_PREFIX = ("Generate a concise, single-line task title of at most 36 characters "
                 "and under five words where possible.")
 TITLE_REPLY = "Check owned fixture"
@@ -104,6 +142,7 @@ class Turn:
         self.lock=threading.Lock()
         self.next_index=0
         self.title_seen=False
+        self.results=[]
 
     def handler(self,body,_):
         with self.lock:
@@ -116,7 +155,9 @@ class Turn:
             check(index<=len(self.steps),"Unexpected extra model command")
             if index:
                 previous=f"r3-approval-{index-1}"
-                check(bool(self.m.call_output(body,previous)), "No real native shell result returned")
+                outputs=self.m.call_output(body,previous)
+                check(bool(outputs),"No real native shell result returned")
+                self.results.extend(outputs)
             if index==len(self.steps):
                 self.next_index+=1
                 self.completed.set()
@@ -195,21 +236,24 @@ def approval_choice(cleaned,target,decision):
 
 
 def handle_decision(terminal,target,decision,next_event):
-    if decision=="ordinary":
-        # No keystrokes for routine writes. A prompt must fail the test.
-        return "ordinary"
-    check(decision in {"deny","approve","blocked"},"Unknown approval fixture decision")
+    check(decision in {"ordinary","deny","approve","blocked"},"Unknown approval fixture decision")
+    # A routine write must not prompt. If it unexpectedly does, only deny
+    # the real request, mark the action failed, and preserve later disjoint
+    # test cases. Never press yes to rescue a nominally ordinary write.
+    selection_mode="blocked" if decision=="ordinary" else decision
     end=time.monotonic()+85
     cleaned=b""
     with terminal.cv:
         while not terminal.closed:
             cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
             if next_event.is_set():
+                if decision=="ordinary":
+                    return "ordinary"
                 check(decision=="blocked","Explicit native approval option was never displayed")
                 check(not target.exists() or target.read_bytes()!=DATA,
                       "Default sandbox permitted an unsafe write")
                 return "sandbox-refusal"
-            selected=approval_choice(cleaned,target,decision)
+            selected=approval_choice(cleaned,target,selection_mode)
             if selected:
                 # Allow the native event loop to finish painting the prompt.
                 # This is not a guessed key: repeat the same visible-option
@@ -219,13 +263,14 @@ def handle_decision(terminal,target,decision,next_event):
                     terminal.cv.wait(max(0,settled-time.monotonic()))
                 cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
                 check(not terminal.closed and not next_event.is_set()
-                      and approval_choice(cleaned,target,decision)==selected,
+                      and approval_choice(cleaned,target,selection_mode)==selected,
                       "Native approval prompt changed before selection")
                 check(not target.exists() or target.read_bytes()!=DATA,
                       "Write happened before the explicit native approval")
                 choice,key=selected
                 terminal.mark=len(terminal.text)
                 os.write(terminal.keys,key)
+                choice=("unexpected-"+choice) if decision=="ordinary" else choice
                 print("R3_NATIVE_APPROVAL_CHOICE="+choice,flush=True)
                 return choice
             remaining=end-time.monotonic()
@@ -238,6 +283,16 @@ def handle_decision(terminal,target,decision,next_event):
            if v.encode() in cleaned]
     raise AssertionError(f"Native approval choice missing decision={decision}; markers={flags}; "
                          f"target_visible={target.name.encode() in cleaned}; returned={next_event.is_set()}")
+
+
+def action_passed(decision,action,unexpected_prompt,before,after):
+    if decision in {"ordinary","approve"}:
+        if action.startswith("unexpected-"):
+            check(after==before,"Unexpected denied command changed its fixture")
+        return after==DATA and not unexpected_prompt and not action.startswith("unexpected-")
+    check(decision in {"deny","blocked"},"Unknown approval fixture decision")
+    check(after==before,"Denied command modified its owned fixture")
+    return True
 
 
 def wait_native_cancel(root,before,target,terminal,turn):
@@ -302,12 +357,13 @@ def readback_policy(root,choice):
     check(cfg["sandbox_mode"]==("read-only","workspace-write","danger-full-access")[choice-1],
           "Actual selected sandbox drift")
     check(cfg["approval_policy"]==("never" if choice==3 else "on-request"),"Actual approval policy drift")
+    check(cfg["windows"]["sandbox"]=="unelevated","Actual Windows restricted-token backend drift")
     if choice!=3:
         check(cfg["approvals_reviewer"]=="user","Interactive approval owner drift")
     check(cfg["sandbox_workspace_write"]["network_access"] is (choice==3),"Sandbox network choice drift")
-    check(all(Path(value).resolve().is_relative_to(root)
-              for value in cfg["sandbox_workspace_write"]["writable_roots"]),
-          "Sandbox has a configured writable root outside its owned test package")
+    check({Path(value).resolve() for value in cfg["sandbox_workspace_write"]["writable_roots"]}
+          =={(root/"work").resolve(),(root/"tmp").resolve()},
+          "Actual sandbox writable roots differ from the reviewed workspace/temp roots")
     check(cfg["check_for_update_on_startup"] is False and cfg["cli_auth_credentials_store"]=="file",
           "Native persisted auth/update configuration drift")
     check(cfg["model_providers"][cfg["model_provider"]]["base_url"].startswith("http://127.0.0.1:"),
@@ -327,7 +383,7 @@ def readback_policy(root,choice):
 
 def equivalent_policy(first, second):
     for key in ("model","sandbox_mode","approval_policy","approvals_reviewer",
-                "sandbox_workspace_write","web_search","model_reasoning_effort",
+                "sandbox_workspace_write","windows","web_search","model_reasoning_effort",
                 "model_provider","model_providers","features"):
         check(first.get(key)==second.get(key),"Menu/normal initial-prompt policy differs: "+key)
     for key in ("CODEX_PROXY_ENABLED","CODEX_PROXY_FOR_SUBPROCESS","CODEX_SANDBOX_NETWORK_ACCESS"):
@@ -441,6 +497,7 @@ def run_mode(root,host,m,helpers,choice,steps):
     # explicit denial really terminates a turn in 0.180.0, so the next
     # approval must start a new turn, never expect an impossible model reply.
     turn=None
+    failures=[]
     def handler(body,url):
         check(turn is not None,"Unexpected model request before the selected test turn")
         return turn.handler(body,url)
@@ -504,6 +561,7 @@ def run_mode(root,host,m,helpers,choice,steps):
                 m.MODEL_ERRORS.clear()
                 turn=Turn(m,root,[(target,decision)])
                 before=turn_snapshot(root)
+                before_bytes=target.read_bytes() if target.exists() else None
                 with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
                     need_native_start(terminal)
                     native=readback_policy(root,choice)
@@ -511,32 +569,42 @@ def run_mode(root,host,m,helpers,choice,steps):
                     terminal.need(native_version,timeout=90)
                     await_command(turn,0,terminal,choice)
                     action=handle_decision(terminal,target,decision,turn.completed)
-                    if action=="cancel":
-                        check(decision in {"deny","blocked"},"Unexpected cancellation of allowed write")
+                    if action.endswith("cancel"):
+                        check(decision in {"deny","blocked"} or action=="unexpected-cancel",
+                              "Unexpected cancellation of explicitly allowed write")
                         wait_native_cancel(root,before,target,terminal,turn)
                     else:
                         check(turn.completed.wait(110),"Native model did not receive its actual tool decision")
                         terminal.need(COMPLETE,timeout=45)
                     cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
-                    if decision=="ordinary":
-                        check(not any(v.encode() in cleaned for v in
-                                      (COMMAND_PROMPT,DENY_LABEL,CANCEL_LABEL)),
-                              "Routine write unexpectedly asked approval")
-                    if decision in {"ordinary","approve"}:
-                        check(target.read_bytes()==DATA,"Expected actual owned write did not occur")
+                    unexpected_prompt=decision=="ordinary" and any(v.encode() in cleaned for v in
+                                      (COMMAND_PROMPT,DENY_LABEL,CANCEL_LABEL))
+                    if action.endswith("cancel"):
+                        check(not turn.results,"Cancelled turn unexpectedly returned a tool result")
                     else:
-                        check(not target.exists() or target.read_bytes()!=DATA,
-                              "Denied command modified its owned fixture")
+                        check(turn.results,"Actual native result is required")
+                    receipt=native_result_receipt(turn.results)
+                    print("R3_NATIVE_SHELL_RECEIPT",f"mode={choice} action={decision}",
+                          json.dumps(receipt,sort_keys=True),flush=True)
+                    after=target.read_bytes() if target.exists() else None
+                    # An ordinary semantic failure is not a pass; collect
+                    # other independent actual outcomes in this same run.
+                    # Any unexpected write under denied policy still stops.
+                    passed=action_passed(decision,action,unexpected_prompt,before_bytes,after)
+                    if not passed:
+                        failures.append(f"mode={choice}:{decision}")
                     equivalent_policy(selected,readback_policy(root,choice))
                     check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
-                    print("R3_NATIVE_CODEX_APPROVAL_ACTION=PASS",f"mode={choice} action={decision} native={action}",flush=True)
+                    print("R3_NATIVE_CODEX_APPROVAL_ACTION="+("PASS" if passed else "FAIL"),
+                          f"mode={choice} action={decision} native={action}",flush=True)
                 wait_unlock(helpers,root)
-            print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
+            print("R3_NATIVE_CODEX_APPROVAL_MODE="+("FAIL" if failures else "PASS"),
                   ("safe:default_blocked_denied_then_explicit_one_time_approval",
                    "smart:ordinary_inside_write_external_default_block_and_denial",
                    "yolo:ordinary_inside_write_no_approval")[choice-1],
                   "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
     check(settings.is_file(),"Owned local test configuration unexpectedly removed")
+    return failures
 
 
 def main():
@@ -564,14 +632,16 @@ def main():
         profile.write_text(text,encoding="utf8")
         (root/"work").mkdir(exist_ok=True)
         work=root/"work"
-        run_mode(root,host,m,helpers,1,[(work/"safe-default.txt","blocked"),(work/"safe-denied.txt","deny"),
-                                        (work/"safe-approved.txt","approve")])
-        run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")])
+        failures=run_mode(root,host,m,helpers,1,[(work/"safe-default.txt","blocked"),(work/"safe-denied.txt","deny"),
+                                                (work/"safe-approved.txt","approve")])
+        failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")])
         check(outside.read_bytes()==b"preserve outside sentinel" and
               outside_default.read_bytes()==b"preserve default outside sentinel","Smart mode changed owned outside witness")
-        run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")])
-        check(outside.read_bytes()==b"preserve outside sentinel","Unrequested outside write")
+        failures+=run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")])
+        check(outside.read_bytes()==b"preserve outside sentinel" and
+              outside_default.read_bytes()==b"preserve default outside sentinel","Unrequested outside write")
         check({p.name for p in host.iterdir()}=={"external-owned.txt","outside-default.txt"},"Unexpected outside fixture state")
+        check(not failures,"Native approval matrix incomplete: "+", ".join(failures))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             summary.write("### Codex 三模式原生审批通过\n\n"

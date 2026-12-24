@@ -98,8 +98,12 @@ class Fixture(unittest.TestCase):
             base=f'{m["COMMAND_PROMPT"]} {target.name} {m["APPROVE_LABEL"]} '.encode()
             terminal=SimpleNamespace(text=base+m["CANCEL_LABEL"].encode(),mark=0,closed=False,
                                      keys=123,cv=threading.Condition())
-            self.assertEqual(m["handle_decision"](terminal,target,"ordinary",threading.Event()),"ordinary")
+            done=threading.Event();done.set()
+            self.assertEqual(m["handle_decision"](terminal,target,"ordinary",done),"ordinary")
             write.assert_not_called()
+            self.assertEqual(m["handle_decision"](terminal,target,"ordinary",threading.Event()),"unexpected-cancel")
+            write.assert_called_once_with(123,b"n")
+            write.reset_mock();terminal.mark=0
             self.assertEqual(m["handle_decision"](terminal,target,"deny",threading.Event()),"cancel")
             write.assert_called_once_with(123,b"n")
             write.reset_mock();terminal.mark=0
@@ -138,6 +142,38 @@ class Fixture(unittest.TestCase):
                 self.assertFalse(m["native_cancelled"](root,before,target))
                 ins("new","interrupted","declined",target.name)
                 self.assertTrue(m["native_cancelled"](root,before,target))
+
+    def test_standard_cmdlet_is_literal_stop_and_exact_bytes(self):
+        command=m["command_for"](Path("中文 路径")/"user's owned.txt")
+        self.assertTrue(command.startswith("Set-Content -LiteralPath "))
+        self.assertIn("user''s owned.txt",command)
+        self.assertNotIn("[IO.File]",command)
+        self.assertTrue(command.endswith(" -Encoding Ascii -NoNewline -ErrorAction Stop"))
+
+    def test_native_result_receipt_reports_only_bounded_fixed_diagnostics(self):
+        samples=[{"output":[{"type":"input_text","text":
+            '{"exit_code":1,"output":"Cannot invoke method. Method invocation is supported only on core types in this language mode. FullyQualifiedErrorId : MethodInvocationNotSupportedInConstrainedLanguage; private-path"}'}]},
+            {"output":"Process exited with code 5. UnauthorizedAccessException secret-value"}]
+        receipt=m["native_result_receipt"](samples)
+        self.assertEqual(receipt["exit_codes"],[1,5])
+        self.assertEqual(receipt["powershell_error_ids"],["MethodInvocationNotSupportedInConstrainedLanguage"])
+        self.assertIn("constrained-language",receipt["markers"])
+        self.assertIn("file-access-denied",receipt["markers"])
+        self.assertNotIn("private-path",str(receipt))
+        self.assertNotIn("secret-value",str(receipt))
+
+    def test_semantic_missing_or_prompt_fails_without_weakening_denials(self):
+        check=m["action_passed"];data=m["DATA"]
+        self.assertTrue(check("ordinary","ordinary",False,None,data))
+        self.assertFalse(check("ordinary","ordinary",False,None,None))
+        self.assertFalse(check("approve","approve",False,None,None))
+        self.assertFalse(check("ordinary","unexpected-cancel",True,None,None))
+        self.assertFalse(check("ordinary","ordinary",True,None,data))
+        self.assertTrue(check("blocked","sandbox-refusal",False,b"sentinel",b"sentinel"))
+        with self.assertRaisesRegex(AssertionError,"Denied command modified"):
+            check("deny","cancel",False,b"sentinel",b"modified-not-the-requested-payload")
+        with self.assertRaisesRegex(AssertionError,"Unexpected denied"):
+            check("ordinary","unexpected-cancel",True,None,b"modified")
 
     def test_windows_shell_schema_and_missing_escalation(self):
         fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}
@@ -232,11 +268,12 @@ class Fixture(unittest.TestCase):
 
     def test_initial_prompt_permission_must_match_menu(self):
         config = {"sandbox_mode":"read-only", "approval_policy":"on-request",
-                  "approvals_reviewer":"user",
+                  "approvals_reviewer":"user", "windows":{"sandbox":"unelevated"},
                   "shell_environment_policy":{"set":{"CODEX_PROXY_ENABLED":"false"}}}
         m["equivalent_policy"](config, config)
         for changed in (dict(config, approval_policy="never"),
-                        dict(config, sandbox_mode="danger-full-access")):
+                        dict(config, sandbox_mode="danger-full-access"),
+                        dict(config, windows={"sandbox":"elevated"})):
             with self.assertRaisesRegex(AssertionError,"policy differs"):
                 m["equivalent_policy"](config, changed)
 
