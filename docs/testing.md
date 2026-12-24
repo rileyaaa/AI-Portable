@@ -8,7 +8,7 @@
 | 工具更新 | [Windows #51489051339](https://github.com/rileyaaa/AI-Portable/actions/runs/51489051339) 验证六个原件的来源与摘要；原生测具首次因 Windows 环境名称大小写错误退出。 |
 | R3 冷启动隔离与升级候选 | [Windows #51490084923](https://github.com/rileyaaa/AI-Portable/actions/runs/51490084923)：首次隔离返回 0，包内没有新增或移除条目，包外空合成档案不变。新版 Node/CPython 和 Chromium/CDP/MCP 原生通过；ADB 原生版本通过，但包内 Google 离线检查正确挡下了未同步的固定 ADB 版本。 |
 | R3 ADB 定向 | [Windows #51491281512](https://github.com/rileyaaa/AI-Portable/actions/runs/51491281512)：候选 ADB 精确指纹更新后随原生启动入口通过；真实设备或配对仍未测试。最后整轮以链接终态为准。 |
-| 备用工具全包候选 | 私下重建包含 Node 26.15.1 与 CPython 3.14.11 的 ZIP：8,732 件，640,458,407 bytes，SHA-256 `4ede7969f21f04e4eebf7c5747e56f8dc7521d3b04adde637fc3df11b8051f8e`。逐件读回已过，没有上架、写入 LFS 或在 Windows 对此 ZIP 整包验收。 |
+| 备用工具全包候选 | [独立候选记录](../ci/ai-upgrade/tool-candidate-evidence.json)：私下重建包含 Node 26.15.1 与 CPython 3.14.11 的 ZIP：8,732 件，640,458,407 bytes，SHA-256 `4ede7969f21f04e4eebf7c5747e56f8dc7521d3b04adde637fc3df11b8051f8e`。逐件读回已过，没有上架、写入 LFS 或在 Windows 对此 ZIP 整包验收。 |
 | 纯数据与包组成 | [测试目录](../tests/)的本地单元和固定场景，不取代真 Windows 终端、独立代理、宿主边界和物理设备。 |
 
 发布前至少在实际解压出的候选 Windows 包验三个 BAT、双开和退出、Y/N/N 清理及保护、代理、中文加空格、原始工具与依赖、浏览器和 MCP。动态按能力分别验证传递、覆盖顺序和实际收效。每次更新附准确源码、ZIP/manifest/SHA256SUMS 三件及首个失败日志，不用旧工件当新的证明。真实 Google 授权后第二次的重开与输入重影、真实 Codex OAuth/云模型、物理 ADB 或环境相关行为未实测时不得勾过。

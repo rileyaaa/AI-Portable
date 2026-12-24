@@ -1,0 +1,409 @@
+{
+  "format": 1,
+  "use": "detached tool compatibility evidence; not release authorization or an upload",
+  "public_base_with_same_product_pins": "871fdf4a2446834987408471a7caabdc427c6f8b",
+  "known_official_runtimes": {
+    "codex": "0.180.0",
+    "antigravity_cli": "1.6.3"
+  },
+  "candidate_runtime": {
+    "node": "26.15.1",
+    "python": "3.14.11",
+    "npm": "11.21.3",
+    "corepack_unchanged": "0.35.0"
+  },
+  "sources": {
+    "node": {
+      "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
+      "size": 41382715,
+      "sha256": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
+    },
+    "python": {
+      "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+      "size": 12663205,
+      "sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+    }
+  },
+  "detached_archive": {
+    "source_commit_local_only": "330aed4dc3ad36d035ed2b12036e00b48590439c",
+    "files": 8732,
+    "size": 640458407,
+    "sha256": "4ede7969f21f04e4eebf7c5747e56f8dc7521d3b04adde637fc3df11b8051f8e",
+    "manifest_sha256": "a6b852ad0b9db467bc0525a637701ff4f65417fb122640b55acf27e6af340875",
+    "sha256sums_sha256": "57d85562b4cb38233a4cc6f960fbf2878a4952bc0d6ea38c4cfa82825db0dde4",
+    "owner_inventory_sha256": "55025791e4154be90d8f85911fb0814b59bfb475df816da683a2f8b262ff2922",
+    "readback": "all bytes and original member names checked in isolated Linux workspace; not uploaded"
+  },
+  "native_proofs": {
+    "51490084923": "Exact Node and Python builds loaded with the portable package on Windows, including npm and original Corepack, document IO/imports and official browser CDP/MCP; the larger combination stopped later at the ADB version guard.",
+    "51491281512": "Separate ADB 37.0.3 exact guard retest plus base R3 workflow, does not certify the detached ZIP."
+  },
+  "not_verified": [
+    "native full Windows run of this exact detached ZIP",
+    "real Google or Codex login on this candidate",
+    "promotion of the 36 members to the owner repository and no authorization or permission change"
+  ],
+  "unchanged_python_path_file_sha256": "eafed95c2ddf693eec591c004308c880e4d927626687acc6ea03e0451216988c",
+  "member_changes": {
+    "tool/cli-versions.json": {
+      "before": {
+        "size": 8806,
+        "sha256": "47fc12bde1cd337ba3bad1b1c9b05667edd7d0cbef6e94f553a379bde1263bb1"
+      },
+      "candidate": {
+        "size": 8806,
+        "sha256": "a7fa790b7d3f13351f58832a0119dfda57f16f8dcef7348d9c27f936ac39d358"
+      }
+    },
+    "tool/node/CHANGELOG.md": {
+      "before": {
+        "size": 56284,
+        "sha256": "67bc458865853d1de90c58758687f1d4f5cbc3c41ac4b483415d0d4ff8563713"
+      },
+      "candidate": {
+        "size": 56420,
+        "sha256": "cabc18792cb483013e3c3c1a05d05b7e910f2954d146e05be35dda3daaa42c69"
+      }
+    },
+    "tool/node/LICENSE": {
+      "before": {
+        "size": 159309,
+        "sha256": "cbc91dba25c546898544155e1c0fce897f00e3f1df0afc795b8da891d38f92d9"
+      },
+      "candidate": {
+        "size": 159304,
+        "sha256": "3beb78cf1cf99561e707dca09955f16a08daa91fa38a4f13860dd04311f75042"
+      }
+    },
+    "tool/node/node.exe": {
+      "before": {
+        "size": 99791176,
+        "sha256": "14c768f33959dd5678c37be4d8c31784f6821dedd3b7fe49831858d6d1345623"
+      },
+      "candidate": {
+        "size": 100523336,
+        "sha256": "b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e"
+      }
+    },
+    "tool/python/_asyncio.pyd": {
+      "before": {
+        "size": 79072,
+        "sha256": "c833cfdab82da58163acdada02cdb2b92d42bc543e1b5519dbcbe4d3805a98fc"
+      },
+      "candidate": {
+        "size": 79584,
+        "sha256": "e0769db6f2f5aa2cdad8d2e92cfa98cbd9b69699f6b523f5073c736c73663be7"
+      }
+    },
+    "tool/python/_bz2.pyd": {
+      "before": {
+        "size": 87776,
+        "sha256": "9590a3f4b7c0801cd379341d40bb89b5dc9a4e232c9498b6f3bc6b5e99d4ae7f"
+      },
+      "candidate": {
+        "size": 88288,
+        "sha256": "6a85fcb38e8085ea0d11c43b2507bdbb2b493ce869b6ce0cddb1c027790b8e62"
+      }
+    },
+    "tool/python/_ctypes.pyd": {
+      "before": {
+        "size": 143072,
+        "sha256": "adf71d85781a2fe937fcc44c0961498e2cf30849f9863ff7b5f7510817cea952"
+      },
+      "candidate": {
+        "size": 143584,
+        "sha256": "3e934dd40386d47440609a03dc5c6562b237641a3b88ed14ea7fde38148f62e6"
+      }
+    },
+    "tool/python/_decimal.pyd": {
+      "before": {
+        "size": 290016,
+        "sha256": "9605f332fb52636d77a3125abc7e42ba22b3838dcf136d81f37fe5875cbd62d6"
+      },
+      "candidate": {
+        "size": 290528,
+        "sha256": "f1afa71cd986fa8c2fa0baf9c06d9c2aa706c441c0b15bc7916d9be37d3646d3"
+      }
+    },
+    "tool/python/_elementtree.pyd": {
+      "before": {
+        "size": 138976,
+        "sha256": "77707cb19dc91eb634d70f31b21022ee4c6ea5ce834c6952bc56ba00c6fd644d"
+      },
+      "candidate": {
+        "size": 146144,
+        "sha256": "1de03f0426c753ff3f67ab2ceba79b0c26f5570e3cf9c9c3065b66ff9539552f"
+      }
+    },
+    "tool/python/_hashlib.pyd": {
+      "before": {
+        "size": 68832,
+        "sha256": "9052a85ac9947afbbdfdd62b0cad7501b668e6107832cefaa4b76377d710dae0"
+      },
+      "candidate": {
+        "size": 68832,
+        "sha256": "d6c1a2850a0c82244213342c4a033428a2ce81c77c295635b6f244d95671e5b3"
+      }
+    },
+    "tool/python/_lzma.pyd": {
+      "before": {
+        "size": 160992,
+        "sha256": "9ff9f63ad79f161722106e029b4c3afc6494848fd73f9bcc2ed5434a15c71bde"
+      },
+      "candidate": {
+        "size": 160480,
+        "sha256": "805b2ed6207e859d848aa5e2e5cf555aefdbebef4a4b914738b2d881abbba078"
+      }
+    },
+    "tool/python/_multiprocessing.pyd": {
+      "before": {
+        "size": 38624,
+        "sha256": "7606f4044ffc923eac208f5bc5acb1dea14fe8edf2efe08a63e11177f4c7a016"
+      },
+      "candidate": {
+        "size": 38624,
+        "sha256": "fc2e984d22fdd1f988046a539b5b96fb633d007a60b9192e487b472aa6e846bb"
+      }
+    },
+    "tool/python/_overlapped.pyd": {
+      "before": {
+        "size": 58080,
+        "sha256": "8f35ff35e76a2308ce0a50200fb01b55569f30952098239f7e000f3da1393a61"
+      },
+      "candidate": {
+        "size": 58080,
+        "sha256": "e6b106707d0745fa860d29371483ce97122af3fe4d3a88234e640c1c5a3132ab"
+      }
+    },
+    "tool/python/_queue.pyd": {
+      "before": {
+        "size": 36576,
+        "sha256": "51a3d8e40b061db4fc77f9a3b18e6c2f912c4edf467e46c95ac325d35f2be4df"
+      },
+      "candidate": {
+        "size": 36576,
+        "sha256": "e2771e7aaa765480b4be7cff81d96c8ce743c11006b89ade05f2f7036065db5c"
+      }
+    },
+    "tool/python/_remote_debugging.pyd": {
+      "before": {
+        "size": 105184,
+        "sha256": "d4351e7236bd94e0a3242fdb6f26b914b9629b567ab63ec5f2a3661bcc1b7041"
+      },
+      "candidate": {
+        "size": 104672,
+        "sha256": "acaa1edd7c324873735e456bebb05d7933acebb0d3414f5c7546e26e3d58acb5"
+      }
+    },
+    "tool/python/_socket.pyd": {
+      "before": {
+        "size": 87776,
+        "sha256": "11f2ace2a37e59bf0f2fcfcc2523307408fa2e7f0aec561bc7531a8db130a83c"
+      },
+      "candidate": {
+        "size": 88288,
+        "sha256": "6a0c05b2d54cf20ebe5acc0975cd485af88a681f88b83acaa8006b1e12794589"
+      }
+    },
+    "tool/python/_sqlite3.pyd": {
+      "before": {
+        "size": 133344,
+        "sha256": "33e91d0de7924180012c86efb17611ec589b93f90b321ed9ec3c2f4c99fae5be"
+      },
+      "candidate": {
+        "size": 133344,
+        "sha256": "4d2afe883ed1903443dcf84d2284c101ab43d11f66ffb834e06450035a0585ad"
+      }
+    },
+    "tool/python/_ssl.pyd": {
+      "before": {
+        "size": 193248,
+        "sha256": "56fdbe70896e4b3c6d4e8897fad1d011129354172566832371289edca0d85a21"
+      },
+      "candidate": {
+        "size": 193248,
+        "sha256": "0c60e5bed939f140a2e121cbb06fe4ee2e5cd02ae1e0ade26ea644059f9326ce"
+      }
+    },
+    "tool/python/_uuid.pyd": {
+      "before": {
+        "size": 28384,
+        "sha256": "ad949327a9730feefc7f2c14db9b1b43f4351df1aad3688dc1e68e4a23f7e81c"
+      },
+      "candidate": {
+        "size": 28384,
+        "sha256": "6b9cbe06acffb155224e5f5c0dd02cc1761784ecbe3dcbd2cd1fb9bb95875352"
+      }
+    },
+    "tool/python/_wmi.pyd": {
+      "before": {
+        "size": 40160,
+        "sha256": "c8f6705d2da1be12b10050a1311b7c865fd79f11404cfad1a70b3f8962051056"
+      },
+      "candidate": {
+        "size": 40160,
+        "sha256": "6a9bd388eac7bca294c2f4518fd818e1c99977d2969f7a62e564a78b04525b2f"
+      }
+    },
+    "tool/python/_zoneinfo.pyd": {
+      "before": {
+        "size": 51936,
+        "sha256": "cbc875a462df36415e17c1ef182e50b541697e4d5ef9199c38737888de4317ad"
+      },
+      "candidate": {
+        "size": 51936,
+        "sha256": "c34e122879b42f3b6aa3bce31b2b22241379d746e72372bc874aba3dd5d78353"
+      }
+    },
+    "tool/python/_zstd.pyd": {
+      "before": {
+        "size": 503520,
+        "sha256": "7a7b50c580428daf3d43c87b121988d2e8c7af9533fa2195f1aef8652fc2c489"
+      },
+      "candidate": {
+        "size": 503008,
+        "sha256": "4350b3d141131c0359e431a293f5b313ba7bad0374425d1a53e0bc34b2b22e31"
+      }
+    },
+    "tool/python/libcrypto-3.dll": {
+      "before": {
+        "size": 6021880,
+        "sha256": "75495fe0e079ab00d49be740d3c710a0b94e3f74f9648cb7cc9f768fc7f52319"
+      },
+      "candidate": {
+        "size": 6060280,
+        "sha256": "2e9c9fc7863e9eeb8bc5a75b6e149425fe89e55bd6215928daeedba495baa01a"
+      }
+    },
+    "tool/python/libssl-3.dll": {
+      "before": {
+        "size": 1308920,
+        "sha256": "8957182a9c385bfd9f3f790921de2ddc614cf91f99edbed4e9e5446a46504e32"
+      },
+      "candidate": {
+        "size": 1323768,
+        "sha256": "bb341d208efc9bd568ee39200c7fe590057a4ffc08f1553978e11cd740e0caa9"
+      }
+    },
+    "tool/python/libtommath.dll": {
+      "before": {
+        "size": 95456,
+        "sha256": "b1834c6e5a2789cff054bafe96d6c96db18b3a9d72c4df88711ef9c7c8bc45d9"
+      },
+      "candidate": {
+        "size": 95456,
+        "sha256": "ae752c3ee3c36c5d9c299c45fca44ab1250130d6aa7908f9544a6d735c05270f"
+      }
+    },
+    "tool/python/pyexpat.pyd": {
+      "before": {
+        "size": 202464,
+        "sha256": "87b0f7401749bd19bddf8872c17965a99142928fdefab0b513ded9c116f3da6b"
+      },
+      "candidate": {
+        "size": 213216,
+        "sha256": "9f8236e40300835922004375e1994400903d706021c67d0630822d02641542a2"
+      }
+    },
+    "tool/python/python.cat": {
+      "before": {
+        "size": 602294,
+        "sha256": "1621ec5a5ade1c57d38c1a0ef26535c878fcbfd260205e8335177a35d31d13b2"
+      },
+      "candidate": {
+        "size": 609247,
+        "sha256": "ef1abe6d66712ee12ea47a39758fe0a788cb1ce5219a35efa843f593e6fb1d57"
+      }
+    },
+    "tool/python/python.exe": {
+      "before": {
+        "size": 106208,
+        "sha256": "d718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000"
+      },
+      "candidate": {
+        "size": 106208,
+        "sha256": "fc50e7da042c5afdf66de615ddeb8aeea12bbfe098edd81b82340dbd9d8d0da6"
+      }
+    },
+    "tool/python/python3.dll": {
+      "before": {
+        "size": 73952,
+        "sha256": "7bb0a7df2d5cb829319dd8d122039843e2a762361bb5a61bb5d24ca34f4040b5"
+      },
+      "candidate": {
+        "size": 73952,
+        "sha256": "8077ff03aeee45e0c74e27be7444d5daab05912072446cd6a574fc7b95d81243"
+      }
+    },
+    "tool/python/python314.dll": {
+      "before": {
+        "size": 6816992,
+        "sha256": "d8a06cc6ca3348925ea29e343e1c5c5895fe0bb433ff913e1cee44caf358aa6a"
+      },
+      "candidate": {
+        "size": 6824160,
+        "sha256": "b197419fe856549a3615d2040de386aca089b8c4a76905079dd2fed2bad528b4"
+      }
+    },
+    "tool/python/python314.zip": {
+      "before": {
+        "size": 4158438,
+        "sha256": "4e97b321fe7f470c5a2cda0414f2b9caa896835edadf03eef251a0ebc3c24cc3"
+      },
+      "candidate": {
+        "size": 4167228,
+        "sha256": "d0290f279047beb72b5fa10df41d20c7ea375bf0028bdd19454def713f9a2fd9"
+      }
+    },
+    "tool/python/pythonw.exe": {
+      "before": {
+        "size": 104672,
+        "sha256": "36392dade900489423a15686340bf5f95a64d661d9322bb4c0e0f1d4e6a84cb7"
+      },
+      "candidate": {
+        "size": 104672,
+        "sha256": "ded23cc34eed29089e009f385faa0e94eb85d3a46d19a909a48679807cf0b73f"
+      }
+    },
+    "tool/python/select.pyd": {
+      "before": {
+        "size": 33504,
+        "sha256": "0da869c017fd3231cfc1c1e4c4bef1bb7bf5cba38236e6d7bf1630c3507c5a1d"
+      },
+      "candidate": {
+        "size": 33504,
+        "sha256": "aa93f8e8ba90cddf92d27e5462794f4ee36e0b30b112167267492c08cb49d9af"
+      }
+    },
+    "tool/python/sqlite3.dll": {
+      "before": {
+        "size": 1584864,
+        "sha256": "679cac0aa7dc1f9ba3c188565884c29a954b64f8bfbcc3b0e2163ee05b492b45"
+      },
+      "candidate": {
+        "size": 1584864,
+        "sha256": "c39b0d6e555064a36fe84a1584c770fd06aca67b754bf37747a20b2df26f602e"
+      }
+    },
+    "tool/python/unicodedata.pyd": {
+      "before": {
+        "size": 758496,
+        "sha256": "4c4e9f9e71e299a7e0093830e79f955f2b12b4eb0a6bb45003d42256b6e5985d"
+      },
+      "candidate": {
+        "size": 758496,
+        "sha256": "c7c354a1543d76580816ecac6b078b282ab3146c7370ea8d58b274098b33a761"
+      }
+    },
+    "tool/python/winsound.pyd": {
+      "before": {
+        "size": 32992,
+        "sha256": "df409ab34d986e3379b55a42f88e3879f903be7dc952cf8c066f704b69511723"
+      },
+      "candidate": {
+        "size": 32992,
+        "sha256": "64742b2f1dd0d1fb1451ba291d20efd11a2ea66b86f1685e7d2bc630fdc76066"
+      }
+    }
+  }
+}
