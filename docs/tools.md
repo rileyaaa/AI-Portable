@@ -10,9 +10,9 @@
 |---|---|---|
 | Codex 与 Host、搜索、沙箱辅助 / cores/codex | 0.180.0，Windows x64 | [官方 Release](https://github.com/openai/codex/releases/latest)仍 0.180.0。用 runtime-manifest 逐项核对，不混合旧 Host。 |
 | Antigravity / cores/antigravity | 1.6.3，Windows x64 | [Google Windows 稳定通道](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json)仍 1.6.3。验证源 SHA-512；不要以别站下载代替。 |
-| 浏览器、Playwright Core、内部浏览器 MCP / b01、tool/automation | 158.0.8127.88、1.65.1 | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) 159.0.8154.112；[Playwright Core](https://www.npmjs.com/package/playwright-core) 1.66.1。有候选；须在同一 Windows 上验实际 Chrome、MCP、CDP 和关机回收。微软独立 MCP 不在基线，不另加一份浏览器。 |
-| Node、npm、Corepack / tool/node | Node 26.14.0 及随包工具 | [Node](https://nodejs.org/dist/index.json) 26 LTS 26.15.1。拒绝 27 alpha；Node 26.15.1 官方仍带 npm 11.21.3。Corepack 官方稳定版 0.37.0 已用 Linux 真 Node 验现有入口的本地缓存及外部合成数据保护。当前保留 0.35.0，需验证 Windows 与本地代理选择再采用。 |
-| CPython 与 Python 直接／间接库 / tool/python | 3.14.10；49 个顶层已装分发另有其自带组件 | [Python Windows](https://www.python.org/downloads/windows/) 同 ABI 稳定修补 3.14.11；3.15 系列另验所有原生 wheel，不直接替。按 [PyPI](https://pypi.org/) 查齐 49 个已安装分发，28 个有较新稳定的 3.14 x64 wheel。存在 wheel 不代表 OCR、文档或间接依赖相容。 |
+| 浏览器、Playwright Core、内部浏览器 MCP / b01、tool/automation | 158.0.8127.88、1.65.1 | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) 159.0.8154.112；[Playwright Core](https://www.npmjs.com/package/playwright-core) 1.66.1。新配对已有真实 CDP/MCP 结果，但不推定可再分发 Chrome 159，也未验证 1.66.1 搭配当前 158。R3 保留已经通过整包的 158／1.65.1 配对；不另加浏览器。 |
+| Node、npm、Corepack / tool/node | Node 26.14.0 及随包工具 | [Node](https://nodejs.org/dist/index.json) 26 LTS 26.15.1。拒绝 27 alpha；Node 26.15.1 官方仍带 npm 11.21.3。Corepack 官方稳定版 0.37.0 已用 Linux 真 Node 验现有入口的本地缓存及外部合成数据保护。冻结候选采用 26.15.1／0.37.0；原 npm 的 1,927 个文件与新 Node 官方包逐一比对不变。正式入库以最后整包、CMD／PowerShell 包内缓存测试通过为准。 |
+| CPython 与 Python 直接／间接库 / tool/python | 3.14.10；49 个顶层已装分发另有其自带组件 | [Python Windows](https://www.python.org/downloads/windows/) 同 ABI 稳定修补 3.14.11；3.15 系列另验所有原生 wheel，不直接替。按 [PyPI](https://pypi.org/) 查齐 49 个已安装分发，28 个有较新稳定的 3.14 x64 wheel。冻结候选使用 3.14.11 的原版嵌入运行时，包的隔离路径、Microsoft DLL 以及现用 wheel 保持不变。存在 wheel 不代表 OCR、文档或间接依赖相容。 |
 | PyMuPDF、PyMuPDF4LLM、OCR | 1.26.6／0.2.9；包内 Tesseract | 上述两个库均有 2.3 候选；须独立查许可证、PDF API 与 OCR。保留原冻版直至同一测试通过。Tesseract 官方 5.5.6 的 Windows 安装器 SPDX 有 49 个组件，不能替换当前有独立源和许可证凭据的便携静态 5.5.4；要先建立相同范围的新构建并实测中文识别。 |
 | Android / tool/android、portable-adb | Platform Tools 37.0.1 | [Platform Tools](https://developer.android.com/tools/releases/platform-tools) 稳定 37.0.3（37.0.4 是预览通道）。官方 Windows 原件仍是 Win32。其 [SDK 条款](https://developer.android.com/studio/terms) 对再散布有要求，未核清新原件授权只供候选检查。物理配对另验。 |
 | 7-Zip、rg、fd、jq / tool/bin | 26.06 / 16.0.0 / 10.5.2 / 1.8.2 | [7-Zip](https://github.com/ip7z/7zip/releases/latest)、[rg](https://github.com/BurntSushi/ripgrep/releases/latest)、[fd](https://github.com/sharkdp/fd/releases/latest)、[jq](https://github.com/jqlang/jq/releases/latest) 此轮没有需更换的版本。现有锁档也记录各自官方工件摘要。 |
@@ -27,4 +27,8 @@
 
 [官方稳定版检查](../ci/ai-upgrade/tool-sources.py)只读元数据，不下载可执行文件。[定向校验器](../ci/ai-upgrade/qualify-tools.py)只在已经校验过的开发 ZIP 的临时解包副本中比较与试跑；不会改当前核心、用用户账号、提交 LFS、上架或换包。会保留包自有的 Python 隔离路径、工具入口、现装 wheel 和 Corepack。待真 Windows 验运行、浏览器渲染、MCP 和入口通过后，再决定是否采用相应升级；ADB 实体设备不在这组试验内。
 
-Python 单独获取的 49 项固定轮子报告通过 Windows amd64 / CPython 3.14.11 版本与公开哈希检查；按 Windows 生效的 44 条依赖元数据无缺口。22 个更新候选（约 42.3 MB）读回封装、摘要与许可证文件；不等于真 Windows 导入、处理文档、SSH 或分发资格。保持现用版本，不能用候选锁覆盖当前依赖。
+单独核查的 Python 49 项固定轮子报告通过 Windows amd64 / CPython 3.14.11 版本与公开哈希检查；按 Windows 生效的 44 条依赖元数据无缺口。22 个更新候选（约 42.3 MB）读回封装、摘要与许可证文件；不等于真 Windows 导入、处理文档、SSH 或分发资格。保持现用版本，不能用候选锁覆盖当前依赖。
+
+## R3 冻结候选
+
+只采用已审原件的 Node 26.15.1、CPython 3.14.11、Corepack 0.37.0。数字摘要、旧／新文件映射与构建条件见 [审核表](../ci/ai-upgrade/r3-runtime-adoption.json)；完整第三方通知保留 Node 上游 LICENSE、Python PSF LICENSE、Corepack MIT LICENSE。Node 继续使用 Git LFS，本方案不会改发布标签、旧资产或权限。通过 [维护入口](maintenance.md#一次性的-r3-共用工具接纳) 完成一次最终 Windows 与入库，不把离线候选当成功。

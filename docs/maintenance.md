@@ -1,6 +1,6 @@
 # AI Portable 维护与发版
 
-仓库只维护 `main`。所有面向用户的入口都手动运行，正式发布另需所有者明确授权；不再用 push、schedule 或门铃自动启动。Windows 验证不写仓库、上传包或调用发布。
+仓库只维护 `main`。所有面向用户的入口都手动运行，正式发布另需所有者明确授权；不再用 push、schedule 或门铃自动启动。普通 Windows 验证不写仓库、上传包或调用发布。下列 R3 受审工具接纳是独立的仅所有者手动入口，验证成功才更新已准备的源文件，从不发布。
 
 ## 日常维护分类
 
@@ -11,6 +11,12 @@
 | 技能、插件及 MCP | 同一只读入口选 `extensions`，在 Windows 验技能解析、合法绑定、共享适配及本地 MCP。手动 Cherry 查询目录不和它混用。 |
 | 完整兼容性 | 同一入口选 `full`。只查配置和模型时选 `profiles`；旧发布格式或旧 Google 恢复仍用下表第 2 项。 |
 | 纯净打包和发布 | 第 1 项只消费已验证、入库的精确来源；同标签回退另走第 5 项，不让普通验证进入写路径。 |
+
+## 一次性的 R3 共用工具接纳
+
+- [R3 - validate and adopt reviewed shared runtime](https://github.com/rileyaaa/AI-Portable/actions/workflows/r3-runtime-adoption.yml) 是固定来源的整包验证及入库，不是常设拉新或正式发布。仅私有仓库所有者从 `main` 启动、输入 `adopt-r3-runtime`，不使用旧 run 的重新执行。
+- 第一段复现 Node 26.15.1、Python 3.14.11、Corepack 0.37.0；npm 11.21.3 的 1,927 个官方文件逐一比对，原样保留。用同一纯净 ZIP 验中文路径、两颗官方核心、普通配置、代理、浏览器、技能、实际清理及两个不同 NTFS 卷的迁移。只留下可对照的提交、清单、ZIP/manifest/SHA256SUMS 摘要；不留候选包附件。
+- 只有全部成功，第二段才用同一批固定官方输入重建完全相同的 Git 提交，独立从 Git LFS 取回核验 Node，再以 fast-forward 更新 `main`。前置失败保持现状，不能把部分验证当作成功，也不触发发布。真人 Google 认证续用、聊天重影及线上实际模型／配额仍分别验证。
 
 ## 升级和发版手动启动
 

@@ -303,7 +303,7 @@ def stage_adb_only(root, laboratory, input_dir):
     stage_adb(root, source)
 
 
-def native(root, source, adb_only=False):
+def native(root, source, adb_only=False, runtime_only=False):
     # The candidate uses the existing test fixture's private HOME, PATH and
     # loopback sinks. No host settings, real logins or Android pairing.
     fixtures = runpy.run_path(str(source / "ci/ai-windows/public-launchers.py"))
@@ -354,6 +354,9 @@ def native(root, source, adb_only=False):
     run([node, root / "tool/node/node_modules/npm/bin/npm-cli.js", "--version"], npm.encode())
     corepack = json.loads((root / "tool/node/node_modules/corepack/package.json").read_text(encoding="utf8"))["version"]
     run([node, root / "tool/node/node_modules/corepack/dist/corepack.js", "--version"], corepack.encode())
+    if runtime_only:
+        print("R3_INTEGRATED_RUNTIME_NATIVE=PASS Python_SQLite_XLSX_PDF_YAML_NumPy,Node,npm,Corepack", flush=True)
+        return
     run([python, "-I", "-B", "-X", "utf8", root / "tool/automation/install-browser.py", "--check"], CHROME.encode())
     run([node, "-e", "require(process.argv[1]).checkPlaywright(process.cwd()); console.log('PLAYWRIGHT_PIN_OK')",
          root / "tool/automation/browser-bridge.js"], b"PLAYWRIGHT_PIN_OK")

@@ -36,7 +36,22 @@
   },
   "native_proofs": {
     "51490084923": "Exact Node and Python builds loaded with the portable package on Windows, including npm and original Corepack, document IO/imports and official browser CDP/MCP; the larger combination stopped later at the ADB version guard.",
-    "51491281512": "Separate ADB 37.0.3 exact guard retest plus base R3 workflow, does not certify the detached ZIP."
+    "51491281512": {
+      "result": "success for both Windows jobs; separate ADB candidate guard verified",
+      "tested_source_commit": "871fdf4a2446834987408471a7caabdc427c6f8b",
+      "tested_base_archive_files": 8732,
+      "tested_base_archive_sha256": "78fece52b3f3db5395dbce25bbb7c6a0fd9a4f41052a10ea8f8e9dfc1ae265ef",
+      "assertions": [
+        "isolated clean BAT leaves no new or removed entries",
+        "official signed-out BAT and CLI",
+        "four combinations of native dual launch and exit, including packaged Chromium",
+        "configuration and network checks",
+        "ADB shipped guard on exact official candidate without device execution",
+        "Windows Y/N/N RESET preview/confirm and synthetic DPAPI"
+      ],
+      "artifact_count": 0,
+      "same_as_detached_node_python_candidate": false
+    }
   },
   "not_verified": [
     "native full Windows run of this exact detached ZIP",
