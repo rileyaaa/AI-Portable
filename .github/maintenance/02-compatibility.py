@@ -88,7 +88,7 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/r3-windows.yml": "f4576d882db3e6e8dadf6e047db99a6ea9f38949f8b70b32e8ba0b40c3b38f5f",
+        "workflows/r3-windows.yml": "3e0b3accf18c60feb23f08ca4992ba197ae3b4ae5001d82caee926f0fee4a0ee",
         "workflows/core-upgrade.yml": "888242582c812198d86cad31fb567bcf674d7598b82c39d2d83e4d1f8fcddf9f",
         "workflows/owner-preview.yml": "3449f6aa3acd403a5c83221445bdb2e531b9a6bec1134aa5bb0abee95cd07be6",
         "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
@@ -109,7 +109,7 @@ def check_workflows(root: Path) -> None:
     sources = {name: txt(root, ".github/workflows/" + name) for name in expected}
     for name, raw in sources.items():
         header, sep, _ = raw.partition("\npermissions:")
-        events = (["push", "workflow_dispatch"] if name == "r3-windows.yml" else ["workflow_call", "workflow_dispatch"] if name == "owner-preview.yml" else ["workflow_dispatch"])
+        events = (["workflow_call", "workflow_dispatch"] if name == "owner-preview.yml" else ["workflow_dispatch"])
         check(sep and header.count("\non:\n") == 1
               and re.findall(r"^  ([a-z_]+):", header, re.M) == events,
               "Unexpected workflow trigger: " + name)

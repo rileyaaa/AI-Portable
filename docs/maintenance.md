@@ -1,6 +1,16 @@
 # AI Portable 维护与发版
 
-仓库只维护 `main`。main 推送涉及 `ci/ai-windows/r3.py` 或 `tests/test_r3_native.py` 时触发只读 R3 验证。提交说明包含 `[profiles-only]` 时只跑快速验证。此入口不上传工件、不写入仓库、不会发版。所有者可手动启动第 6 项，选 `release` 后由它在验证、入库成功后调用第 1 项。
+仓库只维护 `main`。所有面向用户的入口都手动运行，正式发布另需所有者明确授权；不再用 push、schedule 或门铃自动启动。Windows 验证不写仓库、上传包或调用发布。
+
+## 日常维护分类
+
+| 任务 | 去哪里 |
+| --- | --- |
+| 双核心查新与候选 | [双核心升级](core-upgrade.md)先用 `check`，并查看来源、权限与结果。不要把检查当发布。 |
+| 共用工具做候选 | [R3 Windows verification](../.github/workflows/r3-windows.yml) 选 `tools`。只测试有固定来源和摘要的候选，不写入 LFS 或打正式包。 |
+| 技能、插件及 MCP | 同一只读入口选 `extensions`，在 Windows 验技能解析、合法绑定、共享适配及本地 MCP。手动 Cherry 查询目录不和它混用。 |
+| 完整兼容性 | 同一入口选 `full`。只查配置和模型时选 `profiles`；旧发布格式或旧 Google 恢复仍用下表第 2 项。 |
+| 纯净打包和发布 | 第 1 项只消费已验证、入库的精确来源；同标签回退另走第 5 项，不让普通验证进入写路径。 |
 
 ## 升级和发版手动启动
 

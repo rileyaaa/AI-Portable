@@ -37,7 +37,11 @@ def main():
     # Include both streams, lengths and a bounded receipt for failures. The
     # smoke only uses an owner-verified factory ZIP, never an account tree.
     def snapshot():
-        return {p.relative_to(root).as_posix() for p in root.rglob("*")}
+        found = {}
+        for p in root.rglob("*"):
+            meta = p.lstat()
+            found[p.relative_to(root).as_posix()] = (meta.st_mode, meta.st_size, meta.st_mtime_ns)
+        return found
 
     command = [str(win_cmd), "/d", "/v:off", "/c", "检查隔离.bat", "-PackageOnly"]
     names = snapshot()
@@ -56,7 +60,8 @@ def main():
     failed = bool(scan.returncode or any(x not in scan_output for x in expected) or names != after or not untouched_fixture)
     print(f"R3_PACKAGED_ISOLATION_READONLY_FIRST_RUN={'FAIL' if failed else 'PASS'} "
           f"exit={scan.returncode} host_fixture_unchanged={untouched_fixture} "
-          f"added={sorted(after - names)[:12]} removed={sorted(names - after)[:12]}", flush=True)
+          f"added={sorted(after.keys() - names.keys())[:12]} removed={sorted(names.keys() - after.keys())[:12]} "
+          f"changed={sorted(x for x in names.keys() & after.keys() if names[x] != after[x])[:12]}", flush=True)
     if failed:
         print("PRISTINE_MISSING_MARKERS", [x.decode() for x in expected if x not in scan_output], flush=True)
         for line in scan_output.decode("utf-8", errors="replace").splitlines():
@@ -69,13 +74,10 @@ def main():
     # Separate, disposable tool overlay. This run exercises new official
     # binaries without installing them in the checkout or rebinding R3 pins.
     candidate = None
-    message = subprocess.check_output(["git", "log", "-1", "--format=%B"]).decode("utf-8")
-    adb_only = "[adb-probe]" in message
-    if os.environ.get("R3_TOOL_PROBE") == "1" or "[tool-probe]" in message or adb_only:
+    if os.environ.get("R3_TOOL_PROBE") == "1":
         candidate = subprocess.run(
             [sys.executable, "-I", "-B", "-X", "utf8", "ci/ai-upgrade/qualify-tools.py",
-             "--archive", str(archive), "--sha256", meta["archive_sha256"]]
-            + (["--adb-only"] if adb_only else []), timeout=540).returncode
+             "--archive", str(archive), "--sha256", meta["archive_sha256"]], timeout=540).returncode
     if failed or candidate:
         raise RuntimeError(f"Windows preflight not ready: isolation={not failed}; candidate={candidate}")
     # The clean ZIP must not include a workspace. Reproduce the first
@@ -89,6 +91,8 @@ def main():
     host.mkdir()
     with open(os.environ['GITHUB_ENV'], 'a', encoding='utf8') as env:
         print(f'AI_ROOT={root}\nAI_VERIFIED_ARCHIVE={archive}\nPROBE_EMPTY_HOME={host}', file=env)
+        print(f'AI_VERIFIED_MANIFEST={meta["manifest"]}\nAI_VERIFIED_ARCHIVE_SHA256={meta["archive_sha256"]}',
+              file=env)
     print(meta['source_commit'], meta['file_count'], meta['archive_sha256'])
 
 

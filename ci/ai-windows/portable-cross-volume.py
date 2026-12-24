@@ -1,4 +1,5 @@
-"""Exercise a verified Portable tree after ordinary copying across two real NTFS volumes."""
+"""Check real relocation across two NTFS volumes, for the old RC or exact new development ZIP."""
+import argparse
 import ctypes
 from ctypes import wintypes
 import json
@@ -40,7 +41,7 @@ def volume(path):
     return guid.value, fs.value.upper()
 
 
-def verify(source, dest, host, h, tree, files, common):
+def verify(source, dest, host, h, tree, files, common, expected_agy=None):
     cmd = h["CMD"]
     env = h["fixture_environment"](host)
     env.update(CODEX_HOME=str(host), GEMINI_HOME=str(host))
@@ -92,7 +93,8 @@ def verify(source, dest, host, h, tree, files, common):
         check(b"ANTIGRAVITY_OFFLINE_CHECK=OK" in agy and b"native=NOT_RUN" in agy
               and b"accounts.google.com/" not in agy, "Google offline checks did not reuse relocated settings cleanly")
         version = invoke("official-agy-version", "启动AI.bat", "--antigravity", "--version")
-        check(b"1.5.29" in version, "expected publisher-pinned Google core did not launch")
+        check((expected_agy or "1.5.29").encode("ascii") in version,
+              "expected publisher-pinned Google core did not launch")
 
         with h["Console"](dest, env, columns=128, codepage=950) as ui:
             ui.need("AI Portable")
@@ -133,6 +135,13 @@ def verify(source, dest, host, h, tree, files, common):
 
 def main():
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "disposable Windows runner only")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--sha256")
+    args = parser.parse_args()
+    if any((args.archive, args.manifest, args.sha256)) and not all((args.archive, args.manifest, args.sha256)):
+        parser.error("A development ZIP requires its manifest and expected SHA-256")
     tree = runpy.run_path(str(HERE.with_name("public-full-tree.py")))
     helper = runpy.run_path(str(HERE.with_name("public-launchers.py")))
     common = runpy.run_path(str(HERE.with_name("codex-responses-loopback.py")))
@@ -149,10 +158,20 @@ def main():
         source, dest, host = old / "AI Portable", new / "便携 工具", old / "fake-host"
         archive = old / "original-public.zip"
         host.mkdir()
-        tree["download_baseline"](archive)
-        files = tree["stage_tree"](archive, source)
-        archive.unlink()
-        verify(source, dest, host, helper, tree, files, common)
+        expected_agy = None
+        if args.archive:
+            manifest = json.loads(args.manifest.read_bytes())
+            check(manifest["package_kind"] == "owner-local"
+                  and manifest["source_commit"] == os.environ["GITHUB_SHA"], "unexpected source/package provenance")
+            loader = runpy.run_path(str(HERE.with_name("google-account-recovery.py")))
+            source = loader["stage"](args.archive, source, args.sha256)
+            files = manifest["files"]
+            expected_agy = manifest["antigravity"]["version"]
+        else:
+            tree["download_baseline"](archive)
+            files = tree["stage_tree"](archive, source)
+            archive.unlink()
+        verify(source, dest, host, helper, tree, files, common, expected_agy)
     print("PASS both runner-local trees reclaimed; no private archive or artifact published", flush=True)
 
 

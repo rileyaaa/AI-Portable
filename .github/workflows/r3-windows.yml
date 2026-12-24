@@ -1,17 +1,21 @@
 name: R3 Windows verification
 on:
-  push:
-    branches: [main]
-    paths: ['ci/ai-windows/r3.py', 'tests/test_r3_native.py']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "full：整包验收；profiles：配置和模型；tools：官方工具候选；extensions：技能及扩展；versions：只查官方版本；relocation：只验跨磁盘"
+        type: choice
+        required: true
+        default: full
+        options: [full, profiles, tools, extensions, versions, relocation]
 permissions:
   contents: read
 concurrency:
-  group: r3-verify-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[profiles-only]') }}
-  cancel-in-progress: true
+  group: r3-verify-${{ github.ref }}-${{ inputs.scope }}
+  cancel-in-progress: false
 jobs:
   profiles:
-    if: github.repository == 'rileyaaa/AI-Portable' && github.ref == 'refs/heads/main'
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'profiles')
     runs-on: windows-2022
     timeout-minutes: 9
     defaults:
@@ -33,9 +37,11 @@ jobs:
             if ($LASTEXITCODE) { throw $test }
           }
   verify:
-    if: "!contains(github.event.head_commit.message, '[profiles-only]') && github.repository == 'rileyaaa/AI-Portable' && github.ref == 'refs/heads/main'"
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'tools' || inputs.scope == 'relocation')
     runs-on: windows-2022
     timeout-minutes: 40
+    env:
+      R3_TOOL_PROBE: ${{ inputs.scope == 'tools' && '1' || '0' }}
     defaults:
       run:
         shell: powershell
@@ -52,16 +58,16 @@ jobs:
           if ($LASTEXITCODE) { throw 'Damaged LFS objects' }
           python -I -B -X utf8 ci/ai-windows/r3.py
       - name: Verify R3 profile loading, real Chromium tabs, startup choices and local proxy
-        if: always() && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: .\ci\ai-windows\r3-checks.ps1
       - name: Real BATs and signed-out CLI
-        if: always() && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py native
       - name: Concurrent CLI loopback and real Chromium
-        if: always() && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
       - name: Launch settings and network boundaries
-        if: always() && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: |
           foreach ($case in 'test_runtime_preflight','test_launcher_argument_boundaries','test_proxy_address_config','test_proxy_bridge_lifetime','test_browser_login_flow','test_local_env_atomic') {
             powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$case.ps1"
@@ -69,8 +75,42 @@ jobs:
           }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
       - name: Real reset and restore
-        if: always() && !cancelled() && steps.package.outcome == 'success'
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py reset
+      - name: Move the checked R3 ZIP across two real NTFS volumes
+        if: (inputs.scope == 'full' || inputs.scope == 'relocation') && !cancelled() && steps.package.outcome == 'success'
+        run: python -I -B -X utf8 ci/ai-windows/portable-cross-volume.py --archive "$env:AI_VERIFIED_ARCHIVE" --manifest "$env:AI_VERIFIED_MANIFEST" --sha256 "$env:AI_VERIFIED_ARCHIVE_SHA256"
       - name: Native schema and workflow boundary
         if: always() && !cancelled()
         run: python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
+  extensions:
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'extensions'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - name: Verify shipped skills, adapters and local MCP schema without live accounts
+        run: |
+          foreach ($test in 'test_release_skills', 'test_antigravity_skills', 'test_skill_guidance', 'test_r3_stdio', 'test_android_extension') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
+
+  stable-tools:
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'versions'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: false
+      - run: python3 -I -B -X utf8 tests/test_tool_sources.py
+      - run: python3 -I -B -X utf8 ci/ai-upgrade/tool-sources.py

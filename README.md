@@ -7,4 +7,4 @@
 - [使用指南](docs/usage.md)：登录、模型与思考强度、代理、迁移、清理和故障排查。
 - [组件清单](docs/tools.md)：上游、固定版本、发布包字节和验证边界。
 - [维护与发版](docs/maintenance.md)：只读验证、手动发版、更新工具、打包边界及验收入口。
-- [开发记录](docs/development.md) · [版本记录](docs/releases/README.md)
+- [结构](docs/architecture.md) · [配置](docs/variables.md) · [测试](docs/testing.md) · [版本记录](docs/releases/README.md)
