@@ -1,6 +1,7 @@
 """Exercise packaged native CLIs and the actual relocated RESET BAT without an account."""
 from pathlib import Path
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -76,26 +77,96 @@ def google_menu_readback(root, host, harness, expected):
     print("R3_GOOGLE_REAL_BAT_MENU_REOPEN=PASS saved model, saved workspace, screen and display; no native account launch")
 
 
-def native_mcp_names(root, host, harness):
-    """Fixed, read-only inspection of a disposable, locally seeded package."""
-    env=harness["fixture_environment"](host)
-    env.pop("OPENAI_API_KEY",None)
-    env.update(CODEX_HOME=str(root/"home"), CODEX_INSTALL_DIR=str(root), CODEX_SQLITE_HOME=str(root/"sqlite"),
-               HOME=str(root/"home"), USERPROFILE=str(root/"home"),
-               LOCALAPPDATA=str(root/"tmp"), APPDATA=str(root/"tmp"),
-               TEMP=str(root/"tmp"), TMP=str(root/"tmp"))
-    result=subprocess.run([str(root/"cores/codex/codex.exe"),"mcp","list","--json"],
-                          cwd=root/"work",env=env,stdin=subprocess.DEVNULL,
-                          capture_output=True,timeout=60)
-    check(result.returncode==0,f"Native MCP readback failed rc={result.returncode}")
-    rows=json.loads(result.stdout)
-    check(isinstance(rows,list) and all(isinstance(row,dict) and
-          isinstance(row.get("name"),str) for row in rows),"Native Codex MCP list JSON absent")
-    return {row["name"] for row in rows}
+class RetainedMcpTurn:
+    """Only discover and list tabs from the two owned fixture MCP servers."""
+    marker = "r3-retained-mcp-round-trip-ok"
+    names = ("r3_retained_codex", "r3_retained_extension")
+    pending = "r3_pending_recovery"
+
+    def __init__(self, model, enabled):
+        self.model = model
+        self.enabled = enabled
+        self.calls = []
+        self.finished = False
+
+    def result(self):
+        self.finished = True
+        return {"id": "msg_r3_mcp_final", "type": "message", "role": "assistant", "status": "completed",
+                "content": [{"type": "output_text", "text": self.marker, "annotations": []}]}
+
+    def handle(self, body, _):
+        entries = list(self.model.tool_entries(body.get("tools", [])))
+        custom = next(((ns, t) for ns, t in entries if t.get("type") == "custom"
+                       and t.get("name") == "exec"), None)
+        if self.calls and self.calls[0] == "r3-retained-code":
+            output = self.model.call_output(body, self.calls[0])
+            check(bool(output) and "r3-retained-code-ok" in json.dumps(output),
+                  "Native Code Mode did not confirm actual retained MCP discovery and read operations")
+            return self.result()
+        if custom is not None and not self.calls:
+            ns, item = custom
+            # Actual Code Mode tool discovery, not generated config text.
+            # A disabled/pending server must not expose ANY tool. An enabled
+            # server must accept its native, read-only list_tabs call.
+            code = (
+                "const names=" + json.dumps(self.names) + ";"
+                "const enabled=" + json.dumps(self.enabled) + ";"
+                "for(const name of names){"
+                " const matching=ALL_TOOLS.filter(x=>x.name.includes(name));"
+                " if(Boolean(matching.length)!==enabled)throw Error('retained MCP activation mismatch');"
+                " if(enabled){const t=matching.find(x=>x.name.endsWith('list_tabs'));"
+                " if(!t)throw Error('retained MCP list_tabs missing');"
+                " const r=await tools[t.name]({});"
+                " if(r.isError||!JSON.stringify(r).includes('[]'))throw Error('native MCP list_tabs failed');}}"
+                "if(ALL_TOOLS.some(x=>x.name.includes(" + json.dumps(self.pending) + ")))"
+                " throw Error('pending original exposed tools');"
+                "text('r3-retained-code-ok');"
+            )
+            ident = "r3-retained-code"
+            self.calls.append(ident)
+            result = {"type": "custom_tool_call", "call_id": ident, "name": item["name"], "input": code}
+            if ns is not None:
+                result["namespace"] = ns
+            return result
+        # Older/direct catalogue: inspect its actual tool names. Each real
+        # local list_tabs output must be received before the next call.
+        def matches(name):
+            return [(ns, t) for ns, t in entries if name in str(ns) + str(t.get("name", ""))]
+        check(not matches(self.pending), "Pending original became a native MCP")
+        check(all(bool(matches(name)) == self.enabled for name in self.names),
+              "Native retained MCP activation mismatch")
+        if not self.enabled:
+            return self.result()
+        if self.calls:
+            output = self.model.call_output(body, self.calls[-1])
+            encoded = json.dumps(output)
+            check(bool(output) and "[]" in encoded and "Reader failed:" not in encoded
+                  and '"isError": true' not in encoded,
+                  "Actual retained MCP list_tabs did not return the owned empty list")
+        if len(self.calls) == len(self.names):
+            return self.result()
+        selected = next(((ns,t) for ns,t in matches(self.names[len(self.calls)])
+                         if t.get("type") == "function" and t.get("name","").endswith("list_tabs")),None)
+        check(selected is not None,"Retained native list_tabs tool missing")
+        ns,item = selected
+        ident = "r3-retained-direct-" + str(len(self.calls))
+        self.calls.append(ident)
+        result = {"type":"function_call","call_id":ident,"name":item["name"],"arguments":"{}"}
+        if ns is not None:
+            result["namespace"] = ns
+        return result
+
+
+def load_model_helper():
+    spec = importlib.util.spec_from_file_location("r3_reset_local_provider",
+            HERE.parents[1] / "tests/check_codex_browser_mcp.py")
+    model = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(model)
+    return model
 
 
 def mcp_reset_readback(root, host, recovery, harness, values):
-    """The actual packaged launchers and native MCP listing, no real account."""
+    """The actual packaged launchers and normal native MCP task, no real account."""
     import tomllib
     personal=("home/portable-extensions.toml","home/portable-extensions.legacy.toml",
               "extensions/mcp/codex.toml","antigravity/home/.gemini/config/mcp_config.json")
@@ -119,35 +190,51 @@ def mcp_reset_readback(root, host, recovery, harness, values):
     check(not fixture.exists(),"No pre-existing private local settings in the test ZIP")
     # Only synthetic local API state. The command is a read-only native MCP
     # list; no real remote request or previously saved account is used.
-    fixture.write_text(
-        '$env:CODEX_AUTH_MODE = "api"\n'
-        '$env:CODEX_PROVIDER_MODE = "custom_provider"\n'
-        '$env:CODEX_BASE_URL = "http://127.0.0.1:1/v1"\n'
-        '$env:OPENAI_API_KEY = "synthetic-reset-mcp-test-only"\n'
-        '$env:CODEX_MODEL = "fixture-mcp-model"\n'
-        '$env:CODEX_PROXY_ENABLED = "false"\n'
-        '$env:CODEX_PORTABLE_ALLOW_USER_MCP = "true"\n',encoding="utf-8")
-    import json
-    names={"r3_retained_codex","r3_retained_extension"}
-    for enabled in (False,True,False):
-        # The public launcher intentionally rejects *all* mcp subcommands.
-        # completion generates no task or credentials and still runs the normal
-        # configuration writer (unlike --version or --help).
-        command=("启动AI.bat","--codex","--portable-auth=api",
-                 *(("--portable-extensions",) if enabled else ()),"completion","powershell")
-        code,_=recovery["call"](root,host,harness,command)
-        check(code==0,f"Codex configuration launch failed enabled={enabled} rc={code}")
-        no_new_auth(root)
-        listed=native_mcp_names(root,host,harness)
-        cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
-        actual=set(cfg.get("mcp_servers",{}))
-        check((names<=listed and names<=actual) if enabled else (not names&listed and not names&actual),
-              "User MCP must consume retained settings only with the explicit task opt-in")
-        check("r3_pending_recovery" not in listed | actual,"Pending original must not override active configuration")
-        check(all((root/rel).read_bytes()==values[rel] for rel in personal),
-              "MCP listing or repeat launch rewrote personal settings")
-    no_new_auth(root)
-    print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled native readback; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or tool execution",flush=True)
+    model = load_model_helper()
+    native_model = "gpt-6-sol"  # Same pinned loopback model fixture used in the passing dual-CLI gate.
+    names=set(RetainedMcpTurn.names)
+    # The unified launcher intentionally rejects ALL mcp/plugin management
+    # subcommands, including list. Verify the existing guard, then use only
+    # the normal supported task entry to exercise the real native provider.
+    rc, denied = recovery["call"](root,host,harness,("启动AI.bat","--codex","--portable-auth=api","mcp","list","--json"))
+    check(rc != 0 and b"MCP" in denied and b"Plugin" in denied,
+          "Expected existing MCP management boundary was not observed")
+    print("R3_RESET_MCP_MANAGEMENT_GUARD=PASS")
+    try:
+        for enabled in (False,True,False):
+            model.MODEL_REQUESTS.clear()
+            model.MODEL_ERRORS.clear()
+            turn = RetainedMcpTurn(model,enabled)
+            with model.serving(model.provider("",model=native_model,handler=turn.handle,max_requests=4)) as port:
+                fixture.write_text(
+                    '$env:CODEX_AUTH_MODE = "api"\n'
+                    '$env:CODEX_PROVIDER_MODE = "custom_provider"\n'
+                    f'$env:CODEX_BASE_URL = "http://127.0.0.1:{port}/v1"\n'
+                    '$env:OPENAI_API_KEY = "synthetic-reset-mcp-test-only"\n'
+                    f'$env:CODEX_MODEL = "{native_model}"\n'
+                    '$env:CODEX_DISABLE_WEBSOCKET = "true"\n'
+                    '$env:CODEX_PROXY_ENABLED = "false"\n'
+                    '$env:CODEX_PORTABLE_ALLOW_USER_MCP = "true"\n',encoding="utf-8")
+                command=("启动AI.bat","--codex","--portable-auth=api",
+                         *(("--portable-extensions",) if enabled else ()),"exec","--skip-git-repo-check",
+                         "--json","Check the owned retained read-only MCP tools.")
+                code,out=recovery["call"](root,host,harness,command)
+                no_new_auth(root)
+                check(code==0 and turn.finished and turn.marker.encode() in out and not model.MODEL_ERRORS,
+                      "Native retained MCP normal task failed: rc=%s requests=%d errors=%d" %
+                      (code,len(model.MODEL_REQUESTS),len(model.MODEL_ERRORS)))
+            cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
+            actual=set(cfg.get("mcp_servers",{}))
+            check((names<=actual) if enabled else (not names&actual),
+                  "Generated config did not honor the explicit task opt-in")
+            check(RetainedMcpTurn.pending not in actual,"Pending original must not override active configuration")
+            check(all((root/rel).read_bytes()==values[rel] for rel in personal),
+                  "Native task or repeat launch rewrote personal settings")
+            print("R3_RESET_MCP_NATIVE_TASK=PASS enabled="+str(enabled)+" real loopback native tool catalogue",flush=True)
+    finally:
+        if fixture.is_file():
+            fixture.unlink()
+    print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled actual native normal task; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or external action",flush=True)
     return google_seen
 
 

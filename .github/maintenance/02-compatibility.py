@@ -90,7 +90,7 @@ def check_workflows(root: Path) -> None:
     reviewed = {
         "workflows/core-upgrade.yml": "6c3b791a21253e3d02c2fc8ea8bb93aafb7b88faf178b83e416a7ff5f91891a1",
         "workflows/owner-preview.yml": "b4bea9ed00fed41a90be0b2781177305f1ea1619f6f0992e3245e27834cda997",
-        "workflows/r3-windows.yml": "6ebf20b7b6b6841145c995dc854900b221941faf640fc73315fd7a7555311ae9",
+        "workflows/r3-windows.yml": "e4895ae6c3e4ccdecdc807723a693fb3d73f41bfec4fbb08065e4e3688461552",
         "workflows/update-cherry-models.yml": "1c66063fc2b3780a53ebd74ca7c3d411167c21a0cd2a19abf405600fe252755e",
         "maintenance/owner-preview.py": "b881542588c9dd6780d223f6a83fdeebd198fa0d70509aeb660c8d676f74ac15",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",

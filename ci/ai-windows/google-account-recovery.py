@@ -98,7 +98,9 @@ def witness(root, *, candidate, r3_layout=False):
         args=[str(root/"system/public-web.js"),str(root/"work")]
         def server(name):
             return (f"[mcp_servers.{name}]\ncommand = "+dumps(command)
-                    +"\nargs = "+dumps(args)+"\n").encode()
+                    +"\nargs = "+dumps(args)
+                    +'\nenabled_tools = ["list_tabs"]\nrequired = true\n'
+                    +'default_tools_approval_mode = "approve"\n').encode()
         personal={
             "home/portable-extensions.toml":server("r3_retained_codex"),
             "home/portable-extensions.legacy.toml":server("r3_pending_recovery"),

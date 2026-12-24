@@ -94,35 +94,39 @@ class Fixture(unittest.TestCase):
             m["await_command"](turn, 0, terminal, 1)
         self.assertNotIn("private", str(exc.exception))
 
-    def test_reset_readback_uses_filtered_config_and_fixed_native_list(self):
-        win = runpy.run_path(str(ROOT / "ci/ai-upgrade/windows.py"))
-        with TemporaryDirectory() as tmp, patch("subprocess.run") as native:
-            root = Path(tmp)
-            values = {key:b"preserve" for key in (
-                "home/portable-extensions.toml", "home/portable-extensions.legacy.toml",
-                "extensions/mcp/codex.toml", "antigravity/home/.gemini/config/mcp_config.json")}
-            for key, raw in values.items():
-                (root/key).parent.mkdir(parents=True, exist_ok=True)
-                (root/key).write_bytes(raw)
-            seen = []
-            def launch(_, host, harness, command):
-                if command[1] == "--antigravity":
-                    return 1, b"not logged in"
-                self.assertEqual(command[-2:], ("completion","powershell"))
-                seen.append("--portable-extensions" in command)
-                names = ["r3_retained_codex","r3_retained_extension"] if seen[-1] else []
-                (root/"home/config.toml").write_text("".join("[mcp_servers."+n+"]\n" for n in names))
-                native.return_value = SimpleNamespace(returncode=0, stdout=json.dumps([{"name":n} for n in names]))
-                return 0, b""
-            harness = {"fixture_environment": lambda host: {"OPENAI_API_KEY":"fixture"}}
-            with patch("builtins.print"):
-                self.assertFalse(win["mcp_reset_readback"](root, root, {"call":launch}, harness, values))
-            self.assertEqual(seen, [False,True,False])
-            self.assertEqual(native.call_count, 3)
-            for call in native.call_args_list:
-                self.assertEqual(call.args[0], [str(root/"cores/codex/codex.exe"),"mcp","list","--json"])
-                self.assertEqual(call.kwargs["env"]["CODEX_HOME"], str(root/"home"))
-                self.assertNotIn("OPENAI_API_KEY", call.kwargs["env"])
+    def test_folder_access_selects_only_restricted_without_trusting(self):
+        terminal = SimpleNamespace(text=b"Waiting for startup", mark=0, keys=123,
+                                   cv=threading.Condition())
+        with patch("os.write") as write:
+            self.assertFalse(m["choose_restricted_startup"](terminal))
+            write.assert_not_called()
+            terminal.text = ("Folder access\n› 1. Open restricted\n"
+                             "2. Back to Agent Command Center").encode()
+            issued = threading.Event()
+            issued.set()
+            self.assertFalse(m["choose_restricted_startup"](terminal, issued))
+            write.assert_not_called()
+            issued.clear()
+            self.assertTrue(m["choose_restricted_startup"](terminal, issued))
+            write.assert_called_once_with(123, b"\r")
+            self.assertFalse(m["choose_restricted_startup"](terminal))
+            write.reset_mock()
+            terminal.mark=0
+            terminal.text = ("Folder access\n1. Open restricted\n"
+                             "› 2. Back to Agent Command Center").encode()
+            with self.assertRaisesRegex(AssertionError,"did not select the restricted"):
+                m["choose_restricted_startup"](terminal)
+            write.assert_not_called()
+
+    def test_initial_prompt_permission_must_match_menu(self):
+        config = {"sandbox_mode":"read-only", "approval_policy":"on-request",
+                  "approvals_reviewer":"user",
+                  "shell_environment_policy":{"set":{"CODEX_PROXY_ENABLED":"false"}}}
+        m["equivalent_policy"](config, config)
+        for changed in (dict(config, approval_policy="never"),
+                        dict(config, sandbox_mode="danger-full-access")):
+            with self.assertRaisesRegex(AssertionError,"policy differs"):
+                m["equivalent_policy"](config, changed)
 
     def test_explicit_denial_shortcut_from_pinned_official_keymap(self):
         self.assertEqual(m["DENY_KEY"],b"d")

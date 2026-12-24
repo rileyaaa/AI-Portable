@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "full：整包验收；profiles：配置和模型；tools：官方工具候选；extensions：技能及扩展；versions：只查官方版本；relocation：只验跨磁盘"
+        description: "full：整包验收；profiles：配置、模型及原生审批／清理专项；tools：官方工具候选；extensions：技能及扩展；versions：只查官方版本；relocation：只验跨磁盘"
         type: choice
         required: true
         default: full
@@ -17,7 +17,7 @@ jobs:
   profiles:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'profiles'
     runs-on: windows-2022
-    timeout-minutes: 9
+    timeout-minutes: 30
     defaults:
       run:
         shell: powershell
@@ -27,7 +27,13 @@ jobs:
         with:
           persist-credentials: false
           lfs: true
-      - name: Fast native profile and model smoke before ZIP build
+      - name: Build the same reviewed ZIP for focused native approval and retained settings
+        id: focused_package
+        run: |
+          git lfs fsck --objects HEAD
+          if ($LASTEXITCODE) { throw 'Damaged LFS objects' }
+          python -I -B -X utf8 ci/ai-windows/r3.py
+      - name: Fast native profile and model smoke
         run: |
           $env:AI_ROOT = $env:GITHUB_WORKSPACE
           .\tool\node\node.exe tests/test_r3_web.js
@@ -36,6 +42,15 @@ jobs:
             powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "tests/$test.ps1"
             if ($LASTEXITCODE) { throw $test }
           }
+      - name: Focused native three-mode approval
+        if: ${{ !cancelled() && steps.focused_package.outcome == 'success' }}
+        run: python -I -B -X utf8 ci/ai-windows/r3-approval-modes.py
+      - name: Focused native RESET and retained MCP normal task
+        if: ${{ !cancelled() && steps.focused_package.outcome == 'success' }}
+        run: |
+          .\tool\python\python.exe -I -B -X utf8 tests/test_r3_retained_mcp.py
+          if ($LASTEXITCODE) { throw 'Retained MCP fixture contract' }
+          python -I -B -X utf8 ci/ai-upgrade/windows.py reset
   verify:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'tools' || inputs.scope == 'relocation')
     runs-on: windows-2022
@@ -89,7 +104,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Non-core version and skill review ledger.' }
           & $python -I -B -X utf8 ci/ai-upgrade/noncore-native.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Python dependency closure and consumers.' }
-          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture') {
+          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture','test_r3_retained_mcp') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }

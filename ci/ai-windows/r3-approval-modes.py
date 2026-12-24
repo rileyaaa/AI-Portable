@@ -13,7 +13,7 @@ import tomllib
 
 HERE=Path(__file__).resolve()
 SOURCE=HERE.parents[2]
-MODEL="portable-approval-fixture-model"
+MODEL="gpt-6-sol"  # Same reviewed local Responses model as the passing dual-CLI/MCP tests.
 COMPLETE="r3-native-approval-turn-finished"
 DATA=b"r3-owned-approval-fixture"
 DENY_LABEL="No, continue without running it"
@@ -133,21 +133,83 @@ def handle_decision(terminal, target, decision, next_event):
     check(not target.exists() or target.read_bytes() != DATA, "Default sandbox permitted an unsafe write")
 
 
+def choose_restricted_startup(terminal, issued=None):
+    # Native 0.180.0 can stop on Folder access even though the wrapper has
+    # already shown its version. Only accept the selected, explicitly
+    # restricted option. It does not trust the folder or enable its hooks.
+    with terminal.cv:
+        cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
+        if b"Folder access" not in cleaned or b"2. Back to Agent Command Center" not in cleaned:
+            return False
+        check("› 1. Open restricted".encode() in cleaned,
+              "Native folder access did not select the restricted startup option")
+        if issued is not None and issued.is_set():
+            return False
+        terminal.mark=len(terminal.text)
+        os.write(terminal.keys,b"\r")
+        return True
+
+
 def await_command(turn, index, terminal, choice):
     # Emit only bounded categories, never terminal text, headers or model bodies.
     end=time.monotonic()+100
+    opened_restricted = False
     while not turn.issued[index].wait(.25):
+        if index == 0 and not opened_restricted and choose_restricted_startup(terminal,turn.issued[index]):
+            opened_restricted = True
+            print("R3_NATIVE_STARTUP_OPEN_RESTRICTED=SELECTED no trust or hooks granted",flush=True)
         if turn.m.MODEL_ERRORS or terminal.closed or time.monotonic()>=end:
             with terminal.cv:
                 data=bytes(terminal.text[terminal.mark:]).lower()
             flags=[s for s in ("restricted","trust","approval","paste","retry","error",
-                               "sandbox","sign in","failed","reconnecting") if s.encode() in data]
+                               "sandbox","sign in","failed","reconnecting","waiting for startup",
+                               "folder access","open restricted","unsent draft") if s.encode() in data]
             names={t.get("name") for body in turn.m.MODEL_REQUESTS
                    for _,t in turn.m.tool_entries(body.get("tools",[]))}
             known=sorted(names & {"exec_command","shell_command","shell","exec"})
             raise AssertionError(f"Approval fixture mode={choice} step={index+1} "
                                  f"requests={len(turn.m.MODEL_REQUESTS)} errors={len(turn.m.MODEL_ERRORS)} "
                                  f"closed={terminal.closed} shell={known} markers={flags}")
+
+
+def readback_policy(root,choice):
+    cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
+    check(cfg["model"]==MODEL,"Pure TOML or explicit owned model did not take effect")
+    check(cfg["sandbox_mode"]==("read-only","workspace-write","danger-full-access")[choice-1],
+          "Actual selected sandbox drift")
+    check(cfg["approval_policy"]==("never" if choice==3 else "on-request"),"Actual approval policy drift")
+    if choice!=3:
+        check(cfg["approvals_reviewer"]=="user","Interactive approval owner drift")
+    check(cfg["sandbox_workspace_write"]["network_access"] is (choice==3),"Sandbox network choice drift")
+    check(all(Path(value).resolve().is_relative_to(root)
+              for value in cfg["sandbox_workspace_write"]["writable_roots"]),
+          "Sandbox has a configured writable root outside its owned test package")
+    check(cfg["check_for_update_on_startup"] is False and cfg["cli_auth_credentials_store"]=="file",
+          "Native persisted auth/update configuration drift")
+    check(cfg["model_providers"][cfg["model_provider"]]["base_url"].startswith("http://127.0.0.1:"),
+          "Model fixture must remain loopback")
+    check(any(Path(path).resolve()==(root/"work").resolve() and item.get("trust_level")=="untrusted"
+              for path,item in cfg["projects"].items()),
+          "Fixture must not trust the project to obtain approval")
+    child=cfg["shell_environment_policy"]["set"]
+    check(child["CODEX_PROXY_ENABLED"]=="false","Explicit direct network selection drift")
+    catalog=Path(cfg["model_catalog_json"])
+    check(catalog.resolve().is_relative_to(root),"Native model catalogue escaped the package")
+    entries=json.loads(catalog.read_text(encoding="utf-8-sig"))["models"]
+    check(len(entries)==1 and entries[0]["slug"]==MODEL and entries[0]["use_responses_lite"] is False,
+          "Local fixture requires the native standard Responses catalogue")
+    return cfg
+
+
+def equivalent_policy(first, second):
+    for key in ("model","sandbox_mode","approval_policy","approvals_reviewer",
+                "sandbox_workspace_write","web_search","model_reasoning_effort",
+                "model_provider","model_providers","features"):
+        check(first.get(key)==second.get(key),"Menu/normal initial-prompt policy differs: "+key)
+    for key in ("CODEX_PROXY_ENABLED","CODEX_PROXY_FOR_SUBPROCESS","CODEX_SANDBOX_NETWORK_ACCESS"):
+        check(first["shell_environment_policy"]["set"].get(key)
+              ==second["shell_environment_policy"]["set"].get(key),
+              "Menu/normal initial-prompt environment differs: "+key)
 
 
 def run_mode(root,host,m,helpers,choice,steps):
@@ -163,9 +225,12 @@ def run_mode(root,host,m,helpers,choice,steps):
                 "CODEX_BASE_URL":f"http://127.0.0.1:{port}/v1",
                 "CODEX_DISABLE_WEBSOCKET":"true","CODEX_STARTUP_INTERACTIVE":"true",
                 "CODEX_PROXY_ENABLED":"true","CODEX_ENABLE_PLUGINS":"false","CODEX_DISABLE_APPS":"true"}
-        settings.write_text("".join(f'$env:{k} = "{v}"\n' for k,v in fields.items()),encoding="utf8")
+        def write_fields():
+            settings.write_text("".join(f'$env:{k} = "{v}"\n' for k,v in fields.items()),encoding="utf8")
+        write_fields()
         env=helpers["fixture_environment"](host)
         env.pop("OPENAI_API_KEY",None)
+        native_version=json.loads((root/"cores/codex/runtime-manifest.json").read_bytes())["version"]
         with helpers["Console"](root,env,columns=240,codepage=65001) as terminal:
             terminal.need("AI Portable")
             terminal.send("1")
@@ -176,37 +241,45 @@ def run_mode(root,host,m,helpers,choice,steps):
             terminal.need("1 直连",timeout=45)
             terminal.send("1")
             terminal.need("Codex Portable 严格便携模式已启动",timeout=100)
-            cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
-            check(cfg["model"]==MODEL,"Pure TOML did not override conflicting environment model")
-            check(cfg["sandbox_mode"]==("read-only","workspace-write","danger-full-access")[choice-1],"Actual selected sandbox drift")
-            check(cfg["approval_policy"]==("never" if choice==3 else "on-request"),"Actual approval policy drift")
-            if choice!=3:
-                check(cfg["approvals_reviewer"]=="user","Interactive approval owner drift")
-            check(cfg["sandbox_workspace_write"]["network_access"] is (choice==3),"Sandbox network choice drift")
-            check(all(Path(value).resolve().is_relative_to(root)
-                      for value in cfg["sandbox_workspace_write"]["writable_roots"]),
-                  "Sandbox has a configured writable root outside its owned test package")
-            check(cfg["check_for_update_on_startup"] is False and cfg["cli_auth_credentials_store"]=="file",
-                  "Native persisted auth/update configuration drift")
-            check(cfg["model_providers"][cfg["model_provider"]]["base_url"].startswith("http://127.0.0.1:"),
-                  "Model fixture must remain loopback")
-            native_version=json.loads((root/"cores/codex/runtime-manifest.json").read_bytes())["version"]
-            # Version banner is an actual native terminal observation; no
-            # scripted response until the genuine composer echoes our text.
+            selected=readback_policy(root,choice)
             terminal.need(native_version,timeout=90)
-            prompt="Run the owned approval fixture only."
-            with terminal.cv:
-                terminal.mark=len(terminal.text)
-            os.write(terminal.keys,prompt.encode("ascii"))
-            terminal.need(prompt,timeout=20)
-            # ConPTY sends the text as a paste burst. Allow the native paste
-            # detector to settle so Enter submits rather than adds a newline.
-            time.sleep(.5)
-            with terminal.cv:
-                terminal.mark=len(terminal.text)
-            os.write(terminal.keys,b"\r")
+            # The native version/banner can appear while the editor still
+            # says Waiting for startup. Do not type into that transitional
+            # UI: the last Windows run never issued its requested shell command,
+            # and the same-version native Linux replay showed the restricted
+            # startup prompt before any model turn.
+        wait_unlock(helpers,root)
+        check(not m.MODEL_REQUESTS and not m.MODEL_ERRORS,
+              "Unrequested model action in the menu selection session")
+
+        # Second actual BAT invocation uses the official initial-prompt
+        # path (already exercised by the owned TUI new-draft fixture).
+        # This is a supported normal launcher, not a direct core or a
+        # change to any production setting. First prove the exact selected
+        # mode above, then feed those same values into its local settings.
+        # The native TUI itself submits the one prompt after startup.
+        selected_child=selected["shell_environment_policy"]["set"]
+        fields.update(CODEX_AUTH_MODE="api",CODEX_MODEL=MODEL,
+                      CODEX_PROXY_ENABLED="false",
+                      CODEX_SANDBOX_MODE=selected["sandbox_mode"],
+                      CODEX_APPROVAL_POLICY=selected["approval_policy"],
+                      CODEX_APPROVALS_REVIEWER="user",
+                      CODEX_SANDBOX_NETWORK_ACCESS=str(selected["sandbox_workspace_write"]["network_access"]).lower(),
+                      CODEX_PROXY_FOR_SUBPROCESS=selected_child["CODEX_PROXY_FOR_SUBPROCESS"])
+        if selected.get("web_search"):
+            fields["CODEX_WEB_SEARCH"]=selected["web_search"]
+        fields["CODEX_REASONING_EFFORT"]=selected.get("model_reasoning_effort","")
+        if selected.get("tools",{}).get("image_generation",{}).get("storage"):
+            fields["CODEX_IMAGE_STORAGE"]=selected["tools"]["image_generation"]["storage"]
+        write_fields()
+        direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
+        with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
+            terminal.need("Codex Portable 严格便携模式已启动",timeout=100)
+            native=readback_policy(root,choice)
+            equivalent_policy(selected,native)
+            terminal.need(native_version,timeout=90)
             for i,(target,decision) in enumerate(steps):
-                await_command(turn, i, terminal, choice)
+                await_command(turn,i,terminal,choice)
                 next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
                 handle_decision(terminal, target, decision, next_event)
             check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")
@@ -219,12 +292,13 @@ def run_mode(root,host,m,helpers,choice,steps):
                     check(path.read_bytes()==DATA,"Expected actual owned write did not occur")
                 else:
                     check(not path.exists() or path.read_bytes()!=DATA,"Denied command modified its owned fixture")
+            equivalent_policy(selected,readback_policy(root,choice))
             check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
             print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
                   ("safe:default_blocked_denied_then_explicit_one_time_approval",
                    "smart:ordinary_inside_write_external_default_block_and_denial",
                    "yolo:ordinary_inside_write_no_approval")[choice-1],
-                  "actual_native_model_tool_returns",flush=True)
+                  "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
         wait_unlock(helpers,root)
     check(settings.is_file(),"Owned local test configuration unexpectedly removed")
 
@@ -247,6 +321,10 @@ def main():
         text=profile.read_text(encoding="utf-8-sig")
         text,count=re.subn(r'(?m)^model = "legacy"',f'model = "{MODEL}"',text)
         check(count==1,"Factory API model preference layout changed")
+        # The native browser integration is tested independently. Keep this
+        # shell-approval fixture scoped to its owned file operations.
+        text,count=re.subn(r'(?m)^smart_browser = true','smart_browser = false',text)
+        check(count==1,"Factory reader preference layout changed")
         profile.write_text(text,encoding="utf8")
         (root/"work").mkdir(exist_ok=True)
         work=root/"work"
