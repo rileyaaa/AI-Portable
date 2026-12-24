@@ -76,3 +76,12 @@ Windows [#51534557573](https://github.com/rileyaaa/AI-Portable/actions/runs/5153
 [Windows #51614136440](https://github.com/rileyaaa/AI-Portable/actions/runs/51614136440) 针对 `749deb9`：相同 8,732 个成员，真实九动作 7/9（安全 3、智能外部保护 3、YOLO 1）；全新智能冷启动与安全→智能转入均是普通内写 exit 1 / file-access-denied，shell 真实进入但原始 CWD 字符串不匹配；两者的原生模型有效 managed workspace/tmp 可写均可见、未见额外显式写根。ACL 真证：两组 work/tmp 开始均为 Administrators 所有、宿主 elevated，普通当前用户和 ordinary group 均无 AddFile allow，管理员有；智能执行后原生成功添加对应工作区/临时 capability AddFile allow，无对应 deny；安全前后未发现新增 readonly capability deny。说明失败并非仅因安全切换残留；官方 [0.180.0 restricted-token 源码](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/windows-sandbox-rs/src/token.rs) 使用 LUA_TOKEN 与 WRITE_RESTRICTED，[Microsoft 受限令牌文档](https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens) 明确 Windows 同时检查普通启用 SID 与受限 SID，均满足才允许，故管理员权限/真正普通用户 DACL 是强根因线索，但令牌探针两次 command-not-found 尚无进程令牌实值，不认定唯一根因。两次原版对照 exit 2 无 shell、无 native capability，不能算独立原版拒绝。已通过同版官方原生本机 CLI 实证 `sandbox -C` 无 --permission-profile 是解析错误（exit 2）；改为进程工作目录 + `sandbox --` 读正常 config，参数已被接受，Linux 隔离仍按原限制拒绝执行，非 Windows 通过。清理后 MCP 和 profile smoke 再通过。
 
 下一轮只在 GitHub hosted 仓本身账号的标准 LOCALAPPDATA/Temp 中另建唯一一次性正常继承权限的目录，先只读确认拥有普通用户/组 AddFile allow；若条件不符，诚实显示缺件，不创建或修改任何 ACL、所有权或全局设置、不访问本人机器。原 D:/runner temp 的冷/热及三模式完整失败仍为失败；另在该天然普通用户目录使用同一 ZIP 独立冷智能及完整七动作、原生 token 查询与 ASCII/中文空格同配置原版对照，既定外部哨兵仍必须未变。CWD 新增 Resolve-Path 规范化比较及查询子进程自身 CWD samefile 布尔值，不公布路径；真实本机受限 PowerShell 已验证普通命令两个 CWD 标记均匹配、实际字节正确。未经真实正常用户对照与安全拒绝证据，不将管理员专属目录的拒绝直接当作产品通过，也不改沙箱或自动授予普通用户额外权限。
+
+### Windows 智能模式的目录权限与对照命令
+
+[51624344464](https://github.com/rileyaaa/AI-Portable/actions/runs/51624344464) 中，冷启动和从安全模式切换后都出现访问拒绝。用户临时目录下的对照也显示 protected_acl=true、administrator_owner=true、user_add_file=false。此前的两个对照条件有误。
+
+- [CPython 3.12.10 的 mkdtemp](https://github.com/python/cpython/blob/v3.12.10/Lib/tempfile.py) 以 0700 创建目录，[Windows 实现](https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c) 使用受保护的 DACL 和 OWNER RIGHTS。管理员组为所有者时，不能据此推断普通账号有写入权。换父路径后仍用相同创建方式会重现问题。
+- [Codex 0.180.0 的 sandbox 子命令](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/cli/src/debug_sandbox.rs#L808-L844) 对旧式配置默认只读。原版对照现显式传入 `-c sandbox_mode="workspace-write"`，保留相同的可写根、断网和受限后端。此选项只用于原版对照。
+
+02 profiles 与 full 使用同一验收脚本。在 RUNNER_TEMP 原子创建仅系统、管理员和运行账号可用的新目录，另在用户临时目录按默认继承创建独立目录。两处都必须完成冷启动两项及三模式七项，工作区内普通写入必须实际落盘，工作区外哨兵必须保持原样。额外保留旧 0700 目录的原版对照，只有实测管理员专属且实际拒绝访问、文件未产生才记作对应负例。任何负例都不能抵消产品内写失败。未修改已存在的目录权限、产品启动器或信任策略。结果以新一轮 Windows 记录为准。

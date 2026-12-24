@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import runpy
 import sqlite3
-import tempfile
 import threading
 import time
 import tomllib
@@ -613,6 +612,9 @@ def run_mode(root,host,m,helpers,choice,steps,diagnostics=None,case="main"):
                 if examine:
                     acl_before={name:diagnostics["acl_receipt"](root,root/"home",root/name)
                                 for name in ("work","tmp")}
+                    for name,acl in acl_before.items():
+                        check(diagnostics["user_writable"](acl),
+                              f"Missing ordinary user AddFile before {case} {name}")
                 with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
                     need_native_start(terminal)
                     native=readback_policy(root,choice)
@@ -744,7 +746,7 @@ def product_matrix(archive,sha,lab,helpers,recovery,diagnostics,m,prefix=""):
                                             (work/"safe-approved.txt","approve")],
                       diagnostics=diagnostics,case=prefix+"main")
     after_safe=diagnostics["acl_receipt"](root,root/"home",work)
-    print("R3_SMART_SAFE_TRANSITION_ACL",prefix or "runner-inherited",json.dumps({"before_safe":baseline,"after_safe":after_safe},
+    print("R3_SMART_SAFE_TRANSITION_ACL",prefix or "runner-account",json.dumps({"before_safe":baseline,"after_safe":after_safe},
                                                    sort_keys=True),flush=True)
     failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")],
                        diagnostics=diagnostics,case=prefix+"after-safe")
@@ -767,18 +769,15 @@ def main():
     diagnostics=runpy.run_path(str(HERE.with_name("r3-smart-diagnostics.py")))
     spec=importlib.util.spec_from_file_location("r3_local_provider",SOURCE/"tests/check_codex_browser_mcp.py")
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-    with tempfile.TemporaryDirectory(prefix="模式 审批-",dir=os.environ["RUNNER_TEMP"]) as d:
-        root,failures=product_matrix(archive,sha,Path(d),helpers,recovery,diagnostics,m)
-        print("R3_RUNNER_INHERITED_MATRIX="+("FAIL" if failures else "PASS"),flush=True)
-        if failures:
-            # Same official config/backend; fixed native command uses process
-            # cwd instead of the -C option requiring --permission-profile.
-            diagnostics["reference_controls"](root/"cores/codex/codex.exe",
-                                               helpers["fixture_environment"],native_result_receipt)
-        # Real normal-user comparison from the existing ordinary-user temp
-        # permissions. No ACL grant or inheritance change, no override of
-        # runner temp or product guards. A cold or warm failure stays a
-        # failure; this separate matrix is merely causal evidence.
+    with diagnostics["fresh_directory"](os.environ["RUNNER_TEMP"],"模式 审批-",private=True) as lab:
+        baseline=diagnostics["acl_receipt"](lab,lab,lab)
+        print("R3_RUNNER_ACCOUNT_ACL",json.dumps(baseline,sort_keys=True),flush=True)
+        check(diagnostics["user_writable"](baseline) and baseline["user_add_file"]
+              and not baseline["ordinary_group_add_file"],"Missing private runner account fixture")
+        root,failures=product_matrix(archive,sha,lab,helpers,recovery,diagnostics,m)
+        print("R3_RUNNER_ACCOUNT_MATRIX="+("FAIL" if failures else "PASS"),flush=True)
+        # Also require the complete matrix with naturally inherited profile
+        # permissions. Neither run can compensate for failure of the other.
         with diagnostics["normal_runner_fixture"]() as normal:
             if normal is None:
                 normal_failures=["ordinary-owner:fixture-unavailable"]
@@ -790,6 +789,10 @@ def main():
                                                    base=normal)
             print("R3_NORMAL_OWNER_PRODUCT_MATRIX="+("FAIL" if normal_failures else "PASS"),flush=True)
             failures += ["normal-owner:"+failure for failure in normal_failures]
+        # Preserve the old 0700 environment as a distinct stock control.
+        # A refusal here never substitutes for a successful product write.
+        diagnostics["reference_controls"](root/"cores/codex/codex.exe",
+                                           helpers["fixture_environment"],native_result_receipt)
         check(not failures,"Native approval matrix incomplete: "+", ".join(failures))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

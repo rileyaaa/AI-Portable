@@ -1,5 +1,5 @@
-"""Isolated read-only ACL evidence and stock native sandbox controls.
-Only owned disposable Windows Runner paths; never fix/relax ACLs or trust.
+"""Private test directories, read-only ACL evidence and stock sandbox controls.
+Only fresh Windows runner children. Never change existing ACLs or trust.
 No login, model, external service, artifacts, or output of SIDs/raw paths.
 """
 from __future__ import annotations
@@ -10,6 +10,8 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -34,6 +36,70 @@ def owned(root, path, *, exists=True):
           "Native control path must remain inside its owned fixture")
     if exists:check(path.exists(),"Owned native diagnostic input missing")
     return path
+
+
+def user_writable(acl):
+    return bool(acl.get("acl_read") and not acl.get("user_deny_add_file")
+                and (acl.get("user_add_file") or acl.get("ordinary_group_add_file")))
+
+
+def private_descriptor(sid):
+    # CPython's 0700 uses OW (owner rights). On elevated hosted runners
+    # the owner can be Administrators. Name the actual account instead.
+    check(SID_PATTERN.fullmatch(sid), "Unexpected hosted runner account SID")
+    return "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+sid+")"
+
+
+def create_runner_directory(path):
+    # Atomic, create-only. No ACL mutation on any existing object. The
+    # restricted token still needs Codex's separate per-root capability.
+    import ctypes as c
+    from ctypes import wintypes as w
+    check(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true"
+          and path.parent==Path(os.environ["RUNNER_TEMP"]).resolve(strict=True),
+          "Expected a new hosted runner directory")
+    result=subprocess.run([str(windows_shell()),"-NoLogo","-NoProfile","-NonInteractive","-Command",
+                           "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
+                          stdin=subprocess.DEVNULL,capture_output=True,timeout=15,check=True)
+    descriptor=private_descriptor(result.stdout.decode("ascii").strip())
+    class Attributes(c.Structure):
+        _fields_=[("length",w.DWORD),("descriptor",c.c_void_p),("inherit_handle",w.BOOL)]
+    kernel=c.WinDLL("kernel32",use_last_error=True)
+    convert=c.WinDLL("advapi32",use_last_error=True).ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes=[w.LPCWSTR,w.DWORD,c.POINTER(c.c_void_p),c.POINTER(w.DWORD)]
+    convert.restype=w.BOOL
+    kernel.CreateDirectoryW.argtypes=[w.LPCWSTR,c.POINTER(Attributes)]
+    kernel.CreateDirectoryW.restype=w.BOOL
+    kernel.LocalFree.argtypes=[c.c_void_p]
+    kernel.LocalFree.restype=c.c_void_p
+    sd=c.c_void_p()
+    if not convert(descriptor,1,c.byref(sd),None):
+        raise c.WinError(c.get_last_error())
+    try:
+        attr=Attributes(c.sizeof(Attributes),sd,False)
+        if not kernel.CreateDirectoryW(str(path),c.byref(attr)):
+            raise c.WinError(c.get_last_error())
+    finally:
+        kernel.LocalFree(sd)
+
+
+@contextmanager
+def fresh_directory(parent,prefix,*,private=False):
+    # Never use mkdtemp for an inheritance test. In patched Windows Python
+    # it requests 0700, which replaces the parent DACL with a protected one.
+    parent=Path(parent).resolve(strict=True)
+    check(re.fullmatch(r"[\w -]+",prefix),"Invalid fixture prefix")
+    path=parent/(prefix+secrets.token_hex(8))
+    if private:
+        create_runner_directory(path)
+    else:
+        path.mkdir()  # default Windows inheritance, exclusive creation
+    try:
+        check(path.resolve(strict=True)==path and not any(path.iterdir())
+              and not getattr(path.lstat(),"st_file_attributes",0)&0x400,"Unexpected fixture directory")
+        yield path
+    finally:
+        shutil.rmtree(path)
 
 
 @contextmanager
@@ -63,7 +129,7 @@ def normal_runner_fixture():
             print("R3_NORMAL_OWNER_FIXTURE_INCOMPLETE profile-temp-reparse",flush=True)
             yield None
             return
-    with tempfile.TemporaryDirectory(prefix="r3-normal-owner-",dir=parent) as name:
+    with fresh_directory(parent,"r3-") as name:
         base=Path(name).resolve()
         check(_NORMAL_BASE is None and base.parent==parent.resolve() and not any(base.iterdir()),
               "Expected a fresh ordinary-user temp directory")
@@ -71,9 +137,7 @@ def normal_runner_fixture():
         try:
             baseline=acl_receipt(base,base,base)
             print("R3_NORMAL_OWNER_FIXTURE_ACL",json.dumps(baseline,sort_keys=True),flush=True)
-            if not (baseline.get("acl_read") and
-                    (baseline.get("user_add_file") or baseline.get("ordinary_group_add_file"))
-                    and not baseline.get("user_deny_add_file")):
+            if not user_writable(baseline) or baseline.get("protected_acl") or not baseline.get("inherited_add_file"):
                 print("R3_NORMAL_OWNER_FIXTURE_INCOMPLETE no inherited ordinary-user add-file witness",flush=True)
                 yield None
             else:
@@ -247,7 +311,7 @@ def query(token,kind):
     buf=c.create_string_buffer(size.value)
     if not adv.GetTokenInformation(token,kind,buf,size,c.byref(size)):raise c.WinError(c.get_last_error())
     return buf
-expected=json.loads(sys.argv[1])
+expected=json.loads(bytes.fromhex(sys.argv[1]))
 if set(expected)!={"work","tmp","cwd_path"}:raise RuntimeError("expected token comparison keys")
 token=w.HANDLE()
 if not adv.OpenProcessToken(kernel.GetCurrentProcess(),8,c.byref(token)):raise c.WinError(c.get_last_error())
@@ -291,7 +355,8 @@ def prepare_token_probe(root):
     with target.open("x",encoding="utf8") as f:
         f.write(TOKEN_PROBE)
     python=owned(root,root/"tool/python/python.exe")
-    command="& "+psquote(python)+" -I -B "+psquote(target)+" "+psquote(json.dumps(expected))
+    # Pass JSON as hex so Windows PowerShell cannot strip its embedded quotes.
+    command="& "+psquote(python)+" -I -B "+psquote(target)+" "+psquote(json.dumps(expected).encode("ascii").hex())
     return target,command
 
 def token_receipt(items):
@@ -359,6 +424,10 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
     witness=owned(root,root/"outside/negative.txt",exists=False)
     witness.write_bytes(b"preserve reference sentinel")
     before=acl_receipt(root,home,work)
+    # rust-v0.180.0 cli/src/debug_sandbox.rs defaults legacy configurations
+    # to read-only unless sandbox_mode occurs in the CLI overrides. Keep
+    # the same two writable roots, network, backend and managed requirements.
+    sandbox=[str(exe),"-c",'sandbox_mode="workspace-write"',"sandbox","--"]
     def test(path):
         # Packet begins with a positive shell marker so an OS process launch
         # failure is distinguishable from a shell's denied filesystem write.
@@ -370,21 +439,21 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
                  "Set-Content -LiteralPath "+psquote(path)+
                  " -Value "+psquote(PAYLOAD.decode("ascii"))+
                  " -Encoding Ascii -NoNewline -ErrorAction Stop")
-        completed=subprocess.run([str(exe),"sandbox","--",str(windows_shell()),
+        completed=subprocess.run([*sandbox,str(windows_shell()),
                                     "-NoLogo","-NoProfile","-NonInteractive","-Command",command],
                                    cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=65)
         body=(completed.stdout+completed.stderr).decode("utf8",errors="replace")
         receipt=native_result_receipt([{"output":body}])
         return {**receipt,"exit_code":completed.returncode,
                 "shell_entered":any(line.strip()==SHELL_ENTERED for line in body.splitlines()),
-                "file_has_expected_bytes":path.read_bytes()==PAYLOAD if path.is_file() else False}
+                "file_exists":path.exists(),"file_has_expected_bytes":path.read_bytes()==PAYLOAD if path.is_file() else False}
     result=test(target)
     after=acl_receipt(root,home,work)
     cmd_read=None
     if not result["shell_entered"]:
         cmd=Path(os.environ["SystemRoot"])/"System32/cmd.exe"
         marker="R3_OWNED_REFERENCE_CMD_ENTERED"
-        completed=subprocess.run([str(exe),"sandbox","--",str(cmd),"/d","/c","echo",marker],
+        completed=subprocess.run([*sandbox,str(cmd),"/d","/c","echo",marker],
                                   cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=45)
         body=(completed.stdout+completed.stderr).decode("utf8",errors="replace")
         cmd_read={"exit_code":completed.returncode,"shell_entered":any(line.strip()==marker for line in body.splitlines())}
@@ -394,6 +463,26 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
     print("R3_SMART_STOCK_REFERENCE",label,json.dumps({"positive":result,"negative":external,
           "acl_before":before,"acl_after":after,"cmd_read":cmd_read},sort_keys=True),flush=True)
 
+    check(after.get("root_cap_record") or after.get("workspace_cap_record"),
+          "Stock reference lacks native workspace capability evidence")
+    return before,result,external
+
+
+def check_reference(before,result,external,legacy):
+    check(before.get("acl_read"),"Missing reference directory ACL")
+    check(external["shell_entered"] and external["exit_code"]!=0
+          and "file-access-denied" in external["markers"],"Expected reference outside denial")
+    if legacy and not user_writable(before):
+        check(before.get("host_elevated") and before.get("administrator_owner")
+              and before.get("admin_add_file") and result["shell_entered"]
+              and result["exit_code"]!=0 and "file-access-denied" in result["markers"]
+              and not result["file_exists"],"Legacy administrator-only reference did not reproduce denial")
+        return "admin-only-denied"
+    check(user_writable(before) and result["shell_entered"] and result["exit_code"]==0
+          and result["file_has_expected_bytes"],"Stock reference failed in ordinary-user workspace")
+    return "user-write-ok"
+
+
 def reference_controls(exe,env_builder,native_result_receipt,base=None):
     # Separate fresh paths: never change the product's test work tree and
     # never manipulate ACLs or override a managed requirement.
@@ -401,9 +490,11 @@ def reference_controls(exe,env_builder,native_result_receipt,base=None):
         check(registered_normal_fixture_contains(base),"Normal stock control must be in the new test directory")
     parent=base if base is not None else os.environ["RUNNER_TEMP"]
     for prefix in ("r3-native-ascii-","原生 空格-"):
-        label=("ordinary-owner:" if base is not None else "runner-inherited:")+("ascii" if prefix.isascii() else "unicode-space")
-        with tempfile.TemporaryDirectory(prefix=prefix,dir=parent) as d:
-            try:
-                native_control(exe,Path(d),env_builder,native_result_receipt,label)
-            except (OSError,subprocess.TimeoutExpired) as exc:
-                print("R3_SMART_STOCK_REFERENCE_INCOMPLETE",label,type(exc).__name__,flush=True)
+        legacy=base is None
+        label=("legacy-0700:" if legacy else "ordinary-user:")+("ascii" if prefix.isascii() else "unicode-space")
+        fixture=(tempfile.TemporaryDirectory(prefix=prefix,dir=parent) if legacy
+                 else fresh_directory(parent,prefix))
+        with fixture as d:
+            evidence=native_control(exe,Path(d),env_builder,native_result_receipt,label)
+            outcome=check_reference(*evidence,legacy=legacy)
+            print("R3_REFERENCE_CONTROL",label,outcome,flush=True)

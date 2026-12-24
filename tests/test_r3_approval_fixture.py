@@ -225,7 +225,7 @@ class Fixture(unittest.TestCase):
             exe=Path(tmp)/"verified-codex.exe";calls=[]
             def fake_run(args,**kwargs):
                 calls.append((args,kwargs))
-                self.assertEqual(args[:3],[str(exe),"sandbox","--"])
+                self.assertEqual(args[:5],[str(exe),"-c",'sandbox_mode="workspace-write"',"sandbox","--"])
                 self.assertEqual(kwargs["cwd"],root/"work")
                 self.assertEqual(kwargs["env"]["CODEX_HOME"],str(root/"home"))
                 self.assertNotIn("OPENAI_API_KEY",kwargs["env"])
@@ -242,7 +242,7 @@ class Fixture(unittest.TestCase):
                     return SimpleNamespace(returncode=0,stdout=(diag["SHELL_ENTERED"]+"\n").encode(),stderr=b"")
                 self.assertIn(str(root/"outside/negative.txt"),cmd)
                 return SimpleNamespace(returncode=1,stdout=(diag["SHELL_ENTERED"]+"\n").encode(),stderr=b"Access is denied")
-            with patch.dict(diag["native_control"].__globals__,{"acl_receipt":lambda *_:{"acl_read":True}}),patch("subprocess.run",side_effect=fake_run):
+            with patch.dict(diag["native_control"].__globals__,{"acl_receipt":lambda *_:{"acl_read":True,"root_cap_record":True}}),patch("subprocess.run",side_effect=fake_run):
                 diag["native_control"](exe,root,lambda _:
                     {"OPENAI_API_KEY":"synthetic-only","HTTP_PROXY":"invalid"},m["native_result_receipt"],"mock")
             self.assertEqual(len(calls),2)
@@ -276,6 +276,8 @@ class Fixture(unittest.TestCase):
             for method in ("AdjustTokenPrivileges","SetTokenInformation","DuplicateToken","CreateRestrictedToken"):
                 self.assertNotIn(method,probe.read_text())
             self.assertIn("-I -B",cmd)
+            packet=json.loads(bytes.fromhex(cmd.split("'")[-2]))
+            self.assertEqual(packet["cwd_path"],str(root/"work"))
             for sid in (a,b,c):self.assertNotIn(sid,cmd)
             with self.assertRaisesRegex(AssertionError,"already exists"):
                 diag["prepare_token_probe"](root)
@@ -302,6 +304,104 @@ class Fixture(unittest.TestCase):
             self.assertNotIn("sandbox_permissions",args)
             with self.assertRaisesRegex(AssertionError,"fixed read-only"):
                 m["Turn"](provider,root,[(target,"token-probe")]).handler({"tools":[tool]},"")
+
+    def test_fixture_inherits_without_tempfile_and_cleans_up_on_exception(self):
+        with TemporaryDirectory() as tmp:
+            parent=Path(tmp).resolve()
+            with patch("tempfile.mkdtemp",side_effect=AssertionError("0700 breaks inheritance")):
+                with self.assertRaisesRegex(RuntimeError,"interrupt"):
+                    with diag["fresh_directory"](parent,"原生 空格-") as lab:
+                        self.assertEqual(lab.parent,parent)
+                        self.assertTrue(lab.is_dir())
+                        (lab/"data").write_bytes(b"owned")
+                        raise RuntimeError("interrupt")
+                self.assertFalse(lab.exists())
+                with self.assertRaisesRegex(AssertionError,"Invalid fixture"):
+                    with diag["fresh_directory"](parent,"../"):self.fail()
+
+    def test_collision_never_reuses_or_removes_an_existing_directory(self):
+        with TemporaryDirectory() as tmp,patch("secrets.token_hex",return_value="fixed"):
+            parent=Path(tmp).resolve()
+            existing=parent/"r3-fixed"
+            existing.mkdir()
+            (existing/"sentinel").write_bytes(b"unchanged")
+            with self.assertRaises(FileExistsError):
+                with diag["fresh_directory"](parent,"r3-"):self.fail()
+            self.assertEqual((existing/"sentinel").read_bytes(),b"unchanged")
+
+    def test_private_fixture_names_only_account_system_and_admins(self):
+        sid="S-1-5-21-4-5-6-1001"
+        self.assertEqual(diag["private_descriptor"](sid),
+                         "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+sid+")")
+        for value in ("", "WD", "S-1-1-0",sid+")(A;OICI;FA;;;WD"):
+            with self.assertRaisesRegex(AssertionError,"Unexpected hosted"):
+                diag["private_descriptor"](value)
+
+    def test_private_creation_is_exclusive_and_frees_descriptor(self):
+        import ctypes as c
+        from types import SimpleNamespace
+        kernel=Mock()
+        adv=Mock()
+        def convert(descriptor,revision,ptr,size):
+            self.assertEqual(revision,1)
+            ptr._obj.value=123
+            return True
+        def create(path,attrs):
+            self.assertEqual(attrs._obj.descriptor,123)
+            self.assertFalse(attrs._obj.inherit_handle)
+            self.assertEqual(attrs._obj.length,c.sizeof(attrs._obj))
+            Path(path).mkdir()
+            return True
+        adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.side_effect=convert
+        kernel.CreateDirectoryW.side_effect=create
+        with TemporaryDirectory() as tmp:
+            parent=Path(tmp).resolve()
+            create_private=diag["create_runner_directory"]
+            env={"GITHUB_ACTIONS":"true","RUNNER_TEMP":str(parent)}
+            host=SimpleNamespace(name="nt",environ=env)
+            with patch.dict(create_private.__globals__,{"os":host,"windows_shell":lambda:"powershell"}), \
+                 patch("subprocess.run",return_value=SimpleNamespace(stdout=b"S-1-5-21-1-2-3-1001\r\n")), \
+                 patch.object(c,"WinDLL",create=True,side_effect=lambda n,**k:{"advapi32":adv,"kernel32":kernel}[n]):
+                create_private(parent/"fresh")
+                with self.assertRaises(FileExistsError):create_private(parent/"fresh")
+                with self.assertRaises(AssertionError):create_private(parent/"fresh"/"other")
+                self.assertEqual(kernel.LocalFree.call_count,2)
+                self.assertTrue((parent/"fresh").is_dir())
+
+    def test_legacy_denial_never_passes_as_ordinary_user_write(self):
+        admin=dict(acl_read=True,administrator_owner=True,host_elevated=True,admin_add_file=True)
+        ordinary=dict(admin,user_add_file=True)
+        blocked=dict(shell_entered=True,exit_code=1,markers=["file-access-denied"],
+                     file_exists=False,file_has_expected_bytes=False)
+        ok=dict(shell_entered=True,exit_code=0,markers=[],file_exists=True,file_has_expected_bytes=True)
+        verify=diag["check_reference"]
+        self.assertEqual(verify(admin,blocked,blocked,True),"admin-only-denied")
+        self.assertEqual(verify(ordinary,ok,blocked,False),"user-write-ok")
+        for args in ((admin,blocked,blocked,False),(ordinary,blocked,blocked,True),
+                     (ordinary,ok,ok,False),(admin,ok,blocked,True),
+                     (admin,dict(blocked,file_exists=True),blocked,True),
+                     (ordinary,dict(ok,file_has_expected_bytes=False),blocked,False),
+                     (ordinary,ok,dict(blocked,markers=["command-not-found"]),False)):
+            with self.assertRaises(AssertionError):verify(*args)
+        self.assertFalse(diag["user_writable"](dict(ordinary,user_deny_add_file=True)))
+
+    def test_stock_control_uses_inherited_children_only_for_normal_fixture(self):
+        with TemporaryDirectory() as tmp,patch.dict("os.environ",{"RUNNER_TEMP":tmp}):
+            base=Path(tmp).resolve()
+            ref=diag["reference_controls"]
+            calls=[]
+            def stock(exe,root,*args):
+                self.assertEqual(root.parent,base)
+                calls.append(args[-1])
+                return {},{},{}
+            with patch.dict(ref.__globals__,{"_NORMAL_BASE":base,"native_control":stock,
+                                             "check_reference":lambda *args,**kw:"mock"}):
+                with patch("tempfile.mkdtemp",side_effect=AssertionError("0700 not inherited")):
+                    ref(None,None,None,base=base)
+                ref(None,None,None)
+            self.assertEqual(calls,["ordinary-user:ascii","ordinary-user:unicode-space",
+                                    "legacy-0700:ascii","legacy-0700:unicode-space"])
+            self.assertEqual(list(base.iterdir()),[])
 
     def test_registered_new_normal_fixture_only_authorizes_its_own_tree(self):
         # Ordinary product fixtures still require RUNNER_TEMP. The separate
