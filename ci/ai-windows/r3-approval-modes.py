@@ -1,7 +1,7 @@
 """Real Windows BAT/TUI and native shell approval proof, local model fixture only."""
 from __future__ import annotations
-from contextlib import contextmanager
 import importlib.util
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -70,30 +70,61 @@ def tool_item(m,body,call_id,args):
     return item
 
 
+TITLE_PREFIX = ("Generate a concise, single-line task title of at most 36 characters "
+                "and under five words where possible.")
+TITLE_REPLY = "Check owned fixture"
+
+
+def is_title_request(body):
+    # Official 0.180.0 TUI starts a parallel *title* Responses request.
+    # It has no previous shell result and is not an approval/task turn.
+    # Never classify arbitrary missing outputs or tool errors as titles.
+    items=body.get("input",[])
+    if any(str(item.get("type","")).endswith("_call_output") for item in items):
+        return False
+    if not items or items[-1].get("role")!="user":
+        return False
+    content=items[-1].get("content",[])
+    texts=[x.get("text","") for x in content if x.get("type")=="input_text"]
+    return len(texts)==1 and texts[0].startswith(TITLE_PREFIX) and "Do not answer the request" in texts[0]
+
+
 class Turn:
     def __init__(self,m,root,steps):
         self.m,self.root,self.steps=m,root,steps
         self.issued=[threading.Event() for _ in steps]
         self.completed=threading.Event()
+        self.lock=threading.Lock()
+        self.next_index=0
+        self.title_seen=False
+
     def handler(self,body,_):
-        index=len(self.m.MODEL_REQUESTS)-1
-        check(index<=len(self.steps),"Unexpected extra model command")
-        if index:
-            previous=f"r3-approval-{index-1}"
-            check(bool(self.m.call_output(body,previous)), "No real native shell result returned")
-        if index==len(self.steps):
-            self.completed.set()
-            return {"id":"msg_r3_approval_final","type":"message","role":"assistant","status":"completed",
-                    "content":[{"type":"output_text","text":COMPLETE,"annotations":[]}]}
-        target,decision=self.steps[index]
-        args={"cmd":command_for(target),"workdir":str(self.root/"work"),"login":False,
-              "yield_time_ms":10000,"max_output_tokens":1000}
-        if decision in {"deny","approve"}:
-            args.update(sandbox_permissions="require_escalated",
-                        justification="Synthetic owned fixture write for this approval test only.")
-        item=tool_item(self.m,body,f"r3-approval-{index}",args)
-        self.issued[index].set()
-        return item
+        with self.lock:
+            if is_title_request(body):
+                check(not self.title_seen,"Unexpected repeated title generation")
+                self.title_seen=True
+                return {"id":"msg_r3_owned_title","type":"message","role":"assistant","status":"completed",
+                        "content":[{"type":"output_text","text":TITLE_REPLY,"annotations":[]}]}
+            index=self.next_index
+            check(index<=len(self.steps),"Unexpected extra model command")
+            if index:
+                previous=f"r3-approval-{index-1}"
+                check(bool(self.m.call_output(body,previous)), "No real native shell result returned")
+            if index==len(self.steps):
+                self.next_index+=1
+                self.completed.set()
+                return {"id":"msg_r3_approval_final","type":"message","role":"assistant","status":"completed",
+                        "content":[{"type":"output_text","text":COMPLETE,"annotations":[]}]}
+            target,decision=self.steps[index]
+            args={"cmd":command_for(target),"workdir":str(self.root/"work"),"login":False,
+                  "yield_time_ms":10000,"max_output_tokens":1000}
+            if decision in {"deny","approve"}:
+                args.update(sandbox_permissions="require_escalated",
+                            justification="Synthetic owned fixture write for this approval test only.")
+            item=tool_item(self.m,body,f"r3-approval-{index}",args)
+            self.next_index+=1
+            self.issued[index].set()
+            return item
 
 
 def wait_unlock(helpers,root):
@@ -202,32 +233,6 @@ def readback_policy(root,choice):
     return cfg
 
 
-@contextmanager
-def staged_preset(root, choice):
-    # env.local.ps1 deliberately rejects these keys. Only change the documented
-    # preset literals in the disposable extraction, never the loader or ZIP.
-    check(choice in (1, 2, 3), "Unknown fixture preset")
-    path=root/"env.ps1"
-    original=path.read_bytes()
-    updated=original
-    for key, default, value in (
-        (b"CODEX_APPROVAL_POLICY", b"on-request", b"never" if choice==3 else b"on-request"),
-        (b"CODEX_SANDBOX_MODE", b"workspace-write",
-         (b"read-only", b"workspace-write", b"danger-full-access")[choice-1]),
-        (b"CODEX_SANDBOX_NETWORK_ACCESS", b"false", b"true" if choice==3 else b"false"),
-        (b"CODEX_APPROVALS_REVIEWER", b"user", b"user"),
-    ):
-        pattern=rb'(?m)^\$env:'+key+rb' = "([^"\r\n]*)"(?=\r?$)'
-        check(re.findall(pattern,original)==[default], "Unexpected preset: "+key.decode())
-        updated=re.sub(pattern, b'$env:'+key+b' = "'+value+b'"', updated)
-    try:
-        path.write_bytes(updated)
-        yield
-    finally:
-        path.write_bytes(original)
-        check(path.read_bytes()==original, "Fixture preset restoration failed")
-
-
 def equivalent_policy(first, second):
     for key in ("model","sandbox_mode","approval_policy","approvals_reviewer",
                 "sandbox_workspace_write","web_search","model_reasoning_effort",
@@ -239,11 +244,102 @@ def equivalent_policy(first, second):
               "Menu/normal initial-prompt environment differs: "+key)
 
 
-def local_settings(fields):
-    protected={"CODEX_APPROVAL_POLICY","CODEX_APPROVALS_REVIEWER","CODEX_SANDBOX_MODE",
-               "CODEX_SANDBOX_NETWORK_ACCESS","CODEX_FAST_MODE"}
-    check(protected.isdisjoint(k.upper() for k in fields), "Protected preset in local settings")
+PRESET_POLICY = ("CODEX_APPROVAL_POLICY","CODEX_APPROVALS_REVIEWER",
+                 "CODEX_SANDBOX_MODE","CODEX_SANDBOX_NETWORK_ACCESS")
+
+
+def local_data_policy(source):
+    # Read the product's own reviewed allowlist, not a guessed duplicate.
+    def get(pattern):
+        found=re.search(pattern,source,re.S)
+        check(found is not None,"Launcher local data policy layout changed")
+        return set(re.findall(r"'([^']+)'",found.group(1)))
+    protected=get(r"\$protectedExact = [^\r\n]+\r?\n\s*foreach \(\$name in @\((.*?)\)\) \{ \[void\]\$protectedExact\.Add\(\$name\) \}")
+    supported=get(r"\$supportedCodex = [^\r\n]+\r?\n\s*foreach \(\$name in @\((.*?)\)\) \{ \[void\]\$supportedCodex\.Add\(\$name\) \}")
+    check(set(PRESET_POLICY)<=protected,"Protected launcher permission settings drift")
+    return protected,supported
+
+
+def render_local_settings(source,fields):
+    protected,supported=local_data_policy(source)
+    check(all(k in supported or k=="OPENAI_API_KEY" for k in fields)
+          and not protected.intersection(fields),"Fixture attempted a protected or unreviewed local data override")
+    check(all(isinstance(v,str) and not re.search(r'["\r\n]',v) for v in fields.values()),
+          "Fixture value is not a single literal supported setting")
     return "".join(f'$env:{k} = "{v}"\n' for k,v in fields.items())
+
+
+def selected_preset(selected):
+    return {"CODEX_APPROVAL_POLICY":selected["approval_policy"],
+            "CODEX_APPROVALS_REVIEWER":"user",
+            "CODEX_SANDBOX_MODE":selected["sandbox_mode"],
+            "CODEX_SANDBOX_NETWORK_ACCESS":str(selected["sandbox_workspace_write"]["network_access"]).lower()}
+
+
+def preset_bytes(original,policy):
+    check(set(policy)==set(PRESET_POLICY),"Test preset scope differs")
+    expected={"CODEX_APPROVAL_POLICY":{"on-request","never"},
+              "CODEX_APPROVALS_REVIEWER":{"user"},
+              "CODEX_SANDBOX_MODE":{"read-only","workspace-write","danger-full-access"},
+              "CODEX_SANDBOX_NETWORK_ACCESS":{"true","false"}}
+    stock={"CODEX_APPROVAL_POLICY":"on-request","CODEX_APPROVALS_REVIEWER":"user",
+           "CODEX_SANDBOX_MODE":"workspace-write","CODEX_SANDBOX_NETWORK_ACCESS":"false"}
+    result=original
+    for name,value in policy.items():
+        check(value in expected[name],"Unreviewed test preset choice")
+        # Replace only the four documented owner preset assignments. Do
+        # not touch its protected local-data policy or executable logic.
+        pattern=rb'(?m)^(\$env:'+name.encode()+rb'[ \t]*=[ \t]*")([^"\r\n]*)(")(?=\r?$)'
+        # Preserve the independent reviewer's original preset-value and
+        # duplicate gate, not merely the field names.
+        matches=list(re.finditer(pattern,original))
+        check(len(matches)==1 and matches[0][2]==stock[name].encode(),
+              "Unexpected preset: "+name)
+        result,count=re.subn(pattern,lambda m:m[1]+value.encode()+m[3],result)
+        check(count==1,"Expected one owner preset assignment: "+name)
+    check(local_data_policy(original.decode("utf-8-sig"))==local_data_policy(result.decode("utf-8-sig")),
+          "Fixture changed the actual private-data protection")
+    return result
+
+
+@contextmanager
+def disposable_selected_preset(root,selected):
+    # env.local.ps1 intentionally forbids these four settings. The product
+    # documents env.ps1 as the owner preset. Use it only in the verified
+    # disposable ZIP, restore its exact bytes, never modify source or user
+    # installations or alter the runtime's approval policy after launch.
+    root=root.resolve()
+    check(root.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve())
+          and not (root/".git").exists() and (root/"启动AI.bat").is_file(),
+          "Fixture preset requires an owned disposable extraction")
+    source=root/"env.ps1"
+    check(source.is_file() and not source.is_symlink() and source.stat().st_nlink==1,
+          "Fixture preset must be an ordinary owned file")
+    original=source.read_bytes()
+    result=preset_bytes(original,selected_preset(selected))
+    source.write_bytes(result)
+    try:
+        yield
+        check(source.read_bytes()==result,"Native fixture unexpectedly rewrote preset")
+    finally:
+        source.write_bytes(original)
+        check(source.read_bytes()==original,"Fixture preset restoration failed")
+
+
+def need_native_start(terminal):
+    try:
+        terminal.need("Codex Portable 严格便携模式已启动",timeout=100)
+    except AssertionError as exc:
+        with terminal.cv:
+            data=bytes(terminal.text)
+        # No transcript, value or credential. Fixed error classifications
+        # and the already supported test helper's numeric return code only.
+        flags=[label for label in ("env.local.ps1","受保护的便携变量","未经便携边界审核",
+                                    "CODEX-API-KEY","CODEX-API-MODEL","Safety stop:",
+                                    "instance","locked","unexpected","BUNDLED_MODELS_CAPTURE")
+               if label.encode() in data]
+        codes=re.findall(rb"FIXTURE_DIRECT_CODEX_TUI_RC=-?[0-9]+",data)
+        raise AssertionError("Owned initial-prompt launcher did not start; markers=%r rc=%r"%(flags,codes[-2:])) from exc
 
 
 def run_mode(root,host,m,helpers,choice,steps):
@@ -251,7 +347,7 @@ def run_mode(root,host,m,helpers,choice,steps):
     m.MODEL_ERRORS.clear()
     turn=Turn(m,root,steps)
     settings=root/"env.local.ps1"
-    with m.serving(m.provider("",model=MODEL,handler=turn.handler,max_requests=len(steps)+1)) as port:
+    with m.serving(m.provider("",model=MODEL,handler=turn.handler,max_requests=len(steps)+2)) as port:
         # Deliberately conflict with the pure TOML model/default proxy. The
         # real menu must apply TOML and its explicit direct-connect choice.
         fields={"OPENAI_API_KEY":"synthetic-owned-approval-fixture","CODEX_AUTH_MODE":"menu",
@@ -260,7 +356,8 @@ def run_mode(root,host,m,helpers,choice,steps):
                 "CODEX_DISABLE_WEBSOCKET":"true","CODEX_STARTUP_INTERACTIVE":"true",
                 "CODEX_PROXY_ENABLED":"true","CODEX_ENABLE_PLUGINS":"false","CODEX_DISABLE_APPS":"true"}
         def write_fields():
-            settings.write_text(local_settings(fields),encoding="utf8")
+            settings.write_text(render_local_settings((root/"env.ps1").read_text(encoding="utf-8-sig"),fields),
+                                encoding="utf8")
         write_fields()
         env=helpers["fixture_environment"](host)
         env.pop("OPENAI_API_KEY",None)
@@ -286,12 +383,11 @@ def run_mode(root,host,m,helpers,choice,steps):
         check(not m.MODEL_REQUESTS and not m.MODEL_ERRORS,
               "Unrequested model action in the menu selection session")
 
-        # Second actual BAT invocation uses the official initial-prompt
-        # path (already exercised by the owned TUI new-draft fixture).
-        # This is a supported normal launcher, not a direct core or a
-        # change to any production setting. First prove the exact selected
-        # mode above, then reproduce it in the staged preset.
-        # The native TUI itself submits the one prompt after startup.
+        print("R3_NATIVE_MENU_POLICY=PASS mode="+str(choice),flush=True)
+        # The first actual menu has selected and validated the exact mode.
+        # For initial-prompt startup, the protected policy is configured
+        # through the documented owner preset (never env.local.ps1). Only
+        # its disposable test copy changes; actual shipped files stay intact.
         selected_child=selected["shell_environment_policy"]["set"]
         fields.update(CODEX_AUTH_MODE="api",CODEX_MODEL=MODEL,
                       CODEX_PROXY_ENABLED="false",
@@ -302,34 +398,36 @@ def run_mode(root,host,m,helpers,choice,steps):
         if selected.get("tools",{}).get("image_generation",{}).get("storage"):
             fields["CODEX_IMAGE_STORAGE"]=selected["tools"]["image_generation"]["storage"]
         write_fields()
-        direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
-        with staged_preset(root,choice), helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
-            terminal.need("Codex Portable 严格便携模式已启动",timeout=100)
-            native=readback_policy(root,choice)
-            equivalent_policy(selected,native)
-            terminal.need(native_version,timeout=90)
-            for i,(target,decision) in enumerate(steps):
-                await_command(turn,i,terminal,choice)
-                next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
-                handle_decision(terminal, target, decision, next_event)
-            check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")
-            terminal.need(COMPLETE,timeout=45)
-            cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
-            if choice==3:
-                check(DENY_LABEL.encode() not in cleaned,"YOLO unexpectedly asked approval")
-            for path,decision in steps:
-                if decision in {"ordinary","approve"}:
-                    check(path.read_bytes()==DATA,"Expected actual owned write did not occur")
-                else:
-                    check(not path.exists() or path.read_bytes()!=DATA,"Denied command modified its owned fixture")
-            equivalent_policy(selected,readback_policy(root,choice))
-            check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
-            print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
-                  ("safe:default_blocked_denied_then_explicit_one_time_approval",
-                   "smart:ordinary_inside_write_external_default_block_and_denial",
-                   "yolo:ordinary_inside_write_no_approval")[choice-1],
-                  "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
-        wait_unlock(helpers,root)
+        with disposable_selected_preset(root,selected):
+            print("R3_NATIVE_TEST_PRESET=PASS protected settings via owned main preset only",flush=True)
+            direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
+            with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
+                need_native_start(terminal)
+                native=readback_policy(root,choice)
+                equivalent_policy(selected,native)
+                terminal.need(native_version,timeout=90)
+                for i,(target,decision) in enumerate(steps):
+                    await_command(turn,i,terminal,choice)
+                    next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
+                    handle_decision(terminal, target, decision, next_event)
+                check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")
+                terminal.need(COMPLETE,timeout=45)
+                cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
+                if choice==3:
+                    check(DENY_LABEL.encode() not in cleaned,"YOLO unexpectedly asked approval")
+                for path,decision in steps:
+                    if decision in {"ordinary","approve"}:
+                        check(path.read_bytes()==DATA,"Expected actual owned write did not occur")
+                    else:
+                        check(not path.exists() or path.read_bytes()!=DATA,"Denied command modified its owned fixture")
+                equivalent_policy(selected,readback_policy(root,choice))
+                check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
+                print("R3_NATIVE_CODEX_APPROVAL_MODE=PASS",
+                      ("safe:default_blocked_denied_then_explicit_one_time_approval",
+                       "smart:ordinary_inside_write_external_default_block_and_denial",
+                       "yolo:ordinary_inside_write_no_approval")[choice-1],
+                      "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
+            wait_unlock(helpers,root)
     check(settings.is_file(),"Owned local test configuration unexpectedly removed")
 
 

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import stat
 import tomllib
 
@@ -111,6 +112,7 @@ def response_item(body, url):
 
 def provider(url, model="gpt-6-sol", handler=response_item, expected_headers=None, forbidden_headers=(), *, max_requests=2):
     assert type(max_requests) is int and (2 <= max_requests <= 7 or max_requests == 13), "Invalid synthetic model request budget"
+    request_lock = threading.Lock()
     class Provider(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -137,10 +139,12 @@ def provider(url, model="gpt-6-sol", handler=response_item, expected_headers=Non
                     raw = gzip.decompress(raw)
                 body = json.loads(raw)
                 assert body.get("model") == model
-                MODEL_REQUESTS.append(body)
-                assert len(MODEL_REQUESTS) <= max_requests, "Unexpected additional model turn"
+                with request_lock:
+                    MODEL_REQUESTS.append(body)
+                    sequence = len(MODEL_REQUESTS)
+                    assert sequence <= max_requests, "Unexpected additional model turn"
                 item = handler(body, url)
-                ident = "resp_synthetic_" + str(len(MODEL_REQUESTS))
+                ident = "resp_synthetic_" + str(sequence)
                 response = {"id": ident, "object": "response", "status": "completed",
                             "model": model, "output": [item],
                             "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}

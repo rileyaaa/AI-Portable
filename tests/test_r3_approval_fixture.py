@@ -15,7 +15,7 @@ m=runpy.run_path(str(ROOT/"ci/ai-windows/r3-approval-modes.py"))
 class Fixture(unittest.TestCase):
     def model(self):
         def outputs(body,ident):
-            return [item for item in body.get("input",[]) if item["call_id"]==ident]
+            return [item for item in body.get("input",[]) if item.get("call_id")==ident]
         return SimpleNamespace(MODEL_REQUESTS=[],call_output=outputs,
             tool_entries=lambda tools:((None,tool) for tool in tools))
 
@@ -40,6 +40,34 @@ class Fixture(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"No real native shell result"):
                 turn.handler({},"")
             # No shell execution or native approval is asserted in this unit test.
+
+    def test_native_title_request_does_not_advance_or_approve_task(self):
+        title = {"input":[{"type":"message","role":"user","content":[
+            {"type":"input_text","text":m["TITLE_PREFIX"]+" Do not answer the request. Synthetic title."}]}]}
+        tool={"type":"function","name":"exec_command","parameters":{"properties":{"cmd":{},"sandbox_permissions":{}}}}
+        for title_first in (True,False):
+            with self.subTest(title_first=title_first),TemporaryDirectory() as tmp:
+                provider=self.model()
+                turn=m["Turn"](provider,Path(tmp),[(Path(tmp)/"owned.txt","deny")])
+                if title_first:
+                    answer=turn.handler(title,"")
+                    self.assertEqual(answer["content"][0]["text"],m["TITLE_REPLY"])
+                    self.assertFalse(turn.issued[0].is_set())
+                command=turn.handler({"tools":[tool]},"")
+                self.assertEqual(command["call_id"],"r3-approval-0")
+                self.assertTrue(turn.issued[0].is_set())
+                if not title_first:
+                    answer=turn.handler(title,"")
+                    self.assertEqual(answer["content"][0]["text"],m["TITLE_REPLY"])
+                    self.assertFalse(turn.completed.is_set())
+                with self.assertRaisesRegex(AssertionError,"repeated title"):
+                    turn.handler(title,"")
+                unrelated={"input":[{"role":"user","content":[{"type":"input_text","text":"Make a title"}]}]}
+                with self.assertRaisesRegex(AssertionError,"No real native shell result"):
+                    turn.handler(unrelated,"")
+                answer=turn.handler({"input":[{"call_id":command["call_id"]}]},"")
+                self.assertTrue(turn.completed.is_set())
+                self.assertEqual(answer["content"][0]["text"],m["COMPLETE"])
 
     def test_default_block_never_grants_approval(self):
         with TemporaryDirectory() as tmp:
@@ -118,38 +146,50 @@ class Fixture(unittest.TestCase):
                 m["choose_restricted_startup"](terminal)
             write.assert_not_called()
 
-    def test_reject_local_preset_before_launch(self):
-        for key in ("CODEX_APPROVAL_POLICY","CODEX_APPROVALS_REVIEWER",
-                    "CODEX_SANDBOX_MODE","codex_sandbox_network_access","CODEX_FAST_MODE"):
-            with self.assertRaisesRegex(AssertionError,"Protected preset"):
-                m["local_settings"]({key:"invalid"})
-        self.assertEqual(m["local_settings"]({"CODEX_AUTH_MODE":"api"}),
-                         '$env:CODEX_AUTH_MODE = "api"\n')
-
-    def test_staged_preset_roundtrip_and_guard(self):
+    def test_owned_preset_never_uses_protected_local_overrides(self):
         original=(ROOT/"env.ps1").read_bytes()
-        with TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            path=root/"env.ps1"
-            path.write_bytes(original)
-            for choice, mode in enumerate((b"read-only",b"workspace-write",b"danger-full-access"),1):
-                with self.assertRaisesRegex(RuntimeError,"interrupt"):
-                    with m["staged_preset"](root,choice):
-                        data=path.read_bytes()
-                        self.assertIn(b'$env:CODEX_SANDBOX_MODE = "'+mode+b'"',data)
-                        self.assertIn(b'$env:CODEX_APPROVAL_POLICY = "'+
-                                      (b'never' if choice==3 else b'on-request')+b'"',data)
-                        self.assertIn(b'$env:CODEX_SANDBOX_NETWORK_ACCESS = "'+
-                                      (b'true' if choice==3 else b'false')+b'"',data)
-                        self.assertEqual(data.split(b"$protectedExact =",1)[1],
-                                         original.split(b"$protectedExact =",1)[1])
-                        raise RuntimeError("interrupt")
-                self.assertEqual(path.read_bytes(),original)
-            path.write_bytes(original+original)
+        source=original.decode("utf-8-sig")
+        protected,supported=m["local_data_policy"](source)
+        self.assertTrue(set(m["PRESET_POLICY"]) <= protected)
+        for key in (*m["PRESET_POLICY"],"CODEX_FAST_MODE","codex_sandbox_network_access"):
+            with self.subTest(key=key),self.assertRaisesRegex(AssertionError,"protected or unreviewed"):
+                m["render_local_settings"](source,{key:"false"})
+        with self.assertRaisesRegex(AssertionError,"protected or unreviewed"):
+            m["render_local_settings"](source,{"CODEX_UNKNOWN_TEST":"false"})
+        fields={"CODEX_AUTH_MODE":"api","CODEX_MODEL":"gpt-6-sol","CODEX_PROXY_ENABLED":"false",
+                "CODEX_REASONING_EFFORT":"","CODEX_PROXY_FOR_SUBPROCESS":"false",
+                "OPENAI_API_KEY":"synthetic-owned-only"}
+        self.assertEqual(m["render_local_settings"](source,fields),"".join(f'$env:{k} = "{v}"\n' for k,v in fields.items()))
+        with self.assertRaisesRegex(AssertionError,"single literal"):
+            m["render_local_settings"](source,{"CODEX_MODEL":'bad"\n'})
+        for mode,policy,network in (("read-only","on-request",False),("workspace-write","on-request",False),
+                                    ("danger-full-access","never",True)):
+            selected={"sandbox_mode":mode,"approval_policy":policy,"sandbox_workspace_write":{"network_access":network}}
+            expected=m["selected_preset"](selected)
+            result=m["preset_bytes"](original,expected)
+            self.assertEqual(m["local_data_policy"](result.decode("utf-8-sig")),(protected,supported))
+            for name,value in expected.items():
+                self.assertIn((f'$env:{name} = "{value}"').encode(),result)
+            self.assertEqual(result.split(b"$protectedExact =",1)[1],original.split(b"$protectedExact =",1)[1])
             with self.assertRaisesRegex(AssertionError,"Unexpected preset"):
-                with m["staged_preset"](root,1):
-                    self.fail("Duplicate presets accepted")
-            self.assertEqual(path.read_bytes(),original+original)
+                m["preset_bytes"](original+original,expected)
+            changed=original.replace(b'$env:CODEX_SANDBOX_MODE = "workspace-write"',
+                                     b'$env:CODEX_SANDBOX_MODE = "danger-full-access"')
+            with self.assertRaisesRegex(AssertionError,"Unexpected preset"):
+                m["preset_bytes"](changed,expected)
+            with TemporaryDirectory() as d:
+                runner=Path(d);root=runner/"package";root.mkdir()
+                (root/"启动AI.bat").write_text("synthetic")
+                (root/"env.ps1").write_bytes(original)
+                with patch.dict("os.environ",{"RUNNER_TEMP":str(runner)}):
+                    with self.assertRaisesRegex(RuntimeError,"owned failure"):
+                        with m["disposable_selected_preset"](root,selected):
+                            self.assertEqual((root/"env.ps1").read_bytes(),result)
+                            raise RuntimeError("owned failure")
+                    self.assertEqual((root/"env.ps1").read_bytes(),original)
+                    with m["disposable_selected_preset"](root,selected):
+                        self.assertEqual((root/"env.ps1").read_bytes(),result)
+                    self.assertEqual((root/"env.ps1").read_bytes(),original)
 
     def test_initial_prompt_permission_must_match_menu(self):
         config = {"sandbox_mode":"read-only", "approval_policy":"on-request",
