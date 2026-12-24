@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -33,14 +34,40 @@ def main():
     # The actual BAT must inspect a clean extraction without creating work,
     # HOME/state/cache, or scanning the Windows runner's real profile.
     win_cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
-    names = {p.name for p in root.iterdir()}
-    scan = subprocess.run([str(win_cmd), "/d", "/v:off", "/c", "检查隔离.bat", "-PackageOnly"],
-                          cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    # Include both streams, lengths and a bounded receipt for failures. The
+    # smoke only uses an owner-verified factory ZIP, never an account tree.
+    def snapshot():
+        return {p.relative_to(root).as_posix() for p in root.rglob("*")}
+
+    command = [str(win_cmd), "/d", "/v:off", "/c", "检查隔离.bat", "-PackageOnly"]
+    names = snapshot()
+    scan = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     expected = (b"PACKAGE_PROFILES=VALID_STATIC", b"PACKAGE_PATH_SNAPSHOT=READ_ONLY_FIXED_PATHS_ONLY",
                 b"HOST_RESIDUE_SCOPE=NOT_SCANNED", b"PACKAGE_CHECK=OK")
-    if scan.returncode or any(x not in scan.stdout for x in expected) or names != {p.name for p in root.iterdir()}:
-        raise RuntimeError("Read-only packaged inspection failed on pristine tree")
-    print("R3_PACKAGED_ISOLATION_READONLY_FIRST_RUN=PASS")
+    scan_output = scan.stdout + scan.stderr
+    after = snapshot()
+    failed = bool(scan.returncode or any(x not in scan_output for x in expected) or names != after)
+    print(f"R3_PACKAGED_ISOLATION_READONLY_FIRST_RUN={'FAIL' if failed else 'PASS'} "
+          f"exit={scan.returncode} added={sorted(after - names)[:12]} removed={sorted(names - after)[:12]}", flush=True)
+    if failed:
+        print("PRISTINE_MISSING_MARKERS", [x.decode() for x in expected if x not in scan_output], flush=True)
+        for line in scan_output.decode("utf-8", errors="replace").splitlines():
+            if re.match(r"^(?:PACKAGE_|HOST_|CODEX_CORE=|ANTIGRAVITY_CORE=|SHARED_RUNTIME|PDF_CPP_RUNTIME=|.*Safety stop)", line):
+                print("PRISTINE", line[:240], flush=True)
+        if scan.stderr:
+            diagnosis = scan.stderr.decode("utf-8", errors="replace").replace(str(root), "<package>")
+            print("PRISTINE_STDERR", diagnosis[-1800:], flush=True)
+
+    # Separate, disposable tool overlay. This run exercises new official
+    # binaries without installing them in the checkout or rebinding R3 pins.
+    message = subprocess.check_output(["git", "log", "-1", "--format=%B"]).decode("utf-8")
+    candidate = None
+    if "[tool-probe]" in message:
+        candidate = subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", "ci/ai-upgrade/qualify-tools.py",
+             "--archive", str(archive), "--sha256", meta["archive_sha256"]], timeout=540).returncode
+    if failed or candidate:
+        raise RuntimeError(f"Windows preflight not ready: isolation={not failed}; candidate={candidate}")
     # The clean ZIP must not include a workspace. Reproduce the first
     # launcher's empty-directory bootstrap before resolving workspace=".".
     (root / 'work').mkdir()

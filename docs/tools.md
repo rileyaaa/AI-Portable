@@ -20,3 +20,9 @@
 | 技能、插件和 MCP | 10 个随包技能，另有 3 个指南/脚本；源码额外插件与技能不自动装入 | [模板](package/)及 [技能来源](package/sources.md)；保留有用途的文档、版本与许可。只用同版本原生调用验通过的能力。 |
 
 实际字节以 [共享工具锁](../tool/cli-versions.json)、[浏览器锁](../tool/automation/browser-manifest.json)、[Python 依赖锁](../tool/python-packages.lock.txt) 和各组件原版锁为准。第三方版权与声明在 [tool/licenses](../tool/licenses) 及原版内置 LICENSE/NOTICE，必要的上游声明不随文档精简删除。本文不替代许可证，也不自动批准再分发或改变仓库可见性。
+
+## 共享工具候选
+
+本轮收集并校验了 Node.js 26.15.1 LTS、CPython 3.14.11、Android SDK Platform-Tools 37.0.3、Chrome for Testing 159.0.8154.112、Playwright 和 Playwright Core 1.66.1 的官方 Windows 资产或注册表原件。Node/Python 使用上游校验；ADB 同时核对稳定通道的原始校验，官方仍是和旧版一样的 Win32 程序；Chrome 同时核对官方对象元数据，Playwright 核对 npm 公开 SHA-512。候选不把 PyPI 的较新 wheel、浏览器默认自动下载或 Playwright 带来的 Chromium 161 塞进运行包。
+
+[定向校验器](../ci/ai-upgrade/qualify-tools.py)只在已经校验过的开发 ZIP 的临时解包副本中比较与试跑；不会改当前核心、用用户账号、提交 LFS、上架或换包。会保留包自有的 Python 隔离路径、工具入口、现装 wheel 和 Corepack。待真 Windows 验运行、浏览器渲染、MCP 和入口通过后，再决定是否采用相应升级；ADB 实体设备不在这组试验内。
