@@ -968,8 +968,8 @@ SETTINGS_DELTA = {
             "sha256": "9f1675ed15df2cf307475a5814733ba3771b97bfe649c98d6fb55196c820c55b"
         },
         {
-            "size": 42131,
-            "sha256": "ac3bae6311bd1dcc8d881f540f1350865208ca76a60803a63f3ab283a08c64bc"
+            "size": 42308,
+            "sha256": "b2e9103222bd923d3c976521de69241bb21f5352defee00a7fd8f63f62cacfef"
         }
     ],
     "login-json.ps1": [
@@ -1043,8 +1043,8 @@ SETTINGS_DELTA = {
     "system/preferences.py": [
         None,
         {
-            "size": 8420,
-            "sha256": "33ae215cdfa71b07655c572ab92b16f2fa808c601b205553bf1cdc9488c251e8"
+            "size": 9306,
+            "sha256": "2b8798bec4ec968f0578cb021e6e8757b9a58458832d5010e80b7c3d03365f25"
         }
     ],
     "system/public-web.js": [
@@ -1052,6 +1052,16 @@ SETTINGS_DELTA = {
         {
             "size": 11922,
             "sha256": "7c5453caeec4f56512e2f6705c2a0b96907c05607288197e751061729543bd18"
+        }
+    ],
+    "检查隔离.bat": [
+        {
+            "size": 11123,
+            "sha256": "a8e888c5234113d7b1b99ffa392fb5115c358000228d62efa56bedd92ac472e1"
+        },
+        {
+            "size": 10980,
+            "sha256": "f73487b84bfdda9ba6ca0a339e2f58465683d69433490a8c104ab4e6d0e2f182"
         }
     ]
 }
@@ -1182,7 +1192,8 @@ def render_cleaner(files, read):
         seen.add(key)
         record = [entry["size"], entry["sha256"]]
         if (name.startswith("home/skills/") or name in
-                ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "README.md", "SKILLS.md")):
+                ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "README.md", "SKILLS.md",
+                 "config/codex.toml", "config/antigravity.toml", "config/network.toml")):
             data = read(name)
             if len(data) != record[0] or hashlib.sha256(data).hexdigest() != record[1]:
                 raise ValueError("Factory restore content mismatch: " + name)

@@ -30,6 +30,17 @@ def main():
         source = Path(package['OWNER_MAP'].get(member,member))
         if (root / member).read_bytes() != source.read_bytes():
             raise ValueError('R3 package mismatch ' + member)
+    # The actual BAT must inspect a clean extraction without creating work,
+    # HOME/state/cache, or scanning the Windows runner's real profile.
+    win_cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
+    names = {p.name for p in root.iterdir()}
+    scan = subprocess.run([str(win_cmd), "/d", "/v:off", "/c", "检查隔离.bat", "-PackageOnly"],
+                          cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    expected = (b"PACKAGE_PROFILES=VALID_STATIC", b"PACKAGE_PATH_SNAPSHOT=READ_ONLY_FIXED_PATHS_ONLY",
+                b"HOST_RESIDUE_SCOPE=NOT_SCANNED", b"PACKAGE_CHECK=OK")
+    if scan.returncode or any(x not in scan.stdout for x in expected) or names != {p.name for p in root.iterdir()}:
+        raise RuntimeError("Read-only packaged inspection failed on pristine tree")
+    print("R3_PACKAGED_ISOLATION_READONLY_FIRST_RUN=PASS")
     # The clean ZIP must not include a workspace. Reproduce the first
     # launcher's empty-directory bootstrap before resolving workspace=".".
     (root / 'work').mkdir()

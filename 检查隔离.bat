@@ -77,7 +77,6 @@ for %%D in ("home" "sqlite" "tmp" "home-runtime" "appdata" "localappdata" "progr
     )
   )
 )
-for %%D in ("home" "sqlite" "tmp" "home-runtime" "appdata" "localappdata" "programdata" "cache" "login_json") do if not exist "%~dp0%%~D" mkdir "%~dp0%%~D" >nul 2>nul
 set "CODEX_HOME=%~dp0home"
 set "CODEX_SQLITE_HOME=%~dp0sqlite"
 set "HOME=%~dp0home-runtime"
@@ -92,7 +91,8 @@ set "TEMP=%~dp0tmp"
 set "TMP=%~dp0tmp"
 set "TMPDIR=%~dp0tmp"
 set "POWERSHELL_TELEMETRY_OPTOUT=1"
-set "PSModuleAnalysisCachePath=%~dp0localappdata\Microsoft\Windows\PowerShell\ModuleAnalysisCache"
+rem WinPS 5.1: disable analysis cache for this read-only command before process start.
+set "PSModuleAnalysisCachePath=NUL"
 rem WinPS5.1 startup: do not trigger AllUsers insertion by including PSHOME.
 set "PSModulePath=%~dp0cache\powershell\modules"
 set "XDG_CACHE_HOME=%~dp0cache"

@@ -67,16 +67,6 @@ $PortableLocalAppData = Join-Path $Root "localappdata"
 $PortableProgramData = Join-Path $Root "programdata"
 $PortableTmp = Join-Path $Root "tmp"
 $PortableCache = Join-Path $Root "cache"
-foreach ($dir in @(
-    $PortableHome, $PortableAppData, $PortableLocalAppData, $PortableProgramData, $PortableTmp,
-    (Join-Path $PortableLocalAppData "Microsoft\Windows\PowerShell"),
-    $PortableCache, (Join-Path $PortableCache "pip"), (Join-Path $PortableCache "npm"),
-    (Join-Path $PortableCache "npm-prefix"), (Join-Path $PortableCache "python-userbase"),
-    (Join-Path $PortableCache "pycache")
-)) {
-    if (-not (Test-IsUnderDirectory -Path $dir -Directory $Root)) { throw "拒绝包外或重解析点目录：$dir" }
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-}
 
 $env:HOME=$PortableHome; $env:USERPROFILE=$PortableHome
 $env:APPDATA=$PortableAppData; $env:LOCALAPPDATA=$PortableLocalAppData
@@ -84,7 +74,7 @@ $env:PROGRAMDATA=$PortableProgramData; $env:ALLUSERSPROFILE=$PortableProgramData
 $env:TEMP=$PortableTmp; $env:TMP=$PortableTmp; $env:TMPDIR=$PortableTmp
 $env:XDG_CACHE_HOME=$PortableCache; $env:XDG_CONFIG_HOME=$PortableAppData
 $env:XDG_DATA_HOME=$PortableLocalAppData; $env:XDG_STATE_HOME=Join-Path $PortableLocalAppData "state"
-$env:PSModuleAnalysisCachePath=Join-Path $PortableLocalAppData "Microsoft\Windows\PowerShell\ModuleAnalysisCache"
+$env:PSModuleAnalysisCachePath='NUL'
 $env:PIP_CACHE_DIR=Join-Path $PortableCache "pip"; $env:PYTHONUSERBASE=Join-Path $PortableCache "python-userbase"
 $env:PYTHONPYCACHEPREFIX=Join-Path $PortableCache "pycache"; $env:NPM_CONFIG_CACHE=Join-Path $PortableCache "npm"
 $env:NPM_CONFIG_PREFIX=Join-Path $PortableCache "npm-prefix"; $env:NPM_CONFIG_GLOBALCONFIG=Join-Path $PortableCache "npm\global.npmrc"
@@ -141,22 +131,19 @@ function Write-FixedPackageDirectoryState {
 
 Write-Host "当前便携包目录： $Root" -ForegroundColor Cyan
 Write-Host ""
-Write-Output 'PACKAGE_PATH_SNAPSHOT=POST_BOOTSTRAP_FIXED_PATHS_ONLY'
+Write-Output 'PACKAGE_PATH_SNAPSHOT=READ_ONLY_FIXED_PATHS_ONLY'
 Write-Output 'HOST_WRITE_MONITOR=NOT_RUN'
-Write-Host "这是启动初始化后的固定路径快照；初始化可能已补建部分目录。"
+Write-Host '只读检查固定路径，不初始化目录；未启动工具或监测运行写入。'
 Write-Host "包根安全检查：" -ForegroundColor Green
 Write-Host "  OK  入口及包根祖先不含 hardlink/junction/symlink/reparse point"
 
 $KnownInside = @('cores\codex','cores\codex\codex-resources','cores\codex\codex-path','cores\antigravity',
-    'home','home\skills','tool','tool\python','tool\node','tool\automation','b01',
-    'tmp','cache','appdata','localappdata','programdata','home-runtime')
-$KnownInsideStates = @{}
+    'home','home\skills','config','system','tool','tool\python','tool\node','tool\automation','b01')
 $PackageWarnings = $false
 Write-Host ""
 Write-Host "包内固定目录快照：" -ForegroundColor Green
 foreach ($relative in $KnownInside) {
     $state=Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative $relative
-    $KnownInsideStates[$relative]=$state
     Write-FixedPackageDirectoryState -Path (Join-Path $Root $relative) -State $state
     if ($state -ne 'DIRECTORY') { $PackageWarnings=$true }
 }
@@ -165,7 +152,8 @@ foreach ($relative in $KnownInside) {
 # fixed paths, including each ancestor. Never enumerate credentials or history.
 Write-Host '按需生成的专属目录和共享浏览器目录：' -ForegroundColor Green
 foreach ($relative in @(
-    'work','logs','log','sqlite','login_json','antigravity\logs','antigravity\log',
+    'work','logs','log','sqlite','login_json','tmp','cache','appdata','localappdata','programdata','home-runtime',
+    'antigravity\logs','antigravity\log',
     'home\sessions','home\.sandbox','home\.sandbox-bin','home\.sandbox-secrets',
     'home\archived_sessions','home-runtime\.android','localappdata\state',
     'cache\powershell\modules','cache\xdg\node\corepack','cache\yarn','cache\pnpm',
@@ -208,6 +196,22 @@ function Get-CheckedPackageFile([string]$Relative,[switch]$Optional) {
     return $item.FullName
 }
 
+# Validate only the three shipped launch profiles with bundled Python. Never
+# execute the user's configuration or inspect env.local.ps1/credential values.
+try {
+    $profileTool = Get-CheckedPackageFile 'system\preferences.py'
+    $profilePython = Get-CheckedPackageFile 'tool\python\python.exe'
+    $profileState = @(& $profilePython -I -B -S -X utf8 $profileTool check)
+    if ($LASTEXITCODE -or $profileState.Count -ne 1 -or $profileState[0] -cne 'PORTABLE_PROFILES=OK') {
+        throw 'Invalid portable TOML profiles'
+    }
+    Write-Output 'PACKAGE_PROFILES=VALID_STATIC'
+} catch {
+    $PackageWarnings = $true
+    Write-Output 'PACKAGE_PROFILES=INVALID'
+    Write-Host '  警告：检查 config/codex.toml、antigravity.toml 和 network.toml；不读取账号或用户密钥。' -ForegroundColor Yellow
+}
+
 # Missing first-run settings are normal. A directory or link occupying the
 # same name is not. Inspect metadata only; never open these state files.
 foreach ($relative in @(
@@ -215,7 +219,6 @@ foreach ($relative in @(
     'home\auth-transition.block','home\logout-account_json.block','home\logout-browser.block',
     'home\auth-google-antigravity.dat','data\antigravity\auth\auth-google-antigravity.dat',
     'data\codex\auth\auth-browser.json','data\codex\auth\auth-account-json.json',
-    'config\network.toml','config\codex.toml','config\antigravity.toml',
     'env.local.ps1','home\config.toml','home-runtime\.npmrc','cache\npm\global.npmrc','home-runtime\.node_repl_history',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token',
     'antigravity\home\.gemini\antigravity-cli\antigravity-oauth-token-unified',
@@ -518,10 +521,17 @@ Write-Host ""
 Write-Host "包内临时残留检查：" -ForegroundColor Green
 $RootTempJunk=@(Get-ChildItem -LiteralPath $Root -Force -File -ErrorAction Stop | Where-Object { Test-LegacyOpenPyxlRootTemp $_ })
 $TmpTempJunk=@(); $TmpDir=Join-Path $Root 'tmp'
-$TmpExamined=($KnownInsideStates['tmp'] -eq 'DIRECTORY' -and (Test-IsUnderDirectory -Path $TmpDir -Directory $Root))
-if ($TmpExamined) { $TmpTempJunk=@(Get-ChildItem -LiteralPath $TmpDir -Force -File -ErrorAction Stop | Where-Object { Test-LoginJsonTempFile $_ }) }
+$TmpState=Get-FixedPackageDirectoryState -DirectoryRoot $Root -Relative 'tmp'
+$TmpExamined=$false
+if ($TmpState -eq 'DIRECTORY') {
+    try {
+        $TmpTempJunk=@(Get-ChildItem -LiteralPath $TmpDir -Force -File -ErrorAction Stop | Where-Object { Test-LoginJsonTempFile $_ })
+        $TmpExamined=$true
+    } catch {}
+}
 if ($RootTempJunk.Count) { $PackageWarnings=$true; Write-Host "  发现包根旧版 openpyxl 临时残留：$($RootTempJunk.Count) 个" -ForegroundColor Yellow } else { Write-Host "  未发现包根旧版 openpyxl 临时残留" }
-if (-not $TmpExamined) { $PackageWarnings=$true; Write-Host "  未检查 tmp 内临时残留：目录无法验证。" -ForegroundColor Yellow }
+if ($TmpState -eq 'MISSING') { Write-Host '  tmp 尚未创建，无需检查其内容。' }
+elseif (-not $TmpExamined) { $PackageWarnings=$true; Write-Host "  未检查 tmp 内临时残留：目录无法验证。" -ForegroundColor Yellow }
 elseif ($TmpTempJunk.Count) { $PackageWarnings=$true; Write-Host "  发现 tmp 内账号检测临时残留：$($TmpTempJunk.Count) 个" -ForegroundColor Yellow } else { Write-Host "  未发现 tmp 内账号检测临时残留" }
 
 Write-Host ""

@@ -49,6 +49,9 @@ class TestReset(unittest.TestCase):
         self.factory = {n: b"original" for n in ("env.ps1", "run-codex.ps1", "run-ai.ps1",
                         "run-antigravity.ps1", "清理缓存.bat", CHERRY, SKILL, "tool/python/python.exe",
                         "core.bin", "README.md", "SKILLS.md", "tool/portable-reset.py")}
+        for name in ("codex", "antigravity", "network"):
+            path = "config/" + name + ".toml"
+            self.factory[path] = (ROOT / path).read_bytes()
         self.factory["tool/portable-reset.py"] = Path(clean.__file__).read_bytes()
         self.files = {n: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
                       for n, data in self.factory.items()}
@@ -83,6 +86,20 @@ class TestReset(unittest.TestCase):
     def snapshot(self):
         return {str(p.relative_to(self.root)): p.read_bytes() if p.is_file() else None
                 for p in self.root.rglob("*")}
+
+    def test_missing_stock_profile_is_restored_but_user_values_are_kept(self):
+        missing = "config/network.toml"
+        saved = "config/codex.toml"
+        edited = self.factory[saved] + b"\n# user's existing settings\n"
+        self.put(saved, edited)
+        (self.root / missing).unlink()
+        before = self.snapshot()
+        self.invoke([], {"--preview", "--keep-plugins", "--keep-skills", "--keep-work"}, tty=False)
+        self.assertEqual(before,self.snapshot())
+        out = self.invoke(["RESET"], {"--menu", "--keep-work", "--keep-plugins", "--keep-skills"})
+        self.assertIn("CLEANUP_RESET_OK",out)
+        self.assertEqual((self.root / saved).read_bytes(),edited)
+        self.assertEqual((self.root / missing).read_bytes(),self.factory[missing])
 
     def test_real_menu_all_eight(self):
         for bits in itertools.product((False, True), repeat=3):

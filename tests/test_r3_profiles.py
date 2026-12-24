@@ -80,6 +80,18 @@ class Profiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r3['validate']('codex',cfg)
 
+    def test_pristine_work_is_optional_only_for_the_read_only_check(self):
+        base = self.root / "work"
+        base.rmdir()
+        self.assertEqual(r3['load']('codex',self.root,verify_pristine=True)['start']['workspace'],'.')
+        self.assertFalse(base.exists())
+        with self.assertRaises(ValueError):
+            r3['load']('codex',self.root)
+        path = self.root / 'config/codex.toml'
+        path.write_text(path.read_text(encoding='utf8').replace('workspace = "."','workspace = "missing"'),encoding='utf8')
+        with self.assertRaises(ValueError):
+            r3['load']('codex',self.root,verify_pristine=True)
+
     def test_workspace_escape(self):
         path = self.root/'config/codex.toml'
         path.write_text(path.read_text(encoding='utf8').replace('workspace = "."','workspace = "../config"'),encoding='utf8')

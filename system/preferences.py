@@ -85,7 +85,7 @@ def validate(name, data):
     return data
 
 
-def load(name, root=ROOT):
+def load(name, root=ROOT, *, verify_pristine=False):
     path = root / 'config' / (name + '.toml')
     try:
         if regular(path).stat().st_size > 65536:
@@ -96,9 +96,17 @@ def load(name, root=ROOT):
             if re.search(r'[:*?"<>|]|(^|[\\/])\.\.([\\/]|$)', folder) or folder.startswith(('\\','/')):
                 raise ValueError('start.workspace 超出 work')
             base = root / 'work'
-            work = regular(base / folder)
-            if not work.is_dir() or not work.resolve().is_relative_to(base.resolve()):
-                raise ValueError('start.workspace 需要 work 内的已有目录')
+            try:
+                work = regular(base / folder)
+            except FileNotFoundError:
+                # The read-only scanner must accept the clean package even
+                # before the launcher has made work/. A selected subdirectory
+                # or a dangling link never receives this exception.
+                if not verify_pristine or folder != "." or os.path.lexists(base):
+                    raise
+            else:
+                if not work.is_dir() or not work.resolve().is_relative_to(base.resolve()):
+                    raise ValueError('start.workspace 需要 work 内的已有目录')
         if name == "antigravity":
             for section, key, choices in [
                 ("display", "screen", ("", "always", "default", "never")),
@@ -180,6 +188,17 @@ def connect(provider, port=0, root=ROOT):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ["check"]:
+        try:
+            for profile in SCHEMAS:
+                load(profile, verify_pristine=True)
+        except (ValueError, OSError):
+            # A diagnostic can be shared. Never log TOML values or errors
+            # potentially containing sensitive text from those files.
+            print("PORTABLE_PROFILES=INVALID")
+            sys.exit(2)
+        print("PORTABLE_PROFILES=OK")
+        sys.exit(0)
     try:
         result = load(sys.argv[1]) if len(sys.argv)==2 else connect(sys.argv[1],int(sys.argv[2]))
         print(json.dumps(result,ensure_ascii=True))
