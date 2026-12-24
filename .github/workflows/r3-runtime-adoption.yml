@@ -56,6 +56,9 @@ jobs:
           python -I -B -X utf8 ci/ai-upgrade/r3-runtime-adoption.py verify-programs
           if ($LASTEXITCODE -ne 0) { throw 'Candidate runtimes' }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Native npm shims' }
+          & "$env:AI_ROOT/tool/python/python.exe" -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw 'Native HTTPS certificate boundary' }
       - name: Native configuration, model choices and signed-out recovery
         run: .\ci\ai-windows\r3-checks.ps1
       - name: Real BATs, signed-out CLI, simultaneous providers and Chromium
@@ -70,6 +73,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw $test }
           }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
+      - name: Complete parameter catalogue and actual MCP consumer
+        run: |
+          python -I -B -X utf8 tests/test_parameter_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'Static injection inventory' }
+          python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT" --output "$env:RUNNER_TEMP/r3-parameter-names.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Native parameter names' }
+          python -I -B -X utf8 tests/test_mcp_parameter_contract.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw 'Native MCP schema and loopback page' }
       - name: Bundled skill and extension smoke with the new portable Python
         run: |
           foreach ($test in 'test_release_skills','test_skill_guidance','test_android_extension') {

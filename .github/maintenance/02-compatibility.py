@@ -88,7 +88,7 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/r3-runtime-adoption.yml": "52b000189840710f033fd948648da28ec7949516cc001c099dd70c794b59bacf",
+        "workflows/r3-runtime-adoption.yml": "cc5496209e432690713f7141b26557a75ec9b738b36d994a704fb0a6323c1b87",
         "workflows/r3-windows.yml": "3e0b3accf18c60feb23f08ca4992ba197ae3b4ae5001d82caee926f0fee4a0ee",
         "workflows/core-upgrade.yml": "888242582c812198d86cad31fb567bcf674d7598b82c39d2d83e4d1f8fcddf9f",
         "workflows/owner-preview.yml": "3449f6aa3acd403a5c83221445bdb2e531b9a6bec1134aa5bb0abee95cd07be6",

@@ -1,5 +1,6 @@
 """Exercise packaged native CLIs and the actual relocated RESET BAT without an account."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,18 @@ HERE = Path(__file__).resolve().parents[1] / "ai-windows"
 def check(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+R3_AUTH = ("data/codex/auth/auth-browser.json", "data/codex/auth/auth-account-json.json",
+           "data/antigravity/auth/auth-google-antigravity.dat", "home/auth.json",
+           "home/auth-browser.json", "home/auth-account-json.json",
+           "home/auth-google-antigravity.dat")
+
+
+def no_new_auth(root):
+    check(not any((root / n).exists() for n in R3_AUTH)
+          and not any("oauth-token" in p.name for p in (root/"antigravity/home").rglob("*") if p.is_file()),
+          "Unsigned package unexpectedly created a credential")
 
 
 def native(root, host, recovery, harness):
@@ -37,7 +50,8 @@ def native(root, host, recovery, harness):
                                 env=harness["fixture_environment"](host), stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=25)
         check(result.returncode == 0 and result.stdout.strip(), "Native package-owned tool smoke failed")
-    print("NATIVE_BAT_VERSION_STATUS_ISOLATION_TOOLS=PASS")
+    no_new_auth(root)
+    print("NATIVE_BAT_VERSION_STATUS_ISOLATION_TOOLS=PASS no_new_auth")
 
 
 def reset(archive, recovery, harness):
@@ -47,9 +61,40 @@ def reset(archive, recovery, harness):
         host.mkdir()
         root = recovery["stage"](archive, lab / "中文 RESET")
         recovery["backup_entry"](root, host, harness)
-        fixtures = recovery["witness"](root, candidate=True)
+        r3_layout = (root/"config/codex.toml").is_file() and (root/"config/antigravity.toml").is_file()
+        fixtures = recovery["witness"](root, candidate=True, r3_layout=r3_layout)
         recovery["drive"](root, host, harness, fixtures, refusal=False)
         recovery["drive"](root, host, harness, fixtures, refusal=False, approval=True)
+        if r3_layout:
+            for rel in ("work/demo_codex/child", "work/demo_google"):
+                path = root / rel
+                check(path.is_dir() and not list(path.iterdir()), "configured workspace did not remain empty")
+            values = fixtures[0]
+            # The actual RESET BAT has already verified the exact inert hashes.
+            # Never hand these synthetic credentials to the real providers.
+            for rel in (*R3_AUTH, recovery["GOOGLE_SLOT"]):
+                if rel in values:
+                    check((root/rel).read_bytes() == values[rel], "synthetic authentication fixture changed")
+                    (root/rel).unlink()
+            # Fresh normal entry and pure offline isolation after RESET.
+            code, out = recovery["call"](root, host, harness, ("检查隔离.bat", "-PackageOnly"))
+            check(code == 0 and b"PACKAGE_CHECK=OK" in out, "post-reset workspace isolation")
+            with harness["Console"](root, harness["fixture_environment"](host), columns=155, codepage=936) as terminal:
+                terminal.need("AI Portable")
+                terminal.send("1")
+                terminal.need("1 API")
+                terminal.send("0")
+                terminal.need("AI Portable")
+                terminal.send("0")
+                terminal.finish()
+            code, out = recovery["call"](root, host, harness, ("启动AI.bat","--antigravity","--antigravity-check"))
+            check(code == 0 and b"ANTIGRAVITY_OFFLINE_CHECK=OK" in out, "post-reset Google launch")
+            no_new_auth(root)
+            for rel, value in values.items():
+                if rel.startswith(("extensions/","config/")):
+                    check(hashlib.sha256((root/rel).read_bytes()).digest()==hashlib.sha256(value).digest(),
+                          "post-reset extension or configured workspace metadata changed")
+            print("R3_RESET_CONFIGURED_WORKSPACE_RESTART=PASS both configured directories, data/auth and extensions hashes, no newly generated auth")
         check(not list(host.iterdir()), "Unexpected write to the isolated host fixture")
     print("WINDOWS_RESET_YNN_CANCEL_CONFIRM_KEEP=PASS")
 

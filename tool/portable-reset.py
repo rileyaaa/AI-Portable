@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tomllib
 
 
 SCRIPT = "清理缓存.ps1"
@@ -483,6 +484,55 @@ def sha_file(path):
     return h.hexdigest()
 
 
+def configured_workspaces(root, files, snapshot, names):
+    """When work is reset, retain the exact existing configured directory chain."""
+    result = set()
+    for provider in ("codex", "antigravity"):
+        key = f"config/{provider}.toml"
+        actual = names.get(key)
+        if actual:
+            item = snapshot[actual]
+            if item[0] or item[3] > 65536:
+                raise Stop("工作区配置不可核验，未清理。")
+            with parents(root, actual, snapshot):
+                path = root / actual
+                unchanged(path, item)
+                lease = win_handle(path, "verify", item) if os.name == "nt" else contextlib.nullcontext()
+                with lease:
+                    raw = path.read_bytes()
+                unchanged(path, item)
+        elif key in files:
+            record = files[key]
+            if len(record) != 3:
+                raise Stop("缺失工作区配置且无发布恢复文件。")
+            raw = record[2]
+        else:
+            continue  # Older factory layout without R3 profiles.
+        try:
+            workspace = tomllib.loads(raw.decode("utf-8-sig"))["start"]["workspace"]
+            if (type(workspace) is not str or len(workspace) > 512 or
+                    workspace != workspace.strip() or not workspace.isprintable() or
+                    workspace.startswith(("/", "\\"))):
+                raise ValueError("invalid workspace")
+            parts = workspace.replace("\\", "/").split("/")
+            if ".." in parts:
+                raise ValueError("parent traversal")
+            relative = "/".join(p for p in parts if p not in ("", "."))
+        except (ValueError, TypeError, KeyError):
+            raise Stop("配置的工作区无效。请在启动器或配置文件中修正；未清理。") from None
+        if not relative:
+            continue  # work itself is initialized normally on the next launch.
+        wanted = "work/" + relative
+        check_name(wanted)
+        # Use only names and types from the no-follow inventory. Never
+        # widen a configured scope, follow a junction, or recreate missing data.
+        actual = names.get(wanted.casefold())
+        if actual is None or not snapshot[actual][0]:
+            raise Stop("配置的工作区已不存在。请先重新选择工作区；未清理。")
+        result.add(actual)
+    return result
+
+
 def plan(root, files, preserve, startup):
     verify = {n.casefold(): None for n in files
               if not n.casefold().endswith(".ps1") and not in_group(n.casefold(), preserve)}
@@ -498,6 +548,11 @@ def plan(root, files, preserve, startup):
         while "/" in name:
             name = name.rsplit("/", 1)[0]
             required_dirs.add(name.casefold())
+
+    if "work" not in preserve:
+        for name in configured_workspaces(root, files, snapshot, names):
+            required_dirs.add(name.casefold())
+            keep_parents(name)
 
     for name, record in files.items():
         key = name.casefold()

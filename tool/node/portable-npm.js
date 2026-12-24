@@ -148,7 +148,7 @@ function portableEnvironment(root, inherited) {
   }
   for (const key of Object.keys(env)) {
     if (/^(HOMEDRIVE|HOMEPATH)$/i.test(key)) delete env[key];
-    if (/^(NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_COMPILE_CACHE|NODE_V8_COVERAGE|NODE_REDIRECT_WARNINGS|OPENSSL_CONF|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)) delete env[key];
+    if (/^(NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_COMPILE_CACHE|NODE_V8_COVERAGE|NODE_REDIRECT_WARNINGS|NODE_TLS_REJECT_UNAUTHORIZED|OPENSSL_CONF|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)) delete env[key];
   }
   if (process.platform === 'win32') {
     env.HOMEDRIVE = env.USERPROFILE.slice(0, 2);

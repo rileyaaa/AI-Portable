@@ -3,6 +3,7 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 import runpy
+import re
 import subprocess
 import sys
 import tempfile
@@ -71,7 +72,7 @@ def observe(root, host, harness, *, after):
         check(kind in ("ordinary", "absent"), "new clean profile retained a linked native log name")
 
 
-def witness(root, *, candidate):
+def witness(root, *, candidate, r3_layout=False):
     values = {GOOGLE_SLOT: b"inert-native-slot",
               "home/auth-browser.json": b"inert Codex slot",
               "home/plugins/verify-user-item.txt": b"preserved plugin",
@@ -79,6 +80,23 @@ def witness(root, *, candidate):
               "work/verify-user-item.txt": b"reset work", "tmp/verify-user-cache.log": b"reset cache"}
     if candidate:
         values[BOX] = b"encrypted-format-reservation-fixture"
+    if r3_layout:
+        values.update({
+            "data/codex/auth/auth-browser.json": b"inert browser backup",
+            "data/codex/auth/auth-account-json.json": b"inert JSON backup",
+            "home/auth.json": b"inert active login marker",
+            "extensions/skills/review-fixture/SKILL.md": b"---\nname: review-fixture\ndescription: Synthetic local test only\n---\n",
+            "extensions/plugins/fixture-owned.txt": b"inert user plugin",
+            "extensions/mcp/fixture-owned.toml": b"# inert user MCP configuration\n",
+            "work/demo_codex/child/reset.txt": b"selected work",
+            "work/demo_google/reset.txt": b"selected work",
+        })
+        for provider, workspace in (("codex","demo_codex/child"),("antigravity","demo_google")):
+            rel = f"config/{provider}.toml"
+            data = (root / rel).read_bytes()
+            replacement, n = re.subn(rb'(?m)^workspace\s*=\s*"[^"]*"', lambda _: ('workspace = "'+workspace+'"').encode(), data)
+            check(n == 1, "R3 actual configured workspace field")
+            values[rel] = replacement
     values["env.ps1"] = (root / "env.ps1").read_bytes()
     for name, value in values.items():
         path = root / name
@@ -119,13 +137,13 @@ def drive(root, host, harness, witness_, *, refusal, approval=False):
         terminal.finish()
     if approval:
         check(not alias.exists() and not dated.exists(), "both aliases of an explicitly reset log must be gone")
-        check(not (root / "work/verify-user-item.txt").exists()
-              and not (root / "tmp/verify-user-cache.log").exists(), "work and cache removal")
+        check(all(not (root / k).exists() for k in values
+                  if k.startswith(("work/", "tmp/"))), "work and cache removal")
     else:
         check(alias.lstat().st_nlink == dated.lstat().st_nlink == 2, "cancel or refusal preserves both names")
-    check(all((root / k).read_bytes() == v for k, v in values.items()
-              if not (approval and (k.startswith("work/") or k.startswith("tmp/")))),
-          "login files, PS1 and retained items stayed identical")
+    check(all(hashlib.sha256((root / k).read_bytes()).digest() == hashlib.sha256(v).digest()
+              for k, v in values.items() if not (approval and k.startswith(("work/","tmp/")))),
+          "login files, PS1 and retained items stayed byte-identical")
     print(f"WINDOWS_RESET_BAT work:Y plugins:N skills:N refusal={refusal} confirm={approval}", flush=True)
 
 

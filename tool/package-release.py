@@ -1067,6 +1067,64 @@ SETTINGS_DELTA = {
 }
 
 
+# R3 final reviewed workspace/proxy/TLS fixes; preserve original owner baseline.
+SETTINGS_DELTA.update({'run-codex.ps1': [{'sha256': '6c365ab08d5457e03cbdd2240951676dd8e05160791d537dc0496812cfa3ffc2',
+                    'size': 249910},
+                   {'sha256': '7034ee5b10b23a56c57cabd7a67737aec3cd08bfe8229b08ab77c1021cf20b26',
+                    'size': 246911}],
+ 'system/codex.ps1': [None,
+                      {'sha256': 'db8a24eb6bec835a37d2022395ff664a4da48a40aa7f03d3b4cfa93d3c16cccc',
+                       'size': 7735}],
+ 'system/preferences.py': [None,
+                           {'sha256': '45504552fad01117c51803b803cf75cde37d6e1f8f5d2024d1b86c1c6803ec56',
+                            'size': 13996}],
+ 'tool/node/corepack.cmd': [{'sha256': 'b458f06acdf71aad01d63a216b36c3514e5337ba45bf9d615291840e82f8f549',
+                             'size': 2380},
+                            {'sha256': 'b21455d2dafd12921a402234ae0a4d9be15bc771a06bc7767750461d4b4dc906',
+                             'size': 2417}],
+ 'tool/node/corepack.ps1': [{'sha256': 'ad9a24bc31c7edb1dd6b7d2ad33a4352fda4fd1fbfe27d4a2f5794f18228687a',
+                             'size': 4592},
+                            {'sha256': 'f8b1caf23de90d0124ba55e245c025cfa91ecdf820b3a44aff6d99440896a90c',
+                             'size': 4623}],
+ 'tool/node/npm.cmd': [{'sha256': 'eceac72d40a939fbc23ec78bb2edc4870f80a7119e7b2529707804258ed7a964',
+                        'size': 2365},
+                       {'sha256': '8a5bc61e5a32c74dc826ebda6d5e0d4f53f5f7703e14795a51ceea8ee58042b2',
+                        'size': 2402}],
+ 'tool/node/npm.ps1': [{'sha256': '3e735975389cb09ab8cdea1d58ea17bbba44d936db032f8bcf39b817331f607b',
+                        'size': 4572},
+                       {'sha256': 'f86171f19fa48f906f9bfe2952c660d8be463256e0a2a9604ee538522e846a4d',
+                        'size': 4603}],
+ 'tool/node/npx.cmd': [{'sha256': '1bc25466557f06c3d9147d6da0c34ddaae6d19b3b208f98ebe299ddaac599e62',
+                        'size': 2365},
+                       {'sha256': '286922bd7acd3db515b7e290f14c9975ae2dd3871d83fe411417dd40347ef267',
+                        'size': 2402}],
+ 'tool/node/npx.ps1': [{'sha256': '85395593b17ca820e953d5fbfa4cd0a5715750f07cd4896dc5f21271e856a987',
+                        'size': 4572},
+                       {'sha256': '255b233a3427fdd5358ff795d775cd6cd2a21e48d03f13765553f5d54a5477b6',
+                        'size': 4603}],
+ 'tool/node/portable-npm.js': [{'sha256': '57f7b6a2393d384ed7053a953dd54fc19357e352a9cb9e5891a97c83dcb94c22',
+                                'size': 17854},
+                               {'sha256': '0a733dab9cb8892649d30be821a98ca1337fcd5778132af821948030284da31a',
+                                'size': 17883}],
+ 'tool/portable-reset.py': [{'sha256': 'bb160826897c07d462e24ee038c59a8931999a1ac19f34bf77d53e62ec0d4f9e',
+                             'size': 35386},
+                            {'sha256': 'd7543189b565c382e3f0a29dfd3dcd782b2b79088af2dab0f2cac8b49753db4b',
+                             'size': 38363}]})
+
+# R3 final user-facing workspace/proxy contract.
+SETTINGS_DELTA.update({
+    "README.md": [
+        {
+            "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403",
+            "size": 3605
+        },
+        {
+            "sha256": "53d0215663535c304360a87c11aebcc50285e8aad7ce59be66c558e1c8f94596",
+            "size": 4967
+        }
+    ]
+})
+
 def reviewed_settings_baseline(files, approved):
     if approved != SETTINGS_BASE:
         return files

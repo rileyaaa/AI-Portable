@@ -7,7 +7,7 @@ $workspace = Join-Path $Root 'work'
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'run-codex.ps1'),[ref]$null,[ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
-foreach ($name in @('ConvertTo-WindowsCommandLineArgument','Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots')) {
+foreach ($name in @('ConvertTo-WindowsCommandLineArgument','Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots','Get-CodexConfiguredProviderMode')) {
     $fn = $tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     Set-Item "Function:$name" -Value $fn.Body.GetScriptBlock()
 }
@@ -42,6 +42,45 @@ foreach ($kind in 'browser','api','account_json') {
     Select-R3Model $cfg $kind
     if ([string]$env:CODEX_MODEL -cne $cfg.$kind.model -or [string]$env:CODEX_REASONING_EFFORT -cne $cfg.$kind.effort) { throw $kind }
 }
+$oldMode=$env:CODEX_PROVIDER_MODE
+$oldBase=$env:CODEX_BASE_URL
+try {
+    $env:CODEX_PROVIDER_MODE='custom_provider'
+    $env:CODEX_BASE_URL='https://model.fixture.invalid:8443/v1'
+    $actual=Get-R3ProxyTarget 'api'
+    if ($actual.Host -cne 'model.fixture.invalid' -or $actual.Port -ne 8443) { throw 'effective third-party API proxy target' }
+    foreach ($kind in 'browser','account_json') {
+        $actual=Get-R3ProxyTarget $kind
+        if ($actual.Host -cne 'chatgpt.com' -or $actual.Port -ne 443) { throw 'official auth must not borrow API target' }
+    }
+    $env:CODEX_BASE_URL='https://fixture.invalid:99999/v1'
+    $denied=$false
+    try { Get-R3ProxyTarget 'api' | Out-Null } catch { $denied=$true }
+    if (!$denied) { throw 'malformed API port accepted' }
+    $env:CODEX_PROVIDER_MODE='local_ollama'
+    $env:CODEX_BASE_URL=''
+    $actual=Get-R3ProxyTarget 'api'
+    if ($actual.Host -cne '127.0.0.1' -or $actual.Port -ne 11434) { throw 'local provider default endpoint' }
+    $env:CODEX_PROVIDER_MODE='custom_provider'
+    $env:CODEX_BASE_URL='https://model.fixture.invalid:8443/v1'
+    & {
+        function Read-R3Choice { return 2 }
+        function Get-R3Profile {
+            param($Name,$Port,$TargetHost,$TargetPort)
+            if ($Name -eq 'network') { return [pscustomobject]@{proxy=[pscustomobject]@{host='127.0.0.1';port=10808}} }
+            if ($Name -cne 'codex' -or $Port -ne 10808 -or $TargetHost -cne 'model.fixture.invalid' -or $TargetPort -ne 8443) {
+                throw 'selected API endpoint not handed to the protocol probe'
+            }
+            return [pscustomobject]@{protocol='http';host='127.0.0.1';port=10808;url='http://127.0.0.1:10808';model_route='proxy-tunnel'}
+        }
+        Set-R3Network 'api'
+        if ($env:CODEX_PROXY_PROTOCOL -cne 'http' -or $env:CODEX_PROXY_ENABLED -cne 'true') { throw 'proxy outcome not applied' }
+    }
+} finally {
+    $env:CODEX_PROVIDER_MODE=$oldMode
+    $env:CODEX_BASE_URL=$oldBase
+}
+Write-Output 'R3_CODEX_PROXY_TARGET_HANDOFF=PASS official/API/local routes and actual configured port (protocol consumer uses separate real loopback test)'
 $token = 'a' * 64
 $bridge = Get-R3ReaderOverride $workspace "http://codex:${token}@127.0.0.1:10808"
 if ($bridge.Contains($token) -or !$bridge.Contains('--session-bridge') -or !$bridge.Contains('env_vars=["HTTPS_PROXY"]')) {

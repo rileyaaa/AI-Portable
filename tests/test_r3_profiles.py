@@ -5,8 +5,12 @@ from pathlib import Path
 import runpy
 import shutil
 import socketserver
+import ipaddress
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -67,6 +71,185 @@ class Profiles(unittest.TestCase):
             finally:
                 srv.shutdown()
 
+    def test_proxy_deadline_is_consumed_across_socket_reads(self):
+        class Drip(socketserver.BaseRequestHandler):
+            def handle(peer):
+                try:
+                    peer.request.recv(1024)
+                    for byte in b"HTTP/1.1 200 Later\r\n\r\n":
+                        peer.request.sendall(bytes([byte]))
+                        time.sleep(.08)
+                except OSError:
+                    pass
+        with Server(("127.0.0.1", 0), Drip) as srv:
+            worker = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": .03}, daemon=True)
+            worker.start()
+            try:
+                begin = time.monotonic()
+                with self.assertRaises(TimeoutError):
+                    r3["probe"]("localhost", srv.server_address[1], "http", "fixture.invalid", .30)
+                self.assertLess(time.monotonic() - begin, .85, "the configured total handshake budget was renewed")
+            finally:
+                srv.shutdown()
+
+    def test_socks_connect_and_reply_share_one_deadline(self):
+        class Slow(socketserver.BaseRequestHandler):
+            def handle(peer):
+                try:
+                    if r3["recv"](peer.request, 3) != b"\x05\x01\x00":
+                        return
+                    time.sleep(.21)
+                    peer.request.sendall(b"\x05\x00")
+                    request = r3["recv"](peer.request, 5)
+                    r3["recv"](peer.request, request[4] + 2)
+                    time.sleep(.21)
+                    peer.request.sendall(b"\x05\x00\x00\x01" + bytes(6))
+                except OSError:
+                    pass
+        with Server(("127.0.0.1", 0), Slow) as srv:
+            worker = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": .03}, daemon=True)
+            worker.start()
+            try:
+                with self.assertRaises(TimeoutError):
+                    r3["probe"]("127.0.0.1", srv.server_address[1], "socks5", "fixture.invalid", .36)
+            finally:
+                srv.shutdown()
+
+    def test_http_status_and_complete_response_required(self):
+        class Status(socketserver.BaseRequestHandler):
+            def handle(peer):
+                peer.request.recv(1024)
+                peer.request.sendall(peer.server.answer)
+        with Server(("127.0.0.1", 0), Status) as srv:
+            worker = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": .03}, daemon=True)
+            worker.start()
+            try:
+                for status, expected in (("2000 wrong", False), ("201 Other", False),
+                                         ("200", True), ("200 Connection established", True)):
+                    with self.subTest(status=status):
+                        srv.answer = f"HTTP/1.1 {status}\r\n\r\n".encode()
+                        self.assertEqual(r3["probe"]("127.0.0.1", srv.server_address[1],
+                                                    "http", "fixture.invalid", 1), expected)
+                srv.answer = b"HTTP/1.1 200 connection established\r\n"
+                with self.assertRaises(OSError):
+                    r3["probe"]("127.0.0.1", srv.server_address[1], "http", "fixture.invalid", 1)
+            finally:
+                srv.shutdown()
+
+    def test_effective_provider_proxy_target_and_port(self):
+        class Capture(socketserver.BaseRequestHandler):
+            def handle(peer):
+                sock, server = peer.request, peer.server
+                sock.settimeout(2)
+                recv = r3["recv"]
+                try:
+                    first = recv(sock,3)
+                    if first == b"CON" and "http" in server.protocols:
+                        request = first
+                        while b"\r\n\r\n" not in request:
+                            request += sock.recv(1024)
+                        server.receipts.append(("http", request.split(b"\r\n",1)[0]))
+                        sock.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+                    elif first == b"\x05\x01\x00" and "socks5" in server.protocols:
+                        sock.sendall(b"\x05\x00")
+                        header = recv(sock,4)
+                        length = recv(sock,1)[0] if header[3] == 3 else {1:4,4:16}[header[3]]
+                        addr = recv(sock,length)
+                        host = addr.decode("ascii") if header[3] == 3 else str(ipaddress.ip_address(addr))
+                        remote_port = int.from_bytes(recv(sock,2),"big")
+                        server.receipts.append(("socks5", host, remote_port))
+                        sock.sendall(b"\x05\x00\x00\x01" + bytes(6))
+                except OSError:
+                    pass
+        with Server(("127.0.0.1",0), Capture) as srv:
+            srv.receipts=[]
+            threading.Thread(target=srv.serve_forever,kwargs={"poll_interval":.03},daemon=True).start()
+            try:
+                for protocols, target, target_port, expected in (
+                    (["http"],"api.fixture.invalid",8443,("http", b"CONNECT api.fixture.invalid:8443 HTTP/1.1")),
+                    (["socks5"],"api.fixture.invalid",9443,("socks5","api.fixture.invalid",9443)),
+                    (["http","socks5"],"2001:db8::23",9443,("socks5","2001:db8::23",9443)),
+                    (["http"],"2001:db8::23",8443,("http",b"CONNECT [2001:db8::23]:8443 HTTP/1.1"))):
+                    srv.protocols, srv.receipts = protocols,[]
+                    got=r3["connect"]("codex",srv.server_address[1],self.root,
+                                      target_host=target,target_port=target_port)
+                    self.assertEqual(srv.receipts,[expected])
+                    self.assertEqual(got["protocol"],expected[0])
+                    self.assertEqual(got["model_route"],"proxy-tunnel")
+                saved=(self.root/"config/network.toml").read_bytes()
+                srv.protocols=[]
+                with self.assertRaises(ValueError):
+                    r3["connect"]("codex",srv.server_address[1],self.root,
+                                  target_host="unreachable.fixture.invalid",target_port=8443)
+                self.assertEqual(saved,(self.root/"config/network.toml").read_bytes())
+            finally:
+                srv.shutdown()
+
+    def test_explicit_local_model_route_does_not_tunnel_its_loopback(self):
+        receipts=[]
+        connected=threading.Event()
+        class LocalModel(socketserver.BaseRequestHandler):
+            def handle(peer):
+                receipts.append("local-model-tcp")
+                connected.set()
+        class Proxy(socketserver.BaseRequestHandler):
+            def handle(peer):
+                sock=peer.request
+                sock.settimeout(1)
+                first=r3["recv"](sock,3)
+                if first == b"\x05\x01\x00":
+                    receipts.append("socks-greeting")
+                    sock.sendall(b"\x05\x00")
+                else:
+                    request=first+sock.recv(4096)
+                    receipts.append(request.split(b"\r\n",1)[0])
+                    sock.sendall(b"HTTP/1.1 405 Method not allowed\r\n\r\n")
+        with Server(("127.0.0.1",0),LocalModel) as model, Server(("127.0.0.1",0),Proxy) as proxy:
+            for srv in (model,proxy):
+                threading.Thread(target=srv.serve_forever,kwargs={"poll_interval":.03},daemon=True).start()
+            try:
+                got=r3["connect"]("codex",proxy.server_address[1],self.root,
+                                  target_host="127.0.0.1",target_port=model.server_address[1])
+                self.assertEqual(got["model_route"],"local-direct")
+                self.assertEqual(got["protocol"],"socks5")
+                self.assertTrue(connected.wait(2))
+                self.assertCountEqual(receipts,["local-model-tcp","socks-greeting"])
+            finally:
+                model.shutdown()
+                proxy.shutdown()
+
+    def test_google_environment_reaches_a_real_child_without_host_credentials(self):
+        obj = self.google
+        selected = "http://127.0.0.1:10808"
+        inherited = dict(HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1",
+                         GOOGLE_APPLICATION_CREDENTIALS="synthetic-should-not-pass", GEMINI_API_KEY="synthetic-denied")
+        if os.name == "nt":
+            inherited["SystemRoot"] = os.environ["SystemRoot"]
+        expected_keys=("ANTIGRAVITY_PORTABLE_WORK","HOME","USERPROFILE","GEMINI_HOME",
+                       "AGY_CLI_FORCE_FILE_TOKEN_STORAGE","AGY_CLI_DISABLE_AUTO_UPDATE",
+                       "ANTIGRAVITY_PORTABLE_PROXY_ENABLED","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY",
+                       "NO_PROXY","GOOGLE_APPLICATION_CREDENTIALS","GEMINI_API_KEY")
+        script="import os,json,sys;print(json.dumps({k:os.environ.get(k) for k in sys.argv[1:]}))"
+        with patch.dict(os.environ,inherited,clear=True):
+            for proxy in ("", selected):
+                obj.launch_proxy=proxy
+                env=obj.environment()
+                out=subprocess.check_output([sys.executable,"-I","-B","-X","utf8","-c",script,*expected_keys],
+                                            env=env,stdin=subprocess.DEVNULL,timeout=15)
+                found=json.loads(out)
+                self.assertEqual(found["HOME"],str(obj.home))
+                self.assertEqual(found["GEMINI_HOME"],str(obj.home/".gemini"))
+                self.assertEqual(found["ANTIGRAVITY_PORTABLE_WORK"],str(obj.work))
+                self.assertEqual(found["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"],"1")
+                self.assertEqual(found["AGY_CLI_DISABLE_AUTO_UPDATE"],"true")
+                self.assertIsNone(found["GOOGLE_APPLICATION_CREDENTIALS"])
+                self.assertIsNone(found["GEMINI_API_KEY"])
+                for key in ("HTTP_PROXY","HTTPS_PROXY","ALL_PROXY"):
+                    self.assertEqual(found[key],proxy or None)
+                self.assertEqual(found["ANTIGRAVITY_PORTABLE_PROXY_ENABLED"],"1" if proxy else None)
+                self.assertEqual(found["NO_PROXY"],"localhost,127.0.0.1,::1" if proxy else None)
+        print("R3_AGY_REAL_CHILD_ENV=PASS direct/proxy/paths/storage/update flags; core account effects not implied",flush=True)
+
     def test_input_boundaries(self):
         for name in r3['SCHEMAS']:
             cfg = r3['load'](name,self.root)
@@ -74,7 +257,8 @@ class Profiles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r3['validate'](name,cfg)
         for group,key,value in [('start','mode','yolo'),('tools','smart_browser','1'),
-                                ('api','base_url','https://user:pw@test'),('api','models',['--help'])]:
+                                ('api','base_url','https://user:pw@test'),('api','base_url','https://test:99999'),
+                                ('api','base_url','https://test:abc'),('api','models',['--help'])]:
             cfg = r3['load']('codex',self.root)
             cfg[group][key] = value
             with self.assertRaises(ValueError):

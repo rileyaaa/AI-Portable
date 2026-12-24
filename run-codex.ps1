@@ -2931,7 +2931,7 @@ if ($ShowStartupMenu) {
     $r3Default = if ($r3Profile.start.mode -eq 'safe') { 1 } else { 2 }
     $r3Mode = Read-R3Choice '1 安全（只读）   2 智能（工作区可写）   3 YOLO（全权限）' 3 $r3Default
     Set-R3Policy $r3Profile $r3Mode
-    Set-R3Network
+    Set-R3Network $r3Kind
     if ($LoginChoice -notin @('2','3','4')) {
         # API uses only the configured model. Don't pose setup questions for
         # a session that can't start, or require an API key for local Ollama.

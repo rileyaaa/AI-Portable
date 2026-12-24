@@ -43,7 +43,7 @@
 - Google 官方公开的启动选项按用途核对。模型与会话选择、提示输入、输出格式、工作目录、日志路径、沙箱与参数文件沿用现有检查。云端和项目管理参数不新增默认值。新增账号凭据、代理及自动付费设置不属于显示配置。
 - Codex 的 `--effort`、`--verbosity`、`--reasoning-summary` 等受命令范围限制。[本地任务参数](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/exec/src/conversation_options.rs)中的 `--no-read-memories` 仅适用于相应新任务或审查，不能等同于长期禁止记忆。审批与服务档位由预设接管。
 
-## Codex 的 263 个功能名称
+## Codex 的 255 个实际 FeatureSpec（另有 11 个历史别名）
 
 依据[官方 FeatureSpec](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/features/src/lib.rs)中直接可解析的阶段标记分组。稳定标记不代表默认开启。仅管理已验证的应用、插件、语音、速度和图片开关。其余稳定项沿用客户端策略，实验、过期或无法确认的项不写入固定预设。
 
@@ -64,15 +64,15 @@
 
 - `login_shell_package_path`、`network_proxy`、`respect_system_proxy`
 
-### 开发中（106）
+### 开发中（108）
 
-- `agent_message_board`、`agent_message_board_mcp`、`app_server_websocket_compression`、`apply_patch_streaming_events`、`apps_early_resource_discovery`、`async_compaction`、`async_compaction_root_only`、`background_paginated_rollout_migration`、`catalog_apps_instructions`
+- `agent_message_board`、`agent_message_board_mcp`、`app_server_websocket_compression`、`apply_patch_streaming_events`、`apps_early_resource_discovery`、`artifact`、`async_compaction`、`async_compaction_root_only`、`background_paginated_rollout_migration`、`catalog_apps_instructions`
 - `chatgpt_account_switching`、`chronicle`、`cli_resume_account_check`、`code_mode`、`code_mode_all_tools_schema`、`code_mode_mcp_result_dedup`、`code_mode_only`、`code_mode_only_strict_3p_tools`、`code_mode_prewarm`
 - `code_mode_schema_composition`、`code_mode_tool_search`、`codex_apps_mcp_2026_07_28`、`compact_filesystem_context`、`compress_skill_paths`、`config_tools`、`connector_tool_result_passthrough`、`context_management`、`credential_masking`
 - `critical_path_timing`、`current_time_reminder`、`cwd_relative_turn_diffs`、`daybreak_program_propagation`、`default_mode_request_user_input`、`defer_current_time_tool`、`defer_image_generation`、`defer_mailbox_preemption`、`deferred_executor`
 - `enable_mcp_apps`、`exec_permission_approvals`、`executed_tool_call_metadata`、`executor_capability_discovery`、`executor_capability_discovery_v2`、`file_backed_tool_audio`、`guardian_audio_transcription`、`guardian_conversation_history_tools`、`guardian_denial_reconsideration`
 - `guardian_enhanced_node_repl_transcripts`、`guardian_native_multi_agent_history`、`guardian_nested_approval_context`、`guardian_node_repl_transcript_images`、`guardian_recorded_items`、`guardian_root_handoff_context`、`guardian_trust_orchestrator_connectors`、`guardianv2`、`guardianv2_decisions_comparison`
-- `guardianv3`、`host_skills_read`、`image_generation_animation`、`image_resize_notice`、`instant_interrupt`、`interrupt_on_cancel`、`local_thread_store_compression`、`mcp_2026_07_28`、`mcp_direct_call_mixed_output`
+- `guardianv3`、`guardianv3.shadow_enabled`、`host_skills_read`、`image_generation_animation`、`image_resize_notice`、`instant_interrupt`、`interrupt_on_cancel`、`local_thread_store_compression`、`mcp_2026_07_28`、`mcp_direct_call_mixed_output`
 - `mcp_refresh_reason_telemetry`、`mcp_tool_list_changed`、`multi_agent_v2_dynamic_tools`、`multi_env_copy_file`、`multi_environment_mcp`、`non_prefixed_mcp_tool_names`、`nonfatal_clock_read_errors`、`omit_app_server_notification_media`、`omit_tool_namespace_descriptions`
 - `output_token_replay`、`pathless_host_skills`、`per_environment_context`、`powershell_shell_version`、`prefer_mxc`、`prefer_search_mcp`、`psp`、`realtime_frames_local`、`request_permissions_tool`
 - `restored_history_prewarm`、`retain_client_developer_messages`、`reuse_executor_config_for_mcp`、`rollout_budget`、`rollout_image_blobs`、`runtime_agent_instances`、`runtime_metrics`、`safe_image_decoder`、`send_message_to_user_async`
@@ -83,18 +83,22 @@
 
 - `multi_agent`、`use_legacy_landlock`、`web_search_cached`、`web_search_request`
 
-### 移除（52）
+### 移除（53）
 
 - `analytics_plan_history`、`apply_patch_freeform`、`apply_patch_preserve_line_endings`、`apps_mcp_path_override`、`code_mode_buffered_exec`、`code_mode_host_grpc`、`code_mode_tool_description_first`、`codex_git_commit`、`collaboration_modes`
-- `defer_environment_context`、`elevated_windows_sandbox`、`enable_fanout`、`experimental_windows_sandbox`、`external_migration`、`guardian_ext`、`guardian_native_action_framing`、`image_detail_original`、`item_ids`
+- `defer_environment_context`、`elevated_windows_sandbox`、`enable_fanout`、`experimental_windows_sandbox`、`external_migration`、`guardian_ext`、`guardian_native_action_framing`、`guardianv2.thread_context`、`image_detail_original`、`item_ids`
 - `js_repl`、`js_repl_tools_only`、`local_thread_store_shared_compression`、`multi_agent_mode`、`personality`、`plugin_discovery_prefetch`、`plugin_hooks`、`realtime_conversation`、`remote_compaction_v2`
 - `remote_control`、`remote_models`、`request_rule`、`resize_all_images`、`responses_websockets`、`responses_websockets_v2`、`search_tool`、`send_async_message`、`shell_zsh_fork`
 - `skill_env_var_dependency_prompt`、`skill_search`、`sqlite`、`stable_environment_tools`、`steer`、`terminal_resize_reflow`、`tool_search`、`tool_search_always_defer_mcp_tools`、`transcript_v2`
 - `tui_app_server`、`unavailable_dummy_tools`、`undo`、`unified_exec_zsh_fork`、`use_linux_sandbox_bwrap`、`workspace_owner_usage_nudge`、`worktrees`
 
-### 别名或未独立匹配（12）
+### 条件阶段（1）
 
-- `codex_hooks`、`collab`、`connectors`、`enable_experimental_windows_sandbox`、`experimental_use_unified_exec_tool`、`imagegenext`、`memory_tool`、`prevent_idle_sleep`、`request_permissions`
+- `prevent_idle_sleep`：随目标平台判断阶段，保持原生默认。
+
+### 历史别名（11）
+
+- `codex_hooks`、`collab`、`connectors`、`enable_experimental_windows_sandbox`、`experimental_use_unified_exec_tool`、`imagegenext`、`memory_tool`、`request_permissions`
 - `telepathy`、`tool_registry`、`web_search`
 
 ## 当前便携环境变量（74 项）

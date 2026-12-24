@@ -1,0 +1,5079 @@
+{
+  "format": 1,
+  "scope": {
+    "base": "e383c5042c9e84ac7d8e73dcbff3657b125f955d",
+    "versions": {
+      "codex": "0.180.0",
+      "antigravity": "1.6.3",
+      "node": "26.15.1",
+      "python": "3.14.11",
+      "npm": "11.21.3",
+      "corepack": "0.37.0",
+      "playwright": "1.65.1",
+      "chromium": "158.0.8127.88"
+    },
+    "boundary": "Fixed official declarations and product policy; the final Windows run is needed for exact native effects. Unpublished internal controls, authenticated provider effects and physical devices are not asserted.",
+    "last_local_tests": {
+      "profiles": "15/15 real loopback and profile tests, including actual selected target/port and Google real subprocess environment",
+      "tls": "actual Node26 Linux before/after, positive local trust fixture, no real registry",
+      "mcp": "Actual official Node26 Linux real pinned Playwright API through portable policy transport: 20/20 advertised schemas matched (no missing/extra); six additional independent reader tools reviewed; no Linux Chromium claimed",
+      "cleanup": "31/31 disposable reset tests, including configured directory preservation and auth/extensions hashes; exact Windows BAT remains pending"
+    }
+  },
+  "sources": {
+    "codex_schema": "https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/config.schema.json",
+    "codex_features": "https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/features/src/lib.rs",
+    "antigravity": "https://antigravity.google/docs/cli/reference/",
+    "node": "https://nodejs.org/download/release/v26.15.1/docs/api/cli.html",
+    "python": "https://docs.python.org/3.14/using/cmdline.html",
+    "npm": "tool/node/node_modules/npm/node_modules/@npmcli/config/lib/definitions/definitions.js",
+    "corepack": "https://github.com/nodejs/corepack/blob/v0.37.0/README.md",
+    "playwright": "https://github.com/microsoft/playwright/tree/v1.65.1/packages/playwright-core/src/tools/backend"
+  },
+  "profiles": {
+    "codex": {
+      "start.mode": {
+        "v": "smart",
+        "decision": "retain",
+        "why": "smart: normal workspace flow, safe selectable; explicit YOLO only",
+        "proof_boundary": "profile handoff/real local CLI; native permission support separate"
+      },
+      "start.login": {
+        "v": "menu",
+        "decision": "retain",
+        "why": "menu lets each sign-in type retain separate credentials",
+        "proof_boundary": "real signed-out route and synthetic local requests; real official sign-in pending"
+      },
+      "start.workspace": {
+        "v": ".",
+        "decision": "retain",
+        "why": "one work root prevents unintended absolute scope",
+        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows."
+      },
+      "browser.model": {
+        "v": "ask",
+        "decision": "retain",
+        "why": "official catalogue selection; no fabricated model default",
+        "proof_boundary": "signed-out catalogue selector tests; actual account eligibility pending"
+      },
+      "browser.effort": {
+        "v": "ask",
+        "decision": "retain",
+        "why": "selected model's declared range; no fixed generic overrides",
+        "proof_boundary": "model selector fixture; provider-side consumption pending"
+      },
+      "api.model": {
+        "v": "legacy",
+        "decision": "retain",
+        "why": "use existing configured API model unless explicitly chosen",
+        "proof_boundary": "native local Responses test verified field"
+      },
+      "api.models": {
+        "v": [],
+        "decision": "retain",
+        "why": "empty list avoids inventing third-party models",
+        "proof_boundary": "picker tests and valid list typed"
+      },
+      "api.effort": {
+        "v": "",
+        "decision": "retain",
+        "why": "unset honors API/model default",
+        "proof_boundary": "native local Responses verified explicit effort; unset behavior separate"
+      },
+      "api.base_url": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty uses explicit configured API route, not random host",
+        "proof_boundary": "Actual local proxy fixture received selected third-party host and nondefault port; typed malformed endpoint check passed. Real provider TLS/authentication not inferred."
+      },
+      "account_json.model": {
+        "v": "",
+        "decision": "retain",
+        "why": "keep each imported account independent",
+        "proof_boundary": "handoff only; native official auth pending"
+      },
+      "account_json.models": {
+        "v": [],
+        "decision": "retain",
+        "why": "explicit configured list only",
+        "proof_boundary": "picker fixture, not model eligibility"
+      },
+      "account_json.effort": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty leaves original model default",
+        "proof_boundary": "initial config generation, actual cloud effect pending"
+      },
+      "tools.web_search": {
+        "v": "live",
+        "decision": "retain",
+        "why": "safe mode forces disabled, ordinary intelligent maintains existing live choice",
+        "proof_boundary": "native recognized configuration; real online search not proved"
+      },
+      "tools.image_storage": {
+        "v": "workspace",
+        "decision": "retain",
+        "why": "workspace default matches task data placement",
+        "proof_boundary": "schema/config path only; cloud generated image test not run"
+      },
+      "tools.smart_browser": {
+        "v": true,
+        "decision": "retain",
+        "why": "separate browser intended only for regular smart mode",
+        "proof_boundary": "native Windows real CDP/MCP and local page; safe mode boundary"
+      },
+      "tools.proxy_children": {
+        "v": true,
+        "decision": "retain",
+        "why": "only after explicit proxy selection; avoid repeated prompts",
+        "proof_boundary": "native local route and child proxy boundaries"
+      },
+      "advanced.verbosity": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty avoids imposing provider-specific value",
+        "proof_boundary": "schema formatting; response effect account/provider-dependent"
+      },
+      "advanced.reasoning_summary": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty uses provider default",
+        "proof_boundary": "schema formatting; ordinary response effect needs official test"
+      },
+      "advanced.use_memories": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty avoids silently enabling or disabling memory",
+        "proof_boundary": "conditional config only; no real account memory test"
+      },
+      "advanced.tui_animations": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty preserves user/native terminal behavior",
+        "proof_boundary": "boolean handoff; native visible effects not assumed"
+      },
+      "advanced.tui_copy_on_select": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty avoids changing user's terminal clipboard policy",
+        "proof_boundary": "schema/handoff only; no real host clipboard"
+      },
+      "advanced.auto_compact_limit": {
+        "v": 0,
+        "decision": "retain",
+        "why": "zero means no override; respect provider/model context size",
+        "proof_boundary": "actual config code uses context cap; real compaction not tested"
+      },
+      "advanced.max_agent_threads": {
+        "v": 0,
+        "decision": "retain",
+        "why": "zero leaves native limit; avoid quota/concurrency expansion",
+        "proof_boundary": "bounded config conversion; actual concurrency not claimed"
+      }
+    },
+    "antigravity": {
+      "start.mode": {
+        "v": "smart",
+        "decision": "retain",
+        "why": "smart by default; safe requests review, YOLO explicit",
+        "proof_boundary": "native argv/handoff; OS sandbox availability conditional"
+      },
+      "start.workspace": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty reuses saved G profile path; no absolute migration",
+        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows."
+      },
+      "start.model": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty reuses native account choice",
+        "proof_boundary": "native signed-out route; official model effectiveness pending"
+      },
+      "start.effort": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty uses selected model default",
+        "proof_boundary": "actual choice requires signed-in account"
+      },
+      "display.screen": {
+        "v": "",
+        "decision": "retain",
+        "why": "preserve saved display, no unconditional renderer override",
+        "proof_boundary": "screen option wiring; real logged-in redraw pending in this candidate"
+      },
+      "display.display": {
+        "v": "",
+        "decision": "retain",
+        "why": "empty avoids dictating quota/indicator preferences",
+        "proof_boundary": "declared options; true quota display account-dependent"
+      },
+      "advanced.shared_server": {
+        "v": false,
+        "decision": "retain",
+        "why": "false: native embedded/standalone; official --server attaches existing local only",
+        "proof_boundary": "verified official contract; no live server launched in test"
+      },
+      "advanced.remote_control": {
+        "v": false,
+        "decision": "retain",
+        "why": "false: avoid unwanted remote connection",
+        "proof_boundary": "argv check only; remote control not exercised"
+      }
+    },
+    "network": {
+      "proxy.host": {
+        "v": "127.0.0.1",
+        "decision": "retain",
+        "why": "literal 127.0.0.1, no host proxy discovery",
+        "proof_boundary": "local fixture real both providers"
+      },
+      "proxy.port": {
+        "v": 0,
+        "decision": "retain",
+        "why": "0 requests on first enabled launch, only successful port saved",
+        "proof_boundary": "local fixture verifies save/failure"
+      },
+      "proxy.protocol": {
+        "v": "auto",
+        "decision": "retain",
+        "why": "auto existing priority; explicit selection preserved",
+        "proof_boundary": "Local HTTP/SOCKS/mixed fixture received selected actual third-party hostname/port (including IPv6 and nondefault ports); no direct fallback on failure. Existing loopback model remains intentionally direct with separate selected-proxy protocol identification."
+      },
+      "proxy.timeout": {
+        "v": 4,
+        "decision": "adopt bounded implementation",
+        "why": "keep default 4 s; prevent each read renewing time and wrong HTTP prefix acceptance",
+        "proof_boundary": "Local tests prove finite cumulative deadline on HTTP and SOCKS, complete HTTP response and exact status; final Windows pending."
+      }
+    }
+  },
+  "codex": {
+    "top": [
+      "agents",
+      "allow_login_shell",
+      "allow_symlinked_codex_home",
+      "analytics",
+      "approval_policy",
+      "approvals_reviewer",
+      "apps",
+      "apps_mcp_product_sku",
+      "audio",
+      "auto_review",
+      "background_terminal_max_timeout",
+      "browser_use",
+      "chatgpt_base_url",
+      "check_for_update_on_startup",
+      "cli_auth_credentials_store",
+      "cloud",
+      "code_mode",
+      "compact_prompt",
+      "computer_use",
+      "daybreak",
+      "default_permissions",
+      "desktop",
+      "developer_instructions",
+      "disable_paste_burst",
+      "experimental_compact_prompt_file",
+      "experimental_realtime_start_instructions",
+      "experimental_realtime_webrtc_call_base_url",
+      "experimental_realtime_ws_backend_prompt",
+      "experimental_realtime_ws_base_url",
+      "experimental_realtime_ws_model",
+      "experimental_realtime_ws_startup_context",
+      "experimental_thread_store",
+      "experimental_use_unified_exec_tool",
+      "features",
+      "feedback",
+      "file_opener",
+      "forced_chatgpt_workspace_id",
+      "forced_login_method",
+      "ghost_snapshot",
+      "goals",
+      "hide_agent_reasoning",
+      "history",
+      "hooks",
+      "include_apps_instructions",
+      "include_collaboration_mode_instructions",
+      "include_environment_context",
+      "include_environment_context_time",
+      "include_permissions_instructions",
+      "instructions",
+      "log_dir",
+      "marketplaces",
+      "mcp_enterprise_managed_auth",
+      "mcp_oauth_callback_port",
+      "mcp_oauth_callback_url",
+      "mcp_oauth_credentials_store",
+      "mcp_optional_startup_grace_ms",
+      "mcp_servers",
+      "memories",
+      "model",
+      "model_auto_compact_token_limit",
+      "model_auto_compact_token_limit_scope",
+      "model_catalog_json",
+      "model_context_window",
+      "model_instructions_file",
+      "model_post_turn_compact_threshold_percent",
+      "model_provider",
+      "model_providers",
+      "model_reasoning_effort",
+      "model_reasoning_summary",
+      "model_verbosity",
+      "notice",
+      "notify",
+      "openai_base_url",
+      "orchestrator",
+      "oss_provider",
+      "otel",
+      "permissions",
+      "personality",
+      "plan_mode_reasoning_effort",
+      "plugins",
+      "profile",
+      "profiles",
+      "project_doc_fallback_filenames",
+      "project_doc_max_bytes",
+      "project_root_markers",
+      "projects",
+      "realtime",
+      "responses",
+      "responses_api_metadata",
+      "review_model",
+      "rollout_trace",
+      "sandbox_mode",
+      "sandbox_workspace_write",
+      "service_tier",
+      "shell_environment_policy",
+      "show_raw_agent_reasoning",
+      "skills",
+      "sqlite_home",
+      "suppress_unstable_features_warning",
+      "thread_unload_delay_secs",
+      "tool_output_token_limit",
+      "tool_suggest",
+      "tools",
+      "tui",
+      "web_search",
+      "windows"
+    ],
+    "definitions": [
+      [
+        "AbsolutePathBuf",
+        []
+      ],
+      [
+        "AgentRoleToml",
+        [
+          "config_file",
+          "description",
+          "nickname_candidates"
+        ]
+      ],
+      [
+        "AgentsOverviewGrouping",
+        []
+      ],
+      [
+        "AgentsToml",
+        [
+          "default_subagent_model",
+          "default_subagent_reasoning_effort",
+          "enabled",
+          "interrupt_message",
+          "max_concurrent_threads_per_session",
+          "max_depth"
+        ]
+      ],
+      [
+        "AllowDenyRequirementToml",
+        []
+      ],
+      [
+        "AltScreenMode",
+        []
+      ],
+      [
+        "AnalyticsConfigToml",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "AppConfig",
+        [
+          "approvals_reviewer",
+          "default_tools_approval_mode",
+          "default_tools_enabled",
+          "destructive_enabled",
+          "enabled",
+          "links",
+          "omit_tools_from",
+          "open_world_enabled",
+          "tools"
+        ]
+      ],
+      [
+        "AppLinkConfig",
+        [
+          "approvals_reviewer",
+          "default_tools_approval_mode"
+        ]
+      ],
+      [
+        "AppLinksConfig",
+        []
+      ],
+      [
+        "AppToolApproval",
+        []
+      ],
+      [
+        "AppToolConfig",
+        [
+          "approval_mode",
+          "approvals_reviewer",
+          "enabled"
+        ]
+      ],
+      [
+        "AppToolsConfig",
+        []
+      ],
+      [
+        "ApprovalsReviewer",
+        []
+      ],
+      [
+        "AppsConfigToml",
+        [
+          "_default"
+        ]
+      ],
+      [
+        "AppsDefaultConfig",
+        [
+          "approvals_reviewer",
+          "default_tools_approval_mode",
+          "destructive_enabled",
+          "enabled",
+          "open_world_enabled"
+        ]
+      ],
+      [
+        "AskForApproval",
+        []
+      ],
+      [
+        "AsyncClassifierMode",
+        []
+      ],
+      [
+        "AsyncCompactionConfigToml",
+        [
+          "enabled",
+          "model_async_compact_threshold_percent"
+        ]
+      ],
+      [
+        "AuthCredentialsStoreMode",
+        []
+      ],
+      [
+        "AutoCompactTokenLimitScope",
+        []
+      ],
+      [
+        "AutoReviewToml",
+        [
+          "circuit_break_action",
+          "conversation_history_max_output_tokens",
+          "experimental_conversation_history_prompt",
+          "policy",
+          "timeout_ms"
+        ]
+      ],
+      [
+        "AwsAuthRefreshConfig",
+        [
+          "args",
+          "command",
+          "timeout_ms"
+        ]
+      ],
+      [
+        "AwsSigV4Config",
+        [
+          "access_key_id",
+          "max_body_bytes",
+          "placeholder_access_key_id",
+          "port",
+          "region",
+          "secret_access_key",
+          "service",
+          "session_token"
+        ]
+      ],
+      [
+        "BodySecretReplacement",
+        [
+          "placeholder",
+          "secret"
+        ]
+      ],
+      [
+        "BodySecretSubstitutionConfig",
+        [
+          "max_body_bytes",
+          "port",
+          "replacements"
+        ]
+      ],
+      [
+        "BrowserUseConfigToml",
+        [
+          "allow_history_access",
+          "default_origin_policy",
+          "origins"
+        ]
+      ],
+      [
+        "BrowserUseOriginPolicyConfigToml",
+        [
+          "access",
+          "downloads",
+          "full_cdp_access",
+          "uploads"
+        ]
+      ],
+      [
+        "BuiltinStatusLine",
+        []
+      ],
+      [
+        "BundledSkillsConfig",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "CircuitBreakAction",
+        []
+      ],
+      [
+        "CloudToml",
+        [
+          "skills"
+        ]
+      ],
+      [
+        "CodeModeConfigToml",
+        [
+          "default_exec_yield_time_ms",
+          "direct_only_tool_namespaces",
+          "enabled",
+          "excluded_tool_namespaces",
+          "experimental_show_cell_overhead",
+          "tool_input_schema_max_bytes"
+        ]
+      ],
+      [
+        "CodeModeHostConfigToml",
+        [
+          "disable_in_process_fallback",
+          "enabled"
+        ]
+      ],
+      [
+        "CodeModeToml",
+        [
+          "heartbeat_interval_s"
+        ]
+      ],
+      [
+        "ComputerUseConfigToml",
+        [
+          "default_app_access",
+          "macos",
+          "windows"
+        ]
+      ],
+      [
+        "ComputerUseMacosConfigToml",
+        [
+          "bundle_ids"
+        ]
+      ],
+      [
+        "ComputerUseWindowsConfigToml",
+        [
+          "aumids",
+          "exes"
+        ]
+      ],
+      [
+        "ComputerUseWindowsExeConfigToml",
+        [
+          "access",
+          "binary_name",
+          "product_name",
+          "publisher_name"
+        ]
+      ],
+      [
+        "ConfigProfile",
+        [
+          "analytics",
+          "approval_policy",
+          "approvals_reviewer",
+          "chatgpt_base_url",
+          "experimental_compact_prompt_file",
+          "experimental_use_unified_exec_tool",
+          "features",
+          "include_apps_instructions",
+          "include_collaboration_mode_instructions",
+          "include_environment_context",
+          "include_environment_context_time",
+          "include_permissions_instructions",
+          "model",
+          "model_catalog_json",
+          "model_instructions_file",
+          "model_provider",
+          "model_reasoning_effort",
+          "model_reasoning_summary",
+          "model_verbosity",
+          "oss_provider",
+          "personality",
+          "plan_mode_reasoning_effort",
+          "sandbox_mode",
+          "service_tier",
+          "tools",
+          "tui",
+          "web_search",
+          "windows"
+        ]
+      ],
+      [
+        "ContextManagementConfigToml",
+        [
+          "experimental_mode"
+        ]
+      ],
+      [
+        "CopyOnSelect",
+        []
+      ],
+      [
+        "CredentialAuthMethod",
+        []
+      ],
+      [
+        "CredentialExportConfig",
+        [
+          "args",
+          "command",
+          "timeout_ms"
+        ]
+      ],
+      [
+        "CredentialFileRule",
+        [
+          "extract",
+          "path",
+          "url_prefixes"
+        ]
+      ],
+      [
+        "CredentialPermissionsToml",
+        [
+          "files",
+          "mask_files"
+        ]
+      ],
+      [
+        "CredentialProviderConfig",
+        [
+          "auth",
+          "env",
+          "header",
+          "patterns",
+          "prefix",
+          "url_prefix_from_env",
+          "url_prefixes"
+        ]
+      ],
+      [
+        "CurrentTimeReminderConfigToml",
+        [
+          "clock_source",
+          "delivery_mode",
+          "enabled",
+          "reminder_interval_seconds",
+          "sleep_tool"
+        ]
+      ],
+      [
+        "CurrentTimeReminderDeliveryMode",
+        []
+      ],
+      [
+        "CurrentTimeSource",
+        []
+      ],
+      [
+        "ExperimentalRequestUserInput",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "ExternalConfigMigrationPrompts",
+        [
+          "home",
+          "home_last_prompted_at",
+          "project_last_prompted_at",
+          "projects"
+        ]
+      ],
+      [
+        "FeatureToggleToml",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "FeatureToml_for_AsyncCompactionConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_CodeModeConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_CodeModeHostConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_ContextManagementConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_CurrentTimeReminderConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_GuardianV2ConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_GuardianV3ConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_MultiAgentV2ConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_NetworkProxyConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_NonPrefixedMcpToolNamesConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_RolloutBudgetConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_RuntimeAgentInstancesConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_SendMessageToUserAsyncConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_SleepToolConfigToml",
+        []
+      ],
+      [
+        "FeatureToml_for_TokenBudgetConfigToml",
+        []
+      ],
+      [
+        "FeedbackConfigToml",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "FileSystemAccessMode",
+        []
+      ],
+      [
+        "FilesystemPermissionToml",
+        []
+      ],
+      [
+        "FilesystemPermissionsToml",
+        [
+          "glob_scan_max_depth"
+        ]
+      ],
+      [
+        "ForcedChatgptWorkspaceIds",
+        []
+      ],
+      [
+        "ForcedLoginMethod",
+        []
+      ],
+      [
+        "GatewayOAuthConfig",
+        []
+      ],
+      [
+        "GatewayOAuthDelivery",
+        []
+      ],
+      [
+        "GatewayOAuthSettings",
+        [
+          "authorization_url",
+          "client_id",
+          "credentials_store",
+          "delivery",
+          "device_authorization_url",
+          "openai_delivery",
+          "redirect_port",
+          "resource",
+          "scopes",
+          "token_url"
+        ]
+      ],
+      [
+        "GhostSnapshotToml",
+        [
+          "disable_warnings",
+          "ignore_large_untracked_dirs",
+          "ignore_large_untracked_files"
+        ]
+      ],
+      [
+        "GoalsToml",
+        [
+          "max_goal_token_budget"
+        ]
+      ],
+      [
+        "GranularApprovalConfig",
+        [
+          "mcp_elicitations",
+          "request_permissions",
+          "rules",
+          "sandbox_approval",
+          "skill_approval"
+        ]
+      ],
+      [
+        "GuardianElasticSectionConfigToml",
+        [
+          "max_section_entry_tokens",
+          "max_total_section_tokens",
+          "min_total_section_tokens",
+          "nested_tool_names"
+        ]
+      ],
+      [
+        "GuardianV2ConfigToml",
+        [
+          "async_classifier_conversation_token_limit",
+          "async_classifier_mode",
+          "async_elastic_budgeting",
+          "async_elastic_sections",
+          "classifier_instructions",
+          "enabled",
+          "free_guardian",
+          "max_action_tokens",
+          "max_classifier_instruction_tokens",
+          "max_parent_compaction_tokens",
+          "max_tool_call_lag",
+          "persist_scores",
+          "reasoning_effort",
+          "reuse_parent_compaction",
+          "review_scope",
+          "review_threshold",
+          "sync_elastic_budgeting",
+          "sync_elastic_sections",
+          "thread_context",
+          "transcript",
+          "transcript_mode"
+        ]
+      ],
+      [
+        "GuardianV2ReviewScopeConfigToml",
+        [
+          "computer_use_only",
+          "sandboxed_exec_commands"
+        ]
+      ],
+      [
+        "GuardianV2TranscriptConfigToml",
+        [
+          "include_images",
+          "max_message_entry_tokens",
+          "max_message_transcript_tokens",
+          "max_recent_non_user_entries",
+          "max_tool_entry_tokens",
+          "max_tool_transcript_tokens",
+          "sources"
+        ]
+      ],
+      [
+        "GuardianV2TranscriptSource",
+        []
+      ],
+      [
+        "GuardianV3ConfigToml",
+        [
+          "enabled",
+          "housekeeper",
+          "max_instruction_tokens",
+          "message_board_in_memory",
+          "reviewer",
+          "shadow_board_limit_mib",
+          "shadow_enabled",
+          "shadow_variant_split"
+        ]
+      ],
+      [
+        "GuardianV3HousekeeperBatchLimit",
+        []
+      ],
+      [
+        "GuardianV3HousekeeperConfigToml",
+        [
+          "batch_limit",
+          "batch_timeout_ms",
+          "routing_instructions"
+        ]
+      ],
+      [
+        "GuardianV3ReviewerConfigToml",
+        [
+          "retrieval_instructions"
+        ]
+      ],
+      [
+        "GuardianV3ShadowVariantSplit",
+        [
+          "dedicated_turn",
+          "persistent"
+        ]
+      ],
+      [
+        "History",
+        [
+          "max_bytes",
+          "persistence"
+        ]
+      ],
+      [
+        "HistoryPersistence",
+        []
+      ],
+      [
+        "HookFailurePolicy",
+        []
+      ],
+      [
+        "HookHandlerConfig",
+        []
+      ],
+      [
+        "HookStateToml",
+        [
+          "enabled",
+          "trusted_content_hash",
+          "trusted_hash"
+        ]
+      ],
+      [
+        "HooksToml",
+        [
+          "Interrupt",
+          "PermissionRequest",
+          "PostCompact",
+          "PostModelRequest",
+          "PostToolUse",
+          "PreCompact",
+          "PreModelRequest",
+          "PreToolUse",
+          "SessionEnd",
+          "SessionStart",
+          "Stop",
+          "SubagentStart",
+          "SubagentStop",
+          "UserPromptSubmit",
+          "state"
+        ]
+      ],
+      [
+        "ImageGenerationStorage",
+        []
+      ],
+      [
+        "ImageGenerationToolConfig",
+        [
+          "storage"
+        ]
+      ],
+      [
+        "KeybindingsSpec",
+        []
+      ],
+      [
+        "LegacyAppPathString",
+        []
+      ],
+      [
+        "MarketplaceConfig",
+        [
+          "auto_update",
+          "last_revision",
+          "last_updated",
+          "ref",
+          "source",
+          "source_type",
+          "sparse_paths"
+        ]
+      ],
+      [
+        "MarketplaceSourceType",
+        []
+      ],
+      [
+        "MatcherGroup",
+        [
+          "hooks",
+          "matcher"
+        ]
+      ],
+      [
+        "McpEmaTokenEndpointAuthMethod",
+        []
+      ],
+      [
+        "McpEnterpriseManagedAuthConfig",
+        [
+          "idp"
+        ]
+      ],
+      [
+        "McpServerAuth",
+        []
+      ],
+      [
+        "McpServerEnvVar",
+        []
+      ],
+      [
+        "McpServerIdpOAuthConfig",
+        [
+          "client_id",
+          "client_secret",
+          "issuer",
+          "token_endpoint_auth_method"
+        ]
+      ],
+      [
+        "McpServerOAuthConfig",
+        [
+          "authorization_server_issuer",
+          "callback_port",
+          "callback_url",
+          "client_id",
+          "client_secret",
+          "token_endpoint_auth_method"
+        ]
+      ],
+      [
+        "McpServerToolConfig",
+        [
+          "approval_mode",
+          "output_token_limit"
+        ]
+      ],
+      [
+        "McpStartupReadiness",
+        []
+      ],
+      [
+        "MemoriesToml",
+        [
+          "consolidation_model",
+          "consolidation_service_tier",
+          "dedicated_tools",
+          "disable_on_external_context",
+          "dual_write",
+          "extract_model",
+          "generate_memories",
+          "max_raw_memories_for_consolidation",
+          "max_rollout_age_days",
+          "max_rollouts_per_startup",
+          "max_unused_days",
+          "min_rate_limit_remaining_percent",
+          "min_rollout_idle_hours",
+          "use_memories",
+          "version"
+        ]
+      ],
+      [
+        "MemoryVersion",
+        []
+      ],
+      [
+        "MicrophoneChannels",
+        []
+      ],
+      [
+        "ModelAvailabilityNuxConfig",
+        []
+      ],
+      [
+        "ModelProviderAuthInfo",
+        [
+          "args",
+          "command",
+          "cwd",
+          "refresh_interval_ms",
+          "timeout_ms"
+        ]
+      ],
+      [
+        "ModelProviderAwsAuthInfo",
+        [
+          "auth_refresh",
+          "credential_export",
+          "profile",
+          "region"
+        ]
+      ],
+      [
+        "ModelProviderCapabilities",
+        [
+          "cyber_access_programs",
+          "external_web_access",
+          "remote_compaction"
+        ]
+      ],
+      [
+        "ModelProviderInfo",
+        [
+          "auth",
+          "aws",
+          "base_url",
+          "capabilities",
+          "credential_file",
+          "env_http_headers",
+          "env_key",
+          "env_key_instructions",
+          "experimental_bearer_token",
+          "gateway_oauth",
+          "http_headers",
+          "location",
+          "model_catalog_url",
+          "name",
+          "project_id",
+          "query_params",
+          "request_max_retries",
+          "requires_openai_auth",
+          "stream_idle_timeout_ms",
+          "stream_max_retries",
+          "supports_standalone_web_search",
+          "supports_websockets",
+          "usage_url",
+          "websocket_connect_timeout_ms",
+          "wire_api"
+        ]
+      ],
+      [
+        "MultiAgentV2ConfigToml",
+        [
+          "default_wait_timeout_ms",
+          "disable_direct_message",
+          "disable_native_tools",
+          "enabled",
+          "expose_spawn_agent_environment_ids",
+          "expose_spawn_agent_model_overrides",
+          "expose_spawn_agent_service_tier",
+          "hide_spawn_agent_metadata",
+          "interrupt_at_item_boundary",
+          "max_concurrent_threads_per_session",
+          "max_wait_timeout_ms",
+          "message_board_in_memory",
+          "message_board_remote",
+          "min_wait_timeout_ms",
+          "multi_agent_mode_hint_text",
+          "non_code_mode_only",
+          "preserve_fork_prefix",
+          "root_agent_usage_hint_text",
+          "subagent_developer_instructions",
+          "subagent_usage_hint_text",
+          "tool_namespace",
+          "usage_hint_enabled",
+          "usage_hint_text",
+          "wait_agent_enabled"
+        ]
+      ],
+      [
+        "NetworkDomainPermissionToml",
+        []
+      ],
+      [
+        "NetworkDomainPermissionsToml",
+        []
+      ],
+      [
+        "NetworkMitmActionToml",
+        [
+          "aws_sigv4",
+          "body_secret_substitution",
+          "inject_request_headers",
+          "strip_request_headers"
+        ]
+      ],
+      [
+        "NetworkMitmHookToml",
+        [
+          "action",
+          "body",
+          "headers",
+          "host",
+          "methods",
+          "path_prefixes",
+          "ports",
+          "query",
+          "schemes"
+        ]
+      ],
+      [
+        "NetworkMitmInjectedHeaderToml",
+        [
+          "name",
+          "placeholder",
+          "prefix",
+          "secret_env_var",
+          "secret_file"
+        ]
+      ],
+      [
+        "NetworkMitmToml",
+        [
+          "actions",
+          "hooks",
+          "version"
+        ]
+      ],
+      [
+        "NetworkModeSchema",
+        []
+      ],
+      [
+        "NetworkProxyConfigToml",
+        [
+          "allow_local_binding",
+          "allow_upstream_proxy",
+          "credential_broker",
+          "credentials",
+          "dangerously_allow_all_unix_sockets",
+          "dangerously_allow_non_loopback_proxy",
+          "domains",
+          "enable_socks5",
+          "enable_socks5_udp",
+          "enabled",
+          "mode",
+          "proxy_url",
+          "socks_url",
+          "transparent_tcp",
+          "unix_sockets"
+        ]
+      ],
+      [
+        "NetworkProxyDomainPermissionToml",
+        []
+      ],
+      [
+        "NetworkProxyModeToml",
+        []
+      ],
+      [
+        "NetworkProxyUnixSocketPermissionToml",
+        []
+      ],
+      [
+        "NetworkToml",
+        [
+          "allow_local_binding",
+          "allow_upstream_proxy",
+          "dangerously_allow_all_unix_sockets",
+          "dangerously_allow_non_loopback_proxy",
+          "domains",
+          "enable_socks5",
+          "enable_socks5_udp",
+          "enabled",
+          "mitm",
+          "mode",
+          "proxy_url",
+          "socks_url",
+          "transparent_tcp",
+          "unix_sockets"
+        ]
+      ],
+      [
+        "NetworkUnixSocketPermissionToml",
+        []
+      ],
+      [
+        "NetworkUnixSocketPermissionsToml",
+        []
+      ],
+      [
+        "NonPrefixedMcpToolNamesConfigToml",
+        [
+          "enabled",
+          "server_names"
+        ]
+      ],
+      [
+        "Notice",
+        [
+          "external_config_migration_prompts",
+          "fast_default_opt_out",
+          "hide_full_access_warning",
+          "hide_gov_cloud_guidance",
+          "hide_gpt-5.1-codex-max_migration_prompt",
+          "hide_gpt5_1_migration_prompt",
+          "hide_rate_limit_model_nudge",
+          "hide_world_writable_warning",
+          "model_migrations"
+        ]
+      ],
+      [
+        "NotificationCondition",
+        []
+      ],
+      [
+        "NotificationMethod",
+        []
+      ],
+      [
+        "Notifications",
+        []
+      ],
+      [
+        "OAuthCredentialsStore",
+        []
+      ],
+      [
+        "OAuthCredentialsStoreMode",
+        []
+      ],
+      [
+        "OpenAiDelivery",
+        []
+      ],
+      [
+        "OrchestratorToml",
+        [
+          "mcp",
+          "skills"
+        ]
+      ],
+      [
+        "OtelConfigToml",
+        [
+          "environment",
+          "exporter",
+          "headers_helper",
+          "headers_helper_refresh_interval_ms",
+          "log_agent_responses",
+          "log_guardian_assessments",
+          "log_sse_deltas",
+          "log_user_prompt",
+          "metrics_exporter",
+          "resource_attributes",
+          "span_attributes",
+          "tool_result",
+          "trace_exporter",
+          "tracestate"
+        ]
+      ],
+      [
+        "OtelExporterKind",
+        []
+      ],
+      [
+        "OtelHttpProtocol",
+        []
+      ],
+      [
+        "OtelTlsConfig",
+        [
+          "ca-certificate",
+          "client-certificate",
+          "client-private-key"
+        ]
+      ],
+      [
+        "PermissionProfileToml",
+        [
+          "credentials",
+          "description",
+          "extends",
+          "filesystem",
+          "network",
+          "workspace_roots"
+        ]
+      ],
+      [
+        "PermissionsToml",
+        []
+      ],
+      [
+        "Personality",
+        []
+      ],
+      [
+        "PluginConfig",
+        [
+          "apps",
+          "auto_provision",
+          "enabled",
+          "mcp_servers",
+          "release_id",
+          "remote_plugin_id"
+        ]
+      ],
+      [
+        "PluginMcpServerConfig",
+        [
+          "default_tools_approval_mode",
+          "disabled_tools",
+          "enabled",
+          "enabled_tools",
+          "tools"
+        ]
+      ],
+      [
+        "PluginsConfigToml",
+        [
+          "_default"
+        ]
+      ],
+      [
+        "PluginsDefaultConfig",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "Preset",
+        [
+          "input",
+          "label"
+        ]
+      ],
+      [
+        "ProfileTui",
+        [
+          "session_picker_view"
+        ]
+      ],
+      [
+        "ProjectConfig",
+        [
+          "trust_level"
+        ]
+      ],
+      [
+        "ProxySecretSource",
+        []
+      ],
+      [
+        "RawMcpServerConfig",
+        [
+          "args",
+          "auth",
+          "bearer_token_env_var",
+          "command",
+          "cwd",
+          "default_tools_approval_mode",
+          "disabled_tools",
+          "enabled",
+          "enabled_tools",
+          "env",
+          "env_http_headers",
+          "env_vars",
+          "environment_id",
+          "http_headers",
+          "http_headers_helper",
+          "http_headers_helper_env_vars",
+          "name",
+          "oauth",
+          "oauth_resource",
+          "omit_tools_from",
+          "required",
+          "scopes",
+          "startup_readiness",
+          "startup_timeout_ms",
+          "startup_timeout_sec",
+          "supports_parallel_tool_calls",
+          "tool_input_schema_max_bytes",
+          "tool_timeout_sec",
+          "tools",
+          "url"
+        ]
+      ],
+      [
+        "RealtimeAudioToml",
+        [
+          "microphone",
+          "microphone_channel",
+          "speaker"
+        ]
+      ],
+      [
+        "RealtimeConversationVersion",
+        []
+      ],
+      [
+        "RealtimeToml",
+        [
+          "transport",
+          "type",
+          "version"
+        ]
+      ],
+      [
+        "RealtimeTransport",
+        []
+      ],
+      [
+        "RealtimeWsMode",
+        []
+      ],
+      [
+        "ReasoningEffort",
+        []
+      ],
+      [
+        "ReasoningSummary",
+        []
+      ],
+      [
+        "RemoteCompactionSupport",
+        []
+      ],
+      [
+        "RemoteMessageBoardConfigToml",
+        [
+          "bearer_token",
+          "bearer_token_env_var",
+          "url"
+        ]
+      ],
+      [
+        "ResponseProcessMode",
+        []
+      ],
+      [
+        "ResponsesToml",
+        [
+          "process_mode"
+        ]
+      ],
+      [
+        "ResumeCwdMode",
+        []
+      ],
+      [
+        "RightClickPaste",
+        []
+      ],
+      [
+        "RolloutBudgetConfigToml",
+        [
+          "enabled",
+          "enforce_limit",
+          "limit_budget",
+          "limit_tokens",
+          "prefill_token_weight",
+          "reminder_at_context_start",
+          "reminder_at_remaining_tokens",
+          "sampling_token_weight"
+        ]
+      ],
+      [
+        "RolloutTraceToml",
+        [
+          "max_bytes",
+          "max_payload_bytes"
+        ]
+      ],
+      [
+        "RuntimeAgentInstancesConfigToml",
+        [
+          "enabled",
+          "mode"
+        ]
+      ],
+      [
+        "RuntimeAuthMode",
+        []
+      ],
+      [
+        "SandboxMode",
+        []
+      ],
+      [
+        "SandboxWorkspaceWrite",
+        [
+          "exclude_slash_tmp",
+          "exclude_tmpdir_env_var",
+          "network_access",
+          "writable_roots"
+        ]
+      ],
+      [
+        "SendMessageToUserAsyncConfigToml",
+        [
+          "direct_only",
+          "root_agent",
+          "subagents"
+        ]
+      ],
+      [
+        "SessionPickerViewMode",
+        []
+      ],
+      [
+        "ShellEnvironmentPolicyFilter",
+        []
+      ],
+      [
+        "ShellEnvironmentPolicyInherit",
+        []
+      ],
+      [
+        "ShellEnvironmentPolicyToml",
+        [
+          "exclude",
+          "experimental_use_profile",
+          "filters",
+          "ignore_default_excludes",
+          "include_only",
+          "inherit",
+          "set"
+        ]
+      ],
+      [
+        "SkillCatalogLayout",
+        []
+      ],
+      [
+        "SkillConfig",
+        [
+          "enabled",
+          "name",
+          "path"
+        ]
+      ],
+      [
+        "SkillsConfig",
+        [
+          "bundled",
+          "catalog_layout",
+          "config",
+          "include_instructions",
+          "max_context_tokens"
+        ]
+      ],
+      [
+        "SleepToolConfigToml",
+        [
+          "enabled",
+          "mode"
+        ]
+      ],
+      [
+        "SleepToolMode",
+        []
+      ],
+      [
+        "StatusLineProviderId",
+        [
+          "server",
+          "tool"
+        ]
+      ],
+      [
+        "StatusLineSelection",
+        []
+      ],
+      [
+        "ThreadStoreToml",
+        []
+      ],
+      [
+        "TokenBudgetConfigToml",
+        [
+          "auto_compact_fallback_buffer_tokens",
+          "auto_compact_fallback_prompt",
+          "context_window_as_tool_output",
+          "enabled",
+          "guidance_message",
+          "reminder_message_template",
+          "reminder_threshold_tokens",
+          "use_history_notes_extension"
+        ]
+      ],
+      [
+        "ToolExposureSurface",
+        []
+      ],
+      [
+        "ToolRegistryConfigToml",
+        [
+          "error_on_tool_collisions",
+          "turn_metadata_includes_tool_info"
+        ]
+      ],
+      [
+        "ToolResultLogConfig",
+        [
+          "max_bytes"
+        ]
+      ],
+      [
+        "ToolSuggestConfig",
+        [
+          "disabled_tools",
+          "discoverables"
+        ]
+      ],
+      [
+        "ToolSuggestDisabledTool",
+        [
+          "id",
+          "type"
+        ]
+      ],
+      [
+        "ToolSuggestDiscoverable",
+        [
+          "id",
+          "type"
+        ]
+      ],
+      [
+        "ToolSuggestDiscoverableType",
+        []
+      ],
+      [
+        "ToolsToml",
+        [
+          "experimental_request_user_input",
+          "image_generation",
+          "update_plan",
+          "web_search"
+        ]
+      ],
+      [
+        "TranscriptFormat",
+        []
+      ],
+      [
+        "TrustLevel",
+        []
+      ],
+      [
+        "Tui",
+        [
+          "agents_overview_grouping",
+          "alternate_screen",
+          "animations",
+          "auto_recap",
+          "close_command_center_on_chat_switch",
+          "collapse_turn_details",
+          "copy_on_select",
+          "copy_on_select_clear_selection",
+          "default_cloud_environments",
+          "default_hosts",
+          "disable_paste_burst",
+          "effects",
+          "fullscreen_transcript",
+          "keymap",
+          "max_conversation_width",
+          "model_availability_nux",
+          "mouse_scroll_speed",
+          "notification_condition",
+          "notification_method",
+          "notifications",
+          "pet",
+          "pet_anchor",
+          "presets",
+          "question_esc_back",
+          "raw_output_mode",
+          "recap_2026_seen",
+          "rendering",
+          "resume_cwd",
+          "right_click_paste",
+          "screen_reader_detection_done",
+          "session_picker_view",
+          "show_server_version_notice",
+          "show_tooltips",
+          "sidebar_width_percent",
+          "status_line",
+          "status_line_provider",
+          "status_line_use_colors",
+          "terminal_resize_reflow_max_rows",
+          "terminal_title",
+          "theme",
+          "vim_mode_default"
+        ]
+      ],
+      [
+        "TuiAgentsKeymap",
+        [
+          "archive",
+          "delete",
+          "fork",
+          "hide",
+          "new_task",
+          "new_worktree",
+          "next_group",
+          "previous_group",
+          "rename",
+          "resume",
+          "search",
+          "stop",
+          "toggle_grouping",
+          "toggle_pin"
+        ]
+      ],
+      [
+        "TuiApprovalKeymap",
+        [
+          "approve",
+          "approve_for_prefix",
+          "approve_for_session",
+          "cancel",
+          "decline",
+          "deny",
+          "open_fullscreen",
+          "open_thread"
+        ]
+      ],
+      [
+        "TuiChatKeymap",
+        [
+          "decrease_reasoning_effort",
+          "edit_queued_message",
+          "increase_reasoning_effort",
+          "interrupt_turn",
+          "next_permission_mode",
+          "open_presets",
+          "previous_permission_mode",
+          "prompt_stack_back",
+          "scroll_down",
+          "scroll_up",
+          "skip_question",
+          "toggle_voice",
+          "toggle_voice_mute"
+        ]
+      ],
+      [
+        "TuiComposerKeymap",
+        [
+          "history_search_next",
+          "history_search_previous",
+          "queue",
+          "redo",
+          "submit",
+          "toggle_shortcuts",
+          "undo"
+        ]
+      ],
+      [
+        "TuiEditorKeymap",
+        [
+          "delete_backward",
+          "delete_backward_word",
+          "delete_forward",
+          "delete_forward_word",
+          "insert_newline",
+          "kill_line_end",
+          "kill_line_start",
+          "kill_whole_line",
+          "move_down",
+          "move_left",
+          "move_line_end",
+          "move_line_start",
+          "move_right",
+          "move_up",
+          "move_word_left",
+          "move_word_right",
+          "yank"
+        ]
+      ],
+      [
+        "TuiEffects",
+        [
+          "effort",
+          "progress",
+          "shimmer",
+          "starfield",
+          "title",
+          "welcome"
+        ]
+      ],
+      [
+        "TuiGlobalKeymap",
+        [
+          "change_host",
+          "choose_cloud_environment",
+          "clear_terminal",
+          "close_sidebar_tab",
+          "copy",
+          "equalize_pane_widths",
+          "find_transcript",
+          "focus_activity",
+          "focus_main_composer",
+          "focus_pane_left",
+          "focus_pane_right",
+          "focus_sidebar_content",
+          "focus_sidebar_tabs",
+          "hide_all_sidebars",
+          "hide_pane",
+          "leader",
+          "maximize_pane_width",
+          "minimize_pane_width",
+          "move_divider_left",
+          "move_divider_right",
+          "open_agents",
+          "open_external_editor",
+          "open_transcript",
+          "queue",
+          "resize_panes",
+          "select_transcript",
+          "sidebar_down",
+          "sidebar_up",
+          "submit",
+          "toggle_fast_mode",
+          "toggle_pane_zoom",
+          "toggle_raw_output",
+          "toggle_shortcuts",
+          "toggle_side_conversation",
+          "toggle_vim_mode"
+        ]
+      ],
+      [
+        "TuiKeymap",
+        [
+          "agents",
+          "approval",
+          "chat",
+          "composer",
+          "editor",
+          "global",
+          "list",
+          "pager",
+          "vim_normal",
+          "vim_operator",
+          "vim_search",
+          "vim_text_object"
+        ]
+      ],
+      [
+        "TuiListKeymap",
+        [
+          "accept",
+          "cancel",
+          "jump_bottom",
+          "jump_top",
+          "move_down",
+          "move_left",
+          "move_right",
+          "move_up",
+          "page_down",
+          "page_up"
+        ]
+      ],
+      [
+        "TuiPagerKeymap",
+        [
+          "close",
+          "close_transcript",
+          "find",
+          "half_page_down",
+          "half_page_up",
+          "jump_bottom",
+          "jump_top",
+          "mark_markdown",
+          "page_down",
+          "page_up",
+          "scroll_down",
+          "scroll_up"
+        ]
+      ],
+      [
+        "TuiPetAnchor",
+        []
+      ],
+      [
+        "TuiRendering",
+        [
+          "lists",
+          "math",
+          "mermaid",
+          "tables"
+        ]
+      ],
+      [
+        "TuiVimNormalKeymap",
+        [
+          "append_after_cursor",
+          "append_line_end",
+          "cancel_operator",
+          "change_to_line_end",
+          "delete_char",
+          "delete_char_backward",
+          "delete_to_line_end",
+          "enter_insert",
+          "enter_replace_mode",
+          "find_backward",
+          "find_forward",
+          "insert_line_start",
+          "jump_bottom",
+          "jump_top",
+          "move_down",
+          "move_left",
+          "move_line_end",
+          "move_line_start",
+          "move_right",
+          "move_up",
+          "move_word_backward",
+          "move_word_end",
+          "move_word_forward",
+          "open_line_above",
+          "open_line_below",
+          "paste_after",
+          "paste_before",
+          "redo",
+          "repeat_last_change",
+          "replace_char",
+          "start_change_operator",
+          "start_delete_operator",
+          "start_yank_operator",
+          "substitute_char",
+          "substitute_line",
+          "till_backward",
+          "till_forward",
+          "undo",
+          "yank_line"
+        ]
+      ],
+      [
+        "TuiVimOperatorKeymap",
+        [
+          "cancel",
+          "delete_line",
+          "motion_down",
+          "motion_find_backward",
+          "motion_find_forward",
+          "motion_jump_bottom",
+          "motion_jump_top",
+          "motion_left",
+          "motion_line_end",
+          "motion_line_start",
+          "motion_right",
+          "motion_till_backward",
+          "motion_till_forward",
+          "motion_up",
+          "motion_word_backward",
+          "motion_word_end",
+          "motion_word_forward",
+          "select_around_text_object",
+          "select_inner_text_object",
+          "yank_line"
+        ]
+      ],
+      [
+        "TuiVimSearchKeymap",
+        [
+          "backward",
+          "forward",
+          "next",
+          "previous"
+        ]
+      ],
+      [
+        "TuiVimTextObjectKeymap",
+        [
+          "backtick",
+          "big_word",
+          "braces",
+          "brackets",
+          "cancel",
+          "double_quote",
+          "parentheses",
+          "single_quote",
+          "word"
+        ]
+      ],
+      [
+        "UpdatePlanToolConfig",
+        [
+          "enabled"
+        ]
+      ],
+      [
+        "UriBasedFileOpener",
+        []
+      ],
+      [
+        "Verbosity",
+        []
+      ],
+      [
+        "WebSearchContextSize",
+        []
+      ],
+      [
+        "WebSearchLocation",
+        [
+          "city",
+          "country",
+          "region",
+          "timezone"
+        ]
+      ],
+      [
+        "WebSearchMode",
+        []
+      ],
+      [
+        "WebSearchToolConfig",
+        [
+          "allowed_domains",
+          "context_size",
+          "location"
+        ]
+      ],
+      [
+        "WindowsSandboxModeToml",
+        []
+      ],
+      [
+        "WindowsToml",
+        [
+          "allow_mxc",
+          "sandbox"
+        ]
+      ],
+      [
+        "WireApi",
+        []
+      ],
+      [
+        "WorkspaceRootsToml",
+        []
+      ]
+    ],
+    "feature_records": [
+      {
+        "key": "analytics_plan_history",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "cli_resume_account_check",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "statsig_gates",
+        "stage": "Stable",
+        "default": "match option_env!(\"CODEX_BUNDLED_STATSIG_CLIENT_KEY\") {"
+      },
+      {
+        "key": "daemon_auto_start",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "tui_workspace",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "tui_multi_backend",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "tui_extensions_statusline",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "app_server_websocket_compression",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "transcript_v2",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "undo",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "shell_tool",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "view_image",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "multi_env_copy_file",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "sleep_tool",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "chatgpt_account_switching",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "secret_auth_storage",
+        "stage": "Stable",
+        "default": "cfg!(windows)"
+      },
+      {
+        "key": "unified_exec",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "unified_exec_tty",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "shell_zsh_fork",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "unified_exec_zsh_fork",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "shell_snapshot",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "login_shell_package_path",
+        "stage": "Experimental",
+        "default": "false"
+      },
+      {
+        "key": "powershell_shell_version",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "shell_snapshot_v2",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "deferred_executor",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "per_environment_context",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "defer_environment_context",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "compact_filesystem_context",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "cwd_relative_turn_diffs",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "js_repl",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "content_item_kinds",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "untrusted_as_tool_output",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "executed_tool_call_metadata",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "connector_tool_result_passthrough",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "stable_environment_tools",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "code_mode",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_tool_search",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_mcp_result_dedup",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_buffered_exec",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_host",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "code_mode_host_grpc",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_host_output_truncation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "code_mode_prewarm",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "restored_history_prewarm",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_interrupt",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "code_mode_tool_description_first",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_all_tools_schema",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_schema_composition",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "instant_interrupt",
+        "stage": "UnderDevelopment",
+        "default": "true"
+      },
+      {
+        "key": "interrupt_on_cancel",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_only",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "code_mode_only_strict_3p_tools",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "js_repl_tools_only",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "terminal_resize_reflow",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "web_search_request",
+        "stage": "Deprecated",
+        "default": "false"
+      },
+      {
+        "key": "web_search_cached",
+        "stage": "Deprecated",
+        "default": "false"
+      },
+      {
+        "key": "web_search_indexed_default",
+        "stage": "Stable",
+        "default": "false"
+      },
+      {
+        "key": "prefer_search_mcp",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "standalone_web_search",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "search_tool",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "codex_git_commit",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "runtime_metrics",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "reuse_executor_config_for_mcp",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_refresh_reason_telemetry",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "critical_path_timing",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "sqlite",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "memories",
+        "stage": "Stable",
+        "default": "false"
+      },
+      {
+        "key": "external_agent_memory_import",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "local_thread_store_compression",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "local_thread_store_shared_compression",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "rollout_image_blobs",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "background_paginated_rollout_migration",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "realtime_frames_local",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "chronicle",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "apply_patch_freeform",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "apply_patch_streaming_events",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "apply_patch_preserve_line_endings",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "exec_permission_approvals",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "write_stdin_approval",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "hooks",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "request_permissions_tool",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "config_tools",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "use_linux_sandbox_bwrap",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "use_legacy_landlock",
+        "stage": "Deprecated",
+        "default": "false"
+      },
+      {
+        "key": "request_rule",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "experimental_windows_sandbox",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "elevated_windows_sandbox",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "windows_sandbox_service",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "prefer_mxc",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "remote_models",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "api_key_model_discovery",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "cli_daybreak",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "api_key_cyber_access_programs",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "daybreak_program_propagation",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "enable_request_compression",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "unbounded_connection_retries",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "network_proxy",
+        "stage": "Experimental",
+        "default": "false"
+      },
+      {
+        "key": "credential_masking",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "worktrees",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "respect_system_proxy",
+        "stage": "Experimental",
+        "default": "false"
+      },
+      {
+        "key": "system_proxy_fallback",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "multi_agent",
+        "stage": "Deprecated",
+        "default": "true"
+      },
+      {
+        "key": "multi_agent_v2",
+        "stage": "Stable",
+        "default": "false"
+      },
+      {
+        "key": "hide_model_catalog_in_context",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "model_catalog_in_context",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "model_catalog_lookup",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "multi_agent_v2_dynamic_tools",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "subagent_thread_environments",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "subagent_default_context_limits",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "defer_mailbox_preemption",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "wake_on_agent_messages",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "agent_message_board",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "agent_message_board_mcp",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "multi_agent_mode",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "enable_fanout",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "apps",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "catalog_apps_instructions",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "psp",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "enable_mcp_apps",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_2026_07_28",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_tool_list_changed",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_direct_call_mixed_output",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_connection_sharing",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "mcp_shared_repl_cwd",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "mcp_lazy_stdio_startup",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "multi_environment_mcp",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "apps_early_resource_discovery",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "codex_apps_mcp_2026_07_28",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "mcp_oauth_refresh_coordination",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "use_xaa",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "apps_mcp_path_override",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "tool_search",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "tool_search_always_defer_mcp_tools",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "deferred_tool_world_state",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "omit_tool_namespace_descriptions",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "command_sessions_world_state",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "incremental_tools",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "incremental_tools_legacy",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "suppress_model_change_announcements",
+        "stage": "Stable",
+        "default": "false"
+      },
+      {
+        "key": "prediction_preserve_parent_tools",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "incremental_exec_tools",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "non_prefixed_mcp_tool_names",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "unavailable_dummy_tools",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "tool_suggest",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "recommended_plugins",
+        "stage": "Stable",
+        "default": "false"
+      },
+      {
+        "key": "plugins",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "simplified_selection_hints",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "executor_capability_discovery",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "executor_capability_discovery_v2",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "skip_host_skill_discovery",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "plugin_hooks",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "in_app_browser",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "browser_annotation_api",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "in_app_chat",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "in_app_dictation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "in_app_voice",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "pets",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "pets_creation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "in_app_local_automation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "in_app_updates",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "daemon_updates",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "browser_use",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "browser_use_full_cdp_access",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "browser_use_external",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "computer_use",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "remote_plugin",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "plugin_discovery_prefetch",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "plugin_sharing",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "external_migration",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "image_generation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "defer_image_generation",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "image_generation_animation",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "omit_app_server_notification_media",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "file_backed_tool_audio",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "image_resize_notice",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "unified_image_budget",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "safe_image_decoder",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "resize_all_images",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "item_ids",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "concurrent_reasoning_summaries",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "output_token_replay",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "skill_mcp_dependency_install",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "omit_skill_descriptions",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "compress_skill_paths",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "host_skills_read",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "pathless_host_skills",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "skill_search",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "skill_catalog_deltas",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "skill_env_var_dependency_prompt",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "mentions_v2",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "steer",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "default_mode_request_user_input",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "send_async_message",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "send_message_to_user_async",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "defer_async_user_messaging",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "terminal_visualization_instructions",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_approval",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "guardian_audio_transcription",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_include_additional_context",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "guardian_recorded_items",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardianv2.thread_context",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "guardian_reuse_parent_compaction",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "guardian_root_handoff_context",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_native_multi_agent_history",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_native_action_framing",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "guardian_nested_approval_context",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_enhanced_node_repl_transcripts",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_node_repl_transcript_images",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_trust_orchestrator_connectors",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_conversation_history_tools",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_denial_reconsideration",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardianv2",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardianv2_decisions_comparison",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardianv3",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardianv3.shadow_enabled",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "guardian_ext",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "goals",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "defer_goal_tools",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "token_budget",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "context_management",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "rollout_budget",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "reasoning_effort_override",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "tui_dots",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "current_time_reminder",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "defer_current_time_tool",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "utc_environment_date",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "nonfatal_clock_read_errors",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "collaboration_modes",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "tool_call_mcp_elicitation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "auth_elicitation",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "bedrock_setup_wizard",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "gcp_setup_wizard",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "gateway_setup_wizard",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "personality",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "artifact",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "fast_mode",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "ultrafast_mode",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "step_model_switching",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "realtime_conversation",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "remote_control",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "image_detail_original",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "tui_app_server",
+        "stage": "Removed",
+        "default": "true"
+      },
+      {
+        "key": "prevent_idle_sleep",
+        "default": "false",
+        "stage": "PlatformConditionalExperimental"
+      },
+      {
+        "key": "workspace_owner_usage_nudge",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "responses_websockets",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "responses_websockets_v2",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "remote_compaction_v2",
+        "stage": "Removed",
+        "default": "false"
+      },
+      {
+        "key": "async_compaction",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "async_compaction_root_only",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "compaction_image_budget",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "retain_client_developer_messages",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "retain_client_tool_outputs",
+        "stage": "Stable",
+        "default": "true"
+      },
+      {
+        "key": "use_agent_identity",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "runtime_agent_instances",
+        "stage": "UnderDevelopment",
+        "default": "false"
+      },
+      {
+        "key": "workspace_dependencies",
+        "stage": "Stable",
+        "default": "true"
+      }
+    ],
+    "feature_stage_summary": {
+      "Removed": {
+        "total": 53,
+        "on": 11,
+        "conditional": 0
+      },
+      "UnderDevelopment": {
+        "total": 108,
+        "on": 1,
+        "conditional": 0
+      },
+      "Stable": {
+        "total": 86,
+        "on": 79,
+        "conditional": 2
+      },
+      "Experimental": {
+        "total": 3,
+        "on": 0,
+        "conditional": 0
+      },
+      "Deprecated": {
+        "total": 4,
+        "on": 1,
+        "conditional": 0
+      }
+    }
+  },
+  "google": {
+    "settings": {
+      "policies": [
+        [
+          "retain existing scope",
+          "native G profile/model/display; no newly exposed value; actual logged-in effect pending when applicable"
+        ],
+        [
+          "retain upstream",
+          "let native /config keep user preference; do not duplicate in portable settings; TUI effect depends on native host"
+        ],
+        [
+          "not adopt as additional default",
+          "permission, server, backend, external editor, account, paid or device-specific; existing selection constraints remain"
+        ]
+      ],
+      "keys": {
+        "agentMode": 0,
+        "agentViewOnStart": 1,
+        "sharedServer": 2,
+        "colorScheme": 0,
+        "lightColorScheme": 1,
+        "darkColorScheme": 1,
+        "altScreenMode": 0,
+        "toolPermission": 2,
+        "artifactReviewPolicy": 2,
+        "notifications": 1,
+        "showTips": 0,
+        "showFeedbackSurvey": 0,
+        "editor": 2,
+        "editorMode": 1,
+        "vimInsertFirst": 1,
+        "allowNonWorkspaceAccess": 2,
+        "enableTerminalSandbox": 2,
+        "useG1Credits": 2,
+        "verbosity": 0,
+        "runningLightSpeed": 0,
+        "copyOnSelect": 1,
+        "usageIndicators": 0,
+        "hideActiveItems": 1,
+        "pickerGrouping": 1,
+        "queuedMessages": 1,
+        "clearScrollbackOnResize": 1,
+        "disableSlashCommands": 1,
+        "historySize": 1,
+        "model": 0,
+        "modelProvider": 2,
+        "showThinking": 1,
+        "trustedWorkspaces": 2,
+        "useTerminalCursor": 1,
+        "permissions": 2,
+        "statusLine": 2,
+        "title": 2,
+        "sandboxProxy": 2,
+        "customModelsConfig": 2,
+        "gcp": 2,
+        "orchestrator": 2,
+        "voice": 2
+      }
+    },
+    "flags": {
+      "policies": [
+        [
+          "retain existing route",
+          "existing wrapper or explicit headless/resume path; native effect must be verified, not merely help"
+        ],
+        [
+          "retain vendor native option",
+          "normal official direct argument when allowed, not adding a preference/UI"
+        ],
+        [
+          "do not adopt portable default",
+          "not needed in default product; no hidden workspace expansion, logs, server or project creation"
+        ],
+        [
+          "conditional existing choice only",
+          "requires explicit profile/session choice; no automatic server or control"
+        ]
+      ],
+      "keys": {
+        "--mode": 0,
+        "--model": 0,
+        "--effort": 0,
+        "--agent": 1,
+        "--add-dir": 2,
+        "-c": 0,
+        "--continue": 0,
+        "--conversation": 0,
+        "-i": 1,
+        "--prompt-interactive": 1,
+        "-p": 0,
+        "--print": 0,
+        "--prompt": 0,
+        "--output-format": 0,
+        "--input-format": 1,
+        "--json-schema": 1,
+        "--print-timeout": 1,
+        "--disable-slash-commands": 1,
+        "--sandbox": 0,
+        "--settings": 0,
+        "--dangerously-skip-permissions": 3,
+        "--hub": 2,
+        "--hub-port": 2,
+        "--remote-control": 3,
+        "--server": 3,
+        "--no-server": 0,
+        "--remote-agent": 2,
+        "--project": 1,
+        "--new-project": 2,
+        "--log-file": 2
+      }
+    },
+    "commands": {
+      "policies": [
+        [
+          "no new default",
+          "do not originate additional local/remote services or mic behavior"
+        ],
+        [
+          "retain native extension management",
+          "existing tool/skill boundaries; not a newly enabled background path"
+        ],
+        [
+          "retain normal native command",
+          "official account/history path; actual authenticated quota not verified"
+        ],
+        [
+          "do not invoke automatically",
+          "use reviewed maintenance workflow; preserve pinned runtime"
+        ]
+      ],
+      "keys": {
+        "acp": 0,
+        "agents": 1,
+        "agentview": 0,
+        "changelog": 2,
+        "conversations": 2,
+        "help": 2,
+        "install": 3,
+        "login": 2,
+        "logout": 2,
+        "mcp": 1,
+        "mic-serve": 0,
+        "models": 2,
+        "plugin": 1,
+        "remote-control": 0,
+        "server": 0,
+        "update": 3,
+        "usage": 2
+      }
+    },
+    "env": {
+      "policies": [
+        [
+          "retain native renderer auto behavior",
+          "no unconditional terminal-specific override without actual narrow/maximized chat evidence"
+        ]
+      ],
+      "keys": {
+        "AGY_CLI_GRAPHICS": 0,
+        "AGY_CLI_OSC94": 0
+      }
+    }
+  },
+  "shared_runtime": {
+    "node": {
+      "policies": [
+        [
+          "retain native display policy",
+          "terminal-renderer options, no unconditional host-specific color forcing"
+        ],
+        [
+          "partial retain",
+          "Google uses an owned cache; direct shim deliberately drops ambient; old native cache probe separate; do not globally enable because session/root ownership differs"
+        ],
+        [
+          "do not adopt",
+          "avoid changing cache persistence/write policy without measured relocation benefit"
+        ],
+        [
+          "do not add a portable option",
+          "official debug/runtime compatibility control; no demonstrated portable use; main launchers have scoped env; actual CLI effect not claimed"
+        ],
+        [
+          "protect existing",
+          "direct CMD/PowerShell/JS remove inherited startup/path settings; tested startup-injection and path gates, not every separate native effect"
+        ],
+        [
+          "retain managed",
+          "own path fixed by launchers/shim; a real REPL write is not inferred from environment"
+        ],
+        [
+          "adopt existing trust boundary",
+          "Defect reproduced with actual official Linux Node26.15.1/Corepack0.37: ambient trust override reached a synthetic HTTPS server via direct shim; ordinary route did not. After clearing existing CMD/PowerShell/JS launch path inputs, real loopback both rejected before HTTP; exact Windows shims pending."
+        ],
+        [
+          "do not force",
+          "existing explicit proxy bridge/trust handling; preserve normal official defaults unless demonstrated compatibility need"
+        ],
+        [
+          "retain native time",
+          "no portable timezone setting"
+        ],
+        [
+          "retain upstream",
+          "don't expand thread pool or promise better performance without bottleneck measurement"
+        ]
+      ],
+      "keys": {
+        "FORCE_COLOR": 0,
+        "NODE_COMPILE_CACHE": 1,
+        "NODE_COMPILE_CACHE_PORTABLE": 2,
+        "NODE_COMPILE_CACHE_READONLY": 2,
+        "NODE_DEBUG": 3,
+        "NODE_DEBUG_NATIVE": 3,
+        "NODE_DISABLE_COLORS": 0,
+        "NODE_DISABLE_COMPILE_CACHE": 2,
+        "NODE_EXTRA_CA_CERTS": 4,
+        "NODE_ICU_DATA": 3,
+        "NODE_NO_WARNINGS": 3,
+        "NODE_OPTIONS": 4,
+        "NODE_PATH": 4,
+        "NODE_PENDING_DEPRECATION": 3,
+        "NODE_PENDING_PIPE_INSTANCES": 3,
+        "NODE_PRESERVE_SYMLINKS": 3,
+        "NODE_REDIRECT_WARNINGS": 4,
+        "NODE_REPL_EXTERNAL_MODULE": 3,
+        "NODE_REPL_HISTORY": 5,
+        "NODE_SKIP_PLATFORM_CHECK": 3,
+        "NODE_TEST_CONTEXT": 3,
+        "NODE_TLS_REJECT_UNAUTHORIZED": 6,
+        "NODE_USE_ENV_PROXY": 7,
+        "NODE_USE_SYSTEM_CA": 7,
+        "NODE_V8_COVERAGE": 4,
+        "NO_COLOR": 0,
+        "OPENSSL_CONF": 4,
+        "SSL_CERT_DIR": 4,
+        "SSL_CERT_FILE": 4,
+        "TZ": 8,
+        "UV_THREADPOOL_SIZE": 9
+      }
+    },
+    "python": {
+      "policies": [
+        [
+          "protect existing",
+          "packaged interpreter isolated -I and _pth; main launchers strip ambient injection, earlier native first-run isolation tested"
+        ],
+        [
+          "retain package isolation",
+          "own cache/userbase and script flags; actual old CPython behavior separate from new patch candidate"
+        ],
+        [
+          "no global override",
+          "platform-specific behavior; keep normal CPython locale/FS semantics and explicit -X utf8 for portable scripts"
+        ],
+        [
+          "retain upstream; not exposed",
+          "official interpreter feature; no separate portable default needed, native help does not prove actual effect"
+        ],
+        [
+          "retain/verify scope",
+          "Google explicit plus internal tools -X utf8; verify future exact Windows redirected child before any broader default override"
+        ],
+        [
+          "retain upstream",
+          "do not alter host worker-count detection absent measured bottleneck"
+        ],
+        [
+          "do not adopt",
+          "build-specific/debug/experimental guard, cannot infer supported in standard Windows embed"
+        ]
+      ],
+      "keys": {
+        "PYTHONHOME": 0,
+        "PYTHONPATH": 0,
+        "PYTHONSAFEPATH": 1,
+        "PYTHONPLATLIBDIR": 2,
+        "PYTHONSTARTUP": 0,
+        "PYTHONOPTIMIZE": 3,
+        "PYTHONBREAKPOINT": 0,
+        "PYTHONDEBUG": 3,
+        "PYTHONINSPECT": 0,
+        "PYTHONUNBUFFERED": 3,
+        "PYTHONVERBOSE": 3,
+        "PYTHONCASEOK": 2,
+        "PYTHONDONTWRITEBYTECODE": 1,
+        "PYTHONPYCACHEPREFIX": 1,
+        "PYTHONHASHSEED": 3,
+        "PYTHONINTMAXSTRDIGITS": 3,
+        "PYTHONIOENCODING": 2,
+        "PYTHONNOUSERSITE": 1,
+        "PYTHONUSERBASE": 1,
+        "PYTHONEXECUTABLE": 3,
+        "PYTHONWARNINGS": 0,
+        "PYTHONFAULTHANDLER": 3,
+        "PYTHONTRACEMALLOC": 3,
+        "PYTHONPROFILEIMPORTTIME": 3,
+        "PYTHONASYNCIODEBUG": 3,
+        "PYTHONMALLOC": 3,
+        "PYTHONMALLOCSTATS": 3,
+        "PYTHONLEGACYWINDOWSFSENCODING": 2,
+        "PYTHONLEGACYWINDOWSSTDIO": 2,
+        "PYTHONCOERCECLOCALE": 3,
+        "PYTHONDEVMODE": 3,
+        "PYTHONUTF8": 4,
+        "PYTHONWARNDEFAULTENCODING": 3,
+        "PYTHONNODEBUGRANGES": 3,
+        "PYTHONPERFSUPPORT": 3,
+        "PYTHON_PERF_JIT_SUPPORT": 3,
+        "PYTHON_DISABLE_REMOTE_DEBUG": 3,
+        "PYTHON_CPU_COUNT": 5,
+        "PYTHON_FROZEN_MODULES": 3,
+        "PYTHON_COLORS": 3,
+        "PYTHON_BASIC_REPL": 3,
+        "PYTHON_HISTORY": 3,
+        "PYTHON_GIL": 6,
+        "PYTHON_THREAD_INHERIT_CONTEXT": 3,
+        "PYTHON_CONTEXT_AWARE_WARNINGS": 3,
+        "PYTHON_JIT": 6,
+        "PYTHON_TLBC": 6,
+        "PYTHONDUMPREFS": 3,
+        "PYTHONDUMPREFSFILE": 3,
+        "PYTHON_PRESITE": 6
+      }
+    },
+    "corepack": {
+      "policies": [
+        [
+          "retain upstream; not exposed",
+          "normal package-manager behavior; no portable user option, actual effect not separately claimed"
+        ],
+        [
+          "do not adopt",
+          "avoid silently modifying package.json default; preserve official behavior"
+        ],
+        [
+          "retain upstream",
+          "used offline flag in test only; not a new runtime default"
+        ],
+        [
+          "protect existing",
+          "keep upstream integrity, not loosen URL/integrity settings inherited by shims"
+        ],
+        [
+          "retain managed",
+          "force no project env override; real cache test contained a synthetic env decoy"
+        ],
+        [
+          "retain managed",
+          "separate package-owned caches; real official Node26 + Corepack0.37 consumed cache clean, both provider decoys remained isolated"
+        ],
+        [
+          "conditional external developer configuration",
+          "no app default, no real secrets read, primary provider env scoped"
+        ]
+      ],
+      "keys": {
+        "COREPACK_DEFAULT_TO_LATEST": 0,
+        "COREPACK_ENABLE_AUTO_PIN": 1,
+        "COREPACK_ENABLE_DOWNLOAD_PROMPT": 0,
+        "COREPACK_ENABLE_NETWORK": 2,
+        "COREPACK_ENABLE_PROJECT_SPEC": 0,
+        "COREPACK_ENABLE_STRICT": 0,
+        "COREPACK_ENABLE_UNSAFE_CUSTOM_URLS": 3,
+        "COREPACK_ENV_FILE": 4,
+        "COREPACK_HOME": 5,
+        "COREPACK_INTEGRITY_KEYS": 3,
+        "COREPACK_NPM_PASSWORD": 6,
+        "COREPACK_NPM_REGISTRY": 6,
+        "COREPACK_NPM_TOKEN": 6,
+        "COREPACK_NPM_USERNAME": 6,
+        "COREPACK_ON_UNVERIFIED_DOWNLOAD": 0,
+        "COREPACK_ROOT": 0
+      }
+    },
+    "npm": {
+      "policies": [
+        [
+          "no app credential default",
+          "ordinary npm-defined field; do not read or expose values; real registry auth not tested"
+        ],
+        [
+          "retain upstream; not exposed",
+          "official npm CLI configuration remains as tool-native behavior, not a new portable preference"
+        ],
+        [
+          "retain managed",
+          "package-owned default paths; explicit in-package override checked by actual npm configuration and focused native shims"
+        ],
+        [
+          "retain path/preflight boundary",
+          "parse explicit CLI/config paths against package root with original npm definitions; actual specific effect still separate"
+        ],
+        [
+          "retain upstream/network boundary",
+          "main launchers choose proxy explicitly; direct npm registry's normal supported config retained within tool guards; no credential test"
+        ],
+        [
+          "retain managed",
+          "existing false avoids unsolicited checks; no live update tested"
+        ]
+      ],
+      "keys": {
+        "_auth": 0,
+        "access": 1,
+        "all": 1,
+        "allow-directory": 1,
+        "allow-file": 1,
+        "allow-git": 1,
+        "allow-remote": 1,
+        "allow-same-version": 1,
+        "allow-scripts": 1,
+        "allow-scripts-pending": 1,
+        "allow-scripts-pin": 1,
+        "also": 1,
+        "audit": 1,
+        "audit-level": 1,
+        "auth-type": 0,
+        "before": 1,
+        "bin-links": 1,
+        "browser": 1,
+        "bypass-2fa": 1,
+        "ca": 1,
+        "cache": 2,
+        "cache-max": 1,
+        "cache-min": 1,
+        "cafile": 3,
+        "call": 1,
+        "cert": 1,
+        "cidr": 1,
+        "color": 1,
+        "commit-hooks": 1,
+        "cpu": 1,
+        "dangerously-allow-all-scripts": 1,
+        "depth": 1,
+        "description": 1,
+        "dev": 1,
+        "diff": 1,
+        "diff-dst-prefix": 1,
+        "diff-ignore-all-space": 1,
+        "diff-name-only": 1,
+        "diff-no-prefix": 1,
+        "diff-src-prefix": 1,
+        "diff-text": 1,
+        "diff-unified": 1,
+        "dry-run": 1,
+        "editor": 1,
+        "engine-strict": 1,
+        "expect-result-count": 1,
+        "expect-results": 1,
+        "expires": 1,
+        "fetch-retries": 1,
+        "fetch-retry-factor": 4,
+        "fetch-retry-maxtimeout": 4,
+        "fetch-retry-mintimeout": 4,
+        "fetch-timeout": 4,
+        "force": 1,
+        "foreground-scripts": 1,
+        "format-package-lock": 1,
+        "fund": 1,
+        "git": 1,
+        "git-tag-version": 1,
+        "global": 1,
+        "global-style": 1,
+        "globalconfig": 2,
+        "heading": 1,
+        "https-proxy": 4,
+        "if-present": 1,
+        "ignore-scripts": 1,
+        "include": 1,
+        "include-attestations": 1,
+        "include-staged": 1,
+        "include-workspace-root": 1,
+        "init-author-email": 1,
+        "init-author-name": 1,
+        "init-author-url": 1,
+        "init-license": 1,
+        "init-module": 3,
+        "init-private": 1,
+        "init-type": 1,
+        "init-version": 1,
+        "init.author.email": 1,
+        "init.author.name": 1,
+        "init.author.url": 1,
+        "init.license": 1,
+        "init.module": 3,
+        "init.version": 1,
+        "install-links": 1,
+        "install-strategy": 1,
+        "json": 1,
+        "key": 1,
+        "legacy-bundling": 1,
+        "legacy-peer-deps": 1,
+        "libc": 1,
+        "link": 1,
+        "local-address": 1,
+        "location": 1,
+        "lockfile-version": 1,
+        "loglevel": 1,
+        "logs-dir": 3,
+        "logs-max": 1,
+        "long": 1,
+        "maxsockets": 1,
+        "message": 1,
+        "min-release-age": 1,
+        "min-release-age-exclude": 1,
+        "name": 1,
+        "node-gyp": 3,
+        "node-options": 3,
+        "noproxy": 4,
+        "offline": 1,
+        "omit": 1,
+        "omit-lockfile-registry-resolved": 1,
+        "only": 1,
+        "optional": 1,
+        "orgs": 1,
+        "orgs-permission": 1,
+        "os": 1,
+        "otp": 0,
+        "pack-destination": 3,
+        "package": 1,
+        "package-lock": 1,
+        "package-lock-only": 1,
+        "packages": 1,
+        "packages-all": 1,
+        "packages-and-scopes-permission": 1,
+        "parseable": 1,
+        "password": 0,
+        "prefer-dedupe": 1,
+        "prefer-offline": 1,
+        "prefer-online": 1,
+        "prefix": 2,
+        "preid": 1,
+        "production": 1,
+        "progress": 1,
+        "provenance": 1,
+        "provenance-file": 3,
+        "proxy": 4,
+        "read-only": 1,
+        "rebuild-bundle": 1,
+        "registry": 4,
+        "replace-registry-host": 1,
+        "save": 1,
+        "save-bundle": 1,
+        "save-dev": 1,
+        "save-exact": 1,
+        "save-optional": 1,
+        "save-peer": 1,
+        "save-prefix": 1,
+        "save-prod": 1,
+        "sbom-format": 1,
+        "sbom-type": 1,
+        "scope": 1,
+        "scopes": 1,
+        "script-shell": 3,
+        "searchexclude": 1,
+        "searchlimit": 1,
+        "searchopts": 1,
+        "searchstaleness": 1,
+        "shell": 1,
+        "shrinkwrap": 1,
+        "sign-git-commit": 1,
+        "sign-git-tag": 1,
+        "strict-allow-scripts": 1,
+        "strict-peer-deps": 1,
+        "strict-ssl": 4,
+        "tag": 1,
+        "tag-version-prefix": 1,
+        "timing": 1,
+        "token-description": 0,
+        "umask": 1,
+        "unicode": 1,
+        "update-notifier": 5,
+        "usage": 1,
+        "user-agent": 1,
+        "userconfig": 2,
+        "version": 1,
+        "versions": 1,
+        "viewer": 1,
+        "which": 1,
+        "workspace": 1,
+        "workspaces": 1,
+        "workspaces-update": 1,
+        "yes": 1
+      }
+    }
+  },
+  "mcp": {
+    "pinned": "1.65.1",
+    "browser": {
+      "browser_close": {
+        "required": [],
+        "optional": [],
+        "defaults": {},
+        "source": "common.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "browser_resize": {
+        "required": [
+          "width",
+          "height"
+        ],
+        "optional": [],
+        "defaults": {},
+        "source": "common.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_snapshot": {
+        "required": [],
+        "optional": [
+          "target",
+          "filename",
+          "depth",
+          "boxes"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string"
+            },
+            "filename": {
+              "type": "string"
+            },
+            "depth": {
+              "type": "number"
+            },
+            "boxes": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "browser_find": {
+        "required": [],
+        "optional": [
+          "text",
+          "regex",
+          "filename"
+        ],
+        "defaults": {},
+        "excluded": [
+          "maxResults"
+        ],
+        "source": "find.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "regex": {
+              "type": "string"
+            },
+            "filename": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "browser_navigate": {
+        "required": [
+          "url"
+        ],
+        "optional": [],
+        "defaults": {},
+        "source": "navigate.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_navigate_back": {
+        "required": [],
+        "optional": [],
+        "defaults": {},
+        "source": "navigate.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "browser_navigate_forward": {
+        "required": [],
+        "optional": [],
+        "defaults": {},
+        "source": "navigate.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_reload": {
+        "required": [],
+        "optional": [],
+        "defaults": {},
+        "source": "navigate.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_tabs": {
+        "required": [
+          "action"
+        ],
+        "optional": [
+          "index",
+          "url"
+        ],
+        "defaults": {},
+        "excluded": [
+          "isolatedContext"
+        ],
+        "source": "tabs.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "new",
+                "close",
+                "select"
+              ]
+            },
+            "index": {
+              "type": "number"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_click": {
+        "required": [
+          "target"
+        ],
+        "optional": [
+          "element",
+          "doubleClick",
+          "button",
+          "modifiers"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "doubleClick": {
+              "type": "boolean"
+            },
+            "button": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right",
+                "middle"
+              ]
+            },
+            "modifiers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Alt",
+                  "Control",
+                  "ControlOrMeta",
+                  "Meta",
+                  "Shift"
+                ]
+              }
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_hover": {
+        "required": [
+          "target"
+        ],
+        "optional": [
+          "element"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_drag": {
+        "required": [
+          "startTarget",
+          "endTarget"
+        ],
+        "optional": [
+          "startElement",
+          "endElement"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "startElement": {
+              "type": "string"
+            },
+            "startTarget": {
+              "type": "string"
+            },
+            "endElement": {
+              "type": "string"
+            },
+            "endTarget": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "startTarget",
+            "endTarget"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_select_option": {
+        "required": [
+          "target",
+          "values"
+        ],
+        "optional": [
+          "element"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "target",
+            "values"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_check": {
+        "required": [
+          "target"
+        ],
+        "optional": [
+          "element"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_uncheck": {
+        "required": [
+          "target"
+        ],
+        "optional": [
+          "element"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_fill_form": {
+        "required": [
+          "fields"
+        ],
+        "optional": [],
+        "defaults": {},
+        "nested": {
+          "fields": {
+            "required": [
+              "target",
+              "name",
+              "type",
+              "value"
+            ],
+            "optional": [
+              "element"
+            ],
+            "defaults": {}
+          }
+        },
+        "source": "form.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "element": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "textbox",
+                      "checkbox",
+                      "radio",
+                      "combobox",
+                      "slider"
+                    ]
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "name",
+                  "type",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_type": {
+        "required": [
+          "target",
+          "text"
+        ],
+        "optional": [
+          "element",
+          "submit",
+          "slowly"
+        ],
+        "defaults": {},
+        "source": "keyboard.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "submit": {
+              "type": "boolean"
+            },
+            "slowly": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "target",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_press_key": {
+        "required": [
+          "key"
+        ],
+        "optional": [],
+        "defaults": {},
+        "source": "keyboard.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_press_sequentially": {
+        "required": [
+          "text"
+        ],
+        "optional": [
+          "submit"
+        ],
+        "defaults": {},
+        "source": "keyboard.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_handle_dialog": {
+        "required": [
+          "accept"
+        ],
+        "optional": [
+          "promptText"
+        ],
+        "defaults": {},
+        "source": "dialogs.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "accept": {
+              "type": "boolean"
+            },
+            "promptText": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "accept"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_wait_for": {
+        "required": [],
+        "optional": [
+          "time",
+          "text",
+          "textGone"
+        ],
+        "defaults": {},
+        "source": "wait.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "time": {
+              "type": "number"
+            },
+            "text": {
+              "type": "string"
+            },
+            "textGone": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "browser_take_screenshot": {
+        "required": [],
+        "optional": [
+          "element",
+          "target",
+          "type",
+          "filename",
+          "fullPage",
+          "scale"
+        ],
+        "defaults": {
+          "scale": "css"
+        },
+        "source": "screenshot.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "png",
+                "jpeg",
+                "webp"
+              ]
+            },
+            "filename": {
+              "type": "string"
+            },
+            "fullPage": {
+              "type": "boolean"
+            },
+            "scale": {
+              "default": "css",
+              "type": "string",
+              "enum": [
+                "css",
+                "device"
+              ]
+            }
+          },
+          "required": [
+            "scale"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_console_messages": {
+        "required": [],
+        "optional": [
+          "level",
+          "all",
+          "filename"
+        ],
+        "defaults": {
+          "level": "info"
+        },
+        "source": "console.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "level": {
+              "default": "info",
+              "type": "string",
+              "enum": [
+                "error",
+                "warning",
+                "info",
+                "debug"
+              ]
+            },
+            "all": {
+              "type": "boolean"
+            },
+            "filename": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "level"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_console_clear": {
+        "required": [],
+        "optional": [],
+        "defaults": {},
+        "source": "console.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      },
+      "browser_network_requests": {
+        "required": [],
+        "optional": [
+          "static",
+          "filter",
+          "filename"
+        ],
+        "defaults": {
+          "static": false
+        },
+        "excluded": [
+          "all"
+        ],
+        "source": "network.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "static": {
+              "default": false,
+              "type": "boolean"
+            },
+            "filter": {
+              "type": "string"
+            },
+            "filename": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "static"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_evaluate": {
+        "required": [
+          "function"
+        ],
+        "optional": [
+          "element",
+          "target",
+          "filename"
+        ],
+        "defaults": {},
+        "source": "evaluate.ts",
+        "effect": "Actual pinned Linux Node26 Playwright API and portable policy transport tools/list matched this normalized schema, without browser execution. Final Windows renderer/consumer remains separate.",
+        "native_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "element": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "function": {
+              "type": "string"
+            },
+            "filename": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "function"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "browser_generate_locator": {
+        "required": [
+          "target"
+        ],
+        "optional": [
+          "element"
+        ],
+        "defaults": {},
+        "source": "snapshot.ts",
+        "effect": "official schema source reviewed; native tools/list and actual consumer tests remain separate"
+      }
+    },
+    "reader": {
+      "open_tab": {
+        "required": [
+          "url"
+        ],
+        "optional": [],
+        "defaults": {}
+      },
+      "read_tab": {
+        "required": [
+          "tab"
+        ],
+        "optional": [],
+        "defaults": {}
+      },
+      "close_tab": {
+        "required": [
+          "tab"
+        ],
+        "optional": [],
+        "defaults": {}
+      },
+      "list_tabs": {
+        "required": [],
+        "optional": [],
+        "defaults": {}
+      },
+      "screenshot": {
+        "required": [
+          "tab"
+        ],
+        "optional": [],
+        "defaults": {}
+      },
+      "download": {
+        "required": [
+          "url",
+          "filename"
+        ],
+        "optional": [],
+        "defaults": {}
+      }
+    },
+    "source": "https://github.com/microsoft/playwright/tree/v1.65.1/packages/playwright-core/src/tools/backend",
+    "browserCapabilities": [
+      {
+        "n": "browser_close",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_resize",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_console_messages",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_console_clear",
+        "cap": "core",
+        "skill": true
+      },
+      {
+        "n": "browser_handle_dialog",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_evaluate",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_find",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_fill_form",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_press_key",
+        "cap": "core-input",
+        "skill": false
+      },
+      {
+        "n": "browser_press_sequentially",
+        "cap": "core-input",
+        "skill": true
+      },
+      {
+        "n": "browser_type",
+        "cap": "core-input",
+        "skill": false
+      },
+      {
+        "n": "browser_navigate",
+        "cap": "core-navigation",
+        "skill": false
+      },
+      {
+        "n": "browser_navigate_back",
+        "cap": "core-navigation",
+        "skill": false
+      },
+      {
+        "n": "browser_navigate_forward",
+        "cap": "core-navigation",
+        "skill": true
+      },
+      {
+        "n": "browser_reload",
+        "cap": "core-navigation",
+        "skill": true
+      },
+      {
+        "n": "browser_network_requests",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_take_screenshot",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_snapshot",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_click",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_drag",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_hover",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_select_option",
+        "cap": "core",
+        "skill": false
+      },
+      {
+        "n": "browser_generate_locator",
+        "cap": "testing",
+        "skill": false
+      },
+      {
+        "n": "browser_check",
+        "cap": "core-input",
+        "skill": true
+      },
+      {
+        "n": "browser_uncheck",
+        "cap": "core-input",
+        "skill": true
+      },
+      {
+        "n": "browser_tabs",
+        "cap": "core-tabs",
+        "skill": false
+      },
+      {
+        "n": "browser_wait_for",
+        "cap": "core",
+        "skill": false
+      }
+    ],
+    "advertised": [
+      "browser_click",
+      "browser_close",
+      "browser_console_messages",
+      "browser_drag",
+      "browser_evaluate",
+      "browser_fill_form",
+      "browser_find",
+      "browser_handle_dialog",
+      "browser_hover",
+      "browser_navigate",
+      "browser_navigate_back",
+      "browser_network_requests",
+      "browser_press_key",
+      "browser_resize",
+      "browser_select_option",
+      "browser_snapshot",
+      "browser_tabs",
+      "browser_take_screenshot",
+      "browser_type",
+      "browser_wait_for"
+    ],
+    "notAdvertised": [
+      {
+        "name": "browser_console_clear",
+        "why": "pinned upstream marks skillOnly"
+      },
+      {
+        "name": "browser_press_sequentially",
+        "why": "pinned upstream marks skillOnly"
+      },
+      {
+        "name": "browser_navigate_forward",
+        "why": "pinned upstream marks skillOnly"
+      },
+      {
+        "name": "browser_reload",
+        "why": "pinned upstream marks skillOnly"
+      },
+      {
+        "name": "browser_generate_locator",
+        "why": "testing capability is not enabled in portable MCP"
+      },
+      {
+        "name": "browser_check",
+        "why": "pinned upstream marks skillOnly"
+      },
+      {
+        "name": "browser_uncheck",
+        "why": "pinned upstream marks skillOnly"
+      }
+    ]
+  },
+  "other_native_tools": {
+    "adb": "official platform tool retained; help/version only, no device state; preserve local owned keys",
+    "fastboot": "help/version, no device state",
+    "chromium": "pinned binary and owned profile; real CDP and MCP local effects already verified, not full undocumented switch set",
+    "rg": "native flags, no portable override; runtime version pinned",
+    "fd": "native flags, no portable override; runtime version pinned",
+    "jq": "native flags, no portable override; runtime version pinned",
+    "7zip": "native tool flags no portable expansion; local archive validation",
+    "tesseract": "retain current 5.5.4 standalone; owned model directory, physical/other layouts not inferred from version"
+  }
+}

@@ -292,13 +292,15 @@ class ReleasePackageTests(unittest.TestCase):
     def test_manual_entry_points_and_bound_release_receipt(self):
         import yaml
         manual = {"owner-preview.yml", "owner-refresh.yml", "import-antigravity.yml",
-                  "update-cherry-models.yml", "ai-windows.yml"}
+                  "update-cherry-models.yml", "ai-windows.yml", "core-upgrade.yml",
+                  "r3-windows.yml", "r3-runtime-adoption.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
         self.assertEqual(set(paths), manual)
         callers = []
         for name, path in paths.items():
             wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
-            self.assertEqual(set(wf["on"]), {"workflow_dispatch"}, name)
+            self.assertEqual(set(wf["on"]), {"workflow_dispatch", "workflow_call"}
+                             if name == "owner-preview.yml" else {"workflow_dispatch"}, name)
             if name == "ai-windows.yml":
                 scope = wf["on"]["workflow_dispatch"]["inputs"]["validation_scope"]
                 self.assertEqual((scope["type"], scope["default"], scope["options"]),
@@ -344,12 +346,22 @@ class ReleasePackageTests(unittest.TestCase):
         for member in markers:
             with self.assertRaisesRegex(ValueError, "Development control"):
                 release.reject_development_archive_member(member)
-        self.assertEqual(callers, [])
+        self.assertEqual(callers, [("core-upgrade.yml", "release", "./.github/workflows/owner-preview.yml")])
+        adoption = yaml.load(paths["r3-runtime-adoption.yml"].read_bytes(), Loader=yaml.BaseLoader)
+        self.assertEqual(adoption["permissions"], {"contents": "read"})
+        self.assertNotIn("upload-artifact", str(adoption["jobs"]["windows"]))
+        self.assertEqual(adoption["jobs"]["promote"]["needs"], "windows")
+        self.assertIn("needs.windows.result == 'success'", adoption["jobs"]["promote"]["if"])
+        for job in adoption["jobs"].values():
+            self.assertIn("github.event.repository.private == true", job["if"])
+            self.assertIn("github.actor_id == '122988789'", job["if"])
+            self.assertIn("github.run_attempt == '1'", job["if"])
+            self.assertIn("inputs.authorization == 'adopt-r3-runtime'", job["if"])
         owner = yaml.load(paths["owner-preview.yml"].read_bytes(), Loader=yaml.BaseLoader)
         steps = owner["jobs"]["publish"]["steps"]
         build = next(i for i, step in enumerate(steps) if step.get("id") == "build")
-        self.assertIn("owner-preview.py prepare", steps[build]["run"])
-        self.assertIn("owner-preview.py publish", steps[build + 1]["run"])
+        self.assertIn("ci/ai-upgrade/release.py build", steps[build]["run"])
+        self.assertIn("ci/ai-upgrade/release.py publish", steps[build + 1]["run"])
         refresh = yaml.load(paths["owner-refresh.yml"].read_bytes(), Loader=yaml.BaseLoader)
         self.assertEqual(refresh["jobs"]["preflight"]["permissions"], {"contents": "read", "actions": "read"})
         self.assertEqual(refresh["jobs"]["replace"]["needs"], "preflight")
@@ -357,7 +369,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertFalse((ROOT / ".github/maintenance/archive-action-runs.py").exists())
         self.assertFalse((ROOT / "tests/test_archive_action_runs.py").exists())
         self.assertEqual(steps[build + 1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
-        self.assertEqual(steps[build + 1]["env"]["RECEIPT_DIGEST"], "${{ steps.build.outputs.digest }}")
+        self.assertEqual(steps[build + 1]["env"]["SUMS_DIGEST"], "${{ steps.build.outputs.digest }}")
         for retired in (".github/maintenance/refresh-rc1.py", ".github/scripts/release-draft.ps1",
                         "tests/test_refresh_rc1.py", "tests/test_release_publish_guard.ps1"):
             self.assertFalse((ROOT / retired).exists(), retired)

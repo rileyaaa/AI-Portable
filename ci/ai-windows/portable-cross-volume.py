@@ -1,6 +1,7 @@
 """Check real relocation across two NTFS volumes, for the old RC or exact new development ZIP."""
 import argparse
 import ctypes
+import hashlib
 from ctypes import wintypes
 import json
 import os
@@ -57,6 +58,22 @@ def verify(source, dest, host, h, tree, files, common, expected_agy=None):
     (source / prefs).parent.mkdir(parents=True, exist_ok=True)
     (source / prefs).write_bytes(saved_prefs)
 
+    # Verify the real R3 data namespaces on the moved tree, but never
+    # let inert credential bytes be consumed by a native login.
+    auth = ("data/codex/auth/auth-browser.json", "data/codex/auth/auth-account-json.json",
+            "data/antigravity/auth/auth-google-antigravity.dat", "home/auth.json")
+    extensions = ("extensions/skills/fixture-note.txt", "extensions/plugins/fixture-note.txt",
+                  "extensions/mcp/fixture-note.txt")
+    witness = {}
+    if "config/codex.toml" in files:
+        for rel in (*auth, *extensions):
+            p = source / rel
+            check(not p.exists(), "clean package must not ship a user auth or extension record")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            payload = ("owned cross-volume fixture: " + rel).encode()
+            p.write_bytes(payload)
+            witness[rel] = hashlib.sha256(payload).hexdigest()
+
     def invoke(label, entry, *args):
         with subprocess.Popen([str(cmd), "/d", "/v:off", "/c", entry, *args], cwd=dest, env=env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
@@ -84,6 +101,15 @@ def verify(source, dest, host, h, tree, files, common, expected_agy=None):
         check(not source.exists() and dest.is_dir(), "the original absolute source was still available")
         tree["assert_unchanged"](dest, files)
         print(f"PASS {len(files)} package member identities matched before running on the new NTFS volume", flush=True)
+        if witness:
+            for rel, digest in witness.items():
+                check(all(hashlib.sha256((place/rel).read_bytes()).hexdigest()==digest for place in (parked,dest)),
+                      "R3 data or extension identity changed while relocating")
+            # Preserve the old parked witnesses for the final check; remove
+            # only owned inert destination credentials prior to real startup.
+            for rel in auth:
+                (dest/rel).unlink()
+            print("PASS moved R3 data/auth, active home/auth and extension hashes (inert credentials not consumed)", flush=True)
 
         out = invoke("package-only-check", "检查隔离.bat", "-PackageOnly")
         check(all(marker in out for marker in (b"PACKAGE_CHECK=OK", b"CODEX_CORE=VERIFIED",
@@ -123,7 +149,12 @@ def verify(source, dest, host, h, tree, files, common, expected_agy=None):
     for place in (parked, dest):
         check((place / prefs).read_bytes() == saved_prefs and (place / doc).read_bytes() == sample
               and (place / "env.local.ps1").read_bytes() == raw, "portable options or workspace input changed")
-    check(not any((dest / path).exists() for path in ("home/auth-browser.json", "home/auth-account-json.json"))
+    if witness:
+        for rel, digest in witness.items():
+            check(hashlib.sha256((parked/rel).read_bytes()).hexdigest() == digest, "parked fixture changed")
+            if rel in extensions:
+                check(hashlib.sha256((dest/rel).read_bytes()).hexdigest() == digest, "relocated extension changed")
+    check(not any((dest / path).exists() for path in (*auth,"home/auth-browser.json", "home/auth-account-json.json","home/auth-google-antigravity.dat"))
           and not any("oauth-token" in p.name for p in (dest / "antigravity/home").rglob("*"))
           and not h["held"](dest / ".antigravity.instance.lock") and not h["held"](dest / ".codex-portable.instance.lock"),
           "an account was written or a portable application lock remained open")

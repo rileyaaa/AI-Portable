@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import runpy
 import unittest
 
 
@@ -26,6 +27,8 @@ class Native(unittest.TestCase):
         self.assertEqual(result.returncode,0)
         rows = [json.loads(x)['result'] for x in result.stdout.splitlines()]
         self.assertEqual(len(rows),len(calls))
+        assertion=runpy.run_path(str(Path(__file__).resolve().with_name("mcp_schema_contract.py")))["assert_schema"]
+        assertion(rows[1]["tools"],"reader")
         for row in rows[:-1]:
             self.assertFalse(row.get('isError'),row)
         self.assertEqual(len(json.loads(rows[-5]['content'][0]['text'])),10)

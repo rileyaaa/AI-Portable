@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 
 # Explicit first-party shipped launchers and tool adapters, not every line of
 # bundled dependencies, exercise files, user configuration or .env.
@@ -22,8 +23,9 @@ SOURCES = (
     "tool/automation/browser-task.js", "tool/automation/install-browser.py",
     "tool/automation/start-browser.ps1", "tool/automation/start-powershell7.ps1", "tool/automation/course/ocr-local.js",
 )
-NAME = r"[A-Za-z][A-Za-z0-9_]{1,99}"
+NAME = r"[A-Za-z_][A-Za-z0-9_]{1,99}"
 PATTERNS = {
+    "": (("exported", re.compile(r"\bexport\s+("+ NAME + r")=")),),
     ".bat": (
         ("referenced", re.compile(r"%(" + NAME + r")(?=%|:)")),
         ("exported", re.compile(r'\bset\s+"?(' + NAME + r')=', re.I)),
@@ -34,6 +36,10 @@ PATTERNS = {
         ("child_environment", re.compile(r"""EnvironmentVariables\s*\[\s*['"](""" + NAME + r""")['"]\s*\]""", re.I)),
         ("referenced", re.compile(r"""GetEnvironmentVariable\(\s*['"](""" + NAME + r""")['"]""", re.I)),
     ),
+    ".cmd": (
+        ("referenced", re.compile(r"%(" + NAME + r")(?=%|:)")),
+        ("exported", re.compile(r'\bset\s+"?(' + NAME + r')=', re.I)),
+    ),
     ".js": (
         ("referenced", re.compile(r"\bprocess\.env\.(" + NAME + r")")),
         ("referenced", re.compile(r"""\bprocess\.env\s*\[\s*['"](""" + NAME + r""")['"]\s*\]""")),
@@ -42,13 +48,69 @@ PATTERNS = {
 }
 
 
+def named_env_updates(tree):
+    """Static keys in env.update(mapping, **mapping, NAME=value) without executing."""
+    names = set()
+    bindings = [{}]
+    def keys(node):
+        if isinstance(node, ast.Name):
+            for scope in reversed(bindings):
+                if node.id in scope:
+                    return scope[node.id]
+            return set()
+        if isinstance(node, ast.Dict):
+            result = set()
+            for key, val in zip(node.keys, node.values):
+                if key is None:
+                    result.update(keys(val))
+                elif isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    result.add(key.value)
+            return result
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict":
+            return call_keys(node)
+        return set()
+    def call_keys(call):
+        result = set()
+        for arg in call.args:
+            result.update(keys(arg))
+        for keyword in call.keywords:
+            if keyword.arg is None:
+                result.update(keys(keyword.value))
+            else:
+                result.add(keyword.arg)
+        return result
+    class Visitor(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            bindings.append({})
+            for part in node.body:
+                self.visit(part)
+            bindings.pop()
+        visit_AsyncFunctionDef = visit_FunctionDef
+        def visit_Assign(self, node):
+            value = keys(node.value)
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bindings[-1][target.id] = value
+            self.generic_visit(node)
+        def visit_Call(self, node):
+            if (isinstance(node.func, ast.Attribute) and node.func.attr == "update" and
+                    ast.unparse(node.func.value) in {"env", "os.environ", "child_env", "launch_env"}):
+                names.update(call_keys(node))
+            self.generic_visit(node)
+    Visitor().visit(tree)
+    return {n.upper() for n in names if re.fullmatch(NAME, n)}
+
+
 def variables(text, suffix):
     found = defaultdict(set)
     for role, pattern in PATTERNS.get(suffix, ()):
         for match in pattern.finditer(text):
             found[match[1].upper()].add(role)
     if suffix == ".py":
-        for n in ast.walk(ast.parse(text)):
+        tree = ast.parse(text)
+        for key in named_env_updates(tree):
+            found[key].add("child_environment")
+        for n in ast.walk(tree):
             if isinstance(n, ast.Subscript) and ast.unparse(n.value) in ("os.environ", "env"):
                 sel = n.slice
                 role = "child_environment" if isinstance(n.ctx, ast.Store) else "referenced"
@@ -66,7 +128,9 @@ def variables(text, suffix):
 def make_report(root, included):
     names = defaultdict(dict)
     scanned = []
-    for name in SOURCES:
+    tracked = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z"]).decode().split("\0")
+    shims = [n for n in tracked if re.fullmatch(r"tool/(?:bin/[^/]+\.(?:cmd|bat|ps1)|node/(?:npm|npx|corepack)(?:\.(?:cmd|ps1))?)", n)]
+    for name in sorted(set(SOURCES) | set(shims)):
         if included is not None and name not in included:
             continue
         path = root / name

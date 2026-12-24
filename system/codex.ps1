@@ -1,10 +1,14 @@
 ﻿# R3 interactive adapter. Profile values are data and never dot-sourced.
 function Get-R3Profile {
-    param([string]$Name, [int]$Port = -1)
+    param([string]$Name, [int]$Port = -1, [string]$TargetHost, [int]$TargetPort = 443)
     $reader = Join-Path $Root 'system\preferences.py'
     Assert-PortableRegularInputFile 'preferences.py' $reader
     $params = @('-I','-B','-X','utf8',$reader,$Name)
     if ($Port -ge 0) { $params += [string]$Port }
+    if ($TargetHost) {
+        if ($Port -lt 0) { throw '代理端口未指定。' }
+        $params += @($TargetHost,[string]$TargetPort)
+    }
     $raw = & (Join-Path $Root 'tool\python\python.exe') @params
     $rc = $LASTEXITCODE
     $result = $raw | ConvertFrom-Json
@@ -25,7 +29,31 @@ function Read-R3Choice {
     }
 }
 
+function Get-R3ProxyTarget {
+    param([ValidateSet('browser','account_json','api')][string]$Kind)
+    # Resolve the same configured model endpoint used later by the launcher;
+    # official auth always uses the official service, not a stale API URL.
+    if ($Kind -ne 'api') { return @{Host='chatgpt.com';Port=443} }
+    $provider = Get-CodexConfiguredProviderMode
+    $base = [string]$env:CODEX_BASE_URL
+    if ($provider -eq 'local_ollama' -and (!$base -or $base -eq 'https://你的中转地址/v1')) {
+        $base = 'http://127.0.0.1:11434/v1'
+    }
+    if ($provider -notin @('local_ollama','custom_provider') -or !$base -or $base -eq 'https://你的中转地址/v1') {
+        throw '请先填写有效的 API 服务地址，再启用代理。'
+    }
+    try {
+        $uri = [Uri]$base.Trim()
+        if (!$uri.IsAbsoluteUri -or $uri.Scheme -notin @('http','https') -or !$uri.Host -or
+            $uri.UserInfo -or $base.Contains('?') -or $base.Contains('#') -or $uri.Port -lt 1) { throw 'invalid' }
+        if ($provider -eq 'custom_provider' -and $uri.Scheme -eq 'http' -and
+            $base.Trim() -notmatch '\Ahttp://(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)') { throw 'transport' }
+        return @{Host=$uri.IdnHost.Trim([char[]]'[]');Port=$uri.Port}
+    } catch { throw '请先检查 API 服务地址：只接受合法 HTTP/HTTPS、主机和端口，不含账号或查询参数。' }
+}
+
 function Set-R3Network {
+    param([ValidateSet('browser','account_json','api')][string]$Kind)
     $network = (Get-R3Profile 'network').proxy
     $enabled = (Read-R3Choice '1 直连    2 使用代理' 2 1) -eq 2
     $env:CODEX_PROXY_ENABLED = $enabled.ToString().ToLowerInvariant()
@@ -36,13 +64,17 @@ function Set-R3Network {
     if (!$port) {
         $port = Read-R3Choice "首次启用，输入 $($network.host) 的代理端口" 65535 10808
     }
-    $endpoint = Get-R3Profile 'codex' $port
+    $target = Get-R3ProxyTarget $Kind
+    $endpoint = Get-R3Profile 'codex' $port $target.Host $target.Port
     $env:CODEX_PROXY_PROTOCOL = $endpoint.protocol
     $env:CODEX_PROXY_HOST = $endpoint.host
     $env:CODEX_PROXY_PORT = [string]$endpoint.port
     $env:CODEX_LOGIN_JSON_PROXY_MODE = 'proxy'
     $env:CODEX_PROXY_HTTP_BRIDGE = 'true'
     Write-Host "代理 $($endpoint.url)"
+    if ($endpoint.model_route -eq 'local-direct') {
+        Write-Host '本机模型保持直连；代理仅完成其他流量的协议识别，未假定远程目标可达。'
+    }
 }
 
 function Set-R3Policy {

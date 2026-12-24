@@ -101,6 +101,52 @@ class TestReset(unittest.TestCase):
         self.assertEqual((self.root / saved).read_bytes(),edited)
         self.assertEqual((self.root / missing).read_bytes(),self.factory[missing])
 
+    def test_reset_retains_exact_configured_empty_workspace_and_data(self):
+        import runpy
+        ps = runpy.run_path(str(ROOT / "system/preferences.py"))
+        for group, target in (("codex", "demo_codex/子目录"), ("antigravity", "demo_google")):
+            rel = "config/" + group + ".toml"
+            content = self.factory[rel]
+            import re
+            content = re.sub(rb'(?m)^workspace\s*=\s*"[^"]*"', lambda _: ('workspace = "' + target + '"').encode(), content)
+            self.put(rel, content)
+            self.put("work/" + target + "/old.txt")
+        self.put("work/unselected/unused.txt")
+        retained = ("data/codex/auth/auth-browser.json", "data/codex/auth/auth-account-json.json",
+                    "data/antigravity/auth/auth-google-antigravity.dat", "home/auth.json",
+                    "extensions/skills/local/SKILL.md", "extensions/plugins/local/one", "extensions/mcp/local.toml")
+        for rel in retained:
+            self.put(rel, ("synthetic-" + rel).encode())
+        before = self.snapshot()
+        flags = {"--menu", "--work", "--keep-plugins", "--keep-skills"}
+        self.assertIn("CLEANUP_CANCELLED", self.invoke([""], flags))
+        self.assertEqual(before, self.snapshot())
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
+        for group, target in (("codex", "demo_codex/子目录"), ("antigravity", "demo_google")):
+            path = self.root / "work" / target
+            self.assertTrue(path.is_dir())
+            self.assertEqual(list(path.iterdir()), [])
+            self.assertEqual(ps["load"](group,self.root, verify_pristine=True)["start"]["workspace"], target)
+            self.assertEqual((self.root / f"config/{group}.toml").read_bytes(), before[str(Path(f"config/{group}.toml"))])
+        self.assertFalse((self.root / "work/unselected").exists())
+        for rel in retained:
+            self.assertEqual(hashlib.sha256((self.root / rel).read_bytes()).digest(),
+                             hashlib.sha256(before[str(Path(rel))]).digest())
+        # A second reset completes without losing the configured directories.
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
+        self.assertTrue((self.root / "work/demo_codex/子目录").is_dir())
+
+    def test_missing_or_unsafe_configured_workspace_stops_before_touching_files(self):
+        for unsafe in ("missing", "../outside", "CON"):
+            with self.subTest(target=unsafe):
+                rel = "config/codex.toml"
+                self.put(rel, self.factory[rel].replace(b'workspace = "."', ('workspace = "' + unsafe + '"').encode()))
+                before = self.snapshot()
+                with self.assertRaises(clean.Stop):
+                    self.invoke(["RESET"], {"--menu", "--work", "--keep-plugins", "--keep-skills"})
+                self.assertEqual(before, self.snapshot())
+        self.put("config/codex.toml", self.factory["config/codex.toml"])
+
     def test_real_menu_all_eight(self):
         for bits in itertools.product((False, True), repeat=3):
             with self.subTest(bits=bits):
