@@ -23,6 +23,8 @@ AUTH = {"data/codex/auth/auth-browser.json","data/codex/auth/auth-account-json.j
         "home/auth-transition.block", "home/auth-google-antigravity.dat"}
 # AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1. Official CLI file slots and the shared
 # Code Assist slot are extensionless. No keyring, cookie or JSON inspection.
+GOOGLE_MENU = "antigravity/home/menu.json"
+PERSISTENT_SETTINGS = {GOOGLE_MENU}
 GEMINI = "antigravity/home/.gemini/"
 AUTH.update(GEMINI + stem + suffix
             for stem in ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
@@ -210,7 +212,7 @@ def load_manifest(root, expected):
     for name, record in files.items():
         check_name(name)
         if (len(record) not in (2, 3) or type(record[0]) is not int or record[0] < 0 or
-                not re.fullmatch("[0-9a-f]{64}", record[1]) or name.casefold() in AUTH):
+                not re.fullmatch("[0-9a-f]{64}", record[1]) or name.casefold() in (AUTH | PERSISTENT_SETTINGS)):
             raise Stop("还原清单格式有误。")
         if len(record) == 3:
             original = base64.b64decode(record[2], validate=True)
@@ -361,7 +363,7 @@ def in_group(key, preserve):
 def protected(key, preserve):
     if key == "home/.agy-google-restore.pending":
         raise Stop("Google 登录还原尚未完成，请先完成还原；未清理。")
-    if key in AUTH or key.startswith(("extensions/mcp/", "data/")) or key.endswith(".ps1") or in_group(key, preserve):
+    if key in AUTH or key in PERSISTENT_SETTINGS or key.startswith(("extensions/mcp/", "data/")) or key.endswith(".ps1") or in_group(key, preserve):
         return True
     if key.startswith("home/auth.json.invalid-transition-"):
         raise Stop("有待恢复的登录切换，请先通过启动器恢复。")
@@ -484,23 +486,52 @@ def sha_file(path):
     return h.hexdigest()
 
 
+def workspace_state_bytes(root, actual, snapshot):
+    item = snapshot[actual]
+    if item[0] or item[3] > 65536:
+        raise Stop("工作区配置不可核验，未清理。")
+    with parents(root, actual, snapshot):
+        path = root / actual
+        unchanged(path, item)
+        lease = win_handle(path, "verify", item) if os.name == "nt" else contextlib.nullcontext()
+        with lease:
+            raw = path.read_bytes()
+        unchanged(path, item)
+    return raw
+
+
+def workspace_directory(workspace, names, snapshot, *, allow_blank):
+    try:
+        if (type(workspace) is not str or len(workspace) > 512 or
+                workspace != workspace.strip() or not workspace.isprintable() or
+                workspace.startswith(("/", "\\")) or (not allow_blank and not workspace)):
+            raise ValueError("invalid workspace")
+        parts = workspace.replace("\\", "/").split("/")
+        if ".." in parts:
+            raise ValueError("parent traversal")
+        relative = "/".join(p for p in parts if p not in ("", "."))
+        if not relative:
+            return None
+        wanted = "work/" + relative
+        check_name(wanted)
+    except (ValueError, TypeError):
+        raise Stop("配置的工作区无效。请在启动器或配置文件中修正；未清理。") from None
+    # The pinned, no-follow inventory establishes the exact existing
+    # directory; do not resolve links or manufacture absent work.
+    actual = names.get(wanted.casefold())
+    if actual is None or not snapshot[actual][0]:
+        raise Stop("配置的工作区已不存在。请先重新选择工作区；未清理。")
+    return actual
+
+
 def configured_workspaces(root, files, snapshot, names):
-    """When work is reset, retain the exact existing configured directory chain."""
+    """Keep empty the exact installed directories named by persistent config."""
     result = set()
     for provider in ("codex", "antigravity"):
         key = f"config/{provider}.toml"
         actual = names.get(key)
         if actual:
-            item = snapshot[actual]
-            if item[0] or item[3] > 65536:
-                raise Stop("工作区配置不可核验，未清理。")
-            with parents(root, actual, snapshot):
-                path = root / actual
-                unchanged(path, item)
-                lease = win_handle(path, "verify", item) if os.name == "nt" else contextlib.nullcontext()
-                with lease:
-                    raw = path.read_bytes()
-                unchanged(path, item)
+            raw = workspace_state_bytes(root, actual, snapshot)
         elif key in files:
             record = files[key]
             if len(record) != 3:
@@ -510,26 +541,36 @@ def configured_workspaces(root, files, snapshot, names):
             continue  # Older factory layout without R3 profiles.
         try:
             workspace = tomllib.loads(raw.decode("utf-8-sig"))["start"]["workspace"]
-            if (type(workspace) is not str or len(workspace) > 512 or
-                    workspace != workspace.strip() or not workspace.isprintable() or
-                    workspace.startswith(("/", "\\"))):
-                raise ValueError("invalid workspace")
-            parts = workspace.replace("\\", "/").split("/")
-            if ".." in parts:
-                raise ValueError("parent traversal")
-            relative = "/".join(p for p in parts if p not in ("", "."))
         except (ValueError, TypeError, KeyError):
             raise Stop("配置的工作区无效。请在启动器或配置文件中修正；未清理。") from None
-        if not relative:
-            continue  # work itself is initialized normally on the next launch.
-        wanted = "work/" + relative
-        check_name(wanted)
-        # Use only names and types from the no-follow inventory. Never
-        # widen a configured scope, follow a junction, or recreate missing data.
-        actual = names.get(wanted.casefold())
-        if actual is None or not snapshot[actual][0]:
-            raise Stop("配置的工作区已不存在。请先重新选择工作区；未清理。")
-        result.add(actual)
+        target = workspace_directory(workspace, names, snapshot, allow_blank=True)
+        if target:
+            result.add(target)
+
+    # The Google quick start falls back to G's saved workspace when TOML
+    # leaves workspace empty. The G and explicit CLI menus also continue to
+    # use this saved path when TOML overrides the quick-start path. Retain
+    # both exact valid directory chains, never their contents or a broader
+    # workspace. No native login data is read and the original menu is
+    # preserved byte-for-byte even when work is not selected for cleanup.
+    saved = names.get(GOOGLE_MENU)
+    if saved:
+        def unique_fields(pairs):
+            result = dict(pairs)
+            if len(result) != len(pairs):
+                raise ValueError("duplicate preference field")
+            return result
+        raw = workspace_state_bytes(root, saved, snapshot)
+        try:
+            menu = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_fields)
+            if type(menu) is not dict:
+                raise ValueError("invalid preference object")
+            workspace = menu.get("workspace", ".")
+        except (ValueError, TypeError, RecursionError):
+            raise Stop("Google 保存的菜单设置无法核验，请先从 G 修复；未清理。") from None
+        target = workspace_directory(workspace, names, snapshot, allow_blank=False)
+        if target:
+            result.add(target)
     return result
 
 
@@ -581,6 +622,8 @@ def plan(root, files, preserve, startup):
         if item[0]:
             if key in AUTH:
                 raise Stop("登录文件被目录占用。")
+            if key in PERSISTENT_SETTINGS:
+                raise Stop("Google 保存的菜单设置被目录占用；未清理。")
             if in_group(key, preserve):
                 required_dirs.add(key)
                 keep_parents(name)
@@ -780,7 +823,7 @@ def run(root, expected, options, startup=""):
         approved = plan(root, files, preserve, startup)
         phase("PREVIEW")
         print("CLEANUP_PREVIEW", flush=True)
-        print("保留所有 .ps1、现存 AI 登录凭证与有效格式的账号导入原件。")
+        print("保留所有 .ps1、现存 AI 登录凭证、有效格式的账号导入原件与 Google 长期菜单设置。")
         for group in GROUPS:
             print(group, "还原" if group in selected else "保留")
         _, restore, remove, dirs = approved

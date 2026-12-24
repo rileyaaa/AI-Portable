@@ -53,6 +53,7 @@ class TestReset(unittest.TestCase):
             path = "config/" + name + ".toml"
             self.factory[path] = (ROOT / path).read_bytes()
         self.factory["tool/portable-reset.py"] = Path(clean.__file__).read_bytes()
+        self.factory["system/preferences.py"] = (ROOT / "system/preferences.py").read_bytes()
         self.files = {n: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
                       for n, data in self.factory.items()}
         self.factory[clean.SCRIPT] = (ROOT / clean.SCRIPT).read_bytes()
@@ -135,6 +136,125 @@ class TestReset(unittest.TestCase):
         # A second reset completes without losing the configured directories.
         self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
         self.assertTrue((self.root / "work/demo_codex/子目录").is_dir())
+
+    def test_google_saved_menu_workspace_survives_keep_and_reset(self):
+        import json
+        import runpy
+        from dataclasses import replace
+        google = runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))
+        self.assertEqual(runpy.run_path(str(ROOT / "system/preferences.py"))["load"](
+            "antigravity", self.root)["start"]["workspace"], "")
+        menu = self.root / "antigravity/home/menu.json"
+        menu.parent.mkdir(parents=True, exist_ok=True)
+        session = google["Session"](self.root, menu.parent, self.root / "work")
+        with mock.patch("builtins.input", return_value="client_a/项目"):
+            session.choose_workspace()
+        session.save(replace(session.prefs, model="fixture-model", effort="high",
+                             screen="never", display="quiet"))
+        self.put("work/client_a/项目/keep.txt", b"owned project")
+        self.put("work/unselected/unused.txt")
+        raw = menu.read_bytes()
+
+        def restarted():
+            obj = google["Session"](self.root, menu.parent, self.root / "work")
+            self.assertTrue(obj.saved)
+            self.assertEqual(obj.work, self.root / "work/client_a/项目")
+            self.assertFalse(obj.unavailable)
+            self.assertEqual(menu.read_bytes(), raw)
+            def launch(requested):
+                argv = obj.launch_arguments(requested, obj.prefs)
+                settings = json.loads(argv[1])
+                self.assertEqual(obj.work, self.root / "work/client_a/项目")
+                self.assertIn("fixture-model", argv)
+                self.assertIn("high", argv)
+                self.assertEqual(settings["altScreenMode"], "never")
+                self.assertEqual(settings["usageIndicators"], ["context", "quota", "reset"])
+                self.assertEqual(settings["verbosity"], "low")
+                return 0
+            with mock.patch.object(obj, "start", side_effect=launch), mock.patch("builtins.input", side_effect=["", ""]):
+                self.assertEqual(obj.quick_start([]), 0)
+
+        flags = {"--menu", "--keep-work", "--keep-plugins", "--keep-skills"}
+        before = self.snapshot()
+        self.assertIn("CLEANUP_CANCELLED", self.invoke([""], flags))
+        self.assertEqual(before, self.snapshot())
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
+        self.assertEqual((self.root/"work/client_a/项目/keep.txt").read_bytes(), b"owned project")
+        restarted()
+        self.put("tmp/transient.log")
+        flags = {"--menu", "--work", "--keep-plugins", "--keep-skills"}
+        before = self.snapshot()
+        self.assertIn("CLEANUP_CANCELLED", self.invoke([""], flags))
+        self.assertEqual(before, self.snapshot())
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
+        self.assertEqual(list((self.root/"work/client_a/项目").iterdir()), [])
+        self.assertFalse((self.root/"work/unselected").exists())
+        restarted()
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], flags))
+        restarted()
+
+    def test_google_explicit_and_saved_workspaces_are_independent(self):
+        import json
+        import runpy
+        google = runpy.run_path(str(ROOT / "tool/antigravity/menu.py"))
+        self.put("config/antigravity.toml", self.factory["config/antigravity.toml"].replace(
+            b'workspace = ""', b'workspace = "explicit/child"'))
+        for n in ("work/explicit/child/old.txt", "work/saved/child/old.txt", "work/unselected/a.txt"):
+            self.put(n)
+        menu = self.root / "antigravity/home/menu.json"
+        menu.parent.mkdir(parents=True, exist_ok=True)
+        google["Preferences"](workspace="saved/child", model="fixture-model").save(menu)
+        raw = menu.read_bytes()
+        self.invoke(["RESET"], {"--menu", "--work", "--keep-plugins", "--keep-skills"})
+        for path in ("work/explicit/child", "work/saved/child"):
+            self.assertEqual(list((self.root/path).iterdir()), [])
+        self.assertFalse((self.root/"work/unselected").exists())
+        obj = google["Session"](self.root, menu.parent, self.root/"work")
+        self.assertEqual(obj.work, self.root/"work/saved/child")
+        def launch(args):
+            self.assertEqual(obj.work, self.root/"work/explicit/child")
+            self.assertIn("fixture-model", obj.launch_arguments(args,obj.prefs))
+            return 0
+        with mock.patch.object(obj, "start", side_effect=launch), mock.patch("builtins.input", side_effect=["", ""]):
+            self.assertEqual(obj.quick_start([]),0)
+        self.assertEqual(menu.read_bytes(),raw)
+
+    def test_google_invalid_saved_target_clear_stops_and_keep_preserves_opaque_menu(self):
+        import json
+        menu = "antigravity/home/menu.json"
+        for raw in (b"not json", b"[]", b'{"workspace":"a","workspace":"b"}',
+                    b'{"workspace":12}', b'{"workspace":""}', b'{"workspace":"missing"}',
+                    b'{"workspace":"../outside"}', b'{"workspace":"CON"}',
+                    b'{"workspace":"C:/outside"}'):
+            with self.subTest(raw=raw):
+                self.put(menu, raw)
+                before = self.snapshot()
+                with self.assertRaises(clean.Stop):
+                    self.invoke(["RESET"], {"--menu","--work","--keep-plugins","--keep-skills"})
+                self.assertEqual(self.snapshot(), before)
+        self.assertIn("CLEANUP_RESET_OK", self.invoke(["RESET"], {"--menu","--keep-work","--keep-plugins","--keep-skills"}))
+        self.assertEqual((self.root/menu).read_bytes(), raw)
+
+    def test_google_preference_links_or_directory_never_bypassed(self):
+        menu = self.root / "antigravity/home/menu.json"
+        menu.parent.mkdir(parents=True,exist_ok=True)
+        outside = self.outside / "menu-other.json"
+        outside.write_bytes(b'{"workspace":"."}')
+        for shape in ("hardlink", "directory"):
+            with self.subTest(shape=shape):
+                if shape == "hardlink":
+                    os.link(outside,menu)
+                else:
+                    menu.mkdir()
+                before = self.snapshot()
+                with self.assertRaises(clean.Stop):
+                    self.invoke(["RESET"], {"--menu","--keep-work","--keep-plugins","--keep-skills"})
+                self.assertEqual(before,self.snapshot())
+                self.assertEqual(outside.read_bytes(), b'{"workspace":"."}')
+                if shape == "hardlink":
+                    menu.unlink()
+                else:
+                    menu.rmdir()
 
     def test_missing_or_unsafe_configured_workspace_stops_before_touching_files(self):
         for unsafe in ("missing", "../outside", "CON"):

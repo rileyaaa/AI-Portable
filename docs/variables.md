@@ -5,7 +5,7 @@
 | 入口或范围 | 优先级与实际作用 |
 | --- | --- |
 | `config/codex.toml` | `start` 分认证和工作目录；`browser`、`api`、`account_json` 不共用快照和模型；`tools` 与 `advanced` 按类型和合法值验证。明确命令或菜单选择优先于长期预设，非空覆盖才发给客户端。模型名、思考强度和 API 端点分别核对。 |
-| `config/antigravity.toml` | `start`、`display`、`advanced` 属于 Google 自己。空值沿用官方或已存的 G 偏好；明确允许的单次显示设置更优先。不从另一客户端或宿主继承账号。 |
+| `config/antigravity.toml` | `start`、`display`、`advanced` 属于 Google 自己。空值沿用官方或已存的 G 偏好；明确允许的单次显示设置更优先。清理缓存不会丢失长期 G 偏好，明确还原工作区时保留这两处配置所指定的既有合法目录为空。不从另一客户端或宿主继承账号。 |
 | `config/network.toml` | 两家只共享已验证的代理端口和协议，不共享本次是否启用。自动模式分别测试 SOCKS5 和 HTTP，混合端口选 SOCKS5；每种协议使用绝对期限并核完整成功响应。Codex 按所选认证和生效 API 地址探测，Google 按官方地址；不送 token，不降级远程 API 为直连。已明确豁免的本机 API 另核本机连通。明确直连不读取系统代理。没有把 API 代理偷偷传给无关子程序。 |
 | `env.ps1`、`env.local.ps1` | 前者是已审查的包内兼容默认。后者只用来解析允许的本地数据，后写同键为准；被保护的路径、账号命名空间、审批和网络边界不可覆写。不要把密钥写入 TOML、核心目录、版本控制或诊断日志。 |
 | Windows HOME、APPDATA、TEMP、PATH、Python/Node/Android 等 | 独立两家、固定包内路径。工具自己没有使用的选配环境变量与安装阶段设置不算生效。未安装的 SDK/JDK、Go、外部 Git、uv 和 PS7 不算随包功能。 |

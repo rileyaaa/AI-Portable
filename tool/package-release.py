@@ -435,6 +435,8 @@ def require_ai_members(names) -> None:
     if members & AI_SOURCE_LAUNCHERS:
         raise ValueError("Duplicate launcher in AI package")
     for name in members:
+        if name.casefold() == "antigravity/home/menu.json":
+            raise ValueError("User Google menu settings must not be archived")
         parts = name.casefold().split("/")
         # Do not pick up an ad-hoc host runtime. A future app-local deployment
         # needs a reviewed redistributable source and an explicit digest pin.
@@ -1121,6 +1123,30 @@ SETTINGS_DELTA.update({
         {
             "sha256": "53d0215663535c304360a87c11aebcc50285e8aad7ce59be66c558e1c8f94596",
             "size": 4967
+        }
+    ]
+})
+
+# Preserve long-term Google preferences without packaging a user profile.
+SETTINGS_DELTA.update({
+    "README.md": [
+        {
+            "sha256": "05813b550251daa00b750668d391a2df1871b2a917cc8987cbf22c4997f0e403",
+            "size": 3605
+        },
+        {
+            "sha256": "d1d799861c29f3a5ce3aa4eff41182abcc334b6551631606c81ac2c44bec439b",
+            "size": 5183
+        }
+    ],
+    "tool/portable-reset.py": [
+        {
+            "sha256": "bb160826897c07d462e24ee038c59a8931999a1ac19f34bf77d53e62ec0d4f9e",
+            "size": 35386
+        },
+        {
+            "sha256": "10af8181d7fa5ee051066c5777b378206a852133fd92084752061568e65f0bbf",
+            "size": 40289
         }
     ]
 })

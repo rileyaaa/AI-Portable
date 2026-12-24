@@ -54,6 +54,28 @@ def native(root, host, recovery, harness):
     print("NATIVE_BAT_VERSION_STATUS_ISOLATION_TOOLS=PASS no_new_auth")
 
 
+def google_menu_readback(root, host, harness, expected):
+    # No sign-in or native chat is selected. Reopen the actual BAT, G,
+    # and the More page only, where the persisted settings are visible.
+    pref = root/"antigravity/home/menu.json"
+    check(pref.read_bytes() == expected, "Google menu bytes before reopening")
+    with harness["Console"](root, harness["fixture_environment"](host), columns=215, codepage=936) as terminal:
+        terminal.need("AI Portable")
+        terminal.send("G")
+        terminal.need("Google 设置")
+        terminal.need("模型与思考强度：fixture-menu-model")
+        terminal.send("4")
+        terminal.need("工作目录：work/demo_google")
+        terminal.need("终端显示：始终原位显示（不切备用缓冲）")
+        terminal.need("用量与输出：全部指标，减少工具输出和动画")
+        terminal.send("0")
+        terminal.need("AI Portable")
+        terminal.send("0")
+        terminal.finish()
+    check(pref.read_bytes() == expected, "Google menu bytes after reopening")
+    print("R3_GOOGLE_REAL_BAT_MENU_REOPEN=PASS saved model, saved workspace, screen and display; no native account launch")
+
+
 def reset(archive, recovery, harness):
     with tempfile.TemporaryDirectory(prefix="ai-cleanproof-", dir=os.environ["RUNNER_TEMP"]) as d:
         lab = Path(d)
@@ -63,6 +85,23 @@ def reset(archive, recovery, harness):
         recovery["backup_entry"](root, host, harness)
         r3_layout = (root/"config/codex.toml").is_file() and (root/"config/antigravity.toml").is_file()
         fixtures = recovery["witness"](root, candidate=True, r3_layout=r3_layout)
+        if r3_layout:
+            values = fixtures[0]
+            recovery["drive"](root, host, harness, fixtures, refusal=False, keep_work=True)
+            recovery["drive"](root, host, harness, fixtures, refusal=False, approval=True, keep_work=True)
+            check((root/"work/demo_google/reset.txt").read_bytes() == values["work/demo_google/reset.txt"],
+                  "keep-work must preserve selected project bytes")
+            # Reopen the persistent launcher menu without selecting a native
+            # operation. No synthetic account is sent to a provider.
+            google_menu_readback(root, host, harness, values["antigravity/home/menu.json"])
+            code, out = recovery["call"](root, host, harness, ("检查隔离.bat", "-PackageOnly"))
+            check(code == 0 and b"PACKAGE_CHECK=OK" in out, "keep-work isolation")
+            # Recreate only the test cache/log discarded in the first
+            # successful cleanup. Never regenerate menu, project or auth.
+            cache = root/"tmp/verify-user-cache.log"
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(values["tmp/verify-user-cache.log"])
+            fixtures = (values, *recovery["seed_log"](root))
         recovery["drive"](root, host, harness, fixtures, refusal=False)
         recovery["drive"](root, host, harness, fixtures, refusal=False, approval=True)
         if r3_layout:
@@ -89,6 +128,8 @@ def reset(archive, recovery, harness):
                 terminal.finish()
             code, out = recovery["call"](root, host, harness, ("启动AI.bat","--antigravity","--antigravity-check"))
             check(code == 0 and b"ANTIGRAVITY_OFFLINE_CHECK=OK" in out, "post-reset Google launch")
+            no_new_auth(root)
+            google_menu_readback(root, host, harness, values["antigravity/home/menu.json"])
             no_new_auth(root)
             for rel, value in values.items():
                 if rel.startswith(("extensions/","config/")):

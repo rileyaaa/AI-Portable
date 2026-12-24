@@ -214,6 +214,11 @@ class ReleasePackageTests(unittest.TestCase):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "Missing AI Portable"):
                 release.require_ai_members(release.AI_REQUIRED - {name})
 
+    def test_package_rejects_google_personal_menu_even_if_tracked(self):
+        for rel in ("antigravity/home/menu.json", "antigravity/HOME/Menu.JSON"):
+            with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, "User Google menu settings"):
+                release.require_ai_members(release.AI_REQUIRED | {rel})
+
     def test_packager_rejects_unpinned_cpp_runtime_not_wheel_private_names(self):
         for path in ("tool/python/msvcp140.dll", "tool/python/Lib/site-packages/pymupdf/MSVCP140.DLL"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unpinned MSVCP140"):

@@ -91,17 +91,32 @@ def witness(root, *, candidate, r3_layout=False):
             "work/demo_codex/child/reset.txt": b"selected work",
             "work/demo_google/reset.txt": b"selected work",
         })
-        for provider, workspace in (("codex","demo_codex/child"),("antigravity","demo_google")):
-            rel = f"config/{provider}.toml"
-            data = (root / rel).read_bytes()
-            replacement, n = re.subn(rb'(?m)^workspace\s*=\s*"[^"]*"', lambda _: ('workspace = "'+workspace+'"').encode(), data)
-            check(n == 1, "R3 actual configured workspace field")
-            values[rel] = replacement
+        rel = "config/codex.toml"
+        data = (root / rel).read_bytes()
+        replacement, n = re.subn(rb'(?m)^workspace\s*=\s*"[^"]*"', b'workspace = "demo_codex/child"', data)
+        check(n == 1, "R3 actual configured workspace field")
+        values[rel] = replacement
+        rel = "config/antigravity.toml"
+        values[rel] = (root/rel).read_bytes()
+        check(re.search(rb'(?m)^workspace\s*=\s*""', values[rel]), "actual Google TOML must inherit its G menu")
+        menu = root / "antigravity/home/menu.json"
+        menu.parent.mkdir(parents=True, exist_ok=True)
+        google = runpy.run_path(str(root/"tool/antigravity/menu.py"))
+        google["Preferences"](workspace="demo_google", model="fixture-menu-model",
+                              effort="high", screen="never", display="quiet").save(menu)
+        values["antigravity/home/menu.json"] = menu.read_bytes()
     values["env.ps1"] = (root / "env.ps1").read_bytes()
     for name, value in values.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(value)
+    alias, dated = seed_log(root)
+    return values, alias, dated
+
+
+def seed_log(root):
+    # Re-seed only the explicitly disposable native log, not any settings
+    # or auth witnesses, between consecutive successful cleanup choices.
     alias, dated = root / PROFILE / "cli.log", root / PROFILE / "log/cli-20991201_101112.log"
     dated.parent.mkdir(parents=True, exist_ok=True)
     if alias.exists() or alias.is_symlink():
@@ -110,15 +125,15 @@ def witness(root, *, candidate, r3_layout=False):
     os.link(dated, alias)
     stat = alias.lstat()
     check(stat.st_nlink == 2 and dated.lstat().st_ino == stat.st_ino, "NTFS controlled two-name log")
-    return values, alias, dated
+    return alias, dated
 
 
-def drive(root, host, harness, witness_, *, refusal, approval=False):
+def drive(root, host, harness, witness_, *, refusal, approval=False, keep_work=False):
     values, alias, dated = witness_
     env = dict(harness["fixture_environment"](host),
                AI_PUBLIC_FACTORY_RESET_CASE="menu-work-refuse" if refusal else "menu-work-ok")
     with harness["Console"](root, env, columns=215, codepage=936) as terminal:
-        for prompt, choice in zip(LABELS, ("Y", "N", "N")):
+        for prompt, choice in zip(LABELS, ("N" if keep_work else "Y", "N", "N")):
             terminal.need(prompt, timeout=55)
             terminal.send(choice)
         if refusal:
@@ -126,7 +141,7 @@ def drive(root, host, harness, witness_, *, refusal, approval=False):
             terminal.need("CLEANUP_BLOCKED_ENTRY kind=HARD_LINK")
         else:
             terminal.need("CLEANUP_PREVIEW", timeout=105)
-            terminal.need("work 还原")
+            terminal.need("work 保留" if keep_work else "work 还原")
             terminal.need("plugins 保留")
             terminal.need("skills 保留")
             terminal.need("输入 RESET")
@@ -135,16 +150,16 @@ def drive(root, host, harness, witness_, *, refusal, approval=False):
             terminal.send("RESET" if approval else "")
             terminal.need("CLEANUP_RESET_OK" if approval else "CLEANUP_CANCELLED", timeout=105)
         terminal.finish()
+    removed = ("tmp/",) if keep_work else ("work/", "tmp/")
     if approval:
         check(not alias.exists() and not dated.exists(), "both aliases of an explicitly reset log must be gone")
-        check(all(not (root / k).exists() for k in values
-                  if k.startswith(("work/", "tmp/"))), "work and cache removal")
+        check(all(not (root / k).exists() for k in values if k.startswith(removed)), "selected work and cache removal")
     else:
         check(alias.lstat().st_nlink == dated.lstat().st_nlink == 2, "cancel or refusal preserves both names")
     check(all(hashlib.sha256((root / k).read_bytes()).digest() == hashlib.sha256(v).digest()
-              for k, v in values.items() if not (approval and k.startswith(("work/","tmp/")))),
-          "login files, PS1 and retained items stayed byte-identical")
-    print(f"WINDOWS_RESET_BAT work:Y plugins:N skills:N refusal={refusal} confirm={approval}", flush=True)
+              for k, v in values.items() if not (approval and k.startswith(removed))),
+          "login files, PS1, settings and retained items stayed byte-identical")
+    print(f"WINDOWS_RESET_BAT work:{'N' if keep_work else 'Y'} plugins:N skills:N refusal={refusal} confirm={approval}", flush=True)
 
 
 def isolation(root, host, harness):
