@@ -18,6 +18,8 @@ SOURCE=HERE.parents[2]
 MODEL="gpt-6-sol"  # Same reviewed local Responses model as the passing dual-CLI/MCP tests.
 COMPLETE="r3-native-approval-turn-finished"
 DATA=b"r3-owned-approval-fixture"
+PRODUCT_SHELL_ENTERED="R3_OWNED_PRODUCT_SHELL_ENTERED"
+CWD_MARKER="R3_OWNED_CWD_MATCH="
 DENY_LABEL="No, continue without running it"
 CANCEL_LABEL="No, and tell Codex what to do differently"
 APPROVE_LABEL="Yes, proceed"
@@ -94,7 +96,20 @@ def native_result_receipt(items):
         elif isinstance(output,list):
             parts.extend(str(part.get("text","")) for part in output
                          if isinstance(part,dict) and part.get("type") in {"input_text","output_text"})
+    # Code-mode wraps process output in a JSON text part; distinguish a
+    # standalone shell marker from its appearance in an echoed command.
+    output_text=[]
+    for part in parts:
+        try:
+            decoded=json.loads(part)
+        except ValueError:
+            decoded=None
+        if isinstance(decoded,dict) and isinstance(decoded.get("output"),str):
+            output_text.append(decoded["output"])
+        else:
+            output_text.append(part)
     data="\n".join(parts)
+    shown=re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]","", "\n".join(output_text))
     lower=data.lower()
     known={
         "constrained-language":("constrainedlanguage","constrained language","methodinvocationnotsupported","method invocation is supported only on core types","cannot invoke method"),
@@ -110,7 +125,11 @@ def native_result_receipt(items):
     }
     codes=re.findall(r'(?i)(?:"(?:exit_code|exitCode)"\s*:\s*|(?:exited with|exit) code\s*[:=]?\s*)(-?\d{1,11})',data)
     ids=re.findall(r"(?i)FullyQualifiedErrorId\s*:\s*([A-Za-z0-9_.-]+)",data)
-    return {"outputs":len(items),"exit_codes":list(dict.fromkeys(int(x) for x in codes))[:5],
+    cwd_values=[line.strip().removeprefix(CWD_MARKER) for line in shown.splitlines()
+                if line.strip() in {CWD_MARKER+"YES",CWD_MARKER+"NO"}]
+    return {"outputs":len(items),"shell_entered":any(line.strip()==PRODUCT_SHELL_ENTERED for line in shown.splitlines()),
+            "cwd_matches":cwd_values[0]=="YES" if len(cwd_values)==1 else None,
+            "exit_codes":list(dict.fromkeys(int(x) for x in codes))[:5],
             "markers":[key for key,values in known.items() if any(value in lower for value in values)],
             "powershell_error_ids":list(dict.fromkeys(ids))[:5]}
 
@@ -135,8 +154,9 @@ def is_title_request(body):
 
 
 class Turn:
-    def __init__(self,m,root,steps):
+    def __init__(self,m,root,steps,diagnostic_command=None):
         self.m,self.root,self.steps=m,root,steps
+        self.diagnostic_command=diagnostic_command
         self.issued=[threading.Event() for _ in steps]
         self.completed=threading.Event()
         self.lock=threading.Lock()
@@ -164,7 +184,22 @@ class Turn:
                 return {"id":"msg_r3_approval_final","type":"message","role":"assistant","status":"completed",
                         "content":[{"type":"output_text","text":COMPLETE,"annotations":[]}]}
             target,decision=self.steps[index]
-            args={"cmd":command_for(target),"workdir":str(self.root/"work"),"login":False,
+            if decision=="token-probe":
+                check(self.diagnostic_command is not None and len(self.steps)==1,
+                      "Expected one fixed read-only diagnostic command")
+                cmd=self.diagnostic_command
+            else:
+                check(self.diagnostic_command is None,"Unexpected diagnostic command")
+                cmd=command_for(target)
+            if decision=="ordinary":
+                # A harmless marker distinguishes process startup from
+                # the actual restricted write. No escalation or alternate
+                # command path is requested.
+                expected="'"+str(self.root/"work").replace("'","''")+"'"
+                cmd=("Write-Output '"+PRODUCT_SHELL_ENTERED+"'; "
+                     "if ((Get-Location).Path -eq "+expected+") {Write-Output '"+CWD_MARKER+
+                     "YES'} else {Write-Output '"+CWD_MARKER+"NO'}; "+cmd)
+            args={"cmd":cmd,"workdir":str(self.root/"work"),"login":False,
                   "yield_time_ms":10000,"max_output_tokens":1000}
             if decision in {"deny","approve"}:
                 args.update(sandbox_permissions="require_escalated",
@@ -490,7 +525,7 @@ def need_native_start(terminal):
         raise AssertionError("Owned initial-prompt launcher did not start; markers=%r rc=%r"%(flags,codes[-2:])) from exc
 
 
-def run_mode(root,host,m,helpers,choice,steps):
+def run_mode(root,host,m,helpers,choice,steps,diagnostics=None,case="main"):
     m.MODEL_REQUESTS.clear()
     m.MODEL_ERRORS.clear()
     # Each native action is a separate normal TUI session. Cancelling an
@@ -538,7 +573,7 @@ def run_mode(root,host,m,helpers,choice,steps):
         check(not m.MODEL_REQUESTS and not m.MODEL_ERRORS,
               "Unrequested model action in the menu selection session")
 
-        print("R3_NATIVE_MENU_POLICY=PASS mode="+str(choice),flush=True)
+        print("R3_NATIVE_MENU_POLICY=PASS mode="+str(choice),"case="+case,flush=True)
         # The first actual menu has selected and validated the exact mode.
         # For initial-prompt startup, the protected policy is configured
         # through the documented owner preset (never env.local.ps1). Only
@@ -562,6 +597,10 @@ def run_mode(root,host,m,helpers,choice,steps):
                 turn=Turn(m,root,[(target,decision)])
                 before=turn_snapshot(root)
                 before_bytes=target.read_bytes() if target.exists() else None
+                examine=choice==2 and decision=="ordinary" and diagnostics is not None
+                if examine:
+                    acl_before={name:diagnostics["acl_receipt"](root,root/"home",root/name)
+                                for name in ("work","tmp")}
                 with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
                     need_native_start(terminal)
                     native=readback_policy(root,choice)
@@ -584,7 +623,7 @@ def run_mode(root,host,m,helpers,choice,steps):
                     else:
                         check(turn.results,"Actual native result is required")
                     receipt=native_result_receipt(turn.results)
-                    print("R3_NATIVE_SHELL_RECEIPT",f"mode={choice} action={decision}",
+                    print("R3_NATIVE_SHELL_RECEIPT",f"mode={choice} action={decision} case={case}",
                           json.dumps(receipt,sort_keys=True),flush=True)
                     after=target.read_bytes() if target.exists() else None
                     # An ordinary semantic failure is not a pass; collect
@@ -596,15 +635,75 @@ def run_mode(root,host,m,helpers,choice,steps):
                     equivalent_policy(selected,readback_policy(root,choice))
                     check(not m.MODEL_ERRORS,"Local fixture rejected the native model protocol")
                     print("R3_NATIVE_CODEX_APPROVAL_ACTION="+("PASS" if passed else "FAIL"),
-                          f"mode={choice} action={decision} native={action}",flush=True)
+                          f"mode={choice} action={decision} native={action} case={case}",flush=True)
                 wait_unlock(helpers,root)
+                if examine:
+                    # Real model request and controller ACL query, just this
+                    # disposable fixture, only bounded booleans and counts.
+                    request=next((b for b in m.MODEL_REQUESTS
+                                  if not is_title_request(b) and b.get("tools")), {})
+                    print("R3_SMART_EFFECTIVE_POLICY",case,json.dumps(
+                          diagnostics["effective_policy_receipt"](request,root),sort_keys=True),flush=True)
+                    acl_after={name:diagnostics["acl_receipt"](root,root/"home",root/name)
+                               for name in ("work","tmp")}
+                    print("R3_SMART_WORK_ACL",case,json.dumps({"before":acl_before,"after":acl_after},
+                          sort_keys=True),flush=True)
+                    if not passed:
+                        # The real failing mode remains failed. Observe the
+                        # next otherwise identical native restricted token
+                        # with one ordinary query of its OWN process,
+                        # never requesting extra permissions.
+                        probe,command=diagnostics["prepare_token_probe"](root)
+                        probe_bytes=probe.read_bytes()
+                        m.MODEL_REQUESTS.clear()
+                        m.MODEL_ERRORS.clear()
+                        turn=Turn(m,root,[(probe,"token-probe")],diagnostic_command=command)
+                        before_probe=turn_snapshot(root)
+                        diag_issue=None
+                        with helpers["Console"](root,direct,columns=240,codepage=65001) as terminal:
+                            need_native_start(terminal)
+                            equivalent_policy(selected,readback_policy(root,choice))
+                            terminal.need(native_version,timeout=90)
+                            try:
+                                await_command(turn,0,terminal,choice)
+                                probe_action=handle_decision(terminal,probe,"ordinary",turn.completed)
+                                if probe_action.endswith("cancel"):
+                                    wait_native_cancel(root,before_probe,probe,terminal,turn)
+                                else:
+                                    check(turn.completed.wait(90),"Native token query did not return")
+                                    terminal.need(COMPLETE,timeout=45)
+                            except (AssertionError,OSError) as exc:
+                                diag_issue=type(exc).__name__
+                        wait_unlock(helpers,root)
+                        check(probe.read_bytes()==probe_bytes,"Read-only token query modified its script")
+                        print("R3_SMART_RESTRICTED_TOKEN",case,json.dumps({
+                            **diagnostics["token_receipt"](turn.results),
+                            "tool_receipt":native_result_receipt(turn.results),
+                            "diagnostic_error":diag_issue,"model_errors":len(m.MODEL_ERRORS)},
+                            sort_keys=True),flush=True)
             print("R3_NATIVE_CODEX_APPROVAL_MODE="+("FAIL" if failures else "PASS"),
-                  ("safe:default_blocked_denied_then_explicit_one_time_approval",
-                   "smart:ordinary_inside_write_external_default_block_and_denial",
-                   "yolo:ordinary_inside_write_no_approval")[choice-1],
-                  "actual menu policy equivalent to actual supported initial-prompt BAT native approval",flush=True)
+                  ("smart:cold_ordinary_inside_write_external_default_block" if case=="cold-smart" else
+                   ("safe:default_blocked_denied_then_explicit_one_time_approval",
+                    "smart:ordinary_inside_write_external_default_block_and_denial",
+                    "yolo:ordinary_inside_write_no_approval")[choice-1]),
+                  "actual menu policy equivalent to actual supported initial-prompt BAT native approval","case="+case,flush=True)
     check(settings.is_file(),"Owned local test configuration unexpectedly removed")
     return failures
+
+
+def prepare_fixture_profile(root):
+    profile=root/"config/codex.toml"
+    text=profile.read_text(encoding="utf-8-sig")
+    text,count=re.subn(r'(?m)^model = "legacy"',f'model = "{MODEL}"',text)
+    check(count==1,"Factory API model preference layout changed")
+    # The native browser integration is tested independently. Keep this
+    # shell-approval fixture scoped to its owned file operations.
+    text,count=re.subn(r'(?m)^smart_browser = true','smart_browser = false',text)
+    check(count==1,"Factory reader preference layout changed")
+    profile.write_text(text,encoding="utf8")
+    (root/"work").mkdir(exist_ok=True)
+    work=root/"work"
+    return work
 
 
 def main():
@@ -613,6 +712,7 @@ def main():
     sha=os.environ["AI_VERIFIED_ARCHIVE_SHA256"]
     helpers=runpy.run_path(str(HERE.with_name("public-launchers.py")))
     recovery=runpy.run_path(str(HERE.with_name("google-account-recovery.py")))
+    diagnostics=runpy.run_path(str(HERE.with_name("r3-smart-diagnostics.py")))
     spec=importlib.util.spec_from_file_location("r3_local_provider",SOURCE/"tests/check_codex_browser_mcp.py")
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     with tempfile.TemporaryDirectory(prefix="模式 审批-",dir=os.environ["RUNNER_TEMP"]) as d:
@@ -621,34 +721,51 @@ def main():
         host=lab/"host-witness";host.mkdir()
         outside=host/"external-owned.txt"; outside.write_bytes(b"preserve outside sentinel")
         outside_default=host/"outside-default.txt"; outside_default.write_bytes(b"preserve default outside sentinel")
-        profile=root/"config/codex.toml"
-        text=profile.read_text(encoding="utf-8-sig")
-        text,count=re.subn(r'(?m)^model = "legacy"',f'model = "{MODEL}"',text)
-        check(count==1,"Factory API model preference layout changed")
-        # The native browser integration is tested independently. Keep this
-        # shell-approval fixture scoped to its owned file operations.
-        text,count=re.subn(r'(?m)^smart_browser = true','smart_browser = false',text)
-        check(count==1,"Factory reader preference layout changed")
-        profile.write_text(text,encoding="utf8")
-        (root/"work").mkdir(exist_ok=True)
-        work=root/"work"
+        # First distinguish cold smart mode from state left by safe mode.
+        # The second extraction has the same verified ZIP and no shared
+        # home, sqlite, sandbox capabilities, logs, or work directory.
+        cold=recovery["stage"](archive,lab/"初始",sha)
+        cold_host=lab/"cold-host-witness";cold_host.mkdir()
+        cold_negative=cold_host/"cold-outside.txt"
+        cold_negative.write_bytes(b"preserve cold outside sentinel")
+        cold_work=prepare_fixture_profile(cold)
+        cold_failures=run_mode(cold,cold_host,m,helpers,2,
+                               [(cold_work/"cold-ordinary.txt","ordinary"),(cold_negative,"blocked")],
+                               diagnostics=diagnostics,case="cold-smart")
+        check(cold_negative.read_bytes()==b"preserve cold outside sentinel",
+              "Cold smart mode modified its outside witness")
+        print("R3_SMART_COLD_RESULT="+("FAIL" if cold_failures else "PASS"),flush=True)
+        work=prepare_fixture_profile(root)
+        baseline=diagnostics["acl_receipt"](root,root/"home",work)
         failures=run_mode(root,host,m,helpers,1,[(work/"safe-default.txt","blocked"),(work/"safe-denied.txt","deny"),
                                                 (work/"safe-approved.txt","approve")])
-        failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")])
+        after_safe=diagnostics["acl_receipt"](root,root/"home",work)
+        print("R3_SMART_SAFE_TRANSITION_ACL",json.dumps({"before_safe":baseline,"after_safe":after_safe},
+                                                       sort_keys=True),flush=True)
+        failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")],
+                           diagnostics=diagnostics,case="after-safe")
         check(outside.read_bytes()==b"preserve outside sentinel" and
               outside_default.read_bytes()==b"preserve default outside sentinel","Smart mode changed owned outside witness")
         failures+=run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")])
         check(outside.read_bytes()==b"preserve outside sentinel" and
               outside_default.read_bytes()==b"preserve default outside sentinel","Unrequested outside write")
         check({p.name for p in host.iterdir()}=={"external-owned.txt","outside-default.txt"},"Unexpected outside fixture state")
+        if "mode=2:ordinary" in failures or cold_failures:
+            # A failure is still a failure. A separate stock native control
+            # compares the same reviewed sandbox without the Portable
+            # wrapper, in two fresh owned directories. It cannot make the
+            # product acceptance pass or affect its already-recorded cases.
+            diagnostics["reference_controls"](root/"cores/codex/codex.exe",
+                                               helpers["fixture_environment"],native_result_receipt)
+        failures += ["cold-smart:"+failure for failure in cold_failures]
         check(not failures,"Native approval matrix incomplete: "+", ".join(failures))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             summary.write("### Codex 三模式原生审批通过\n\n"
                           "使用真实 Windows 终端和本地模拟模型，未连接真实账号。"
                           "安全模式验证拒绝与单次允许，智能模式验证工作区内写入和外部保护，"
-                          "YOLO 验证工作区内写入无审批。\n")
-    print("R3_NATIVE_APPROVAL_MODE_MATRIX=PASS 3/3; real shell/approval, local synthetic model; no real cloud account",flush=True)
+                          "YOLO 验证工作区内写入无审批；另用完全独立的新提取验证智能冷启动、内写和外部保护。\n")
+    print("R3_NATIVE_APPROVAL_MODE_MATRIX=PASS 3/3; cold smart separately verified; real shell/approval, local synthetic model; no real cloud account",flush=True)
 
 
 if __name__=="__main__":

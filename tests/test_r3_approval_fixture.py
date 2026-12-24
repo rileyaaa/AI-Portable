@@ -5,12 +5,14 @@ from tempfile import TemporaryDirectory
 import json
 import runpy
 import sqlite3
+import tomllib
 import unittest
 import threading
 from unittest.mock import Mock, patch
 
 ROOT=Path(__file__).resolve().parents[1]
 m=runpy.run_path(str(ROOT/"ci/ai-windows/r3-approval-modes.py"))
+diag=runpy.run_path(str(ROOT/"ci/ai-windows/r3-smart-diagnostics.py"))
 
 
 class Fixture(unittest.TestCase):
@@ -174,6 +176,129 @@ class Fixture(unittest.TestCase):
             check("deny","cancel",False,b"sentinel",b"modified-not-the-requested-payload")
         with self.assertRaisesRegex(AssertionError,"Unexpected denied"):
             check("ordinary","unexpected-cancel",True,None,b"modified")
+
+    def test_native_effective_profile_has_no_raw_paths_or_confused_write_roots(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            text=("<filesystem>\nManaged, restricted. Read access to :root.\nWritable workspace roots: "
+                  +json.dumps([str(root/"work")])+"\nOther writable paths: "+json.dumps([str(root/"tmp")])
+                  +"\nSeparate write grants: :tmpdir\n</filesystem>")
+            data=diag["effective_policy_receipt"]({"input":[{"content":[{"type":"input_text","text":text}]}]},root)
+            self.assertTrue(data["work_write_visible"] and data["tmp_write_visible"] and data["workspace_root_visible"])
+            self.assertEqual(data["other_explicit_write_roots"],0)
+            self.assertTrue(data["special_write"])
+            self.assertFalse(data["unrestricted"])
+            self.assertNotIn(tmp,str(data))
+            xml=('<filesystem><workspace_roots><root>'+str(root/"work")+'</root></workspace_roots>'
+                 '<permission_profile type="managed"><file_system type="restricted">'
+                 '<entry access="write"><path>'+str(root/"work")+'</path></entry>'
+                 '<entry access="write"><path>'+str(root/"tmp")+'</path></entry>'
+                 '<entry access="write"><path>'+str(root/"unexpected")+'</path></entry>'
+                 '<entry access="read"><path>'+str(root/"sensitive")+'</path></entry>'
+                 '</file_system></permission_profile></filesystem>')
+            data=diag["effective_policy_receipt"]({"input":[{"content":xml}]},root)
+            self.assertTrue(data["work_write_visible"] and data["tmp_write_visible"])
+            self.assertEqual(data["other_explicit_write_roots"],1)
+            self.assertFalse(data["unrestricted"])
+
+    def test_capability_diagnostic_only_reads_own_record_and_classifies(self):
+        with TemporaryDirectory() as tmp,patch.dict("os.environ",{"RUNNER_TEMP":tmp}):
+            root=Path(tmp)/"owned";root.mkdir();home=root/"home";home.mkdir();work=root/"work";work.mkdir()
+            self.assertEqual(diag["capability_for"](home,root,work),{})
+            a="S-1-5-21-1-2-3-4";b="S-1-5-21-5-6-7-8";c="S-1-5-21-9-10-11-12"
+            record={"readonly":a,"workspace_by_cwd":{diag["key"](work):b},
+                    "writable_root_by_path":{diag["key"](root/"tmp"):c}}
+            (home/"cap_sid").write_text(json.dumps(record))
+            caps=diag["capability_for"](home,root,work)
+            self.assertEqual(caps,{"readonly":a,"workspace_by_cwd":b})
+            script=diag["acl_script"](work,caps)
+            self.assertIn("Get-Acl -LiteralPath",script)
+            self.assertNotIn(c,script)
+            for command in ("Set-Acl","icacls","takeown","SetOwner","SetAccessRule"):
+                self.assertNotIn(command.lower(),script.lower())
+            with self.assertRaisesRegex(AssertionError,"owned fixture"):
+                diag["capability_for"](Path(tmp),root,work)
+
+    def test_stock_reference_uses_native_sandbox_and_narrow_owned_fixture(self):
+        with TemporaryDirectory() as tmp,patch.dict("os.environ",{"RUNNER_TEMP":tmp,"SystemRoot":str(Path(tmp)/"win")}):
+            root=Path(tmp)/"owned";root.mkdir()
+            exe=Path(tmp)/"verified-codex.exe";calls=[]
+            def fake_run(args,**kwargs):
+                calls.append((args,kwargs))
+                self.assertEqual(args[:5],[str(exe),"sandbox","-C",str(root/"work"),"--"])
+                self.assertEqual(kwargs["env"]["CODEX_HOME"],str(root/"home"))
+                self.assertNotIn("OPENAI_API_KEY",kwargs["env"])
+                self.assertNotIn("HTTP_PROXY",kwargs["env"])
+                self.assertNotIn("--dangerously-bypass-approvals-and-sandbox",args)
+                parsed=tomllib.loads((root/"home/config.toml").read_text())
+                self.assertEqual(parsed["windows"],{"sandbox":"unelevated","allow_mxc":False})
+                self.assertEqual(parsed["sandbox_mode"],"workspace-write")
+                self.assertFalse(parsed["sandbox_workspace_write"]["network_access"])
+                self.assertEqual(parsed["sandbox_workspace_write"]["writable_roots"],[str(root/"work"),str(root/"tmp")])
+                cmd=args[-1]
+                if str(root/"work/positive.txt") in cmd:
+                    (root/"work/positive.txt").write_bytes(diag["PAYLOAD"])
+                    return SimpleNamespace(returncode=0,stdout=(diag["SHELL_ENTERED"]+"\n").encode(),stderr=b"")
+                self.assertIn(str(root/"outside/negative.txt"),cmd)
+                return SimpleNamespace(returncode=1,stdout=(diag["SHELL_ENTERED"]+"\n").encode(),stderr=b"Access is denied")
+            with patch.dict(diag["native_control"].__globals__,{"acl_receipt":lambda *_:{"acl_read":True}}),patch("subprocess.run",side_effect=fake_run):
+                diag["native_control"](exe,root,lambda _:
+                    {"OPENAI_API_KEY":"synthetic-only","HTTP_PROXY":"invalid"},m["native_result_receipt"],"mock")
+            self.assertEqual(len(calls),2)
+            self.assertEqual((root/"outside/negative.txt").read_bytes(),b"preserve reference sentinel")
+
+    def test_shell_marker_is_not_a_command_echo(self):
+        marker=m["PRODUCT_SHELL_ENTERED"]
+        self.assertFalse(m["native_result_receipt"]([{"output":"command: Write-Output '"+marker+"'"}])["shell_entered"])
+        received=m["native_result_receipt"]([{"output":[{"type":"input_text","text":json.dumps(
+            {"output":marker+"\r\nR3_OWNED_CWD_MATCH=YES\r\nAccess is denied","exit_code":1})}]}])
+        self.assertTrue(received["shell_entered"])
+        self.assertTrue(received["cwd_matches"])
+        self.assertIsNone(m["native_result_receipt"]([{"output":"echo R3_OWNED_CWD_MATCH=YES"}])["cwd_matches"])
+
+    def test_current_token_probe_is_read_only_and_returns_only_aggregate_state(self):
+        import ast
+        with TemporaryDirectory() as tmp,patch.dict("os.environ",{"RUNNER_TEMP":tmp}):
+            root=Path(tmp)/"owned";root.mkdir()
+            for p in (root/"home",root/"work",root/"tmp",root/"tool",root/"tool/python"):
+                p.mkdir()
+            (root/"tool/python/python.exe").write_bytes(b"owned mock core")
+            a="S-1-5-21-11-12-13-14";b="S-1-5-21-21-22-23-24";c="S-1-5-21-31-32-33-34"
+            (root/"home/cap_sid").write_text(json.dumps({"readonly":a,
+                "workspace_by_cwd":{diag["key"](root/"work"):b},
+                "writable_root_by_path":{diag["key"](root/"tmp"):c}}))
+            probe,cmd=diag["prepare_token_probe"](root)
+            ast.parse(probe.read_text())
+            self.assertIn("OpenProcessToken",probe.read_text())
+            self.assertIn("GetTokenInformation",probe.read_text())
+            for method in ("AdjustTokenPrivileges","SetTokenInformation","DuplicateToken","CreateRestrictedToken"):
+                self.assertNotIn(method,probe.read_text())
+            self.assertIn("-I -B",cmd)
+            for sid in (a,b,c):self.assertNotIn(sid,cmd)
+            with self.assertRaisesRegex(AssertionError,"already exists"):
+                diag["prepare_token_probe"](root)
+            value={"restricted":True,"elevated":False,"restricted_sid_count":4,
+                   "work_cap_known":True,"tmp_cap_known":True,"work_cap_match":True,"tmp_cap_match":False}
+            line=diag["TOKEN_PREFIX"]+json.dumps(value)
+            receipt=diag["token_receipt"]([{"output":[{"type":"input_text","text":json.dumps({"output":line+"\n"})}]}])
+            self.assertEqual(receipt,{"observed":True,**value})
+            self.assertFalse(diag["token_receipt"]([{"output":line+"\n"+line}])["observed"])
+            self.assertFalse(diag["token_receipt"]([{"output":diag["TOKEN_PREFIX"]+json.dumps({**value,"identity":a})}])["observed"])
+
+    def test_token_probe_uses_no_escalation_and_requires_its_fixed_command(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);target=root/"work/token.py"
+            provider=self.model()
+            tool={"type":"function","name":"exec_command",
+                  "parameters":{"properties":{"cmd":{},"sandbox_permissions":{},"workdir":{}}}}
+            cmd="fixed test query"
+            turn=m["Turn"](provider,root,[(target,"token-probe")],diagnostic_command=cmd)
+            item=turn.handler({"tools":[tool]},"")
+            args=json.loads(item["arguments"])
+            self.assertEqual(args["cmd"],cmd)
+            self.assertNotIn("sandbox_permissions",args)
+            with self.assertRaisesRegex(AssertionError,"fixed read-only"):
+                m["Turn"](provider,root,[(target,"token-probe")]).handler({"tools":[tool]},"")
 
     def test_windows_shell_schema_and_missing_escalation(self):
         fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}
