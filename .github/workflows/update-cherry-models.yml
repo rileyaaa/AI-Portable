@@ -4,7 +4,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: cherry-model-catalog-main
+  group: portable-main-maintenance
   cancel-in-progress: false
 
 jobs:
@@ -21,14 +21,16 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
+      - run: git config --global core.autocrlf false
       - name: Checkout updater and BAT
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
           lfs: false
           sparse-checkout: |
             .github/maintenance/update-cherry-models.mjs
+            .github/maintenance/check-cherry.ps1
             Version_History/AI_API_Get_Models_Cherry_Rules.bat
           sparse-checkout-cone-mode: false
 
@@ -39,17 +41,7 @@ jobs:
       - name: Validate embedded Windows PowerShell syntax
         shell: powershell
         run: |
-          $target = 'Version_History/AI_API_Get_Models_Cherry_Rules.bat'
-          $text = [IO.File]::ReadAllText((Resolve-Path $target))
-          $matches = [regex]::Matches($text, '(?m)^>+ "%AI_MODELS_B64%" echo ([A-Za-z0-9+/=]+)\r?$')
-          if ($matches.Count -eq 0) { throw 'Missing embedded PowerShell' }
-          $base64 = ($matches | ForEach-Object { $_.Groups[1].Value }) -join ''
-          $source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($base64))
-          $tokens = $null
-          $errors = $null
-          [void][System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | ForEach-Object { Write-Host $_.Message }; throw 'PowerShell syntax validation failed' }
-          Write-Host 'Windows PowerShell syntax validated.'
+          .\.github\maintenance\check-cherry.ps1
 
       - name: Commit only the updated BAT
         shell: pwsh

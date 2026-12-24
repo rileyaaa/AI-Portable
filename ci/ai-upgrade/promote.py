@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +44,38 @@ def upload(root, files, cache):
         require(up["sha_file"](path) == oid, "Remote LFS object mismatch")
 
 
-def promote(root, receipt, raw, paths, cache):
+def replay_catalog(root, plan, receipt, mode):
+    """Only a freshly reconstructed data-only commit may precede a core update."""
+    require(head(root) == plan["base"], "Wrong dispatch base")
+    row = receipt.get("catalog")
+    if mode == "maintain":
+        require(isinstance(row, dict) and row.get("state") in {"held", "current", "updated"},
+                "Missing catalog status")
+        if row["state"] == "updated":
+            require(up["SHA"].fullmatch(row["revision"]) and
+                    up["catalog"](root, plan, row["revision"]) == row, "Catalog replay differs")
+    else:
+        require(mode == "release" and row is None, "Unexpected write mode or catalog")
+    return {**plan, "base": head(root)}
+
+
+def verify_visibility(visibility):
+    if visibility is not None:
+        visibility, token = visibility
+        actual = subprocess.check_output(["gh", "api", "repos/" + up["SCOPE"], "--jq", ".visibility"],
+                                         text=True, timeout=30, env={**os.environ, "GH_TOKEN": token}).strip()
+        require(actual == visibility and actual in {"private", "public"}, "Visibility changed before write")
+
+
+def push_verified(root, expected, sha, visibility=None):
+    verify_visibility(visibility)
+    require(remote(root) == expected, "main changed before promotion")
+    git(root, "push", "origin", sha + ":refs/heads/main")
+    require(remote(root) == sha, "Remote main differs after push")
+    return sha
+
+
+def promote(root, receipt, raw, paths, cache, *, dispatch=None, visibility=None):
     base = receipt["base"]
     require(head(root) == receipt["candidate_commit"] and git(root, "rev-parse", "HEAD^") == base
             and sorted(receipt["tracked_changes"]) == paths, "Rebuilt candidate differs")
@@ -58,7 +90,12 @@ def promote(root, receipt, raw, paths, cache):
             require(blob == expected, "LFS identity mismatch")
         else:
             require(hashlib.sha256(blob).hexdigest() == row["sha256"], "Unexpected filter")
-    require(remote(root) == base, "main advanced since discovery")
+    expected = dispatch or base
+    if expected != base:
+        require(git(root, "rev-parse", base+"^") == expected and
+                git(root, "diff", "--name-only", expected, base) == up["CHERRY"],
+                "Unexpected intermediate commit")
+    require(remote(root) == expected, "main advanced since discovery")
     (root / LOCK).write_bytes((receipt["proposed_owner_inventory_sha256"] + "\n").encode())
     (root / RECORD).write_bytes(raw.replace(b"\r\n", b"\n"))
     git(root, "add", "--", LOCK, RECORD)
@@ -81,11 +118,25 @@ def promote(root, receipt, raw, paths, cache):
                 and not receipt["tracked_changes"][up["PACKAGER"]].get("lfs"),
                 "Unexpected adapter-only promotion")
     else:
+        verify_visibility(visibility)
         upload(root, receipt["tracked_changes"], cache)
-    require(remote(root) == base, "main changed before promotion")
-    git(root, "push", "origin", sha + ":refs/heads/main")
-    require(remote(root) == sha, "Remote main differs after push")
-    return sha
+    return push_verified(root, expected, sha, visibility)
+
+
+def catalog_only(root, receipt, plan, dispatch, visibility):
+    sha = head(root)
+    require(sha == receipt["base"] == plan["base"] == receipt["candidate_commit"] and
+            receipt["classification"] == "baseline" and receipt["sources"] == plan and
+            receipt["schema"] == 1 and receipt["tests"] == dict.fromkeys(up["TESTS"], "PASS") and
+            receipt["manual_not_tested"] == list(up["SYNTHETIC"]) and not receipt["tracked_changes"]
+            and not up["pending_adapter"](root) and not any(up["changed"](plan, k) for k in ("codex","google")),
+            "Not a verified unchanged core baseline")
+    if sha == dispatch:
+        require(remote(root) == dispatch, "main advanced during verification")
+        return sha
+    require(git(root, "rev-parse", "HEAD^") == dispatch and
+            git(root, "diff", "--name-only", dispatch, sha) == up["CHERRY"], "Catalog must be isolated")
+    return push_verified(root, dispatch, sha, visibility)
 
 
 def main():
@@ -97,19 +148,32 @@ def main():
     raw = (folder / "ai-core-upgrade-receipt.json").read_bytes()
     require(hashlib.sha256(raw).hexdigest() == os.environ["RECEIPT_SHA256"], "Receipt digest differs")
     receipt, plan = up["obj"](raw), up["obj"](os.environ["UPGRADE_PLAN"])
-    validate(receipt, plan, base)
+    mode, visibility = os.environ["INPUT_PROFILE"], os.environ["EXPECTED_VISIBILITY"]
+    require(visibility in {"private", "public"} and
+            (visibility == "private" or mode == "maintain" or os.environ.get("PUBLIC_RELEASE") == "true"),
+            "Invalid visibility or missing public release confirmation")
+    visibility = (visibility, os.environ.pop("GH_TOKEN"))
     up["verify_evidence"](receipt["settings_evidence"])
+    plan = replay_catalog(ROOT, plan, receipt, mode)
     require(plan == up["discover"](ROOT, plan["codex"]["version"], plan["google"]["version"]),
             "Official sources changed")
-    codex = up["module"](ROOT / ".github/maintenance/01-upgrade-runtime.py", "codex")
-    with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        updates = up["make_updates"](ROOT, Path(tmp), plan, codex)
-        require(up["env_proof"](ROOT, plan, updates, codex) == receipt["env_contract_pin_only"],
-                "Adapter proof mismatch")
-        paths = up["stage"](ROOT, plan, updates)
-        sha = promote(ROOT, receipt, raw, paths, Path(tmp) / "remote-lfs")
+    tag = ""
+    if mode == "maintain" and receipt["classification"] == "baseline":
+        sha = catalog_only(ROOT, receipt, plan, base, visibility)
+    else:
+        validate(receipt, plan, plan["base"])
+        codex = up["module"](ROOT / ".github/maintenance/01-upgrade-runtime.py", "codex")
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            updates = up["make_updates"](ROOT, Path(tmp), plan, codex)
+            require(up["env_proof"](ROOT, plan, updates, codex) == receipt["env_contract_pin_only"],
+                    "Adapter proof mismatch")
+            paths = up["stage"](ROOT, plan, updates)
+            tag = up["module"](ROOT / up["PACKAGER"], "packager").OWNER_TAGS["r3"]
+            require(re.fullmatch(r"v[0-9.]+-portable\.3-rc\.[1-9][0-9]*", tag), "Invalid R3 tag")
+            sha = promote(ROOT, receipt, raw, paths, Path(tmp) / "remote-lfs", dispatch=base, visibility=visibility)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         print("source=" + sha, file=out)
+        print("tag=" + tag, file=out)
     print("VERIFIED_MAIN=" + sha)
 
 

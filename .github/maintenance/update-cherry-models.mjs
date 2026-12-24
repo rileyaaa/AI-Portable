@@ -112,9 +112,11 @@ async function download(url, limit) {
 function blobSha(bytes) {
   return createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
 }
-const ref = JSON.parse((await download("https://api.github.com/repos/CherryHQ/cherry-studio/commits/main",4*1024*1024)).toString("utf8"));
+const revision = process.env.CHERRY_REVISION || "main";
+if (revision !== "main" && !/^[0-9a-f]{40}$/.test(revision)) throw new Error("Invalid pinned revision");
+const ref = JSON.parse((await download("https://api.github.com/repos/CherryHQ/cherry-studio/commits/"+revision,4*1024*1024)).toString("utf8"));
 const commit = ref.sha;
-if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("Invalid upstream commit");
+if ((revision !== "main" && revision !== commit) || !/^[0-9a-f]{40}$/.test(commit)) throw new Error("Invalid upstream commit");
 const date = ref.commit.committer.date.slice(0,10);
 const base = "https://raw.githubusercontent.com/CherryHQ/cherry-studio/"+commit+"/"+registry+"/";
 const [modelBytes,aliasBytes,familyBytes] = await Promise.all([

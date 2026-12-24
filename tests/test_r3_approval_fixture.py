@@ -1,5 +1,6 @@
 """Only synthetic transport and expected native request contract, not Windows approval evidence."""
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
@@ -451,7 +452,10 @@ class Fixture(unittest.TestCase):
                 calls.append((root,choice,kw["case"],[s[1] for s in steps]))
                 if kw["case"]=="normal-cold-smart":return ["mode=2:ordinary"]
                 return []
-            with patch.dict(m["product_matrix"].__globals__,{"run_mode":run}):
+            # This deliberately fails one simulated action. Assert its diagnostic
+            # here so it cannot be confused with the native Windows evidence.
+            log = StringIO()
+            with redirect_stdout(log), patch.dict(m["product_matrix"].__globals__,{"run_mode":run}):
                 root,fail=m["product_matrix"](None,"synthetic",lab,{},{"stage":stage},{"acl_receipt":lambda *_:{}},None,prefix="normal-")
             self.assertEqual([row[1:] for row in calls],[
                 (2,"normal-cold-smart",["ordinary","blocked"]),(1,"normal-main",["blocked","deny","approve"]),
@@ -459,6 +463,7 @@ class Fixture(unittest.TestCase):
             self.assertNotEqual(calls[0][0],calls[1][0]);self.assertEqual(calls[1][0],calls[2][0])
             self.assertEqual(calls[1][0],calls[3][0])
             self.assertEqual(fail,["cold-smart:mode=2:ordinary"])
+            self.assertIn("R3_SMART_COLD_RESULT=FAIL case=normal-cold-smart", log.getvalue().splitlines())
 
     def test_windows_shell_schema_and_missing_escalation(self):
         fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}
@@ -569,4 +574,4 @@ class Fixture(unittest.TestCase):
 
 
 if __name__=="__main__":
-    unittest.main()
+    unittest.main(buffer=True)

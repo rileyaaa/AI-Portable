@@ -88,12 +88,13 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/core-upgrade.yml": "6c3b791a21253e3d02c2fc8ea8bb93aafb7b88faf178b83e416a7ff5f91891a1",
+        "workflows/core-upgrade.yml": "2dd201c70ebdc60ef34c0e2fade2dfffaf047e00073917b64829f927216c1831",
         "workflows/owner-preview.yml": "b4bea9ed00fed41a90be0b2781177305f1ea1619f6f0992e3245e27834cda997",
         "workflows/r3-windows.yml": "e4895ae6c3e4ccdecdc807723a693fb3d73f41bfec4fbb08065e4e3688461552",
-        "workflows/update-cherry-models.yml": "1c66063fc2b3780a53ebd74ca7c3d411167c21a0cd2a19abf405600fe252755e",
+        "workflows/update-cherry-models.yml": "c23710418a45f17f60f75d200f3ba2b229bf3d0d9255045433a2861e39650877",
         "maintenance/owner-preview.py": "b881542588c9dd6780d223f6a83fdeebd198fa0d70509aeb660c8d676f74ac15",
-        "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
+        "maintenance/check-cherry.ps1": "7ef4f4c7966b2eec0db3b5df281ba403f1bbc0e3a358d5f513989d7c764f3eae",
+        "maintenance/update-cherry-models.mjs": "8601613281f0e2cb0860157369e6d7edfde21c5d8aed9a1cf20de71370d7f865",
     }
     expected = set()
     expected.update(Path(name).name for name in reviewed if name.startswith("workflows/"))

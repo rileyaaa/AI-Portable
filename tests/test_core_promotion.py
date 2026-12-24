@@ -108,16 +108,17 @@ class TestPromotion(unittest.TestCase):
             data = updates[up["PACKAGER"]]
             self.assertIn(b"-portable.3-rc.1", data)
             paths = up["stage"](root, plan, updates)
-            files = {}
-            for name in pack["SETTINGS_DELTA"]:
-                blob = (ROOT / pack["OWNER_MAP"].get(name, name)).read_bytes()
-                files[name] = {"size":len(blob), "sha256":hashlib.sha256(blob).hexdigest()}
+            # Fixture for the reviewed transition. The native pristine check separately
+            # compares every real ZIP member here against its source (including LFS).
+            delta = pack["settings_delta"](ROOT)
+            files = {name: row[1] for name, row in delta.items()}
             baseline = pack["candidate_baseline_inventory"](root, files, base, up["head"](root))
-            old = pack["reviewed_settings_baseline"](baseline, pack["SETTINGS_BASE"])
-            self.assertEqual(old, {k:v[0] for k,v in pack["SETTINGS_DELTA"].items() if v[0] is not None})
+            old = pack["reviewed_settings_baseline"](ROOT, baseline, pack["SETTINGS_BASE"])
+            self.assertEqual(old, {k:v[0] for k,v in delta.items() if v[0] is not None})
+            self.assertGreater(len(files), len(old))
             for key in files:
                 with self.assertRaises(ValueError):
-                    pack["reviewed_settings_baseline"]({**files, key:{}}, pack["SETTINGS_BASE"])
+                    pack["reviewed_settings_baseline"](ROOT, {**files, key:{}}, pack["SETTINGS_BASE"])
             row = {"size":len(data), "sha256":hashlib.sha256(data).hexdigest()}
             receipt = {"sources":plan, "tracked_changes":{up["PACKAGER"]:row},
                        "base":base, "candidate_commit":up["head"](root),

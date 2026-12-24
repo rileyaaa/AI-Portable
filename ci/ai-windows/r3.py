@@ -8,21 +8,10 @@ import subprocess
 import sys
 
 
-def main():
-    temp = Path(os.environ['RUNNER_TEMP'])
-    out = subprocess.check_output([sys.executable, '-I', '-B', '-X', 'utf8',
-                                   'tool/package-release.py', '--ai-development', '--version', 'r3', '--owner-only'])
-    meta = json.loads(out)
-    if meta['source_commit'] != os.environ['GITHUB_SHA']:
-        raise ValueError('unexpected source')
-    archive = Path(meta['archive'])
-    manifest = json.loads(Path(meta['manifest']).read_bytes())
-    if (manifest['package_kind'] != 'owner-local'
-            or any(name.split('/')[0] in {'work','cache','tmp','logs','data','extensions'} for name in manifest['files'])):
+def pristine(root, temp, manifest):
+    """Check the same factory state on 01 candidates and 02 packages before first launch."""
+    if any(name.split('/')[0] in {'work','cache','tmp','logs','data','extensions'} for name in manifest['files']):
         raise RuntimeError('Unexpected R3 package state')
-    print('OWNER_INVENTORY',manifest['inventory_sha256'])
-    stage = runpy.run_path('ci/ai-windows/google-account-recovery.py')['stage']
-    root = stage(archive, temp / '移动 R3', meta['archive_sha256'])
     # Compare extracted bytes to the checked-out source, including the
     # owner-specific README and the legacy presets retained for migration.
     package = runpy.run_path('tool/package-release.py')
@@ -71,6 +60,32 @@ def main():
             diagnosis = scan.stderr.decode("utf-8", errors="replace").replace(str(root), "<package>")
             print("PRISTINE_STDERR", diagnosis[-1800:], flush=True)
 
+    if failed:
+        raise RuntimeError("Windows factory isolation failed")
+    # The clean ZIP must not include a workspace. Reproduce the first
+    # launcher's empty-directory bootstrap before resolving workspace=".".
+    (root / 'work').mkdir()
+    profiles = runpy.run_path(str(root/'system/preferences.py'))
+    for name in ('codex','antigravity','network'):
+        profiles['load'](name, root)
+    print('PASS extracted profile defaults and source comparison',len(members))
+
+
+def main():
+    temp = Path(os.environ['RUNNER_TEMP'])
+    out = subprocess.check_output([sys.executable, '-I', '-B', '-X', 'utf8',
+                                   'tool/package-release.py', '--ai-development', '--version', 'r3', '--owner-only'])
+    meta = json.loads(out)
+    if meta['source_commit'] != os.environ['GITHUB_SHA']:
+        raise ValueError('unexpected source')
+    archive = Path(meta['archive'])
+    manifest = json.loads(Path(meta['manifest']).read_bytes())
+    if manifest['package_kind'] != 'owner-local':
+        raise RuntimeError('Unexpected R3 package state')
+    print('OWNER_INVENTORY',manifest['inventory_sha256'])
+    stage = runpy.run_path('ci/ai-windows/google-account-recovery.py')['stage']
+    root = stage(archive, temp / '移动 R3', meta['archive_sha256'])
+    pristine(root, temp, manifest)
     # Separate, disposable tool overlay. This run exercises new official
     # binaries without installing them in the checkout or rebinding R3 pins.
     candidate = None
@@ -79,15 +94,8 @@ def main():
             [sys.executable, "-I", "-B", "-X", "utf8", "ci/ai-upgrade/qualify-tools.py",
              "--archive", str(archive), "--sha256", meta["archive_sha256"],
              "--component","adb","--component","browser"], timeout=1200).returncode
-    if failed or candidate:
-        raise RuntimeError(f"Windows preflight not ready: isolation={not failed}; candidate={candidate}")
-    # The clean ZIP must not include a workspace. Reproduce the first
-    # launcher's empty-directory bootstrap before resolving workspace=".".
-    (root / 'work').mkdir()
-    profiles = runpy.run_path(str(root/'system/preferences.py'))
-    for name in ('codex','antigravity','network'):
-        profiles['load'](name, root)
-    print('PASS extracted profile defaults and source comparison',len(members))
+    if candidate:
+        raise RuntimeError(f"Windows tool candidate failed: {candidate}")
     host = temp / 'r3-empty'
     host.mkdir()
     with open(os.environ['GITHUB_ENV'], 'a', encoding='utf8') as env:

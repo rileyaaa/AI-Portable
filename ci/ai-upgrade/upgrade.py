@@ -7,14 +7,20 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from functools import wraps
 import hashlib
+from http.client import IncompleteRead
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
+import tempfile
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -143,6 +149,29 @@ def head(root):
     return value
 
 
+def retry_read(fn):
+    """Only retry idempotent upstream reads. Never retry validation or writes to GitHub."""
+    @wraps(fn)
+    def run(*args, **kwargs):
+        for attempt in range(3):
+            try:
+                return fn(*args, **kwargs)
+            except (urllib.error.URLError, TimeoutError, ConnectionResetError, IncompleteRead) as error:
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                    if error.code not in (408, 429, 500, 502, 503, 504):
+                        raise
+                elif isinstance(error, urllib.error.URLError) and not isinstance(
+                        error.reason, (TimeoutError, ConnectionResetError)):
+                    raise
+                if attempt == 2:
+                    raise
+                print(f"::warning::上游读取暂时失败，第 {attempt + 1}/2 次重试。", flush=True)
+                time.sleep((5, 20)[attempt])
+    return run
+
+
+@retry_read
 def discover(root, codex_version, google_version, *, codex=None, feed=None):
     # Fail before contacting either provider on an unstable explicit input.
     for value in (codex_version, google_version):
@@ -201,6 +230,7 @@ def changed(plan, name):
     return plan[name]["version"] != plan[name]["old_version"]
 
 
+@retry_read
 def fetch(url, target, digest, *, algorithm="sha256", size=None, hosts=()):
     h = hashlib.new(algorithm)
     written = 0
@@ -287,7 +317,7 @@ def make_updates(root, directory, plan, codex):
     return updates
 
 
-def stage(root, plan, updates):
+def stage(root, plan, updates, *, message="AI Portable stable core candidate"):
     require(bool(updates) and head(root) == plan["base"] and not git(root, "status", "--porcelain=v1"),
             "Expected a pristine, exact base checkout")
     require(git(root, "rev-parse", "--symbolic-full-name", "HEAD") == "HEAD", "Candidate must be a detached checkout")
@@ -305,7 +335,7 @@ def stage(root, plan, updates):
            "GIT_COMMITTER_NAME": "AI Portable Candidate", "GIT_COMMITTER_EMAIL": "candidate@invalid.local",
            "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp}
     git(root, "-c", "commit.gpgSign=false", "commit", "--no-verify", "-m",
-        "AI Portable stable core candidate", env=env)
+        message, env=env)
     require(git(root, "rev-parse", "HEAD^") == plan["base"], "Candidate parent mismatch")
     return sorted(actual)
 
@@ -364,6 +394,44 @@ def package_bundle(root, directory, plan, profile):
     return result, meta, paths, moved / "AI-Portable"
 
 
+CHERRY = "Version_History/AI_API_Get_Models_Cherry_Rules.bat"
+
+
+def catalog(root, plan, revision="main"):
+    """Generate only data in a throwaway tree. Never send a candidate BAT to the writer."""
+    require(revision == "main" or SHA.fullmatch(revision), "Invalid Cherry revision")
+    before = git(root, "show", "HEAD:" + CHERRY, raw=True)
+    helper = root / ".github/maintenance"
+    with tempfile.TemporaryDirectory() as tmp:
+        bat = Path(tmp) / CHERRY
+        bat.parent.mkdir()
+        bat.write_bytes(before)
+        result = subprocess.run(["node", str(helper / "update-cherry-models.mjs")], cwd=tmp,
+                                capture_output=True, timeout=180, env={**os.environ, "CHERRY_REVISION": revision})
+        if result.returncode and revision == "main":
+            # Independent optional source. Never adopt any bytes from a failed refresh.
+            print("::warning::Cherry 目录未通过获取或结构检查，保留原件。可用 04 单独排查。")
+            return {"state": "held"}
+        result.check_returncode()
+        info, _ = json.JSONDecoder().raw_decode(result.stdout.decode("utf-8"))
+        source = info["sourceCommit"]
+        require(SHA.fullmatch(source) and revision in ("main", source), "Cherry source changed")
+        data = bat.read_bytes()
+        require(info["changed"] is (data != before), "Cherry change flag mismatch")
+        if info["familyChanged"]:
+            print("::warning::Cherry 家族规则有变，保留已审核的回退规则。")
+        if data == before:
+            return {"state": "current", "revision": source}
+        if os.name == "nt":
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                            "-File", str(helper / "check-cherry.ps1")], cwd=tmp, check=True, timeout=60)
+    # Keep the original package rule: no catalog change within a core commit.
+    stage(root, plan, {CHERRY: data}, message="Refresh verified Cherry model catalog")
+    git(root, "-c", "core.whitespace=cr-at-eol", "diff", "--check", "HEAD^", "HEAD", "--", CHERRY)
+    require(git(root, "show", "HEAD:" + CHERRY, raw=True) == data, "Cherry byte conversion")
+    return {"state": "updated", "revision": source, "sha256": sha_file(root / CHERRY)}
+
+
 def candidate(root, scratch, plan, profile):
     require(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true",
             "Native Windows Actions only; local fixtures do not count")
@@ -377,10 +445,14 @@ def candidate(root, scratch, plan, profile):
     codex = module(root / ".github/maintenance/01-upgrade-runtime.py", "locked_codex")
     updates = make_updates(root, scratch, plan, codex) if profile == "upgrade" else {}
     settings = module(root / "ci/ai-upgrade/settings.py", "settings_contract")
-    upstream = settings.audit(root, plan, updates, codex)
+    upstream = retry_read(settings.audit)(root, plan, updates, codex)
     contracts = env_proof(root, plan, updates, codex)
     grammar_before = {}
     native_before = settings.native_names(root, scratch, help_contracts=grammar_before)
+    cherry = None
+    if os.environ.get("INPUT_PROFILE") == "maintain":
+        cherry = catalog(root, plan)
+        plan = {**plan, "base": head(root)}
     touched = stage(root, plan, updates) if updates else []
     grammar_after = {} if new_core else grammar_before
     native_after = settings.native_names(root,scratch,help_contracts=grammar_after) if new_core else native_before
@@ -406,6 +478,7 @@ def candidate(root, scratch, plan, profile):
     for selector in ("--pointers", "--objects"):
         git(root, "lfs", "fsck", selector, "HEAD")
     result, meta, paths, root_unzip = package_bundle(root, scratch, plan, profile)
+    runpy.run_path(str(root / "ci/ai-windows/r3.py"))["pristine"](root_unzip, scratch, meta)
     changed_files = {}
     for path in touched:
         f = root / path
@@ -430,6 +503,8 @@ def candidate(root, scratch, plan, profile):
         "tests": {case: "NOT_RUN" for case in TESTS},
         "manual_not_tested": list(SYNTHETIC),
     }
+    if cherry:
+        receipt["catalog"] = cherry
     (scratch / "result.json").write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as f:
         for k, v in {
@@ -481,6 +556,8 @@ def finish(scratch):
         f.write(f"- Source: {receipt['base']} → {receipt['candidate_commit']}\n")
         f.write(f"- Receipt SHA-256: {sha_file(path)}\n")
         f.write(f"- Members: {receipt['archive_members']} / {receipt['archive_members_sha256']}\n")
+        if "catalog" in receipt:
+            f.write(f"- Cherry（候选） {receipt['catalog']['state']}\n")
         if "settings_evidence" in receipt:
             for group, names in receipt["settings_evidence"].items():
                 f.write(f"- Settings {group}: {len(names)} (names only in receipt)\n")
@@ -491,7 +568,20 @@ def finish(scratch):
             f.write(f"- PASS: {case} ({label})\n")
         for case in SYNTHETIC:
             f.write(f"- NOT TESTED (real account): {case}\n")
+    if "catalog" in receipt:
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+            print("catalog=" + receipt["catalog"]["state"], file=out)
     print("WINDOWS_PRIVATE_CANDIDATE=PASS")
+
+
+def lane(profile, updates, adapter):
+    if profile == "baseline-test":
+        require(not updates, "Run normal check for real upgrades; fixture cannot suppress one")
+        return "baseline"
+    if updates or adapter:
+        return "upgrade"
+    # Manual maintenance also verifies the installed package and the catalog.
+    return "baseline" if profile == "maintain" else "noop"
 
 
 def main():
@@ -503,22 +593,22 @@ def main():
     if opt.command == "discover":
         versions = [os.environ.get(k, "") for k in ("INPUT_CODEX", "INPUT_GOOGLE")]
         profile = os.environ.get("INPUT_PROFILE")
-        require(profile in ("check", "baseline-test"), "Unknown profile")
+        require(profile in ("check", "maintain", "release", "baseline-test"), "Unknown profile")
         plan = discover(ROOT, *versions)
         require(os.environ["GITHUB_SHA"] == plan["base"], "Wrong checkout")
         updates = any(changed(plan, x) for x in ("codex", "google"))
-        condition = ("baseline" if profile == "baseline-test" else
-                     "upgrade" if updates or pending_adapter(ROOT) else "noop")
+        condition = lane(profile, updates, pending_adapter(ROOT))
         if condition == "upgrade" and not updates:
             print("Reviewed portable settings update; upstream versions unchanged")
-        require(profile != "baseline-test" or not updates, "Run normal check for real upgrades; fixture cannot suppress one")
         brief = " / ".join(f"{name}: {plan[name]['old_version']} → {plan[name]['version']}" for name in ("codex", "google"))
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
             out.write(f"lane={condition}\nplan={json.dumps(plan, separators=(',', ':'), ensure_ascii=True)}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
             out.write(f"## {condition}\n\n{brief}\n")
             if condition == "noop":
-                out.write("\nAlready current: no Windows job, no binary download, no repository write.\n")
+                out.write("\n双核心和已审核的适配均无变更，跳过 Windows、入库和发版。\n")
+            elif profile == "maintain":
+                out.write("\n手动维护会刷新 Cherry、验整包，全部必测项通过且有变更才写回 main。不会创建 Release。\n")
     else:
         scratch = opt.scratch.resolve(strict=True)
         require(scratch.parent == Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)

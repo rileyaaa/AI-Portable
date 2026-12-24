@@ -57,4 +57,4 @@ R3 [Windows 7f3e749 基线](https://github.com/rileyaaa/AI-Portable/actions/runs
 
 真实 bundled npm 的 181 个原生配置定义已逐项取默认声明、类型/枚举、文义及环境导出的哈希；特别是 strict-ssl 默认开启、HTTP/HTTPS proxy 初值、registry 和 retry 类型必须与已验收定义相符。Linux 同版 Node/npm 的真实本地 `npm ping` 5/5（直连、代理、代理认证、显式 NO_PROXY、CLI registry 覆盖环境）通过；Corepack 代理 8/8、TLS 2/2 是另一实际消费者。Windows CMD/PS 和真人账户尚需各自证据。
 
-最后整包验收还用纯 TOML 与故意冲突的环境值启动 Codex 实际原生 TUI，以本地合成模型请求观察用户选择、沙箱/审批人/模型/配置优先级和真正工具返回；安全模式拒绝默认写入，单次明确批准仅针对实验室内文件；智能工作区正常写、包外实验哨兵拒绝；YOLO 只验明确手选和包内写入，不声称它是隔离沙箱。无需真实账号，只在一次 Windows full 中执行；Google 真账号后的审批及聊天仍未验。
+最后整包验收还用纯 TOML 与故意冲突的环境值启动 Codex 实际原生 TUI，以本地合成模型请求观察用户选择、沙箱/审批人/模型/配置优先级和真正工具返回；安全模式拒绝默认写入，单次明确批准仅针对实验室内文件；智能工作区正常写、包外实验哨兵拒绝；YOLO 只验明确手选和包内写入，不声称它是隔离沙箱。无需真实账号，01 的 Windows 候选与 02 的 profiles、full 共用这套审批测试；Google 真账号后的审批及聊天仍未验。

@@ -1,14 +1,16 @@
-name: "01 · 双核心升级与发版"
+name: "01 · 自动维护与发版"
+run-name: "01 · ${{ inputs.profile }} · ${{ github.ref_name }}"
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "check 只检查，release 验证后入库并发 RC，baseline-test 测现版"
+        description: "maintain 全自动维护并写入 main（公开库可见，不发版），check 只检查，release 升级并发 RC，baseline-test 验现版"
         type: choice
         required: true
         default: check
         options:
           - check
+          - maintain
           - release
           - baseline-test
       codex_version:
@@ -27,11 +29,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: private-core-upgrade-candidate
+  group: portable-main-maintenance
   cancel-in-progress: false
 
 jobs:
   discover:
+    name: 核对官方版本
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
@@ -45,7 +48,7 @@ jobs:
       lane: ${{ steps.plan.outputs.lane }}
       plan: ${{ steps.plan.outputs.plan }}
     steps:
-      - name: Require explicit permission before public distribution
+      - name: 检查公开分发授权
         if: inputs.profile == 'release' && github.event.repository.private != true && !inputs.public_release
         run: |
           echo "::error::请确认完整包的公开分发权并勾选 public_release，或改用 check。"
@@ -62,18 +65,49 @@ jobs:
             /.github/maintenance/01-upgrade-runtime.py
             /cores/codex/runtime-manifest.json
             /cores/antigravity/antigravity-core.json
-      - name: Resolve stable official Windows inputs without downloading binaries
+      - name: 核对 Windows 稳定版来源和摘要
         id: plan
         env:
-          INPUT_PROFILE: ${{ inputs.profile == 'release' && 'check' || inputs.profile }}
+          INPUT_PROFILE: ${{ inputs.profile }}
           INPUT_CODEX: ${{ inputs.codex_version }}
           INPUT_GOOGLE: ${{ inputs.google_version }}
         run: python3 -I -B -X utf8 ci/ai-upgrade/upgrade.py discover
 
+  inventory:
+    name: 查询工具与依赖
+    needs: discover
+    if: inputs.profile == 'maintain'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      tools: ${{ steps.tools.outcome }}
+      wheels: ${{ steps.wheels.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          lfs: false
+      - name: 校验固定组件清单
+        run: |
+          python3 -I -B -X utf8 tests/test_tool_sources.py
+          python3 -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
+      - name: 查询工具稳定版本
+        id: tools
+        continue-on-error: true
+        run: python3 -I -B -X utf8 ci/ai-upgrade/tool-sources.py
+      - name: 查询随包 Python 依赖的兼容版本
+        id: wheels
+        continue-on-error: true
+        run: python3 -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py --discover
+
   candidate:
+    name: Windows 整包验收
     needs: discover
     outputs:
       receipt: ${{ steps.seal.outputs.receipt }}
+      artifact: ${{ steps.seal.outputs.artifact }}
+      catalog: ${{ steps.seal.outputs.catalog }}
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
@@ -83,7 +117,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
       (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')
     runs-on: windows-2022
-    timeout-minutes: 75
+    timeout-minutes: 95
     defaults:
       run:
         shell: powershell
@@ -94,16 +128,17 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: true
-      - name: Recheck sources, build local candidate ZIP and compare all three checksums
+      - name: 复核来源、构建候选包、校验清单与首次隔离
         env:
           UPGRADE_PLAN: ${{ needs.discover.outputs.plan }}
           UPGRADE_LANE: ${{ needs.discover.outputs.lane }}
+          INPUT_PROFILE: ${{ inputs.profile }}
         run: |
           $lab = Join-Path $env:RUNNER_TEMP 'ai-core-upgrade'
           New-Item -Path $lab -ItemType Directory -ErrorAction Stop | Out-Null
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py candidate --scratch $lab
           if ($LASTEXITCODE) { throw 'Candidate preparation or three-file verification failed.' }
-      - name: Check every default, allowed override and all three preset imports
+      - name: 检查默认值、可覆盖项和三份预设
         run: |
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Extracted environment contract failed.' }
@@ -113,7 +148,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Preset import regression.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case environment-contract
           if ($LASTEXITCODE) { throw 'Missing environment receipt.' }
-      - name: Verify current and previous Google backup sources with Windows DPAPI
+      - name: 验证 Google 新旧备份兼容性和 Windows DPAPI
         run: |
           python -I -B -X utf8 tests/test_google_account_backup.py
           if ($LASTEXITCODE) { throw 'Google backup compatibility, refusal order or ACL failure.' }
@@ -121,7 +156,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Google encrypted single-file recovery failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case google-backup
           if ($LASTEXITCODE) { throw 'Google backup receipt failed.' }
-      - name: Verify real relocated BATs, native versions and signed-out reopens
+      - name: 验证真实 BAT 入口、版本、未登录重开和三种审批模式
         run: |
           python -I -B -X utf8 ci/ai-upgrade/windows.py native
           if ($LASTEXITCODE) { throw 'launchers step 1 failed.' }
@@ -129,7 +164,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native interactive approval matrix.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case launchers
           if ($LASTEXITCODE) { throw 'launchers step 2 failed.' }
-      - name: Observe host isolation and actual Google HTTP/SOCKS5/TLS proxy handshakes
+      - name: 观察宿主写入和 Google HTTP、SOCKS5、TLS 握手
         run: |
           .\ci\ai-windows\host-writes.ps1
           if ($LASTEXITCODE) { throw 'host-isolation step 1 failed.' }
@@ -137,13 +172,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'host-isolation step 2 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case google-transport
           if ($LASTEXITCODE) { throw 'Google transport receipt failed.' }
-      - name: Real dual launch, Codex loopback consumption and Chromium smoke
+      - name: 测试双开、Codex 本地请求与真实 Chromium
         run: |
           python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'parallel-and-consumption step 1 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case parallel-and-consumption
           if ($LASTEXITCODE) { throw 'parallel-and-consumption step 2 failed.' }
-      - name: Verify Chinese console and actual Y/N/N reset, cancel and confirm
+      - name: 验证中文控制台、清理保留与跨盘移动
         run: |
           python -I -B -X utf8 ci/ai-windows/google-proxy.py --settings-only
           if ($LASTEXITCODE) { throw 'cleanup-and-chinese step 1 failed.' }
@@ -153,7 +188,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Verified ZIP relocation across two NTFS volumes.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case cleanup-and-chinese
           if ($LASTEXITCODE) { throw 'cleanup-and-chinese step 3 failed.' }
-      - name: Prove configuration loading and child wiring without real credentials
+      - name: 验证配置加载、代理和子进程传递
         run: |
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_runtime_preflight.ps1
           if ($LASTEXITCODE) { throw 'environment-wiring step 1 failed.' }
@@ -167,27 +202,35 @@ jobs:
           if ($LASTEXITCODE) { throw 'environment-wiring step 4 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case environment-wiring
           if ($LASTEXITCODE) { throw 'environment-wiring step 5 failed.' }
-      - name: Check native runtime parser, model schema and feature flags
+      - name: 验证原生配置解析、模型结构与功能开关
         run: |
           python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
           if ($LASTEXITCODE) { throw 'compatibility step 1 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case compatibility
           if ($LASTEXITCODE) { throw 'compatibility step 2 failed.' }
-      - name: Verify R3 settings, network handshakes, migration, public reader and isolated browser
+      - name: 验证 R3 设置、迁移、网页读取与隔离浏览器
         run: |
           .\ci\ai-windows\r3-checks.ps1
           if ($LASTEXITCODE) { throw 'R3 behavior checks failed.' }
+      - name: 验证 Python 依赖、审批与清理后 MCP 回归
+        run: |
           $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
           & $python -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
           if ($LASTEXITCODE) { throw 'Non-core version review ledger.' }
           & $python -I -B -X utf8 ci/ai-upgrade/noncore-native.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Python dependency closure.' }
-          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture') {
+          foreach ($test in 'test_upgrade_settings','test_tool_candidate','test_noncore_metadata','test_r3_approval_fixture','test_r3_retained_mcp') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
+      - name: 对照原生参数、默认值和受管选项
+        run: |
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
           & $python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native parameter catalogue or used options changed.' }
+      - name: 实测 Corepack TLS、代理与 npm 网络行为
+        run: |
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
           & $python -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native Corepack TLS boundary.' }
           & $python -I -B -X utf8 tests/test_tool_proxy_boundary.py --package "$env:AI_ROOT"
@@ -196,44 +239,53 @@ jobs:
           if ($LASTEXITCODE) { throw 'Native npm actual proxy and registry precedence.' }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
           if ($LASTEXITCODE) { throw 'Portable npm/npx/Corepack entrypoints.' }
+      - name: 验证浏览器 MCP、技能、扩展与指令安装
+        run: |
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
           & $python -I -B -X utf8 tests/test_mcp_parameter_contract.py --package "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Native browser MCP.' }
-          foreach ($test in 'test_release_skills','test_skill_guidance','test_android_extension','test_isolated_skill_imports') {
+          foreach ($test in 'test_release_skills','test_skill_guidance','test_android_extension','test_isolated_skill_imports','test_portable_extension_toml','test_instruction_installer') {
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case r3-settings
           if ($LASTEXITCODE) { throw 'Missing R3 evidence.' }
-      - name: Seal sanitized Windows receipt only
+      - name: 核对全部结果并生成去敏收据
         id: seal
         run: |
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py finish --scratch "$env:RUNNER_TEMP/ai-core-upgrade"
           if ($LASTEXITCODE) { throw 'Cannot seal an incomplete receipt.' }
           $receipt = Get-FileHash -Algorithm SHA256 -LiteralPath "$env:RUNNER_TEMP/ai-core-upgrade/ai-core-upgrade-receipt.json"
+          "artifact=ai-core-upgrade-receipt-$env:GITHUB_RUN_ATTEMPT" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "receipt=$($receipt.Hash.ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-      - name: Offer owner the digest-only receipt (never the ZIP or logs)
+      - name: 仅上传 JSON 收据
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ai-core-upgrade-receipt
+          name: ${{ steps.seal.outputs.artifact }}
           path: ${{ runner.temp }}/ai-core-upgrade/ai-core-upgrade-receipt.json
           if-no-files-found: error
           retention-days: 14
 
   promote:
-    needs: [discover, candidate]
+    name: 复核并按需入库
+    needs: [discover, candidate, inventory]
     outputs:
       source: ${{ steps.promote.outputs.source }}
+      tag: ${{ steps.promote.outputs.tag }}
     if: >-
+      !cancelled() && needs.discover.result == 'success' && needs.candidate.result == 'success' &&
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
       github.repository_owner_id == '122988789' &&
       github.actor_id == '122988789' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
-      (github.event.repository.private == true ||
-       (github.event.repository.visibility == 'public' && inputs.public_release)) &&
-      inputs.profile == 'release' &&
-      needs.discover.outputs.lane == 'upgrade' && needs.candidate.result == 'success'
+      ((inputs.profile == 'maintain' && needs.inventory.result == 'success' &&
+        (github.event.repository.private == true || github.event.repository.visibility == 'public') &&
+        (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')) ||
+       (inputs.profile == 'release' && needs.discover.outputs.lane == 'upgrade' &&
+        (github.event.repository.private == true ||
+         (github.event.repository.visibility == 'public' && inputs.public_release))))
     permissions:
       contents: write
       actions: read
@@ -246,27 +298,34 @@ jobs:
           lfs: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: ai-core-upgrade-receipt
+          name: ${{ needs.candidate.outputs.artifact }}
           path: ${{ runner.temp }}/verified-core
-      - name: Recheck repository visibility before promoting any bytes
+      - name: 复查仓库可见性
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ github.event.repository.visibility }}
         run: |
           actual=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
           test "$actual" = "$EXPECTED" || { echo "::error::Repository visibility changed"; exit 1; }
-      - name: Rebuild the tested commit, verify remote LFS bytes and advance main
+      - name: 重建验收提交、按需回读远端 LFS 并快进主线
         id: promote
         env:
           UPGRADE_PLAN: ${{ needs.discover.outputs.plan }}
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_VISIBILITY: ${{ github.event.repository.visibility }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          PUBLIC_RELEASE: ${{ inputs.public_release }}
           RECEIPT_SHA256: ${{ needs.candidate.outputs.receipt }}
         run: |
           git lfs install --local
           python3 -I -B ci/ai-upgrade/promote.py
 
   release:
+    name: 发布已验收的 RC
     needs: promote
-    if: inputs.profile == 'release' && needs.promote.result == 'success'
+    if: >-
+      !cancelled() && inputs.profile == 'release' && needs.promote.result == 'success' &&
+      needs.promote.outputs.source != '' && needs.promote.outputs.tag != ''
     permissions:
       contents: write
       actions: read
@@ -274,3 +333,58 @@ jobs:
     with:
       source: ${{ needs.promote.outputs.source }}
       public_release: ${{ inputs.public_release }}
+
+  result:
+    name: 本轮结果
+    needs: [discover, inventory, candidate, promote, release]
+    if: always() && !cancelled() && needs.discover.result != 'skipped'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 汇总本轮操作和待核实项
+        env:
+          MODE: ${{ inputs.profile }}
+          LANE: ${{ needs.discover.outputs.lane }}
+          CHECKED: ${{ needs.candidate.result }}
+          TOOLS: ${{ needs.inventory.outputs.tools }}
+          WHEELS: ${{ needs.inventory.outputs.wheels }}
+          CATALOG: ${{ needs.candidate.outputs.catalog }}
+          WRITTEN: ${{ needs.promote.result }}
+          SOURCE: ${{ needs.promote.outputs.source }}
+          TAG: ${{ needs.promote.outputs.tag }}
+          PUBLISHED: ${{ needs.release.result }}
+        run: |
+          exec >> "$GITHUB_STEP_SUMMARY"
+          echo "## 01 · $MODE"
+          echo
+          if [[ "$LANE" == noop ]]; then
+            echo "没有待升级的核心或适配改动，未写入或发版。已有待发收据请查 03。"
+          elif [[ "$CHECKED" != success ]]; then
+            echo "发现或 Windows 验收未通过，未入库。查看首个失败步骤，修正后从 main 新开一轮。"
+            exit 1
+          elif [[ "$MODE" == check || "$MODE" == baseline-test ]]; then
+            echo "Windows 验收通过。只读运行，未写入或发版。"
+          elif [[ "$WRITTEN" != success || -z "$SOURCE" ]]; then
+            echo "未确认入库成功。请核对工具清单、写入步骤与远端 main，避免重复推送。"
+            exit 1
+          else
+            if [[ "$SOURCE" == "$GITHUB_SHA" ]]; then
+              echo "Windows 整包通过，无需提交。"
+            else
+              echo "已更新 [main]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE)。"
+            fi
+            if [[ "$MODE" == maintain ]]; then
+              echo "未创建标签或 Release。Cherry 状态为 $CATALOG。"
+              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，可选 03，完整标签为 $TAG。"; fi
+              if [[ "$TOOLS" != success || "$WHEELS" != success || "$CATALOG" == held ]]; then
+                echo "部分来源未核实，保留对应原件。工具查询 $TOOLS，Python 查询 $WHEELS。详见对应步骤。"
+                echo "::warning::部分独立来源未核实，详见维护摘要。" >&2
+              fi
+            elif [[ "$PUBLISHED" == success && -n "$TAG" ]]; then
+              echo "已发布 [RC $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)。"
+            else
+              echo "已入库，未确认发布。先检查 $TAG 的草稿、标签和资产，确认均不存在且 main 未变再用 03。"
+              exit 1
+            fi
+          fi

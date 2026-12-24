@@ -1,24 +1,18 @@
-# Codex 和 Antigravity 稳定版升级
+# 双核心自动升级的校验与入库
 
-在 [01 工作流](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) 选择 **Run workflow**，分支选 `main`，`profile` 选 **release**，两个版本框留空。仓库所有者手动启动一次即可。如果两个核心均无更新且没有已核准的便携包改动，工作流在 Linux 检查后结束。
+日常操作和故障处理见 [Actions 使用指南](maintenance.md)。01 的 `check`、`maintain` 和 `release` 共用同一套核心来源核对、候选构建与验收规则。只有后两者允许写主线。`maintain` 额外检查工具、依赖和 Cherry 目录，`release` 在核心或已审核适配成功入库后调用 03。
 
-| 模式 | 有新版时的操作 |
-|---|---|
-| `release` | Windows 验证 → 重新生成同一候选 → LFS 上传和独立回读 → 提交 main → 调用 03 重新打包并发布 RC |
-| `check`（默认） | 只验证并上传摘要收据，不改仓库和 Release |
-| `baseline-test` | 仅测试已锁版本，如发现有更新则停止 |
+## 固定来源
 
-如需固定版本，请填写正式的 X.Y.Z。Google 必须匹配 Windows x64 当前稳定通道。拒绝降级、预览核心和相同版本下的资产变更。
+启动时固定 main 和官方版本。Windows 下载前、写入任务重建前重新查询相同目标，要求版本、来源、架构及摘要一致。核心读取遇超时、连接重置、响应中断或 HTTP 408、429、500、502、503、504 时，依次等待 5 秒和 20 秒再试。摘要错误、接口不兼容、Git 写入和发布操作不自动重试。
 
-## 发布条件
-
-私有与公开仓库都支持发布。公开仓库发布和补发均需勾选 `public_release`，即确认有权公开分发整包。详见[入口与发布边界](maintenance.md)。R3 共用运行库已在 #51534557573 入库，该次接纳不生成发布收据。后续适配改动必须由 01 重新验证，不能把入库记录当作可补发版本。
+`maintain` 的 Cherry 更新单独绑定上游提交和生成文件的 SHA-256。Windows 检查嵌入脚本语法及重复生成的一致性。写入端从同一上游提交独立重建，必须得到相同文件和 Git 提交。核心提交本身仍禁止夹带 Cherry 或清理器源码改动。
 
 ## 变量和运行验证
 
 [配置取舍清单](configuration-audit.md)列出本次审阅范围与公开接口。01 的 Windows 任务会比较 Codex 的完整 schema 属性、类型定义与默认值，采集两个 CLI 的帮助选项和可能的环境变量名称，摘要按类别列前 40 项。完整差异保存在收据 upstream_settings。二进制字串可能误报或漏报，仅作为复核线索。帮助覆盖 Google 主命令、Codex 主命令及 exec、review、resume、fork、login、mcp。已使用且旧版帮助中真实出现的选项如消失，停止并复核；不会自动启用新增选项。Google 未公开全部配置结构，升级时还需核对官方发布说明。新增未接入项只提示，不会自动开放权限或启用实验功能。
 
-在 01 运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。任一必测项失败，本轮不入库、不发包。全量候选另验两个真实 NTFS 卷的解包搬移、固定工具的原生参数差异、Corepack 的 HTTP/SOCKS5 实际传输及 TLS 拒绝、CMD/PowerShell 实入口、MCP 实际 Chromium 页面和随包技能入口。
+在 01 运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。自动采用前还比较受管设置的类型、默认值、枚举、约束和公开语义。任一必测项失败，本轮不入库、不发包。全量候选另验两个真实 NTFS 卷的解包搬移、固定工具的原生参数差异、Corepack 的 HTTP/SOCKS5 实际传输及 TLS 拒绝、CMD/PowerShell 实入口、MCP 实际 Chromium 页面和随包技能入口。
 
 | 检查层次 | 覆盖范围 |
 |---|---|
@@ -33,9 +27,6 @@
 
 ## 入库和发布
 
-- 仅在 Windows 全部通过后，独立任务重新下载固定来源，逐文件核对并重建同一候选提交。确认 LFS 字节、源码和基线一致后，一次快进提交核心、适配器、库存摘要及 `ci/ai-upgrade/accepted.json`。如果 main 前进，重新运行 01。
+- 仅在 Windows 全部通过后，独立任务重新下载固定来源，逐文件核对并重建同一候选提交。确认 LFS 字节、源码和基线一致后，一次快进提交核心、适配器、库存摘要及 `ci/ai-upgrade/accepted.json`。若 main 前进则停止，从最新提交新开一轮。只有目录有变更时不轮换库存锁或发布收据。
 - 03 从新提交全量检出，按 R3 规格重建。按 Codex 和 Google 版本定位验收收据中的候选 ZIP，正式 ZIP 文件名不同，内容必须与验收时逐字节一致，清单记录正式来源。仅上传 Windows x64 ZIP、`release-manifest.json`、`SHA256SUMS`，在草稿中回读三件资产，通过后才公布为预发布，不标 Latest。
 - Codex 更新时新标签为 `v<版本>-portable.3-rc.1`，只有 Google 更新时递增 RC 序号。已有同名草稿、标签或发布一律停止。入库后如发布失败，先查看错误和草稿。若 main 仍为原入库提交且没有同名记录，可手动在 03 填写完整标签并确认授权补发。旧版本原样保留。
-
-
-独立复核后，01 同时比较 schema 默认、类型、枚举及公开文义的规范化摘要；关键已使用设置或原生声明发生变化时阻断自动接纳。结果与真实消费测试（本地代理/TLS、npm registry 优先级、单次用户审批、MCP 双重许可与清理保留、Python 依赖闭包）是不同证据。只有 01 的正式用户授权入口可以发布；02 的工具候选及 full 只验证，不修改仓库或发布资产。
