@@ -104,16 +104,18 @@ def context(env):
     return sha
 
 
-def guard(sha):
+def guard(sha, *, visibility="private"):
+    require(visibility in ("public", "private"), "Unexpected release visibility")
     data = request("")
-    require(data["id"] == REPO_ID and data["full_name"] == REPO and data["private"] is True
-            and data["visibility"] == "private" and not data["archived"] and not data["fork"]
+    require(data["id"] == REPO_ID and data["full_name"] == REPO and data["private"] is (visibility == "private")
+            and data["visibility"] == visibility and not data["archived"] and not data["fork"]
             and data["owner"]["type"] == "User" and data["owner"]["id"] == OWNER_ID
-            and data["default_branch"] == "main", "Expected the owner's private repository")
+            and data["default_branch"] == "main", "Owner or repository visibility changed")
     require(request("/git/ref/heads/main")["object"]["sha"] == sha, "main changed")
-    others = request("/collaborators?affiliation=all&per_page=100")
-    require(isinstance(others, list) and all(u["id"] == OWNER_ID and u["login"] == OWNER for u in others),
-            "The private repository has other readers")
+    if visibility == "private":
+        others = request("/collaborators?affiliation=all&per_page=100")
+        require(isinstance(others, list) and all(u["id"] == OWNER_ID and u["login"] == OWNER for u in others),
+                "The private repository has other readers")
     require(request("/collaborators/" + OWNER + "/permission")["permission"] == "admin",
             "Repository owner authorization not confirmed")
 

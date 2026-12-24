@@ -1,9 +1,9 @@
-name: "6. 檢查並驗證 Codex／Antigravity 穩定版，可選入庫及純淨發版"
+name: "01 · 双核心升级与发版"
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "release 驗證後入庫並發私庫 RC；check 僅驗證；baseline-test 測現版"
+        description: "check 只检查，release 验证后入库并发 RC，baseline-test 测现版"
         type: choice
         required: true
         default: check
@@ -12,13 +12,17 @@ on:
           - release
           - baseline-test
       codex_version:
-        description: "留空查最新；或指定官方穩定 X.Y.Z（不可退版）"
+        description: "留空查最新，或指定官方稳定版 X.Y.Z（不可降级）"
         type: string
         required: false
       google_version:
-        description: "留空查最新；若填 X.Y.Z 必須等於 Google Windows 穩定通道現值"
+        description: "留空查最新，指定版本须匹配 Google Windows 稳定通道"
         type: string
         required: false
+      public_release:
+        description: "仅公开发版时勾选，确认有权公开分发完整 ZIP 及随附组件"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +35,6 @@ jobs:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
-      github.event.repository.private == true &&
       github.repository_owner_id == '122988789' &&
       github.actor_id == '122988789' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
@@ -42,6 +45,11 @@ jobs:
       lane: ${{ steps.plan.outputs.lane }}
       plan: ${{ steps.plan.outputs.plan }}
     steps:
+      - name: Require explicit permission before public distribution
+        if: inputs.profile == 'release' && github.event.repository.private != true && !inputs.public_release
+        run: |
+          echo "::error::请确认完整包的公开分发权并勾选 public_release，或改用 check。"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -69,7 +77,6 @@ jobs:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
-      github.event.repository.private == true &&
       github.repository_owner_id == '122988789' &&
       github.actor_id == '122988789' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
@@ -87,7 +94,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: true
-      - name: Recheck sources, build local private ZIP and compare all three checksums
+      - name: Recheck sources, build local candidate ZIP and compare all three checksums
         env:
           UPGRADE_PLAN: ${{ needs.discover.outputs.plan }}
           UPGRADE_LANE: ${{ needs.discover.outputs.lane }}
@@ -190,11 +197,12 @@ jobs:
     if: >-
       github.repository == 'rileyaaa/AI-Portable' &&
       github.repository_id == '1426337408' &&
-      github.event.repository.private == true &&
       github.repository_owner_id == '122988789' &&
       github.actor_id == '122988789' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      (github.event.repository.private == true ||
+       (github.event.repository.visibility == 'public' && inputs.public_release)) &&
       inputs.profile == 'release' &&
       needs.discover.outputs.lane == 'upgrade' && needs.candidate.result == 'success'
     permissions:
@@ -211,6 +219,13 @@ jobs:
         with:
           name: ai-core-upgrade-receipt
           path: ${{ runner.temp }}/verified-core
+      - name: Recheck repository visibility before promoting any bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ github.event.repository.visibility }}
+        run: |
+          actual=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          test "$actual" = "$EXPECTED" || { echo "::error::Repository visibility changed"; exit 1; }
       - name: Rebuild the tested commit, verify remote LFS bytes and advance main
         id: promote
         env:
@@ -229,3 +244,4 @@ jobs:
     uses: ./.github/workflows/owner-preview.yml
     with:
       source: ${{ needs.promote.outputs.source }}
+      public_release: ${{ inputs.public_release }}

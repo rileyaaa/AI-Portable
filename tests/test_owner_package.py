@@ -77,6 +77,12 @@ class OwnerTest(unittest.TestCase):
                    "/collaborators/rileyaaa/permission": {"permission": "admin"}}
         with patch.object(ctl, "request", side_effect=fixture.__getitem__):
             ctl.guard(SHA)
+            with self.assertRaises(ValueError):
+                ctl.guard(SHA, visibility="public")
+            with patch.dict(fixture, {"": {**fixture[""], "private": False, "visibility": "public"}}):
+                ctl.guard(SHA, visibility="public")
+                with self.assertRaises(ValueError):
+                    ctl.guard(SHA)
             for key, value in (("", {**fixture[""], "private": False}),
                                ("", {**fixture[""], "id": 0}),
                                ("/git/ref/heads/main", {"object": {"sha": "b" * 40}}),
@@ -246,29 +252,24 @@ class OwnerTest(unittest.TestCase):
                 self.assertIn(condition, job["if"])
         self.assertNotIn("upload-artifact", raw)
         self.assertNotIn("secrets.", raw)
-        source = yaml.load((path / "ai-windows.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        self.assertEqual(set(source["on"]), {"workflow_dispatch"})
-        manual = source["on"]["workflow_dispatch"]["inputs"]["owner_release_revision"]
-        self.assertEqual((manual["type"], manual["default"], manual["options"]), ("choice", "r1", ["r1", "r2"]))
-        self.assertEqual(set(source["jobs"]), {"windows", "windows-public", "windows-agy-recovery"})
-        recovery = source["jobs"]["windows-agy-recovery"]
-        self.assertIn("github.actor_id == '" + str(ctl.OWNER_ID) + "'", recovery["if"])
-        self.assertNotIn("upload-artifact", str(recovery["steps"]))
-        for job in source["jobs"].values():
-            self.assertNotIn("uses", job)
-            self.assertNotIn("write", job.get("permissions", {}).values())
-        windows = source["jobs"]["windows"]
-        self.assertIn("github.event.repository.private == true", windows["if"])
-        self.assertIn("github.ref == 'refs/heads/main'", windows["if"])
-        reader = next(x for x in windows["steps"] if x.get("run") == "python -X utf8 ci/ai-windows/readback.py")
-        self.assertEqual(reader["env"]["OWNER_RELEASE_REVISION"], "${{ steps.build.outputs.revision }}")
-        tester = next(s for s in source["jobs"]["windows"]["steps"] if s.get("id") == "build")
-        self.assertIn("$env:OWNER_RELEASE_REVISION", tester["run"])
-        self.assertIn("'r1', 'r2'", tester["run"])
-        self.assertEqual(source["permissions"], {"contents": "read"})
-        paths = [x["with"]["path"] for x in source["jobs"]["windows"]["steps"] if x.get("id") == "upload"]
-        self.assertEqual(len(paths), 1)
-        self.assertEqual([x.rsplit("/", 1)[-1] for x in paths[0].splitlines()], [ctl.MANIFEST, ctl.SUMS])
+        verify = yaml.load((path / "r3-windows.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(verify["permissions"], {"contents":"read"})
+        self.assertEqual(set(verify["on"]), {"workflow_dispatch"})
+        for name in ("owner-preview", "core-upgrade"):
+            cfg = yaml.load((path / (name + ".yml")).read_text(), Loader=yaml.BaseLoader)
+            flag = cfg["on"]["workflow_dispatch"]["inputs"]["public_release"]
+            self.assertEqual((flag["type"], flag["default"]), ("boolean", "false"))
+            job = cfg["jobs"]["publish" if name == "owner-preview" else "promote"]
+            self.assertIn("github.event.repository.visibility == 'public' && inputs.public_release", job["if"])
+        self.assertEqual(cfg["jobs"]["release"]["with"]["public_release"], "${{ inputs.public_release }}")
+
+    def test_public_release_opt_in(self):
+        release = source("ci/ai-upgrade/release.py")
+        self.assertEqual(release.release_visibility({"RELEASE_VISIBILITY": "private"}), "private")
+        for visibility in ("public", "internal", ""):
+            with self.assertRaises(ValueError):
+                release.release_visibility({"RELEASE_VISIBILITY": visibility, "PUBLIC_RELEASE": "false"})
+        self.assertEqual(release.release_visibility({"RELEASE_VISIBILITY": "public", "PUBLIC_RELEASE": "true"}), "public")
 
     def test_prior_windows_identity_cannot_be_replaced_by_a_different_success(self):
         result = {"id": ctl.WINDOWS_RUN, "workflow_id": ctl.WINDOWS_WORKFLOW, "head_sha": ctl.WINDOWS_CONTROL,

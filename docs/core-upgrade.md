@@ -1,24 +1,24 @@
 # Codex 和 Antigravity 稳定版升级
 
-在 [第 6 号工作流](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) 选择 **Run workflow**，分支选 `main`，`profile` 选 **release**，两个版本框留空。仓库所有者手动启动一次即可。如果两个核心均无更新且没有已核准的便携包改动，工作流在 Linux 检查后结束。
+在 [01 工作流](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) 选择 **Run workflow**，分支选 `main`，`profile` 选 **release**，两个版本框留空。仓库所有者手动启动一次即可。如果两个核心均无更新且没有已核准的便携包改动，工作流在 Linux 检查后结束。
 
 | 模式 | 有新版时的操作 |
 |---|---|
-| `release` | Windows 验证 → 重新生成同一候选 → LFS 上传和独立回读 → 提交 main → 调用第 1 项干净重建并发布私有 RC |
+| `release` | Windows 验证 → 重新生成同一候选 → LFS 上传和独立回读 → 提交 main → 调用 03 重新打包并发布 RC |
 | `check`（默认） | 只验证并上传摘要收据，不改仓库和 Release |
 | `baseline-test` | 仅测试已锁版本，如发现有更新则停止 |
 
 如需固定版本，请填写正式的 X.Y.Z。Google 必须匹配 Windows x64 当前稳定通道。拒绝降级、预览核心和相同版本下的资产变更。
 
-## 便携层独立更新
+## 发布条件
 
-本次配置更新以 ee1f834 的库存为基准。在同一对核心版本下，首次选 release 会验证预先核准的六个文件（主启动器、三份环境预设、Google 菜单及随包说明），递增 R2 的 RC 编号。库存先校验每个新文件，再用对应旧摘要复原上版完整清单。其他文件变化照常拦截。核心若同时有新版，照常验证新核心与本次配置。新库存入库后这条一次性规则失效，重复运行不会重复发布。check 只验收，baseline-test 只验证已锁定的核心。
+私有与公开仓库都支持发布。公开仓库发布和补发均需勾选 `public_release`，即确认有权公开分发整包。详见[入口与发布边界](maintenance.md)。R3 共用运行库的一次性接纳不生成发布收据，完成后仍由 01 验证发布。请勿把临时接纳直接当作可补发版本。
 
 ## 变量和运行验证
 
-[配置取舍清单](configuration-audit.md)列出本次审阅范围与公开接口。第 6 号 Windows 任务会比较 Codex 的完整 schema 属性、类型定义与默认值，采集两个 CLI 的帮助选项和可能的环境变量名称，摘要按类别列前 40 项。完整差异保存在收据 upstream_settings。二进制字串可能误报或漏报，仅作为复核线索。帮助覆盖 Google 主命令、Codex 主命令及 exec、review、resume、fork。Google 未公开全部配置结构，升级时还需核对官方发布说明。新增未接入项只提示，不会自动开放权限或启用实验功能。
+[配置取舍清单](configuration-audit.md)列出本次审阅范围与公开接口。01 的 Windows 任务会比较 Codex 的完整 schema 属性、类型定义与默认值，采集两个 CLI 的帮助选项和可能的环境变量名称，摘要按类别列前 40 项。完整差异保存在收据 upstream_settings。二进制字串可能误报或漏报，仅作为复核线索。帮助覆盖 Google 主命令、Codex 主命令及 exec、review、resume、fork。Google 未公开全部配置结构，升级时还需核对官方发布说明。新增未接入项只提示，不会自动开放权限或启用实验功能。
 
-在第 6 号运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。任一必测项失败，本轮不入库、不发包。
+在 01 运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。任一必测项失败，本轮不入库、不发包。
 
 | 检查层次 | 覆盖范围 |
 |---|---|
@@ -33,6 +33,6 @@
 
 ## 入库和发布
 
-- 仅在 Windows 全部通过后，独立任务重新下载固定来源，逐文件核对并重建同一候选提交。确认 LFS 字节、源码和基线一致后，一次快进提交核心、适配器、库存摘要及 `ci/ai-upgrade/accepted.json`。如果 main 前进，重新运行第 6 项。
-- 第 1 项从新提交全量检出，按 R2 规格重建。按 Codex 和 Google 版本定位验收收据中的候选 ZIP，正式 ZIP 文件名不同，内容必须与验收时逐字节一致，清单记录正式来源。仅上传 Windows x64 ZIP、`release-manifest.json`、`SHA256SUMS`，在草稿中回读三件资产，通过后才公布为私有预发布，不标 Latest。
-- Codex 更新时新标签为 `v<版本>-portable.2-rc.1`，只有 Google 更新时递增 RC 序号。已有同名草稿、标签或发布一律停止。入库后如发布失败，先查看错误和草稿。若 main 仍为原入库提交且没有同名记录，可手动在第 1 项填写完整标签并确认授权补发。旧版本原样保留。
+- 仅在 Windows 全部通过后，独立任务重新下载固定来源，逐文件核对并重建同一候选提交。确认 LFS 字节、源码和基线一致后，一次快进提交核心、适配器、库存摘要及 `ci/ai-upgrade/accepted.json`。如果 main 前进，重新运行 01。
+- 03 从新提交全量检出，按 R3 规格重建。按 Codex 和 Google 版本定位验收收据中的候选 ZIP，正式 ZIP 文件名不同，内容必须与验收时逐字节一致，清单记录正式来源。仅上传 Windows x64 ZIP、`release-manifest.json`、`SHA256SUMS`，在草稿中回读三件资产，通过后才公布为预发布，不标 Latest。
+- Codex 更新时新标签为 `v<版本>-portable.3-rc.1`，只有 Google 更新时递增 RC 序号。已有同名草稿、标签或发布一律停止。入库后如发布失败，先查看错误和草稿。若 main 仍为原入库提交且没有同名记录，可手动在 03 填写完整标签并确认授权补发。旧版本原样保留。

@@ -88,17 +88,15 @@ def check_workflows(root: Path) -> None:
     # Manual maintenance must match the reviewed sources, including the
     # separate controllers: no implicit trigger, broader target or permission.
     reviewed = {
-        "workflows/r3-runtime-adoption.yml": "cc5496209e432690713f7141b26557a75ec9b738b36d994a704fb0a6323c1b87",
-        "workflows/r3-windows.yml": "3e0b3accf18c60feb23f08ca4992ba197ae3b4ae5001d82caee926f0fee4a0ee",
-        "workflows/core-upgrade.yml": "888242582c812198d86cad31fb567bcf674d7598b82c39d2d83e4d1f8fcddf9f",
-        "workflows/owner-preview.yml": "3449f6aa3acd403a5c83221445bdb2e531b9a6bec1134aa5bb0abee95cd07be6",
-        "maintenance/owner-preview.py": "fe27b8352760d811cfac8adfd9ebf16b334b4208672ef6e9c5a050a1f9d8fbea",
-        "workflows/owner-refresh.yml": "f28ac34b4e8db45f5179d4c48af9fb10b014697bcef3283cedb2b2c6856e23c2",
-        "maintenance/owner-refresh.py": "e83d219a7ebcc17068c728af91af9694ab4bdef733af366ec4df19c398c343ca",
-        "workflows/update-cherry-models.yml": "9ed1e6141a550529ffcbbbf060d48af35605b8e189153dcb5f1123b9566aefdf",
+        "workflows/core-upgrade.yml": "8732a564d9bc51c20477174bf99ebcffaacd81043c67de19af9fa4e6e316db96",
+        "workflows/owner-preview.yml": "b4bea9ed00fed41a90be0b2781177305f1ea1619f6f0992e3245e27834cda997",
+        "workflows/r3-runtime-adoption.yml": "373c0dc025a5b4edbc7c81b4ad662edf12fb21217cfe12b6aefe54193898299b",
+        "workflows/r3-windows.yml": "ec8271d021af44ce8fdc69c143a347ce75f3e660834323776f073707d4a2e018",
+        "workflows/update-cherry-models.yml": "1c66063fc2b3780a53ebd74ca7c3d411167c21a0cd2a19abf405600fe252755e",
+        "maintenance/owner-preview.py": "b881542588c9dd6780d223f6a83fdeebd198fa0d70509aeb660c8d676f74ac15",
         "maintenance/update-cherry-models.mjs": "bc05c312cb830c7e04b149b909b41f17ddd048a27ff5da26a22cb047487921b4",
     }
-    expected = {"ai-windows.yml", "import-antigravity.yml"}
+    expected = set()
     expected.update(Path(name).name for name in reviewed if name.startswith("workflows/"))
     check(workflow_dir.is_dir() and not workflow_dir.is_symlink() and
           {item.name for item in workflow_dir.iterdir()} == expected, "Unexpected workflow set")
@@ -117,64 +115,14 @@ def check_workflows(root: Path) -> None:
         callers = re.findall(r"^    uses: +(\S+)", raw, re.M)
         check(callers == (["./.github/workflows/owner-preview.yml"] if name == "core-upgrade.yml" else []),
               "Unexpected reusable workflow reference: " + name)
-    importer = sources["import-antigravity.yml"]
-    check(all(x in importer for x in ("github.event_name == 'workflow_dispatch'", "inputs.authorized",
-                                      "github.actor == github.repository_owner", "github.ref == 'refs/heads/main'",
-                                      "sha512sum --check", "git lfs push --object-id", 'cmp "$temp/cli" "$object"')),
-          "Unexpected manual CLI import workflow")
-    workflow = sources["ai-windows.yml"]
-    check(".ac-trigger" not in workflow, "Retired Windows doorbell")
-    private_job = """  windows:
-    if: >-
-      github.repository == 'rileyaaa/AI-Portable' &&
-      github.repository_id == '1426337408' &&
-      github.event.repository.private == true &&
-      github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'full'
-    outputs:
-"""
-    public_job = """  windows-public:
-    if: >-
-      github.repository == 'rileyaaa/AI-Portable' &&
-      github.repository_id == '1426337408' &&
-      github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' &&
-      inputs.validation_scope != 'agy-recovery' &&
-      (toJSON(github.event.repository.private) == 'false' || inputs.validation_scope == 'launchers')
-    runs-on: windows-2022
-"""
-    private_lane, split, after_private = workflow.partition("\n  windows-public:\n")
-    public_lane, extra, recovery_lane = after_private.partition("\n  windows-agy-recovery:\n")
-    check(split and extra and private_lane.count(private_job) == 1 and workflow.count(public_job) == 1,
-          "Unexpected manual Windows job boundary")
-    check(hashlib.sha256(("  windows-agy-recovery:\n" + recovery_lane).encode("utf-8")).hexdigest()
-          == "912651226efb08764319678c1fc88dd50c2ebf0a85a0fae44f9ca34d0e3293ba", "Unexpected private Windows recovery lane")
-    # The public fixture needs the packager source as data. Never allow it
-    # to be executed here; separate sparse patterns from the executable lane.
-    setup, sparse_marker, checkout = public_lane.partition("          sparse-checkout: |\n")
-    patterns, run_marker, steps = checkout.partition("\n      - name:")
-    check(sparse_marker and run_marker, "Unexpected public Windows sparse source selection")
-    public_actions = setup + run_marker + steps
-    check("--owner-only" in private_lane and "upload-artifact" in private_lane and
-          "lfs: false" in public_lane and "persist-credentials: false" in public_lane and
-          "sparse-checkout-cone-mode: false" in public_lane and
-          "ci/ai-windows/public-launchers.py" in public_lane and
-          not re.search(r"owner-only|package-release|(?:up|down)load-artifact|lfs: true|\bsecrets\.", public_actions),
-          "Unexpected public Windows lane scope")
-    # The public lane may read only these known metadata/fixture sources
-    # from the otherwise excluded core, browser and bundled-Python trees.
-    sparse = [name.strip() for name in patterns.splitlines()]
-    source_only = {"/cores/antigravity/antigravity-core.json",
-                   "/cores/codex/runtime-manifest.json", "/cores/codex/codex-package.json",
-                   "/tool/python/Lib/site-packages/yaml/*.py"}
-    check(source_only <= set(sparse) and len(sparse) == len(set(sparse)) and
-          all(name in source_only or
-              (name.startswith("/") and not any(c in name for c in " *?[]") and
-               not name.casefold().startswith(("/cores/", "/b01/", "/tool/python/")))
-              for name in sparse), "Unexpected public Windows sparse source selection")
-    check("\npermissions:\n  contents: read\n" in workflow and "contents: write" not in workflow
-          and not re.search(r"^[ \t]+permissions:", workflow, re.M) and "--ai-development" in workflow,
-          "Expected manual read-only development workflow")
+    verify = sources["r3-windows.yml"]
+    check("\npermissions:\n  contents: read\n" in verify and "contents: write" not in verify
+          and "upload-artifact" not in verify, "Unexpected verification permissions")
+    for name in ("core-upgrade.yml", "owner-preview.yml"):
+        check(all(x in sources[name] for x in ("github.event.repository.private == true",
+              "github.event.repository.visibility == 'public' && inputs.public_release",
+              "github.actor_id == '122988789'", "github.ref == 'refs/heads/main'",
+              "github.triggering_actor == github.repository_owner")), "Unsafe release boundary")
 
 
 def source_check(root: Path) -> dict:

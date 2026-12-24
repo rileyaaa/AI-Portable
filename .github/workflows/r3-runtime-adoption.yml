@@ -1,4 +1,4 @@
-name: R3 - validate and adopt reviewed shared runtime
+name: "临时 · R3 运行库验收与入库（不发版）"
 on:
   workflow_dispatch:
     inputs:

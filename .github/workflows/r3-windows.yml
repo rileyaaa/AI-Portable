@@ -1,4 +1,4 @@
-name: R3 Windows verification
+name: "02 · Windows 验证与工具检查"
 on:
   workflow_dispatch:
     inputs:

@@ -1,21 +1,28 @@
-name: "1. 從已驗證的 main 純淨打包並發佈私庫 RC"
+name: "03 · 补发已验收版本"
 on:
   workflow_call:
     inputs:
+      public_release:
+        type: boolean
+        required: true
       source:
         type: string
         required: true
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "僅補發已入庫且未發佈的版本，填完整 Tag"
+        description: "仅补发已入库且未发布的版本，填写完整 Tag"
         type: string
         required: true
       authorized:
-        description: "確認發佈此私有 RC"
+        description: "确认补发此 RC"
         type: boolean
         default: false
         required: true
+      public_release:
+        description: "仅公开发版时勾选，确认有权公开分发完整 ZIP 及随附组件"
+        type: boolean
+        default: false
 
 permissions: {}
 concurrency:
@@ -27,7 +34,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' &&
-      github.event.repository.private == true && github.repository_owner_id == '122988789' &&
+      (github.event.repository.private == true ||
+       (github.event.repository.visibility == 'public' && inputs.public_release)) &&
+      github.repository_owner_id == '122988789' &&
       github.actor_id == '122988789' && github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
       ((github.event.inputs.profile == 'release' && inputs.source != '') ||
@@ -38,6 +47,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 35
     env:
+      RELEASE_VISIBILITY: ${{ github.event.repository.visibility }}
+      PUBLIC_RELEASE: ${{ inputs.public_release }}
       ACCEPTED_SHA: ${{ inputs.source || github.sha }}
       DISPATCH_SHA: ${{ github.sha }}
       REQUESTED_TAG: ${{ inputs.release_tag }}

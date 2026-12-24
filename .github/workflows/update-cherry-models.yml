@@ -1,4 +1,4 @@
-name: "4. 更新 Cherry 模型資料庫到查詢 BAT"
+name: "04 · 更新 Cherry 模型目录"
 on:
   workflow_dispatch:
 

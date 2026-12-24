@@ -12,7 +12,16 @@ owner = up["module"](ROOT / ".github/maintenance/owner-preview.py", "owner")
 require, git = up["require"], up["git"]
 
 
+def release_visibility(env):
+    visibility = env.get("RELEASE_VISIBILITY")
+    require(visibility == "private" or
+            (visibility == "public" and env.get("PUBLIC_RELEASE") == "true"),
+            "Public release requires explicit redistribution confirmation")
+    return visibility
+
+
 def context():
+    release_visibility(os.environ)
     sha = os.environ["ACCEPTED_SHA"]
     require(os.environ["GITHUB_REPOSITORY"] == owner.REPO and os.environ["GITHUB_ACTOR"] == owner.OWNER
             and os.environ["GITHUB_REF"] == "refs/heads/main" and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
@@ -86,7 +95,7 @@ def publish(sha, files, hashes, m):
 
 ZIP SHA-256 `{hashes[archive]}`
 來源 `{sha}` · [Actions](https://github.com/{owner.REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']})"""
-    owner.guard(sha)
+    owner.guard(sha, visibility=release_visibility(os.environ))
     owner.fresh()
     draft = request("/releases", method="POST", body=dict(tag_name=tag, target_commitish=sha,
                     name=owner.LABEL, body=body, draft=True, prerelease=True, make_latest="false"))
@@ -95,7 +104,7 @@ ZIP SHA-256 `{hashes[archive]}`
             and draft["target_commitish"] == sha, "Unexpected draft")
     path = f"/releases/{ident}"
     for name, file in files.items():
-        owner.guard(sha)
+        owner.guard(sha, visibility=release_visibility(os.environ))
         with file.open("rb") as stream:
             item = request(path + "/assets?name=" + name, method="POST", upload=stream)
         require(item["name"] == name and item["digest"] == "sha256:" + hashes[name], "Upload differs")
@@ -103,14 +112,14 @@ ZIP SHA-256 `{hashes[archive]}`
     private = request(path)
     owner.assets(private, ident, sha, files, hashes, True)
     require(private["body"].replace("\r\n", "\n").strip() == body.strip(), "Draft notes changed")
-    owner.guard(sha)
+    owner.guard(sha, visibility=release_visibility(os.environ))
     require(request("/git/ref/tags/" + tag, absent=True) is None, "Concurrent tag exists")
     request(path, method="PATCH", body=dict(draft=False, prerelease=True, make_latest="false"))
     actual = request("/releases/tags/" + tag)
     owner.assets(actual, ident, sha, files, hashes, False)
     ref = request("/git/ref/tags/" + tag)["object"]
     require(ref["type"] == "commit" and ref["sha"] == sha, "Release tag differs")
-    print("Verified private RC: " + actual["html_url"])
+    print("Verified RC: " + actual["html_url"])
 
 
 def main():
