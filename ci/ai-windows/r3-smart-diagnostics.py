@@ -3,6 +3,7 @@ Only owned disposable Windows Runner paths; never fix/relax ACLs or trust.
 No login, model, external service, artifacts, or output of SIDs/raw paths.
 """
 from __future__ import annotations
+from contextlib import contextmanager
 import hashlib
 import html
 import json
@@ -15,18 +16,71 @@ import xml.etree.ElementTree as ET
 
 SHELL_ENTERED="R3_OWNED_REFERENCE_SHELL_ENTERED"
 PAYLOAD=b"r3-native-smart-reference"
+_NORMAL_BASE=None
 SID_PATTERN=re.compile(r"S-1-5-21-(?:[0-9]+-){3}[0-9]+")
 def check(ok,message):
     if not ok:raise AssertionError(message)
 
+def registered_normal_fixture_contains(path):
+    return _NORMAL_BASE is not None and path.resolve().is_relative_to(_NORMAL_BASE)
+
+
 def owned(root, path, *, exists=True):
     root=root.resolve()
-    check(root.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve()),
+    check(root.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve())
+          or registered_normal_fixture_contains(root),
           "Native controls require a disposable runner root")
     check(path.resolve().is_relative_to(root) and not path.is_symlink(),
           "Native control path must remain inside its owned fixture")
     if exists:check(path.exists(),"Owned native diagnostic input missing")
     return path
+
+
+@contextmanager
+def normal_runner_fixture():
+    # Hosted Windows only. Inherited ordinary-user access, without changing
+    # ANY ACL/owner/inheritance, from its own standard disposable temp.
+    # Do not scan the runner profile or reuse an existing work directory.
+    global _NORMAL_BASE
+    check(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true",
+          "Independent ordinary-user fixture requires a hosted Windows runner")
+    profile=os.environ.get("USERPROFILE");appdata=os.environ.get("LOCALAPPDATA")
+    parent=Path(appdata)/"Temp" if appdata else None
+    if (not profile or parent is None or not parent.is_absolute() or not parent.is_dir()
+        or not parent.resolve().is_relative_to(Path(profile).resolve())):
+        print("R3_NORMAL_OWNER_FIXTURE_INCOMPLETE standard-temp-unavailable",flush=True)
+        yield None
+        return
+    # Reject reparse directories rather than following an unexpected profile
+    # link. All future accesses are limited to the fresh random child.
+    chain=[parent,*parent.parents]
+    base_profile=Path(profile).resolve()
+    for part in chain:
+        if not part.resolve().is_relative_to(base_profile):
+            break
+        meta=part.lstat()
+        if part.is_symlink() or getattr(meta,"st_file_attributes",0)&0x400:
+            print("R3_NORMAL_OWNER_FIXTURE_INCOMPLETE profile-temp-reparse",flush=True)
+            yield None
+            return
+    with tempfile.TemporaryDirectory(prefix="r3-normal-owner-",dir=parent) as name:
+        base=Path(name).resolve()
+        check(_NORMAL_BASE is None and base.parent==parent.resolve() and not any(base.iterdir()),
+              "Expected a fresh ordinary-user temp directory")
+        _NORMAL_BASE=base
+        try:
+            baseline=acl_receipt(base,base,base)
+            print("R3_NORMAL_OWNER_FIXTURE_ACL",json.dumps(baseline,sort_keys=True),flush=True)
+            if not (baseline.get("acl_read") and
+                    (baseline.get("user_add_file") or baseline.get("ordinary_group_add_file"))
+                    and not baseline.get("user_deny_add_file")):
+                print("R3_NORMAL_OWNER_FIXTURE_INCOMPLETE no inherited ordinary-user add-file witness",flush=True)
+                yield None
+            else:
+                yield base
+        finally:
+            _NORMAL_BASE=None
+
 
 def key(path):
     return str(path).replace("\\","/").rstrip("/").casefold()
@@ -164,7 +218,7 @@ def effective_policy_receipt(request,root):
 
 TOKEN_PREFIX="R3_OWNED_TOKEN_RECEIPT "
 TOKEN_PROBE=r"""
-import ctypes as c, hashlib, json, sys
+import ctypes as c, hashlib, json, os, sys
 from ctypes import wintypes as w
 # Only the current disposable child process is inspected. TOKEN_QUERY;
 # no token duplication, privileges, changes, process access or ACL writes.
@@ -194,7 +248,7 @@ def query(token,kind):
     if not adv.GetTokenInformation(token,kind,buf,size,c.byref(size)):raise c.WinError(c.get_last_error())
     return buf
 expected=json.loads(sys.argv[1])
-if set(expected)!={"work","tmp"}:raise RuntimeError("expected token comparison keys")
+if set(expected)!={"work","tmp","cwd_path"}:raise RuntimeError("expected token comparison keys")
 token=w.HANDLE()
 if not adv.OpenProcessToken(kernel.GetCurrentProcess(),8,c.byref(token)):raise c.WinError(c.get_last_error())
 try:
@@ -212,7 +266,10 @@ try:
             try:hashes.add(hashlib.sha256(c.wstring_at(value).encode("ascii")).hexdigest())
             finally:kernel.LocalFree(value)
     elevation=c.cast(query(token,20),c.POINTER(w.DWORD)).contents.value
+    try:cwd_same=os.path.samefile(os.getcwd(),expected["cwd_path"])
+    except OSError:cwd_same=None
     receipt={"restricted":bool(adv.IsTokenRestricted(token)),"elevated":bool(elevation),
+             "cwd_samefile":cwd_same,
              "restricted_sid_count":count,
              "work_cap_known":bool(expected["work"]),"tmp_cap_known":bool(expected["tmp"]),
              "work_cap_match":bool(hashes.intersection(expected["work"])),
@@ -228,6 +285,7 @@ def prepare_token_probe(root):
         caps=capability_for(home,root,owned(root,root/name))
         expected[name]=sorted({hashlib.sha256(sid.encode("ascii")).hexdigest()
                                for kind,sid in caps.items() if kind!="readonly"})
+    expected["cwd_path"]=str(work)
     target=owned(root,work/"r3-owned-read-token.py",exists=False)
     check(not target.exists(),"Owned read-only token fixture already exists")
     with target.open("x",encoding="utf8") as f:
@@ -257,7 +315,8 @@ def token_receipt(items):
                 try:value=json.loads(line[len(TOKEN_PREFIX):])
                 except ValueError:continue
                 flags={"restricted","elevated","work_cap_known","tmp_cap_known","work_cap_match","tmp_cap_match"}
-                if (isinstance(value,dict) and set(value)==flags|{"restricted_sid_count"}
+                if (isinstance(value,dict) and set(value)==flags|{"restricted_sid_count","cwd_samefile"}
+                        and (value["cwd_samefile"] is None or type(value["cwd_samefile"]) is bool)
                         and all(type(value[k]) is bool for k in flags)
                         and type(value["restricted_sid_count"]) is int
                         and 0<=value["restricted_sid_count"]<=256):
@@ -303,12 +362,15 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
     def test(path):
         # Packet begins with a positive shell marker so an OS process launch
         # failure is distinguishable from a shell's denied filesystem write.
+        # Current CLI's -C option requires an explicit permission profile.
+        # Use its process cwd instead, retaining exactly the active config
+        # and managed requirements (the pinned source tests the no--C form).
         command=("Write-Output '"+SHELL_ENTERED+"'; if ((Get-Location).Path -eq "+psquote(work)+
                  ") {Write-Output 'R3_OWNED_CWD_MATCH=YES'} else {Write-Output 'R3_OWNED_CWD_MATCH=NO'}; "
                  "Set-Content -LiteralPath "+psquote(path)+
                  " -Value "+psquote(PAYLOAD.decode("ascii"))+
                  " -Encoding Ascii -NoNewline -ErrorAction Stop")
-        completed=subprocess.run([str(exe),"sandbox","-C",str(work),"--",str(windows_shell()),
+        completed=subprocess.run([str(exe),"sandbox","--",str(windows_shell()),
                                     "-NoLogo","-NoProfile","-NonInteractive","-Command",command],
                                    cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=65)
         body=(completed.stdout+completed.stderr).decode("utf8",errors="replace")
@@ -322,7 +384,7 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
     if not result["shell_entered"]:
         cmd=Path(os.environ["SystemRoot"])/"System32/cmd.exe"
         marker="R3_OWNED_REFERENCE_CMD_ENTERED"
-        completed=subprocess.run([str(exe),"sandbox","-C",str(work),"--",str(cmd),"/d","/c","echo",marker],
+        completed=subprocess.run([str(exe),"sandbox","--",str(cmd),"/d","/c","echo",marker],
                                   cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=45)
         body=(completed.stdout+completed.stderr).decode("utf8",errors="replace")
         cmd_read={"exit_code":completed.returncode,"shell_entered":any(line.strip()==marker for line in body.splitlines())}
@@ -332,12 +394,15 @@ def native_control(exe,root,env_builder,native_result_receipt,label):
     print("R3_SMART_STOCK_REFERENCE",label,json.dumps({"positive":result,"negative":external,
           "acl_before":before,"acl_after":after,"cmd_read":cmd_read},sort_keys=True),flush=True)
 
-def reference_controls(exe,env_builder,native_result_receipt):
+def reference_controls(exe,env_builder,native_result_receipt,base=None):
     # Separate fresh paths: never change the product's test work tree and
     # never manipulate ACLs or override a managed requirement.
+    if base is not None:
+        check(registered_normal_fixture_contains(base),"Normal stock control must be in the new test directory")
+    parent=base if base is not None else os.environ["RUNNER_TEMP"]
     for prefix in ("r3-native-ascii-","原生 空格-"):
-        label="ascii" if prefix.isascii() else "unicode-space"
-        with tempfile.TemporaryDirectory(prefix=prefix,dir=os.environ["RUNNER_TEMP"]) as d:
+        label=("ordinary-owner:" if base is not None else "runner-inherited:")+("ascii" if prefix.isascii() else "unicode-space")
+        with tempfile.TemporaryDirectory(prefix=prefix,dir=parent) as d:
             try:
                 native_control(exe,Path(d),env_builder,native_result_receipt,label)
             except (OSError,subprocess.TimeoutExpired) as exc:

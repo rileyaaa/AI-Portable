@@ -225,7 +225,8 @@ class Fixture(unittest.TestCase):
             exe=Path(tmp)/"verified-codex.exe";calls=[]
             def fake_run(args,**kwargs):
                 calls.append((args,kwargs))
-                self.assertEqual(args[:5],[str(exe),"sandbox","-C",str(root/"work"),"--"])
+                self.assertEqual(args[:3],[str(exe),"sandbox","--"])
+                self.assertEqual(kwargs["cwd"],root/"work")
                 self.assertEqual(kwargs["env"]["CODEX_HOME"],str(root/"home"))
                 self.assertNotIn("OPENAI_API_KEY",kwargs["env"])
                 self.assertNotIn("HTTP_PROXY",kwargs["env"])
@@ -251,9 +252,10 @@ class Fixture(unittest.TestCase):
         marker=m["PRODUCT_SHELL_ENTERED"]
         self.assertFalse(m["native_result_receipt"]([{"output":"command: Write-Output '"+marker+"'"}])["shell_entered"])
         received=m["native_result_receipt"]([{"output":[{"type":"input_text","text":json.dumps(
-            {"output":marker+"\r\nR3_OWNED_CWD_MATCH=YES\r\nAccess is denied","exit_code":1})}]}])
+            {"output":marker+"\r\nR3_OWNED_CWD_MATCH=YES\r\nR3_OWNED_NORMALIZED_CWD_MATCH=YES\r\nAccess is denied","exit_code":1})}]}])
         self.assertTrue(received["shell_entered"])
         self.assertTrue(received["cwd_matches"])
+        self.assertTrue(received["normalized_cwd_matches"])
         self.assertIsNone(m["native_result_receipt"]([{"output":"echo R3_OWNED_CWD_MATCH=YES"}])["cwd_matches"])
 
     def test_current_token_probe_is_read_only_and_returns_only_aggregate_state(self):
@@ -278,7 +280,8 @@ class Fixture(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"already exists"):
                 diag["prepare_token_probe"](root)
             value={"restricted":True,"elevated":False,"restricted_sid_count":4,
-                   "work_cap_known":True,"tmp_cap_known":True,"work_cap_match":True,"tmp_cap_match":False}
+                   "work_cap_known":True,"tmp_cap_known":True,"work_cap_match":True,"tmp_cap_match":False,
+                   "cwd_samefile":True}
             line=diag["TOKEN_PREFIX"]+json.dumps(value)
             receipt=diag["token_receipt"]([{"output":[{"type":"input_text","text":json.dumps({"output":line+"\n"})}]}])
             self.assertEqual(receipt,{"observed":True,**value})
@@ -299,6 +302,53 @@ class Fixture(unittest.TestCase):
             self.assertNotIn("sandbox_permissions",args)
             with self.assertRaisesRegex(AssertionError,"fixed read-only"):
                 m["Turn"](provider,root,[(target,"token-probe")]).handler({"tools":[tool]},"")
+
+    def test_registered_new_normal_fixture_only_authorizes_its_own_tree(self):
+        # Ordinary product fixtures still require RUNNER_TEMP. The separate
+        # controller registration does not alter an existing ACL or permit
+        # an arbitrary host path.
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);runner=root/"runner";runner.mkdir();normal=root/"owned-normal";normal.mkdir()
+            package=normal/"package";package.mkdir()
+            (package/"启动AI.bat").write_text("synthetic")
+            original=(ROOT/"env.ps1").read_bytes();(package/"env.ps1").write_bytes(original)
+            selected={"sandbox_mode":"workspace-write","approval_policy":"on-request",
+                      "sandbox_workspace_write":{"network_access":False}}
+            contains=diag["registered_normal_fixture_contains"]
+            with patch.dict("os.environ",{"RUNNER_TEMP":str(runner)}):
+                self.assertFalse(contains(package))
+                with self.assertRaisesRegex(AssertionError,"owned disposable"):
+                    with m["disposable_selected_preset"](package,selected,fixture_authorizer=contains):pass
+                with patch.dict(contains.__globals__,{"_NORMAL_BASE":normal.resolve()}):
+                    self.assertTrue(contains(package))
+                    self.assertFalse(contains(runner))
+                    diag["owned"](package,package/"env.ps1")
+                    with m["disposable_selected_preset"](package,selected,fixture_authorizer=contains):
+                        self.assertTrue((package/"env.ps1").exists())
+                    self.assertEqual((package/"env.ps1").read_bytes(),original)
+                self.assertFalse(contains(package))
+
+    def test_product_matrix_runs_independent_cold_then_safe_smart_yolo(self):
+        with TemporaryDirectory() as t:
+            lab=Path(t);calls=[];roots=[]
+            def stage(archive,selected,sha):
+                root=selected/"AI-Portable";root.mkdir(parents=True)
+                roots.append(root)
+                (root/"home").mkdir();(root/"config").mkdir()
+                (root/"config/codex.toml").write_text('model = "legacy"\nsmart_browser = true\n')
+                return root
+            def run(root,host,provider,helpers,choice,steps,**kw):
+                calls.append((root,choice,kw["case"],[s[1] for s in steps]))
+                if kw["case"]=="normal-cold-smart":return ["mode=2:ordinary"]
+                return []
+            with patch.dict(m["product_matrix"].__globals__,{"run_mode":run}):
+                root,fail=m["product_matrix"](None,"synthetic",lab,{},{"stage":stage},{"acl_receipt":lambda *_:{}},None,prefix="normal-")
+            self.assertEqual([row[1:] for row in calls],[
+                (2,"normal-cold-smart",["ordinary","blocked"]),(1,"normal-main",["blocked","deny","approve"]),
+                (2,"normal-after-safe",["ordinary","blocked","deny"]),(3,"normal-main",["ordinary"])])
+            self.assertNotEqual(calls[0][0],calls[1][0]);self.assertEqual(calls[1][0],calls[2][0])
+            self.assertEqual(calls[1][0],calls[3][0])
+            self.assertEqual(fail,["cold-smart:mode=2:ordinary"])
 
     def test_windows_shell_schema_and_missing_escalation(self):
         fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}

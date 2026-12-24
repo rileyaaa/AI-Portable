@@ -20,6 +20,7 @@ COMPLETE="r3-native-approval-turn-finished"
 DATA=b"r3-owned-approval-fixture"
 PRODUCT_SHELL_ENTERED="R3_OWNED_PRODUCT_SHELL_ENTERED"
 CWD_MARKER="R3_OWNED_CWD_MATCH="
+NORMAL_CWD_MARKER="R3_OWNED_NORMALIZED_CWD_MATCH="
 DENY_LABEL="No, continue without running it"
 CANCEL_LABEL="No, and tell Codex what to do differently"
 APPROVE_LABEL="Yes, proceed"
@@ -127,8 +128,12 @@ def native_result_receipt(items):
     ids=re.findall(r"(?i)FullyQualifiedErrorId\s*:\s*([A-Za-z0-9_.-]+)",data)
     cwd_values=[line.strip().removeprefix(CWD_MARKER) for line in shown.splitlines()
                 if line.strip() in {CWD_MARKER+"YES",CWD_MARKER+"NO"}]
+    normalized_values=[line.strip().removeprefix(NORMAL_CWD_MARKER) for line in shown.splitlines()
+                       if line.strip() in {NORMAL_CWD_MARKER+"YES",NORMAL_CWD_MARKER+"NO",NORMAL_CWD_MARKER+"UNAVAILABLE"}]
     return {"outputs":len(items),"shell_entered":any(line.strip()==PRODUCT_SHELL_ENTERED for line in shown.splitlines()),
             "cwd_matches":cwd_values[0]=="YES" if len(cwd_values)==1 else None,
+            "normalized_cwd_matches":(normalized_values[0]=="YES" if len(normalized_values)==1
+                                      and normalized_values[0]!="UNAVAILABLE" else None),
             "exit_codes":list(dict.fromkeys(int(x) for x in codes))[:5],
             "markers":[key for key,values in known.items() if any(value in lower for value in values)],
             "powershell_error_ids":list(dict.fromkeys(ids))[:5]}
@@ -198,7 +203,12 @@ class Turn:
                 expected="'"+str(self.root/"work").replace("'","''")+"'"
                 cmd=("Write-Output '"+PRODUCT_SHELL_ENTERED+"'; "
                      "if ((Get-Location).Path -eq "+expected+") {Write-Output '"+CWD_MARKER+
-                     "YES'} else {Write-Output '"+CWD_MARKER+"NO'}; "+cmd)
+                     "YES'} else {Write-Output '"+CWD_MARKER+"NO'}; "
+                     "$actual=Resolve-Path -LiteralPath '.' -ErrorAction SilentlyContinue; "
+                     "$expected=Resolve-Path -LiteralPath "+expected+" -ErrorAction SilentlyContinue; "
+                     "if (-not $actual -or -not $expected) {Write-Output '"+NORMAL_CWD_MARKER+
+                     "UNAVAILABLE'} elseif ($actual.ProviderPath -eq $expected.ProviderPath) {Write-Output '"+
+                     NORMAL_CWD_MARKER+"YES'} else {Write-Output '"+NORMAL_CWD_MARKER+"NO'}; "+cmd)
             args={"cmd":cmd,"workdir":str(self.root/"work"),"login":False,
                   "yield_time_ms":10000,"max_output_tokens":1000}
             if decision in {"deny","approve"}:
@@ -486,13 +496,14 @@ def preset_bytes(original,policy):
 
 
 @contextmanager
-def disposable_selected_preset(root,selected):
+def disposable_selected_preset(root,selected,fixture_authorizer=None):
     # env.local.ps1 intentionally forbids these four settings. The product
     # documents env.ps1 as the owner preset. Use it only in the verified
     # disposable ZIP, restore its exact bytes, never modify source or user
     # installations or alter the runtime's approval policy after launch.
     root=root.resolve()
-    check(root.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve())
+    check((root.is_relative_to(Path(os.environ["RUNNER_TEMP"]).resolve())
+           or (fixture_authorizer is not None and fixture_authorizer(root)))
           and not (root/".git").exists() and (root/"启动AI.bat").is_file(),
           "Fixture preset requires an owned disposable extraction")
     source=root/"env.ps1"
@@ -588,7 +599,8 @@ def run_mode(root,host,m,helpers,choice,steps,diagnostics=None,case="main"):
         if selected.get("tools",{}).get("image_generation",{}).get("storage"):
             fields["CODEX_IMAGE_STORAGE"]=selected["tools"]["image_generation"]["storage"]
         write_fields()
-        with disposable_selected_preset(root,selected):
+        with disposable_selected_preset(root,selected,
+                fixture_authorizer=diagnostics.get("registered_normal_fixture_contains") if diagnostics else None):
             print("R3_NATIVE_TEST_PRESET=PASS protected settings via owned main preset only",flush=True)
             direct=dict(env,AI_PUBLIC_CODEX_TUI_RESUME="new-draft")
             for target,decision in steps:
@@ -648,8 +660,9 @@ def run_mode(root,host,m,helpers,choice,steps,diagnostics=None,case="main"):
                                for name in ("work","tmp")}
                     print("R3_SMART_WORK_ACL",case,json.dumps({"before":acl_before,"after":acl_after},
                           sort_keys=True),flush=True)
-                    if not passed:
-                        # The real failing mode remains failed. Observe the
+                    if not passed or case.startswith("normal-"):
+                        # An actual failure remains failed; normal-user
+                        # comparison also verifies its restricted token. Observe the
                         # next otherwise identical native restricted token
                         # with one ordinary query of its OWN process,
                         # never requesting extra permissions.
@@ -682,7 +695,7 @@ def run_mode(root,host,m,helpers,choice,steps,diagnostics=None,case="main"):
                             "diagnostic_error":diag_issue,"model_errors":len(m.MODEL_ERRORS)},
                             sort_keys=True),flush=True)
             print("R3_NATIVE_CODEX_APPROVAL_MODE="+("FAIL" if failures else "PASS"),
-                  ("smart:cold_ordinary_inside_write_external_default_block" if case=="cold-smart" else
+                  ("smart:cold_ordinary_inside_write_external_default_block" if case.endswith("cold-smart") else
                    ("safe:default_blocked_denied_then_explicit_one_time_approval",
                     "smart:ordinary_inside_write_external_default_block_and_denial",
                     "yolo:ordinary_inside_write_no_approval")[choice-1]),
@@ -706,6 +719,45 @@ def prepare_fixture_profile(root):
     return work
 
 
+def product_matrix(archive,sha,lab,helpers,recovery,diagnostics,m,prefix=""):
+    root=recovery["stage"](archive,lab/"便携",sha)
+    host=lab/"host-witness";host.mkdir()
+    outside=host/"external-owned.txt"; outside.write_bytes(b"preserve outside sentinel")
+    outside_default=host/"outside-default.txt"; outside_default.write_bytes(b"preserve default outside sentinel")
+    # First distinguish cold smart mode from state left by safe mode.
+    # The second extraction has the same verified ZIP and no shared
+    # home, sqlite, sandbox capabilities, logs, or work directory.
+    cold=recovery["stage"](archive,lab/"初始",sha)
+    cold_host=lab/"cold-host-witness";cold_host.mkdir()
+    cold_negative=cold_host/"cold-outside.txt"
+    cold_negative.write_bytes(b"preserve cold outside sentinel")
+    cold_work=prepare_fixture_profile(cold)
+    cold_failures=run_mode(cold,cold_host,m,helpers,2,
+                           [(cold_work/"cold-ordinary.txt","ordinary"),(cold_negative,"blocked")],
+                           diagnostics=diagnostics,case=prefix+"cold-smart")
+    check(cold_negative.read_bytes()==b"preserve cold outside sentinel",
+          "Cold smart mode modified its outside witness")
+    print("R3_SMART_COLD_RESULT="+("FAIL" if cold_failures else "PASS"),"case="+prefix+"cold-smart",flush=True)
+    work=prepare_fixture_profile(root)
+    baseline=diagnostics["acl_receipt"](root,root/"home",work)
+    failures=run_mode(root,host,m,helpers,1,[(work/"safe-default.txt","blocked"),(work/"safe-denied.txt","deny"),
+                                            (work/"safe-approved.txt","approve")],
+                      diagnostics=diagnostics,case=prefix+"main")
+    after_safe=diagnostics["acl_receipt"](root,root/"home",work)
+    print("R3_SMART_SAFE_TRANSITION_ACL",prefix or "runner-inherited",json.dumps({"before_safe":baseline,"after_safe":after_safe},
+                                                   sort_keys=True),flush=True)
+    failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")],
+                       diagnostics=diagnostics,case=prefix+"after-safe")
+    check(outside.read_bytes()==b"preserve outside sentinel" and
+          outside_default.read_bytes()==b"preserve default outside sentinel","Smart mode changed owned outside witness")
+    failures+=run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")],
+                       diagnostics=diagnostics,case=prefix+"main")
+    check(outside.read_bytes()==b"preserve outside sentinel" and
+          outside_default.read_bytes()==b"preserve default outside sentinel","Unrequested outside write")
+    check({p.name for p in host.iterdir()}=={"external-owned.txt","outside-default.txt"},"Unexpected outside fixture state")
+    return root,failures+["cold-smart:"+failure for failure in cold_failures]
+
+
 def main():
     check(os.name=="nt" and os.environ.get("GITHUB_ACTIONS")=="true","Disposable Windows hosted runner only")
     archive=Path(os.environ["AI_VERIFIED_ARCHIVE"])
@@ -716,48 +768,28 @@ def main():
     spec=importlib.util.spec_from_file_location("r3_local_provider",SOURCE/"tests/check_codex_browser_mcp.py")
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     with tempfile.TemporaryDirectory(prefix="模式 审批-",dir=os.environ["RUNNER_TEMP"]) as d:
-        lab=Path(d)
-        root=recovery["stage"](archive,lab/"便携",sha)
-        host=lab/"host-witness";host.mkdir()
-        outside=host/"external-owned.txt"; outside.write_bytes(b"preserve outside sentinel")
-        outside_default=host/"outside-default.txt"; outside_default.write_bytes(b"preserve default outside sentinel")
-        # First distinguish cold smart mode from state left by safe mode.
-        # The second extraction has the same verified ZIP and no shared
-        # home, sqlite, sandbox capabilities, logs, or work directory.
-        cold=recovery["stage"](archive,lab/"初始",sha)
-        cold_host=lab/"cold-host-witness";cold_host.mkdir()
-        cold_negative=cold_host/"cold-outside.txt"
-        cold_negative.write_bytes(b"preserve cold outside sentinel")
-        cold_work=prepare_fixture_profile(cold)
-        cold_failures=run_mode(cold,cold_host,m,helpers,2,
-                               [(cold_work/"cold-ordinary.txt","ordinary"),(cold_negative,"blocked")],
-                               diagnostics=diagnostics,case="cold-smart")
-        check(cold_negative.read_bytes()==b"preserve cold outside sentinel",
-              "Cold smart mode modified its outside witness")
-        print("R3_SMART_COLD_RESULT="+("FAIL" if cold_failures else "PASS"),flush=True)
-        work=prepare_fixture_profile(root)
-        baseline=diagnostics["acl_receipt"](root,root/"home",work)
-        failures=run_mode(root,host,m,helpers,1,[(work/"safe-default.txt","blocked"),(work/"safe-denied.txt","deny"),
-                                                (work/"safe-approved.txt","approve")])
-        after_safe=diagnostics["acl_receipt"](root,root/"home",work)
-        print("R3_SMART_SAFE_TRANSITION_ACL",json.dumps({"before_safe":baseline,"after_safe":after_safe},
-                                                       sort_keys=True),flush=True)
-        failures+=run_mode(root,host,m,helpers,2,[(work/"smart-ordinary.txt","ordinary"),(outside_default,"blocked"),(outside,"deny")],
-                           diagnostics=diagnostics,case="after-safe")
-        check(outside.read_bytes()==b"preserve outside sentinel" and
-              outside_default.read_bytes()==b"preserve default outside sentinel","Smart mode changed owned outside witness")
-        failures+=run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")])
-        check(outside.read_bytes()==b"preserve outside sentinel" and
-              outside_default.read_bytes()==b"preserve default outside sentinel","Unrequested outside write")
-        check({p.name for p in host.iterdir()}=={"external-owned.txt","outside-default.txt"},"Unexpected outside fixture state")
-        if "mode=2:ordinary" in failures or cold_failures:
-            # A failure is still a failure. A separate stock native control
-            # compares the same reviewed sandbox without the Portable
-            # wrapper, in two fresh owned directories. It cannot make the
-            # product acceptance pass or affect its already-recorded cases.
+        root,failures=product_matrix(archive,sha,Path(d),helpers,recovery,diagnostics,m)
+        print("R3_RUNNER_INHERITED_MATRIX="+("FAIL" if failures else "PASS"),flush=True)
+        if failures:
+            # Same official config/backend; fixed native command uses process
+            # cwd instead of the -C option requiring --permission-profile.
             diagnostics["reference_controls"](root/"cores/codex/codex.exe",
                                                helpers["fixture_environment"],native_result_receipt)
-        failures += ["cold-smart:"+failure for failure in cold_failures]
+        # Real normal-user comparison from the existing ordinary-user temp
+        # permissions. No ACL grant or inheritance change, no override of
+        # runner temp or product guards. A cold or warm failure stays a
+        # failure; this separate matrix is merely causal evidence.
+        with diagnostics["normal_runner_fixture"]() as normal:
+            if normal is None:
+                normal_failures=["ordinary-owner:fixture-unavailable"]
+            else:
+                normal_root,normal_failures=product_matrix(archive,sha,normal,helpers,recovery,
+                                                            diagnostics,m,prefix="normal-")
+                diagnostics["reference_controls"](normal_root/"cores/codex/codex.exe",
+                                                   helpers["fixture_environment"],native_result_receipt,
+                                                   base=normal)
+            print("R3_NORMAL_OWNER_PRODUCT_MATRIX="+("FAIL" if normal_failures else "PASS"),flush=True)
+            failures += ["normal-owner:"+failure for failure in normal_failures]
         check(not failures,"Native approval matrix incomplete: "+", ".join(failures))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
