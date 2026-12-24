@@ -376,3 +376,20 @@ test('npm preserves the active Codex session and the automation runtime, not arb
     }
   }
 });
+
+test('Corepack canonicalizes only the explicit proxy and keeps the local bypass', t => {
+  const f=fixture(t);
+  const direct=corepackEnvironment(f.root,{NODE_USE_ENV_PROXY:'1'});
+  assert.equal(direct.NODE_USE_ENV_PROXY,'0');
+  const socks=corepackEnvironment(f.root,{all_proxy:'socks5h://127.0.0.1:10808',NO_PROXY:'127.0.0.1'});
+  assert.equal(socks.NODE_USE_ENV_PROXY,'1');
+  assert.equal(socks.HTTP_PROXY,'socks5://127.0.0.1:10808');
+  assert.equal(socks.HTTPS_PROXY,'socks5://127.0.0.1:10808');
+  assert.equal(socks.NO_PROXY,'127.0.0.1');
+  const explicit=corepackEnvironment(f.root,{HTTP_PROXY:'http://127.0.0.1:1080',ALL_PROXY:'socks5h://127.0.0.1:10808'});
+  assert.equal(explicit.HTTP_PROXY,'http://127.0.0.1:1080');
+  assert.equal(explicit.HTTPS_PROXY,'socks5://127.0.0.1:10808');
+  assert.throws(()=>corepackEnvironment(f.root,{HTTP_PROXY:'ftp://127.0.0.1:1'}));
+  assert.throws(()=>corepackEnvironment(f.root,{HTTP_PROXY:'http://127.0.0.1:1',http_proxy:'http://127.0.0.1:2'}));
+  assert.equal(portableEnvironment(f.root,{NODE_USE_ENV_PROXY:'1'}).NODE_USE_ENV_PROXY,undefined);
+});

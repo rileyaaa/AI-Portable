@@ -192,8 +192,11 @@ def main():
         expected_agy = None
         if args.archive:
             manifest = json.loads(args.manifest.read_bytes())
-            check(manifest["package_kind"] == "owner-local"
-                  and manifest["source_commit"] == os.environ["GITHUB_SHA"], "unexpected source/package provenance")
+            candidate = os.environ.get("AI_VERIFIED_SOURCE")
+            expected = candidate or os.environ["GITHUB_SHA"]
+            kinds = {"owner-local","owner-core-candidate"} if candidate else {"owner-local"}
+            check(manifest["package_kind"] in kinds
+                  and manifest["source_commit"] == expected, "unexpected source/package provenance")
             loader = runpy.run_path(str(HERE.with_name("google-account-recovery.py")))
             source = loader["stage"](args.archive, source, args.sha256)
             files = manifest["files"]

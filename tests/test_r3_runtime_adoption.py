@@ -42,13 +42,15 @@ class R3RuntimeAdoption(unittest.TestCase):
                 m["auth"](event, self.env())
 
     def test_manifest_owner_delta_frozen(self):
-        original = (ROOT / m["PACKAGER"]).read_bytes()
-        if m["record"](original)["sha256"] == PLAN["packager_before"]:
-            after = m["packager_update"](original, PLAN["members"])
-            self.assertEqual(m["record"](after)["sha256"], PLAN["packager_after"])
-        else:
-            after = original
-            self.assertEqual(m["record"](after)["sha256"], PLAN["packager_after"])
+        # The one-shot runtime adoption completed at df4bd8f. Later
+        # adapter changes may change the current packager, not its recorded
+        # historical before/after digest or adopted byte mapping.
+        self.assertFalse((ROOT / ".github/workflows/r3-runtime-adoption.yml").exists())
+        packager = runpy.run_path(str(ROOT / m["PACKAGER"]))
+        for name, row in PLAN["members"].items():
+            self.assertIn(name, packager["SETTINGS_DELTA"])
+            self.assertEqual(packager["SETTINGS_DELTA"][name], row)
+        after = (ROOT / m["PACKAGER"]).read_bytes()
         self.assertEqual(len(PLAN["members"]), 75)
         self.assertIn("tool/node/node.exe", PLAN["members"])
         self.assertNotIn("tool/python/python314._pth", PLAN["members"])

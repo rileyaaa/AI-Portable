@@ -32,3 +32,10 @@ R3 [Windows 7f3e749 基线](https://github.com/rileyaaa/AI-Portable/actions/runs
 [机器可读决策表](../ci/ai-release/parameter-contract.json)覆盖 35 个启用的类型字段及原始默认值、官方 Codex 106 顶层键/230 schema 定义、255 FeatureSpec，Google 41 设置/30 启动选项/17 命令、Node 31/Python 50/Corepack 16 类变量和 npm 181 个配置键，以及受限工具的真实公开 MCP 参数。保留这些可审查的名字、采用理由和证据边界，而不是另开全部选项。
 
 [最终参数审计器](../ci/ai-release/parameter-audit.py)核固定版本清单，并在最终 Windows 解包后采集实际原生帮助的参数名。帮助可证明识别、不能证明所有功能生效；环境注入与覆盖顺序另验子程序，实际代理 TCP/SOCKS5/HTTP、有界超时、原生网络工具的 HTTPS 校验证据及实际浏览器页面另验。真人账号、云端模型和物理设备依然明确未验。
+
+
+### 已采用版本的官方变化
+
+[Node v26.15.1 CLI](https://github.com/nodejs/node/blob/v26.15.1/doc/api/cli.md) 对 v26.14.0：252 个公开标题、31 个变量名称不增不减；VFS 装载说明变化与现有入口无关。[CPython v3.14.11](https://github.com/python/cpython/blob/v3.14.11/Doc/using/cmdline.rst) 对 v3.14.10：76 个参数指令、50 个变量名称不增不减；保留隔离的 `-I` 和包内路径。[Corepack v0.37.0](https://github.com/nodejs/corepack/tree/v0.37.0) 新增公开 `COREPACK_ON_UNVERIFIED_DOWNLOAD`；官方 Node 和包内 Corepack 的本地实验证明显式 `strict-error` 能在未核验下载前拒绝。保留上游默认，不新增设置，也不允许覆盖完整性密钥或不安全自定义 URL。版本相容的默认不等于功能全部已启用。
+
+`NODE_USE_ENV_PROXY` 是 Node 运行时启动参数，不应透传宿主任意值。npm/npx 仍由自己的代理实现读取既有设置；Corepack 使用 Node 26 原生传输，仅在明确 HTTP/HTTPS/SOCKS5 代理时由包内启动器为自己的子进程设置。SOCKS5h 别名以已实测代理端解析域名的 SOCKS5 处理，不能自动改成直连；用户明确的 NO_PROXY 仍保留。实际测试用合成 HTTP 鉴权、代理端收到域名、直连和明确本机 bypass，另验 TLS 拒绝和显式严格完整性。真实 Windows 门槛和真人服务限制见[测试证据](testing.md)。同版本原生参数名称和退出状态的固定参考已保存到机器可读决策表；名称变动须复核，非功能通过证明。

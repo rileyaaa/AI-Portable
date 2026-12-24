@@ -16,9 +16,8 @@
 - 发布前、上传各文件前、公开草稿前均重新读取仓库可见性与 main。发现变化停止。核对 [升级细节](core-upgrade.md) 和 [组件清单](tools.md)。
 - 旧版 R1/R2 验证、固定 Google 版本导入和特定旧 RC 同标签替换入口已退役。历史代码可从 [整理前的提交](https://github.com/rileyaaa/AI-Portable/tree/8e6a6f6933bd7794d7fbd0dae59ab14a2761e841/.github/workflows) 查阅。旧运行和发布记录保留。
 
-## 一次性的 R3 共用工具接纳
+## 已完成的 R3 工具接纳
 
-- [临时 · R3 运行库验收与入库（不发版）](https://github.com/rileyaaa/AI-Portable/actions/workflows/r3-runtime-adoption.yml) 是固定来源的整包验证及入库，不是常设拉新或正式发布。仅私有仓库所有者从 `main` 启动、输入 `adopt-r3-runtime`，不使用旧 run 的重新执行。
-- 第一段复现 Node 26.15.1、Python 3.14.11、Corepack 0.37.0；npm 11.21.3 的 1,927 个官方文件逐一比对，原样保留。用同一纯净 ZIP 验中文路径、两颗官方核心、普通配置、代理、浏览器、技能、实际清理及两个不同 NTFS 卷的迁移。只留下可对照的提交、清单、ZIP/manifest/SHA256SUMS 摘要；不留候选包附件。
-- 只有全部成功，第二段才用同一批固定官方输入重建完全相同的 Git 提交，独立从 Git LFS 取回核验 Node，再以 fast-forward 更新 `main`。前置失败保持现状，不能把部分验证当作成功，也不触发发布。真人 Google 认证续用、聊天重影及线上实际模型／配额仍分别验证。
+[Windows #51534557573](https://github.com/rileyaaa/AI-Portable/actions/runs/51534557573) 已完成一次性 Node、CPython、Corepack 入库：Windows 验证 15/15，入库 7/7，源码 `df4bd8f`。原工作流已退役，历史控制脚本和固定验收记录仍可追溯，不应重复运行。
 
+以后使用 01 的 `check`（有待采用修改时也会验证）或 02 的 `full`。01 的 `check` 只建本地候选并留下去敏 JSON 收据；不是 `release`，不会入库或发布。02 的全量检查不上传工件。新增发布必须另经所有者明确选择 01 的 `release` 或适用的 03；旧标签及资产不覆盖。真人账户认证、再次打开和聊天显示仍由真实用户验证。

@@ -119,7 +119,7 @@ def native_names(root, scratch):
         env.update(AGY_CLI_DISABLE_AUTO_UPDATE="true", AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1", NO_COLOR="1")
         for cli, path, commands in (
             ("google", "cores/antigravity/agy.exe", ("",)),
-            ("codex", "cores/codex/codex.exe", ("", "exec", "review", "resume", "fork")),
+            ("codex", "cores/codex/codex.exe", ("", "exec", "review", "resume", "fork", "login", "mcp")),
         ):
             exe = root / path
             with exe.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
@@ -147,6 +147,35 @@ def native_names(root, scratch):
 def native_delta(previous, current):
     return {group: difference(dict.fromkeys(previous[group]), dict.fromkeys(current[group]))
             for group in current}
+
+
+# Known launcher-emitted options. Only formerly observed public help
+# declarations are compared, and every used option is still covered by the
+# native parser/launcher tests. New options are reported, never auto-enabled.
+MANAGED_HELP = {
+    "google.main": {"--no-server","--settings","--sandbox","--model","--effort","--mode","--project",
+                    "--add-dir","--log-file","--input-format","--output-format","--continue","--conversation",
+                    "--dangerously-skip-permissions","--remote-control","--server","--json-schema","--print"},
+    "codex.main": {"--no-daemon","--sandbox","--config","--model","--ask-for-approval","--no-alt-screen","--cd"},
+    "codex.exec": {"--output-last-message","--output-schema","--json","--skip-git-repo-check","--config",
+                   "--model","--sandbox","--effort","--verbosity","--reasoning-summary","--no-read-memories"},
+    "codex.resume": {"--last","--no-daemon","--model","--config"},
+    "codex.fork": {"--last","--no-daemon","--model","--config"},
+    "codex.login": {"--device-auth","--with-api-key","--with-access-token","--config"},
+}
+
+
+def require_native_compatible(before, after):
+    # A missing help response is an unverified condition, not proof that
+    # the old controls survived. A rename/removal of an observed used flag
+    # must be reviewed before candidate promotion.
+    for group, managed in MANAGED_HELP.items():
+        old, new = set(before.get(group, ())), set(after.get(group, ()))
+        if not old or not new:
+            raise ValueError("Cannot compare native option catalogue: " + group)
+        missing = sorted((old & managed) - new)
+        if missing:
+            raise ValueError("Review removed portable CLI options: " + group + " " + ", ".join(missing))
 
 
 def audit(root, plan, updates, codex):

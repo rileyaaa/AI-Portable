@@ -35,7 +35,10 @@ class FullscreenPreferenceTests(unittest.TestCase):
         statement = '[void]$Builder.AppendLine("fullscreen_transcript = $TuiFullscreenTranscript")'
         self.assertEqual(self.launcher_source.count(statement), 1)
         section = self.launcher_source.split('[void]$Builder.AppendLine("[tui]")', 1)[1]
-        self.assertTrue(section.lstrip().startswith(statement))
+        # Optional animations/copy-on-select fields can precede fullscreen.
+        # The bool must still be emitted inside the TUI table, before any next table.
+        table = re.split(r'\[void\]\$Builder\.AppendLine\("\[[^]]+\]"\)', section, maxsplit=1)[0]
+        self.assertIn(statement, table)
         self.assertNotIn('fullscreen_transcript = "', section.split('[tui.keymap.chat]', 1)[0])
 
     def test_mode_copies_preserve_existing_policy_differences(self):

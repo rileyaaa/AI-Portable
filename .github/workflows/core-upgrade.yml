@@ -83,7 +83,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
       (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: powershell
@@ -147,6 +147,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'cleanup-and-chinese step 1 failed.' }
           python -I -B -X utf8 ci/ai-upgrade/windows.py reset
           if ($LASTEXITCODE) { throw 'cleanup-and-chinese step 2 failed.' }
+          python -I -B -X utf8 ci/ai-windows/portable-cross-volume.py --archive "$env:AI_VERIFIED_ARCHIVE" --manifest "$env:AI_VERIFIED_MANIFEST" --sha256 "$env:AI_VERIFIED_ARCHIVE_SHA256"
+          if ($LASTEXITCODE) { throw 'Verified ZIP relocation across two NTFS volumes.' }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case cleanup-and-chinese
           if ($LASTEXITCODE) { throw 'cleanup-and-chinese step 3 failed.' }
       - name: Prove configuration loading and child wiring without real credentials
@@ -173,6 +175,21 @@ jobs:
         run: |
           .\ci\ai-windows\r3-checks.ps1
           if ($LASTEXITCODE) { throw 'R3 behavior checks failed.' }
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
+          & $python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native parameter catalogue or used options changed.' }
+          & $python -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Corepack TLS boundary.' }
+          & $python -I -B -X utf8 tests/test_tool_proxy_boundary.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Corepack explicit proxy transport.' }
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
+          if ($LASTEXITCODE) { throw 'Portable npm/npx/Corepack entrypoints.' }
+          & $python -I -B -X utf8 tests/test_mcp_parameter_contract.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native browser MCP.' }
+          foreach ($test in 'test_release_skills','test_skill_guidance','test_android_extension','test_isolated_skill_imports') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case r3-settings
           if ($LASTEXITCODE) { throw 'Missing R3 evidence.' }
       - name: Seal sanitized Windows receipt only

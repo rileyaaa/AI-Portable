@@ -22,6 +22,35 @@ def example(env):
             self.assertIn("child_environment",names[name])
         self.assertNotIn("DONT_INCLUDE_ME",names)
 
+    def test_native_known_names_diff_is_exact_and_rejects_missing_coverage(self):
+        m=runpy.run_path(str(ROOT/"ci/ai-release/parameter-audit.py"))
+        old={"node":{"default":{"help_exit":0,"flags":["--help","--old"],"documented_env":["NODE_OLD"]}}}
+        new={"node":{"default":{"help_exit":0,"flags":["--help","--new"],"documented_env":["NODE_OLD"]}}}
+        self.assertEqual(m["native_difference"](old,old),{})
+        self.assertEqual(m["native_difference"](old,new),
+                         {"node.default.flags":{"added":["--new"],"removed":["--old"]}})
+        with self.assertRaises(ValueError):
+            m["native_difference"](old,{})
+        with self.assertRaises(ValueError):
+            m["native_difference"](old,{"node":{"default":{"help_exit":1,"flags":["--help"],"documented_env":[]}}})
+
+    def test_future_core_changes_differ_from_same_version_drift(self):
+        from copy import deepcopy
+        m=runpy.run_path(str(ROOT/"ci/ai-release/parameter-audit.py"))
+        old=m["review"]()["native_reference"]["names"]
+        candidate=deepcopy(old)
+        candidate["antigravity"]["default"]["flags"].append("--new-fixture")
+        with self.assertRaises(ValueError):
+            m["check_native_change"](old,candidate,set())
+        self.assertIn("antigravity.default.flags",m["check_native_change"](old,candidate,{"antigravity"}))
+        candidate["antigravity"]["default"]["flags"].remove("--model")
+        with self.assertRaises(ValueError):
+            m["check_native_change"](old,candidate,{"antigravity"})
+        candidate=deepcopy(old)
+        candidate["node"]["default"]["flags"].append("--new-fixture")
+        with self.assertRaises(ValueError):
+            m["check_native_change"](old,candidate,{"antigravity"})
+
     def test_product_google_proxy_and_storage_covered(self):
         names=audit["variables"]((ROOT/"tool/antigravity/menu.py").read_text(),".py")
         for name in ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE","AGY_CLI_DISABLE_AUTO_UPDATE",

@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   profiles:
-    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'profiles')
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'profiles'
     runs-on: windows-2022
     timeout-minutes: 9
     defaults:
@@ -39,7 +39,7 @@ jobs:
   verify:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'full' || inputs.scope == 'tools' || inputs.scope == 'relocation')
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       R3_TOOL_PROBE: ${{ inputs.scope == 'tools' && '1' || '0' }}
     defaults:
@@ -63,6 +63,9 @@ jobs:
       - name: Real BATs and signed-out CLI
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py native
+      - name: Observe runner-host writes and actual Google proxy handshakes
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
+        run: .\ci\ai-windows\host-writes.ps1
       - name: Concurrent CLI loopback and real Chromium
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 tests/check_ai_parallel.py --root "$env:AI_ROOT"
@@ -74,6 +77,31 @@ jobs:
             if ($LASTEXITCODE) { throw $case }
           }
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Extracted environment contract.' }
+      - name: Check native parameter catalogue and actual shared-tool network behavior
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
+          & $python -I -B -X utf8 ci/ai-release/parameter-audit.py --manifest "$env:AI_VERIFIED_MANIFEST" --native-root "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native parameter catalogue changed.' }
+          & $python -I -B -X utf8 tests/test_tool_tls_boundary.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Corepack TLS boundary.' }
+          & $python -I -B -X utf8 tests/test_tool_proxy_boundary.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Native Corepack explicit proxy transport.' }
+          powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_npm_entrypoints.ps1
+          if ($LASTEXITCODE) { throw 'Portable npm/npx/Corepack entrypoints.' }
+      - name: Validate real browser MCP, bundled skill entrypoints and encrypted backup
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          $python = Join-Path $env:AI_ROOT 'tool/python/python.exe'
+          & $python -I -B -X utf8 tests/test_mcp_parameter_contract.py --package "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Actual browser MCP.' }
+          foreach ($test in 'test_release_skills','test_skill_guidance','test_android_extension','test_isolated_skill_imports') {
+            .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
+            if ($LASTEXITCODE) { throw $test }
+          }
+          & $python -I -B -X utf8 tests/test_google_backup_original_gone.py "$env:AI_ROOT"
+          if ($LASTEXITCODE) { throw 'Google encrypted backup recovery.' }
       - name: Real reset and restore
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py reset

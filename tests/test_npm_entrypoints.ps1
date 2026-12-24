@@ -24,7 +24,7 @@ foreach ($Mode in @('npm', 'npx', 'corepack')) {
     Assert-True ($Cmd -notmatch '(?im)^\s*(?:call|for /f)\s') 'CMD must not reconstruct arguments through CALL'
     Assert-True (-not $Cmd.Contains('npm-prefix.js')) 'CMD must not discover a global npm installation'
     foreach ($Name in @('NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS',
-                        'NODE_COMPILE_CACHE', 'NODE_V8_COVERAGE', 'NODE_REDIRECT_WARNINGS')) {
+                        'NODE_COMPILE_CACHE', 'NODE_V8_COVERAGE', 'NODE_REDIRECT_WARNINGS', 'NODE_USE_ENV_PROXY')) {
         Assert-True ($Cmd.Contains('set "' + $Name + '="')) 'CMD must clear Node startup injection/state'
     }
     $PsPath = Join-Path $NodeDirectory ($Mode + '.ps1')

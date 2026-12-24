@@ -4,6 +4,7 @@
 // remains intact; these checks are a launcher boundary, not a Node sandbox.
 const fs = require('node:fs');
 const path = require('node:path');
+const {spawnSync} = require('node:child_process');
 
 function inside(root, candidate, {directory = false, required = false} = {}) {
   root = path.resolve(root);
@@ -148,7 +149,7 @@ function portableEnvironment(root, inherited) {
   }
   for (const key of Object.keys(env)) {
     if (/^(HOMEDRIVE|HOMEPATH)$/i.test(key)) delete env[key];
-    if (/^(NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_COMPILE_CACHE|NODE_V8_COVERAGE|NODE_REDIRECT_WARNINGS|NODE_TLS_REJECT_UNAUTHORIZED|OPENSSL_CONF|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)) delete env[key];
+    if (/^(NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_COMPILE_CACHE|NODE_V8_COVERAGE|NODE_REDIRECT_WARNINGS|NODE_TLS_REJECT_UNAUTHORIZED|NODE_USE_ENV_PROXY|OPENSSL_CONF|SSL_CERT_FILE|SSL_CERT_DIR)$/i.test(key)) delete env[key];
   }
   if (process.platform === 'win32') {
     env.HOMEDRIVE = env.USERPROFILE.slice(0, 2);
@@ -158,11 +159,48 @@ function portableEnvironment(root, inherited) {
   return env;
 }
 
-// Corepack 0.35 checks COREPACK_HOME before XDG_CACHE_HOME and reads
+// Corepack checks COREPACK_HOME before XDG_CACHE_HOME and reads
 // COREPACK_ENV_FILE during project discovery. Inherit only the launcher's
 // exact session-cache layout; never let an ambient value select a deletion
 // target or configuration file. This is not a sandbox for arbitrary CLI
 // arguments, project scripts, or direct invocation of upstream JS files.
+function corepackProxyEnvironment(env) {
+  // Corepack 0.35+ delegates HTTP(S) transport to Node. Node 26 reads
+  // NODE_USE_ENV_PROXY and HTTP/HTTPS/NO_PROXY at startup, not after
+  // loading the CLI. Preserve the already-scoped session proxy decision.
+  // Standalone commands can also supply the standard proxy variables.
+  const get = name => {
+    const keys = Object.keys(env).filter(k => k.toUpperCase() === name);
+    const values = new Set(keys.map(k => env[k] || ''));
+    if (values.size > 1) throw new Error('Conflicting proxy configuration');
+    const value = values.values().next().value || '';
+    for (const key of keys) delete env[key];
+    return value;
+  };
+  const all = get('ALL_PROXY');
+  const http = get('HTTP_PROXY') || all;
+  const https = get('HTTPS_PROXY') || all;
+  const bypass = get('NO_PROXY');
+  const proxy = value => {
+    if (!value) return '';
+    const url = new URL(value);
+    if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol) ||
+        !url.hostname || !['', '/'].includes(url.pathname) || url.search || url.hash)
+      throw new Error('Unsupported Corepack proxy configuration');
+    // Node 26 accepts socks5://, not socks5h://. Its real SOCKS5
+    // transport delegates hostname resolution to the selected proxy;
+    // canonicalize the alias without routing or resolving directly.
+    return value.replace(/^socks5h:/i, 'socks5:');
+  };
+  const h = proxy(http), s = proxy(https);
+  if (h) env.HTTP_PROXY = h;
+  if (s) env.HTTPS_PROXY = s;
+  if (all) env.ALL_PROXY = all; // Preserve explicit env for package-manager subprocesses.
+  if (bypass) env.NO_PROXY = bypass;
+  env.NODE_USE_ENV_PROXY = h || s ? '1' : '0';
+  return env;
+}
+
 function corepackEnvironment(root, inherited) {
   const env = portableEnvironment(root, inherited);
   const cache = path.relative(root, env.XDG_CACHE_HOME).split(path.sep).join('/');
@@ -180,7 +218,7 @@ function corepackEnvironment(root, inherited) {
   env.COREPACK_HOME = home;
   env.COREPACK_ENV_FILE = '0';
   env.COREPACK_ENABLE_UNSAFE_CUSTOM_URLS = '0';
-  return env;
+  return corepackProxyEnvironment(env);
 }
 
 // Match the upstream npx boundary: everything after the first positional
@@ -308,8 +346,18 @@ async function main() {
   if (corepack) {
     for (const file of ['package.json', 'dist/lib/corepack.cjs'])
       inside(root, path.join(__dirname, 'node_modules/corepack', file), {required: true});
-    process.argv = [process.execPath, cliPath, ...args];
-    require(cliPath);
+    // A fresh official Node instance must parse the scoped proxy during
+    // startup. Merely assigning the environment here leaves Corepack's
+    // built-in fetch on the parent's direct dispatcher. Inherit the
+    // terminal/exit status, do not invoke a system runtime or shell.
+    const executable = process.platform === 'win32'
+      ? inside(root, path.join(__dirname, 'node.exe'), {required: true})
+      : process.execPath; // same-version official Linux test runtime only
+    const child = spawnSync(executable, [cliPath, ...args], {
+      cwd: process.cwd(), env: environment, stdio: 'inherit', windowsHide: false,
+    });
+    if (child.error) throw child.error;
+    process.exitCode = child.status === null ? (child.signal === 'SIGINT' ? 130 : 1) : child.status;
     return;
   }
   inside(root, path.join(npmPath, 'package.json'), {required: true});

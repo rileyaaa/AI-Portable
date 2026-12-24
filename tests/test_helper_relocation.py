@@ -250,7 +250,9 @@ class HelperRelocationTests(unittest.TestCase):
                 getattr(module, "get_soffice_env", None)
             if builder is None:
                 continue
-            with self.subTest(helper=relative), mock.patch.dict(os.environ, inherited), \
+            scope = (mock.patch.object(module, "_needs_shim", return_value=False)
+                     if os.name != "nt" and hasattr(module, "_needs_shim") else contextlib.nullcontext())
+            with self.subTest(helper=relative), scope, mock.patch.dict(os.environ, inherited), \
                     self.forbid_path_reads(self.old):
                 child = builder()
                 for key in state_variables:

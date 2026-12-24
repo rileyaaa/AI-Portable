@@ -384,6 +384,7 @@ def candidate(root, scratch, plan, profile):
     native_after = settings.native_names(root, scratch) if new_core else native_before
     upstream["native_names"] = native_after
     upstream["native_changes"] = settings.native_delta(native_before, native_after)
+    settings.require_native_compatible(native_before, native_after)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as report:
         report.write("## 配置差异（仅名称，二进制标记不能证明变量生效）\n\n")
         for group, delta in {"codex.schema": upstream["codex_surface"], **upstream["native_changes"]}.items():
@@ -425,6 +426,8 @@ def candidate(root, scratch, plan, profile):
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as f:
         for k, v in {
             "AI_ROOT": root_unzip, "AI_VERIFIED_ARCHIVE": paths[0],
+            "AI_VERIFIED_MANIFEST": paths[1], "AI_VERIFIED_ARCHIVE_SHA256": sha_file(paths[0]),
+            "AI_VERIFIED_SOURCE": result["source_commit"],
             "PROBE_EMPTY_HOME": scratch / "empty-host",
         }.items():
             if k == "PROBE_EMPTY_HOME":

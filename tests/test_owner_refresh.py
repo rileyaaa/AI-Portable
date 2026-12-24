@@ -180,25 +180,12 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(srv.writes, [])
         self.expect_old(srv)
 
-    def test_write_jobs_cannot_run_in_read_only_mode(self):
-        yml = (ROOT / ".github/workflows/owner-refresh.yml").read_text(encoding="utf-8")
-        for literal in ("workflow_dispatch:", "needs: preflight", "inputs.mode == 'replace'",
-                        "inputs.mode == 'rollback'", "default: preflight", M["SOURCE"],
-                        "TESTED_SUMS:"):
-            self.assertIn(literal, yml)
-        self.assertNotIn("upload-artifact", yml)
-        self.assertNotIn("\n  push:", yml)
-        self.assertNotIn("\n  schedule:", yml)
-        readonly = yml.split("\n  preflight:", 1)[1].split("\n  replace:", 1)[0]
-        self.assertNotIn("contents: write", readonly)
-        checkout = readonly.split("          sparse-checkout: |\n", 1)[1].split("\n          sparse-checkout-cone-mode:", 1)[0]
-        expected = {".github/maintenance/owner-preview.py", ".github/maintenance/owner-refresh.py",
-                    ".github/workflows/owner-refresh.yml", "tests/test_owner_refresh.py",
-                    "tests/test_google_backup_original_gone.py"}
-        self.assertEqual({p.strip() for p in checkout.splitlines()}, expected)
-        self.assertIn("needs.preflight.result == 'success'", yml)
-        before_mutations = yml.split("\n  replace:", 1)[0]
-        self.assertIn("test_google_backup_original_gone.py refresh-source", before_mutations)
+    def test_old_release_switch_workflow_remains_retired(self):
+        # Keep controller regression and original rollback receipts
+        # reproducible without exposing an obsolete write entry on main.
+        self.assertFalse((ROOT / ".github/workflows/owner-refresh.yml").exists())
+        for workflow in (ROOT / ".github/workflows").glob("*.yml"):
+            self.assertNotIn("owner-refresh.py", workflow.read_text(encoding="utf-8"))
 
     def test_exact_accepted_github_windows_receipt(self):
         # Minimal fields transcribed from the actual read-only run and jobs API, not code-generated names.

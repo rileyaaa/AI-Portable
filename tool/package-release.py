@@ -1905,6 +1905,80 @@ SETTINGS_DELTA.update({
   ]
 })
 
+# R3 final review: actual Corepack/Node startup proxy transport.
+SETTINGS_DELTA.update({
+  "tool/node/portable-npm.js": [
+    {
+      "sha256": "57f7b6a2393d384ed7053a953dd54fc19357e352a9cb9e5891a97c83dcb94c22",
+      "size": 17854
+    },
+    {
+      "sha256": "aa7ac957860c96a8b209413db3d16aff487ab688ec54968cc1690581b932c0eb",
+      "size": 20374
+    }
+  ],
+  "tool/node/corepack.cmd": [
+    {
+      "sha256": "b458f06acdf71aad01d63a216b36c3514e5337ba45bf9d615291840e82f8f549",
+      "size": 2380
+    },
+    {
+      "sha256": "3269b6c5fc74d92361882e80d76934070dd26c47dc04985dee9983f6fd25be51",
+      "size": 2444
+    }
+  ],
+  "tool/node/corepack.ps1": [
+    {
+      "sha256": "ad9a24bc31c7edb1dd6b7d2ad33a4352fda4fd1fbfe27d4a2f5794f18228687a",
+      "size": 4592
+    },
+    {
+      "sha256": "ef5c3b2981a7f10dbc36e510e4c152af777b6147efde6fe95239279f7c47de01",
+      "size": 4644
+    }
+  ],
+  "tool/node/npm.cmd": [
+    {
+      "sha256": "eceac72d40a939fbc23ec78bb2edc4870f80a7119e7b2529707804258ed7a964",
+      "size": 2365
+    },
+    {
+      "sha256": "b6bce8b6ea2b3d095533d63e398cca299df1b1fbed0bc303957c9dc38c9489b8",
+      "size": 2429
+    }
+  ],
+  "tool/node/npm.ps1": [
+    {
+      "sha256": "3e735975389cb09ab8cdea1d58ea17bbba44d936db032f8bcf39b817331f607b",
+      "size": 4572
+    },
+    {
+      "sha256": "6b478b4b88acad1c11fc2c5ae9a765dc3243bb9816a76c915c6dddfcc0325fb8",
+      "size": 4624
+    }
+  ],
+  "tool/node/npx.cmd": [
+    {
+      "sha256": "1bc25466557f06c3d9147d6da0c34ddaae6d19b3b208f98ebe299ddaac599e62",
+      "size": 2365
+    },
+    {
+      "sha256": "a01213cd7957eee07442dc5ce515071bd60854f2c938260731e737ccfe17bff5",
+      "size": 2429
+    }
+  ],
+  "tool/node/npx.ps1": [
+    {
+      "sha256": "85395593b17ca820e953d5fbfa4cd0a5715750f07cd4896dc5f21271e856a987",
+      "size": 4572
+    },
+    {
+      "sha256": "8ef033c919d3cba61e20cf9904f34180c003a745de2ed8b4b10c27d87af6b90e",
+      "size": 4624
+    }
+  ]
+})
+
 def reviewed_settings_baseline(files, approved):
     if approved != SETTINGS_BASE:
         return files

@@ -231,153 +231,90 @@ class ReleasePackageTests(unittest.TestCase):
         directory = self.root / ".github/workflows"
         for workflow in (ROOT / ".github/workflows").iterdir():
             (directory / workflow.name).write_bytes(workflow.read_bytes())
-        # Our synthetic checkout includes an unrelated release workflow.
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
         (directory / "release.yml").unlink()
         maintenance = directory.parent / "maintenance"
         maintenance.mkdir(exist_ok=True)
-        controllers = {"owner-preview": "owner-preview.py",
-                       "owner-refresh": "owner-refresh.py",
-                       "update-cherry-models": "update-cherry-models.mjs"}
-        for script in controllers.values():
-            (maintenance / script).write_bytes((ROOT / ".github/maintenance" / script).read_bytes())
+        for name in ("owner-preview.py", "update-cherry-models.mjs"):
+            (maintenance / name).write_bytes((ROOT / ".github/maintenance" / name).read_bytes())
         check(self.root)
-        for name, controller in controllers.items():
-            for script in (directory / (name + ".yml"), maintenance / controller):
-                before = script.read_bytes()
-                script.write_bytes(before + b"\n# unreviewed change\n")
-                with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
-                    check(self.root)
-                script.write_bytes(before)
-        for retired in ("codex-native-login.yml", "owner-refresh-rc1.yml", "owner-history.yml", "archive-actions-history.yml"):
+        for script in sorted(list(directory.glob("*.yml")) + list(maintenance.iterdir())):
+            before = script.read_bytes()
+            script.write_bytes(before + b"\n# unreviewed change\n")
+            with self.subTest(script=script.name), self.assertRaisesRegex(RuntimeError, "Unexpected owner-dispatch"):
+                check(self.root)
+            script.write_bytes(before)
+        for retired in ("ai-windows.yml", "import-antigravity.yml", "owner-refresh.yml",
+                        "r3-runtime-adoption.yml", "codex-native-login.yml", "owner-history.yml",
+                        "archive-actions-history.yml"):
             old = directory / retired
             old.write_bytes(b"name: retired\n")
             with self.subTest(retired=retired), self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
                 check(self.root)
             old.unlink()
-        windows = directory / "ai-windows.yml"
-        source = windows.read_bytes()
-        for before, after, error in (
-            (b"contents: read", b"contents: write", "Expected manual read-only"),
-            (b"workflow_dispatch:", b"workflow_call:", "Unexpected workflow trigger"),
-            (b"inputs.validation_scope == 'full'", b"inputs.validation_scope == 'launchers'",
-             "Unexpected manual Windows job boundary"),
-            (b"inputs.validation_scope != 'agy-recovery'", b"inputs.validation_scope == 'agy-recovery'",
-             "Unexpected manual Windows job boundary"),
-            (b"steps.recovery-build.outputs.archive", b"steps build changed", "Unexpected private Windows recovery lane"),
-            (b"github.event.repository.private", b"true", "Unexpected manual Windows job boundary"),
-            (b"python -I -B -X utf8 tests/test_ai_dispatcher.py", b"Get-Content -LiteralPath .ac-trigger",
-             "Retired Windows doorbell"),
-            (b"lfs: false", b"lfs: true", "Unexpected public Windows lane scope"),
-            (b"/cores/codex/codex-package.json", b"/cores/codex/codex.exe",
-             "Unexpected public Windows sparse source selection"),
-            (b"/tool/python/Lib/site-packages/yaml/*.py", b"/tool/python/Lib/site-packages/yaml/*",
-             "Unexpected public Windows sparse source selection"),
-            (b"/ci/ai-windows/fixture-agy.cs", b"/b01/chrome.exe",
-             "Unexpected public Windows sparse source selection"),
-            (b"if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }",
-             b"python tool/package-release.py --owner-only", "Unexpected public Windows lane scope"),
-            (b"if ($LASTEXITCODE) { throw 'Public Windows launcher fixture' }",
-             b"python tool/package-release.py --help", "Unexpected public Windows lane scope"),
-            (b"workflow_dispatch:", b"workflow_dispatch:\n  push:", "Unexpected workflow trigger"),
-            (b"workflow_dispatch:", b"schedule:", "Unexpected workflow trigger"),
-            (b"  windows:\n", b"  windows:\n    uses: ./.github/workflows/other.yml\n",
-             "Unexpected reusable workflow reference"),
-        ):
-            with self.subTest(change=after):
-                windows.write_bytes(source.replace(before, after))
-                with self.assertRaisesRegex(RuntimeError, error):
-                    check(self.root)
-        windows.write_bytes(source)
         (directory / "update-cherry-models.yml").unlink()
         with self.assertRaisesRegex(RuntimeError, "Unexpected workflow set"):
             check(self.root)
 
     def test_manual_entry_points_and_bound_release_receipt(self):
         import yaml
-        manual = {"owner-preview.yml", "owner-refresh.yml", "import-antigravity.yml",
-                  "update-cherry-models.yml", "ai-windows.yml", "core-upgrade.yml",
-                  "r3-windows.yml", "r3-runtime-adoption.yml"}
+        manual = {"owner-preview.yml", "update-cherry-models.yml", "core-upgrade.yml", "r3-windows.yml"}
         paths = {p.name: p for p in (ROOT / ".github/workflows").iterdir()}
         self.assertEqual(set(paths), manual)
+        workflows = {name:yaml.load(path.read_bytes(), Loader=yaml.BaseLoader) for name,path in paths.items()}
         callers = []
-        for name, path in paths.items():
-            wf = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)
-            self.assertEqual(set(wf["on"]), {"workflow_dispatch", "workflow_call"}
-                             if name == "owner-preview.yml" else {"workflow_dispatch"}, name)
-            if name == "ai-windows.yml":
-                scope = wf["on"]["workflow_dispatch"]["inputs"]["validation_scope"]
-                self.assertEqual((scope["type"], scope["default"], scope["options"]),
-                                 ("choice", "full", ["full", "launchers", "agy-recovery"]))
-                self.assertEqual(wf["permissions"], {"contents": "read"})
-                private = wf["jobs"]["windows"]
-                public = wf["jobs"]["windows-public"]
-                self.assertIn("github.event.repository.private == true", private["if"])
-                self.assertIn("toJSON(github.event.repository.private) == 'false'", public["if"])
-                self.assertEqual(len(public["steps"]), 2)
-                self.assertEqual(public["steps"][0]["with"]["lfs"], "false")
-                sparse = public["steps"][0]["with"]["sparse-checkout"].splitlines()
-                self.assertIn("/tests/fixtures/codex-auth-startup.ps1", sparse)
-                build = next(step for step in private["steps"] if step.get("id") == "build")
-                self.assertEqual(build["env"]["OWNER_RELEASE_REVISION"], "${{ inputs.owner_release_revision || 'r1' }}")
-                self.assertIn("inputs.validation_scope == 'full'", private["if"])
-                recovery = wf["jobs"]["windows-agy-recovery"]
-                self.assertNotIn("write", str(recovery.get("permissions", {})))
-                self.assertIn("inputs.validation_scope == 'agy-recovery'", recovery["if"])
-                self.assertIn("github.event.repository.private == true", recovery["if"])
-                self.assertIn("github.actor_id == '122988789'", recovery["if"])
-                self.assertNotIn("upload-artifact", str(recovery["steps"]))
-                self.assertIn("inputs.validation_scope == 'launchers'", public["if"])
-                self.assertIn("github.event_name == 'workflow_dispatch'", public["if"])
-                self.assertNotIn(".ac-trigger", path.read_text(encoding="utf-8"))
-                self.assertIn("github.event_name == 'workflow_dispatch'", private["if"])
-                self.assertEqual(wf["on"]["workflow_dispatch"]["inputs"]["owner_release_revision"]["default"], "r1")
-
-                self.assertEqual({name for name in sparse if
-                                  name.startswith(("/cores/", "/b01/", "/tool/python/"))},
-                                 {"/cores/antigravity/antigravity-core.json",
-                                  "/cores/codex/runtime-manifest.json", "/cores/codex/codex-package.json",
-                                  "/tool/python/Lib/site-packages/yaml/*.py"})
-                self.assertTrue({"/启动AI.bat", "/run-ai.ps1", "/run-antigravity.ps1",
-                                 "/ci/ai-windows/public-launchers.py"}.issubset(sparse))
+        for name, wf in workflows.items():
+            self.assertEqual(set(wf["on"]), {"workflow_dispatch","workflow_call"}
+                             if name == "owner-preview.yml" else {"workflow_dispatch"},name)
             for job, spec in wf["jobs"].items():
                 if "uses" in spec:
-                    callers.append((name, job, spec["uses"]))
-        markers = {".ac-trigger", "docs/usage.md", "docs/package/README.md"}
-        included, excluded = release.customer_files(sorted(markers))
+                    callers.append((name,job,spec["uses"]))
+        self.assertEqual(callers,[("core-upgrade.yml","release","./.github/workflows/owner-preview.yml")])
+        windows=workflows["r3-windows.yml"]
+        self.assertEqual(windows["permissions"],{"contents":"read"})
+        scope=windows["on"]["workflow_dispatch"]["inputs"]["scope"]
+        self.assertEqual(scope["default"],"full")
+        self.assertEqual(set(scope["options"]),{"full","profiles","extensions","tools","versions","relocation"})
+        self.assertNotIn("contents: write",paths["r3-windows.yml"].read_text())
+        self.assertNotIn("upload-artifact",paths["r3-windows.yml"].read_text())
+        verify=windows["jobs"]["verify"]
+        self.assertIn("inputs.scope == 'full'",verify["if"])
+        for required in ("test_environment_contract.ps1","host-writes.ps1","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","parameter-audit.py",
+                         "test_mcp_parameter_contract.py","windows.py reset","portable-cross-volume.py"):
+            self.assertIn(required,str(verify["steps"]))
+        for job in windows["jobs"].values():
+            self.assertIn("github.repository_id == '1426337408'",job["if"])
+            self.assertIn("github.ref == 'refs/heads/main'",job["if"])
+        markers={".ac-trigger","docs/usage.md","docs/package/README.md"}
+        included,excluded=release.customer_files(sorted(markers))
         self.assertFalse(included)
-        self.assertEqual(set(excluded), markers)
+        self.assertEqual(set(excluded),markers)
         for member in markers:
-            with self.assertRaisesRegex(ValueError, "Development control"):
+            with self.assertRaisesRegex(ValueError,"Development control"):
                 release.reject_development_archive_member(member)
-        self.assertEqual(callers, [("core-upgrade.yml", "release", "./.github/workflows/owner-preview.yml")])
-        adoption = yaml.load(paths["r3-runtime-adoption.yml"].read_bytes(), Loader=yaml.BaseLoader)
-        self.assertEqual(adoption["permissions"], {"contents": "read"})
-        self.assertNotIn("upload-artifact", str(adoption["jobs"]["windows"]))
-        self.assertEqual(adoption["jobs"]["promote"]["needs"], "windows")
-        self.assertIn("needs.windows.result == 'success'", adoption["jobs"]["promote"]["if"])
-        for job in adoption["jobs"].values():
-            self.assertIn("github.event.repository.private == true", job["if"])
-            self.assertIn("github.actor_id == '122988789'", job["if"])
-            self.assertIn("github.run_attempt == '1'", job["if"])
-            self.assertIn("inputs.authorization == 'adopt-r3-runtime'", job["if"])
-        owner = yaml.load(paths["owner-preview.yml"].read_bytes(), Loader=yaml.BaseLoader)
-        steps = owner["jobs"]["publish"]["steps"]
-        build = next(i for i, step in enumerate(steps) if step.get("id") == "build")
-        self.assertIn("ci/ai-upgrade/release.py build", steps[build]["run"])
-        self.assertIn("ci/ai-upgrade/release.py publish", steps[build + 1]["run"])
-        refresh = yaml.load(paths["owner-refresh.yml"].read_bytes(), Loader=yaml.BaseLoader)
-        self.assertEqual(refresh["jobs"]["preflight"]["permissions"], {"contents": "read", "actions": "read"})
-        self.assertEqual(refresh["jobs"]["replace"]["needs"], "preflight")
-        self.assertIn("inputs.mode == 'rollback'", refresh["jobs"]["rollback"]["if"])
-        self.assertFalse((ROOT / ".github/maintenance/archive-action-runs.py").exists())
-        self.assertFalse((ROOT / "tests/test_archive_action_runs.py").exists())
-        self.assertEqual(steps[build + 1]["env"]["BUILD_FOLDER"], "${{ steps.build.outputs.folder }}")
-        self.assertEqual(steps[build + 1]["env"]["SUMS_DIGEST"], "${{ steps.build.outputs.digest }}")
-        for retired in (".github/maintenance/refresh-rc1.py", ".github/scripts/release-draft.ps1",
-                        "tests/test_refresh_rc1.py", "tests/test_release_publish_guard.ps1"):
-            self.assertFalse((ROOT / retired).exists(), retired)
+        owner=workflows["owner-preview.yml"]
+        publish=owner["jobs"]["publish"]
+        self.assertIn("github.actor_id == '122988789'",publish["if"])
+        self.assertIn("github.triggering_actor == github.repository_owner",publish["if"])
+        self.assertIn("github.event.repository.private == true",publish["if"])
+        self.assertIn("github.event.repository.visibility == 'public' && inputs.public_release",publish["if"])
+        steps=publish["steps"]
+        build=next(i for i,step in enumerate(steps) if step.get("id")=="build")
+        self.assertIn("ci/ai-upgrade/release.py build",steps[build]["run"])
+        self.assertIn("ci/ai-upgrade/release.py publish",steps[build+1]["run"])
+        self.assertEqual(steps[build+1]["env"]["BUILD_FOLDER"],"${{ steps.build.outputs.folder }}")
+        self.assertEqual(steps[build+1]["env"]["SUMS_DIGEST"],"${{ steps.build.outputs.digest }}")
+        core=workflows["core-upgrade.yml"]
+        self.assertEqual(core["permissions"],{"contents":"read"})
+        self.assertIn("needs.candidate.result == 'success'",core["jobs"]["promote"]["if"])
+        self.assertIn("inputs.profile == 'release'",core["jobs"]["promote"]["if"])
+        self.assertIn("needs.promote.result == 'success'",core["jobs"]["release"]["if"])
+        for marker in ("portable-cross-volume.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","parameter-audit.py"):
+            self.assertIn(marker,str(core["jobs"]["candidate"]["steps"]))
+        for retired in (".github/maintenance/archive-action-runs.py",".github/scripts/release-draft.ps1",
+                        "tests/test_archive_action_runs.py","tests/test_refresh_rc1.py"):
+            self.assertFalse((ROOT / retired).exists(),retired)
 
     def test_google_skill_imports_are_required_by_both_package_and_inspection(self):
         # cyaml and its native accelerator are optional for safe_load.

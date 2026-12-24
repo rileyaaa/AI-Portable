@@ -82,6 +82,16 @@ class TestUpgradeSettings(unittest.TestCase):
             self.assertEqual(report["codex.possible_env"], ["AGY_CLI_GRAPHICS", "CODEX_HOME"])
             self.assertNotIn("sample-value", str(report))
 
+    def test_review_removed_managed_native_flag_not_unrelated_additions(self):
+        before={name:sorted(values) for name,values in settings["MANAGED_HELP"].items()}
+        after={**before,"google.main":before["google.main"]+["--unrelated-new"]}
+        settings["require_native_compatible"](before,after)
+        after={**before,"google.main":[x for x in before["google.main"] if x!="--no-server"]}
+        with self.assertRaisesRegex(ValueError,"removed portable CLI options"):
+            settings["require_native_compatible"](before,after)
+        with self.assertRaisesRegex(ValueError,"Cannot compare"):
+            settings["require_native_compatible"](before,{**before,"codex.resume":[]})
+
     def test_lost_google_flag_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
             rel = "cores/antigravity/agy.exe"

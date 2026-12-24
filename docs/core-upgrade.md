@@ -12,13 +12,13 @@
 
 ## 发布条件
 
-私有与公开仓库都支持发布。公开仓库发布和补发均需勾选 `public_release`，即确认有权公开分发整包。详见[入口与发布边界](maintenance.md)。R3 共用运行库的一次性接纳不生成发布收据，完成后仍由 01 验证发布。请勿把临时接纳直接当作可补发版本。
+私有与公开仓库都支持发布。公开仓库发布和补发均需勾选 `public_release`，即确认有权公开分发整包。详见[入口与发布边界](maintenance.md)。R3 共用运行库已在 #51534557573 入库，该次接纳不生成发布收据。后续适配改动必须由 01 重新验证，不能把入库记录当作可补发版本。
 
 ## 变量和运行验证
 
-[配置取舍清单](configuration-audit.md)列出本次审阅范围与公开接口。01 的 Windows 任务会比较 Codex 的完整 schema 属性、类型定义与默认值，采集两个 CLI 的帮助选项和可能的环境变量名称，摘要按类别列前 40 项。完整差异保存在收据 upstream_settings。二进制字串可能误报或漏报，仅作为复核线索。帮助覆盖 Google 主命令、Codex 主命令及 exec、review、resume、fork。Google 未公开全部配置结构，升级时还需核对官方发布说明。新增未接入项只提示，不会自动开放权限或启用实验功能。
+[配置取舍清单](configuration-audit.md)列出本次审阅范围与公开接口。01 的 Windows 任务会比较 Codex 的完整 schema 属性、类型定义与默认值，采集两个 CLI 的帮助选项和可能的环境变量名称，摘要按类别列前 40 项。完整差异保存在收据 upstream_settings。二进制字串可能误报或漏报，仅作为复核线索。帮助覆盖 Google 主命令、Codex 主命令及 exec、review、resume、fork、login、mcp。已使用且旧版帮助中真实出现的选项如消失，停止并复核；不会自动启用新增选项。Google 未公开全部配置结构，升级时还需核对官方发布说明。新增未接入项只提示，不会自动开放权限或启用实验功能。
 
-在 01 运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。任一必测项失败，本轮不入库、不发包。
+在 01 运行的 Summary 查看各组结果。收据 `ai-core-upgrade-receipt.json` 的 `settings_evidence` 只列变量名，不保存值。任一必测项失败，本轮不入库、不发包。全量候选另验两个真实 NTFS 卷的解包搬移、固定工具的原生参数差异、Corepack 的 HTTP/SOCKS5 实际传输及 TLS 拒绝、CMD/PowerShell 实入口、MCP 实际 Chromium 页面和随包技能入口。
 
 | 检查层次 | 覆盖范围 |
 |---|---|

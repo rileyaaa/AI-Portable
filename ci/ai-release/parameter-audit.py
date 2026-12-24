@@ -71,7 +71,49 @@ def review():
     mcp = plan["mcp"]
     check(len(mcp["browser"]) == 27 and len(mcp["advertised"]) == 20 and len(mcp["reader"]) == 6,
           "Incorrect reviewed MCP capability boundary")
+    reference = plan["native_reference"]["names"]
+    check(set(reference) == set(NATIVE), "Incomplete accepted native names")
     return plan
+
+
+def native_difference(reference, actual):
+    """Compare names only for the same reviewed executable versions."""
+    check(set(reference) == set(actual), "Native catalogue group mismatch")
+    delta = {}
+    for kind, groups in actual.items():
+        check(set(groups) == set(reference[kind]), "Native command coverage changed: " + kind)
+        for label, row in groups.items():
+            old = reference[kind][label]
+            check(set(old) == set(row) and old["help_exit"] == row["help_exit"], "Native help outcome changed: " + kind)
+            for field, values in row.items():
+                if field == "help_exit":
+                    continue
+                before, after = set(old[field]), set(values)
+                if before != after:
+                    delta[kind+"."+label+"."+field] = {"added":sorted(after-before), "removed":sorted(before-after)}
+    return delta
+
+
+def check_native_change(reference, actual, changed_cores):
+    """Fixed tools drift requires review; updated official cores report all
+    names but cannot drop formerly advertised launcher-used options."""
+    delta = native_difference(reference, actual)
+    print("R3_NATIVE_PARAMETER_DIFFERENCE " + json.dumps(delta,sort_keys=True),flush=True)
+    check(not any(key.split(".",1)[0] not in changed_cores for key in delta),
+          "Reviewed same-version native option names changed")
+    if changed_cores:
+        check({"codex","antigravity"} <= set(actual), "Core change requires both complete help catalogues")
+        settings = runpy.run_path(str(ROOT / "ci/ai-upgrade/settings.py"))
+        def names(groups):
+            result = {}
+            for label,row in groups["codex"].items():
+                result["codex."+("main" if label=="default" else label)] = row["flags"]
+            result["google.main"] = groups["antigravity"]["default"]["flags"]
+            return result
+        settings["require_native_compatible"](names(reference), names(actual))
+        print("R3_NATIVE_CORE_CHANGE_REVIEW_REQUIRED " + ",".join(sorted(changed_cores))
+              + " (names only; independent native behavior and schema checks still required)",flush=True)
+    return delta
 
 
 def member(root, files, name):
@@ -101,18 +143,21 @@ def extract_names(kind, text):
     }
 
 
-def package_help(root, manifest, plan):
+def package_help(root, manifest, plan, *, shared_only=False):
     check(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true",
           "Native help collection only in the owned Windows runner")
-    check(manifest["package_kind"] == "owner-local" and manifest["source_commit"] == os.environ["AI_R3_CANDIDATE_COMMIT"],
+    verified_candidate = os.environ.get("AI_VERIFIED_SOURCE")
+    expected = verified_candidate or os.environ.get("AI_R3_CANDIDATE_COMMIT") or os.environ["GITHUB_SHA"]
+    kinds = {"owner-local","owner-core-candidate"} if verified_candidate else {"owner-local"}
+    check(manifest["package_kind"] in kinds and manifest["source_commit"] == expected,
           "Exact final candidate manifest required")
     files = manifest["files"]
     versions = json.loads(member(root, files, "tool/cli-versions.json").read_bytes())["runtime_versions"]
     for key in ("node", "python", "corepack", "npm"):
         check(versions[key] == plan["scope"]["versions"][key], "Native release version differs: " + key)
-    check(manifest["codex_version"] == plan["scope"]["versions"]["codex"]
-          and manifest["antigravity"]["version"] == plan["scope"]["versions"]["antigravity"],
-          "Native core versions differ")
+    actual_core_versions = {"codex":manifest["codex_version"],"antigravity":manifest["antigravity"]["version"]}
+    changed_cores = {kind for kind,value in actual_core_versions.items()
+                     if value != plan["scope"]["versions"][kind]} if not shared_only else set()
     reports = {}
     (root/"tmp").mkdir(exist_ok=True)
     sysroot = Path(os.environ["SystemRoot"])
@@ -122,6 +167,8 @@ def package_help(root, manifest, plan):
                **dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "TEMP",
                                 "TMP", "CODEX_HOME", "GEMINI_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"), profile)}
         for kind, (exe, forms) in NATIVE.items():
+            if shared_only and kind in ("codex","antigravity"):
+                continue
             binary = member(root, files, exe)
             data = {}
             for argv in forms:
@@ -149,6 +196,8 @@ def package_help(root, manifest, plan):
             # Only names, never raw stdout, path values or environment values.
             print("R3_NATIVE_PARAMETER_NAMES " + kind + " " +
                   json.dumps(data, separators=(",", ":"), sort_keys=True), flush=True)
+    reference = {k:v for k,v in plan["native_reference"]["names"].items() if k in reports}
+    check_native_change(reference, reports, changed_cores)
     return reports
 
 
@@ -157,6 +206,8 @@ def main():
     ap.add_argument("--manifest", type=Path)
     ap.add_argument("--native-root", type=Path)
     ap.add_argument("--output", type=Path)
+    ap.add_argument("--shared-only", action="store_true",
+                    help="For a core-upgrade candidate: fixed shared tools only; core schemas/help are checked separately")
     args = ap.parse_args()
     plan = review()
     manifest = json.loads(args.manifest.read_bytes()) if args.manifest else None
@@ -164,7 +215,7 @@ def main():
     report = audit["make_report"](ROOT, manifest["files"] if manifest else None)
     if args.native_root:
         check(manifest is not None, "Package-native catalogue needs the verified manifest")
-        report["native_help"] = package_help(args.native_root.resolve(), manifest, plan)
+        report["native_help"] = package_help(args.native_root.resolve(), manifest, plan, shared_only=args.shared_only)
     report["effect_boundary"] = "Native help recognises option names; independent loopback/real process tests and manual account limitations remain separate."
     if args.output:
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
