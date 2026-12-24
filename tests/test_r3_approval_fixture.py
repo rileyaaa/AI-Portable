@@ -1,4 +1,5 @@
 """Only synthetic transport and expected native request contract, not Windows approval evidence."""
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
@@ -125,7 +126,9 @@ class Fixture(unittest.TestCase):
             root=Path(tmp);folder=root/"sqlite";folder.mkdir()
             target=root/"work/denied.txt"
             db=folder/"thread_history_1.sqlite"
-            with sqlite3.connect(db) as con:
+            # A connection's own context manager ends the transaction but
+            # leaves the Windows file handle open during directory cleanup.
+            with closing(sqlite3.connect(db)) as con:
                 con.executescript("CREATE TABLE thread_turns(thread_id,turn_id,status);"
                                   "CREATE TABLE thread_items(thread_id,turn_id,item_type,item_json);")
                 def ins(t,status,item_status,name):
@@ -144,6 +147,8 @@ class Fixture(unittest.TestCase):
                 self.assertFalse(m["native_cancelled"](root,before,target))
                 ins("new","interrupted","declined",target.name)
                 self.assertTrue(m["native_cancelled"](root,before,target))
+            with self.assertRaises(sqlite3.ProgrammingError):
+                con.execute("SELECT 1")
 
     def test_standard_cmdlet_is_literal_stop_and_exact_bytes(self):
         command=m["command_for"](Path("中文 路径")/"user's owned.txt")
@@ -391,9 +396,14 @@ class Fixture(unittest.TestCase):
             ref=diag["reference_controls"]
             calls=[]
             def stock(exe,root,*args):
-                self.assertEqual(root.parent,base)
+                # Windows TEMP can use an 8.3 alias while base is resolved.
+                # Require the same immediate parent, not just containment.
+                self.assertTrue(root.parent.samefile(base))
                 calls.append(args[-1])
                 return {},{},{}
+            with TemporaryDirectory(dir=base) as nested:
+                with self.assertRaises(AssertionError):
+                    stock(None,Path(nested)/"wrong-parent","invalid")
             with patch.dict(ref.__globals__,{"_NORMAL_BASE":base,"native_control":stock,
                                              "check_reference":lambda *args,**kw:"mock"}):
                 with patch("tempfile.mkdtemp",side_effect=AssertionError("0700 not inherited")):
