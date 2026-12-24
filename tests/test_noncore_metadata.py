@@ -10,6 +10,31 @@ m=runpy.run_path(str(ROOT/"ci/ai-upgrade/noncore-metadata.py"))
 
 
 class Review(unittest.TestCase):
+    def test_native_check_uses_checkout_verifier_and_real_release_lock(self):
+        native = runpy.run_path(str(ROOT / "ci/ai-upgrade/noncore-native.py"))
+        verify = runpy.run_path(str(ROOT / "tool/python-lock.py"))
+        builder = runpy.run_path(str(ROOT / "tool/release-httpx-inputs.py"))
+        req, lock = "tool/python-packages.in.txt", "tool/python-packages.lock.txt"
+        original = ((ROOT / req).read_bytes(), (ROOT / lock).read_bytes())
+        shipped = builder["updated_lock"](*original, verify["validate_lock"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "tool/python/Lib/site-packages").mkdir(parents=True)
+            def install(pair):
+                (root / req).write_bytes(pair[0])
+                (root / lock).write_bytes(pair[1])
+            install(original)
+            with self.assertRaisesRegex(RuntimeError, "release inputs"):
+                native["packaged_pins"](root)
+            install(shipped)
+            pins = native["packaged_pins"](root)
+            self.assertEqual(len(pins), 50)
+            self.assertEqual({k: v[0] for k, v in m["release_pins"]().items()}, pins)
+            self.assertEqual(pins["click"], "8.5.1")
+            (root / "tool/python-lock.py").write_text("raise AssertionError()", encoding="utf8")
+            with self.assertRaisesRegex(RuntimeError, "Unexpected maintenance"):
+                native["packaged_pins"](root)
+
     def test_summary_separates_candidates_from_unknowns(self):
         note = m["wheel_summary"]({"one": {"state": "无需升级"}, "two": {"state": "无法验证"},
                                    "three": {"state": "暂缓升级"}})

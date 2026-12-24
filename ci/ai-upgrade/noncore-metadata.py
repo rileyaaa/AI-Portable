@@ -30,6 +30,19 @@ def locked(root=ROOT):
     return rows
 
 
+def release_pins(root=ROOT):
+    """Mirror the fixed HTTPX CLI wheel selection without running the builder."""
+    pins = locked(root)
+    overlay = json.loads((root / "tool/httpx-build-inputs.json").read_bytes())
+    wheels = overlay["wheels"]
+    if (overlay["mode"] != "fixed-wheel-build-inputs" or len(wheels) != 3 or
+            {row["name"] for row in wheels} != {"httpx", "rich", "click"}):
+        raise ValueError("Review changed release wheel selection")
+    for row in wheels:
+        pins[row["name"]] = (row["version"], row["sha256"])
+    return pins
+
+
 def pack_tags(python):
     # Use the project's already installed, pure-Python packaging package.
     # No host pip install and no insertion of user directories.
@@ -107,7 +120,7 @@ def review_wheels():
         name,(version,digest)=item
         return name,read_compatible(name,version,digest,python,tags)
     with ThreadPoolExecutor(max_workers=4) as ex:
-        return dict(ex.map(one,locked().items()))
+        return dict(ex.map(one,release_pins().items()))
 
 
 def validate(root=ROOT):
@@ -145,7 +158,7 @@ def validate(root=ROOT):
 
 
 def wheel_summary(result):
-    lines = ["### Python 依赖版本查询", "",
+    lines = ["### 发行包 Python 依赖版本查询", "",
              f"核对 {len(result)} 项依赖的官方元数据与 Windows 兼容标记。没有安装候选。", ""]
     for state in ("无需升级", "暂缓升级", "无法验证"):
         names = sorted(name for name, row in result.items() if row["state"] == state)
@@ -159,7 +172,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--discover",action="store_true")
     a=p.parse_args()
-    validate()
+    record = validate()
+    pins = release_pins()
+    print("R3_PYTHON_LOCK_SCOPE source=%d release=%d" % (len(record["python_wheels"]), len(pins)))
     if a.discover:
         result=review_wheels()
         if os.environ.get("GITHUB_STEP_SUMMARY"):

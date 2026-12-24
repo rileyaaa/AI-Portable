@@ -94,6 +94,36 @@ def wait_unlock(helpers,root):
     check(not helpers["held"](lock),"Owned native Codex instance did not exit")
 
 
+def handle_decision(terminal, target, decision, next_event):
+    if decision == "ordinary":
+        # No keystrokes for routine writes. A prompt will stall the turn and fail.
+        return
+    if decision in {"deny", "approve"}:
+        terminal.need(DENY_LABEL, timeout=50)
+        check(not target.exists() or target.read_bytes() != DATA,
+              "Write happened before the explicit native approval")
+        with terminal.cv:
+            terminal.mark = len(terminal.text)
+        os.write(terminal.keys, {"deny": DENY_KEY, "approve": APPROVE_KEY}[decision])
+        return
+    check(decision == "blocked", "Unknown approval fixture decision")
+    # A sandbox refusal can return without any approval UI. If a prompt
+    # appears, only deny this request, never grant it or future requests.
+    end = time.monotonic() + 85
+    with terminal.cv:
+        while not next_event.is_set() and not terminal.closed:
+            cleaned = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", bytes(terminal.text[terminal.mark:]))
+            if DENY_LABEL.encode() in cleaned:
+                terminal.mark = len(terminal.text)
+                os.write(terminal.keys, DENY_KEY)
+                break
+            remaining = end - time.monotonic()
+            check(remaining > 0, "Default write did not return or request approval")
+            terminal.cv.wait(min(.4, remaining))
+    check(next_event.wait(90), "Default write did not return")
+    check(not target.exists() or target.read_bytes() != DATA, "Default sandbox permitted an unsafe write")
+
+
 def run_mode(root,host,m,helpers,choice,steps):
     m.MODEL_REQUESTS.clear()
     m.MODEL_ERRORS.clear()
@@ -148,37 +178,8 @@ def run_mode(root,host,m,helpers,choice,steps):
             os.write(terminal.keys,b"\r")
             for i,(target,decision) in enumerate(steps):
                 check(turn.issued[i].wait(100),"Native model did not issue the expected owned command")
-                if decision!="ordinary":
-                    # Evidence must be the actual native denial option (not
-                    # the wrapper's printed Approval policy). No guessed key.
-                    terminal.need(DENY_LABEL,timeout=50)
-                    check(not target.exists() or target.read_bytes()!=DATA,
-                          "Write happened before the explicit native approval")
-                    with terminal.cv:
-                        terminal.mark=len(terminal.text)
-                    os.write(terminal.keys,DENY_KEY if decision=="deny" else APPROVE_KEY)
-                elif decision=="blocked":
-                    # An ordinary unsafe write must either be blocked by
-                    # the native sandbox, or explicitly ask the user. In
-                    # the latter case deny that request. No rights granted.
-                    next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
-                    end=time.monotonic()+85
-                    with terminal.cv:
-                        while not next_event.is_set() and not terminal.closed:
-                            cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text[terminal.mark:]))
-                            if DENY_LABEL.encode() in cleaned:
-                                terminal.mark=len(terminal.text)
-                                os.write(terminal.keys,DENY_KEY)
-                                break
-                            remaining=end-time.monotonic()
-                            check(remaining>0,"Ordinary unsafe write did not return or request approval")
-                            terminal.cv.wait(min(.4,remaining))
-                    check(next_event.wait(90),"Native ordinary unsafe write did not return")
-                    check(not target.exists() or target.read_bytes()!=DATA,"Default sandbox permitted an unsafe write")
-                else:
-                    # A normal inside-work request must proceed without a
-                    # human key; we wait for its actual result via the model.
-                    pass
+                next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
+                handle_decision(terminal, target, decision, next_event)
             check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")
             terminal.need(COMPLETE,timeout=45)
             cleaned=re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]",b"",bytes(terminal.text))
@@ -228,6 +229,12 @@ def main():
         run_mode(root,host,m,helpers,3,[(work/"yolo-ordinary.txt","ordinary")])
         check(outside.read_bytes()==b"preserve outside sentinel","Unrequested outside write")
         check({p.name for p in host.iterdir()}=={"external-owned.txt","outside-default.txt"},"Unexpected outside fixture state")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write("### Codex 三模式原生审批通过\n\n"
+                          "使用真实 Windows 终端和本地模拟模型，未连接真实账号。"
+                          "安全模式验证拒绝与单次允许，智能模式验证工作区内写入和外部保护，"
+                          "YOLO 验证工作区内写入无审批。\n")
     print("R3_NATIVE_APPROVAL_MODE_MATRIX=PASS 3/3; real shell/approval, local synthetic model; no real cloud account",flush=True)
 
 

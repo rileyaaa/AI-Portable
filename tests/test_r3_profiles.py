@@ -52,6 +52,32 @@ class Profiles(unittest.TestCase):
             (self.root/name).mkdir(parents=True)
         self.google = agy['Session'](self.root,self.root/'antigravity/home',self.root/'work')
 
+    def test_login_specific_model_and_effort_choices(self):
+        cfg = self.root / 'config/codex.toml'
+        original = cfg.read_text(encoding='utf8')
+        defaults = r3['load']('codex', self.root)
+        self.assertEqual(defaults['browser'], dict(model='ask', effort='ask'))
+        for group, other in [('api', 'account_json'), ('account_json', 'api')]:
+            with self.subTest(group=group):
+                before, after = original.split('[' + group + ']', 1)
+                prefix = before + '[' + group + ']'
+                def write(data):
+                    cfg.write_text(prefix + data, encoding='utf8')
+                write(after.replace('effort = ""', 'effort = "ask"', 1))
+                with self.assertRaisesRegex(ValueError, group + r'\.effort'):
+                    r3['load']('codex', self.root)
+                choose = after.replace('model = "' + defaults[group]['model'] + '"', 'model = "ask"', 1)
+                write(choose)
+                with self.assertRaisesRegex(ValueError, 'model'):
+                    r3['load']('codex', self.root)
+                write(choose.replace('models = []', 'models = ["custom"]', 1)
+                      .replace('effort = ""', 'effort = "low"', 1))
+                got = r3['load']('codex', self.root)
+                self.assertEqual(got[group]['models'], ['custom'])
+                self.assertEqual(got[group]['effort'], 'low')
+                for unchanged in ('browser', other):
+                    self.assertEqual(got[unchanged], defaults[unchanged])
+
     def test_endpoint_matrix(self):
         with Server(('127.0.0.1',0),Endpoint) as srv:
             threading.Thread(target=srv.serve_forever,daemon=True).start()

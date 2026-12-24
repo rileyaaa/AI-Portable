@@ -49,8 +49,8 @@
   "config/codex.toml": [
     null,
     {
-      "sha256": "0d94db1e9789e79b85b0f5df2a65099b37b907e60a882625b3e65ccc538aa79e",
-      "size": 1439
+      "sha256": "1ee62b5704fe6bead4d245d11c0b820114493b45061d09578c69e9fbfbc6e082",
+      "size": 1619
     }
   ],
   "config/network.toml": [

@@ -47,6 +47,8 @@
 | 暂缓升级 | Chrome 159／Playwright 1.66.1 与 ADB 37.0.3 分别用官方原件真实解包覆盖、检查差异、再恢复原全部 8,732 个文件哈希：ADB 14 改、浏览器配对 24 增/15 删/129 改、两组回退均过。保留当前 158／1.65.1、37.0.1：新增版的再分发条件、实体设备或配对限制不能由离线覆盖推定。Python 3.15.3 是新 ABI；npm 12.2.3 是新的独立大版，不拆开已验 Node 配对。Tesseract 5.5.6 上游标签不等于新的合法 Windows 二进位/模型闭包。 |
 | 无法验证 | 真人 Google/Codex 服务权限、物理 ADB/MuMu、任意用户远端 MCP/私有插件的许可或行为。不能由原生 help 或本地模拟证明。 |
 
-49/49 个 Windows CPython 3.14 wheel 的现版官方 SHA 和兼容稳定版本实际查询。28 个有更新候选，逐项在清单中写明原因：ABI/PDF/Office/SSH/CA/TLS/固定 HTTPX 构建输入/解析及依赖关系，非自动全量升级。
+**发包口径**　源码锁记录 49 项。打包器按 `tool/httpx-build-inputs.json` 把 HTTPX 替换为 0.29.0、Rich 替换为 14.3.4，再加入 Click 8.5.1。最终 ZIP 共 50 项。`02 / versions` 按这 50 项查询，`02 / full` 另行验证实际解压内容。仓库的 `tool/python-lock.py` 仅供维护，不随包分发。
+
+**源码核查记录**　49/49 个 Windows CPython 3.14 wheel 的现版官方 SHA 和兼容稳定版本实际查询。28 个有更新候选，逐项在清单中写明原因：ABI/PDF/Office/SSH/CA/TLS/固定 HTTPX 构建输入/解析及依赖关系，非自动全量升级。
 
 Anthropic 官方当前源码 `719bc4d7` 四项 Office/PDF 指引仍引用未随包的 LibreOffice、Pandoc、Poppler、pypdf、ReportLab、pptxgenjs、MarkItDown 或公式工具；最新 docx 的指定许可文件本轮未能取得，不推定授权。OpenAI 外部技能库当前 `49f948fa`，不复制 CLI 自维护的系统缓存；Playwright 内嵌三技能跟随成对运行库。保留现用 10 个便携技能以及真实本机功能，不新增外部工具链。

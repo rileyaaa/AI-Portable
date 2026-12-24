@@ -896,7 +896,7 @@ SETTINGS_BASE = "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba
 # R3_RUNTIME_ADOPTION_DELTA was applied once. Keep that receipt immutable.
 # The digest binds both endpoints of every reviewed transition, including
 # newly added files. It never substitutes for the complete inventory check.
-SETTINGS_DIGEST = "b90c4c7039a9a3309d7c10622c47ba0b17df6be2b1887410a8dee8acc96d1056"
+SETTINGS_DIGEST = "4e8851fdf760295f3ef9fe6d660c5201c200a9b6d3423523b780a7ea0abeafd0"
 
 
 def settings_delta(root):

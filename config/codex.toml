@@ -4,15 +4,17 @@ mode = "smart"             # 回车默认值，safe 或 smart。YOLO 必须手�
 login = "menu"             # menu / browser / api / account_json
 workspace = "."            # work 下的已有子目录，. 表示 work 本身
 
-# model 填 ask 每次选，空串使用核心默认，填写模型名则固定。
-# effort 填 ask 每次选，空串不发送参数。部分模型不支持推理参数。
+# 三种登录分别保存模型和思考强度。留空时不发送对应参数，填固定值则跳过选择。
+# 官方登录的 model 和 effort 都可填 ask，启动时再选。
 [browser]
 model = "ask"
 effort = "ask"
 
+# API 和账号 JSON 的 model 填 ask 时，须在各自的 models 列出可选模型。
+# 这两种登录的 effort 只接受固定值或留空，不支持 ask。模型不支持时请留空。
 [api]
 model = "legacy"           # legacy 兼容已有 API 配置，自定义时填模型名
-models = []                # 例如 ["模型A", "模型B"]，model 为 ask 时使用
+models = []                # 例如 ["模型A", "模型B"]
 effort = ""
 base_url = ""              # 留空沿用已有私有设置，密钥不写在本文件
 

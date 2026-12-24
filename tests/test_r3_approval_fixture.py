@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 import json
 import runpy
 import unittest
+import threading
+from unittest.mock import Mock, patch
 
 ROOT=Path(__file__).resolve().parents[1]
 m=runpy.run_path(str(ROOT/"ci/ai-windows/r3-approval-modes.py"))
@@ -38,6 +40,37 @@ class Fixture(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"No real native shell result"):
                 turn.handler({},"")
             # No shell execution or native approval is asserted in this unit test.
+
+    def test_default_block_never_grants_approval(self):
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp) / "outside.txt"
+            event = threading.Event()
+            terminal = SimpleNamespace(text=m["DENY_LABEL"].encode(), mark=0, closed=False,
+                                       keys=123, cv=threading.Condition(), need=Mock())
+            with patch("os.write", side_effect=lambda *_: event.set()) as write:
+                event.set()
+                m["handle_decision"](terminal, target, "blocked", event)
+                write.assert_not_called()
+                event.clear()
+                m["handle_decision"](terminal, target, "blocked", event)
+                write.assert_called_once_with(123, m["DENY_KEY"])
+                terminal.need.assert_not_called()
+                write.reset_mock()
+                target.write_bytes(m["DATA"])
+                with self.assertRaisesRegex(AssertionError, "permitted"):
+                    m["handle_decision"](terminal, target, "blocked", event)
+                with self.assertRaisesRegex(AssertionError, "Unknown"):
+                    m["handle_decision"](terminal, target, "typo", event)
+                write.assert_not_called()
+
+    def test_only_explicit_fixture_approval_sends_yes(self):
+        with TemporaryDirectory() as tmp, patch("os.write") as write:
+            target = Path(tmp) / "inside.txt"
+            terminal = SimpleNamespace(text=b"", keys=123, cv=threading.Condition(), need=Mock())
+            for value in ("ordinary", "deny", "approve"):
+                m["handle_decision"](terminal, target, value, threading.Event())
+            self.assertEqual([c.args[1] for c in write.call_args_list], [b"d", b"y"])
+            self.assertEqual(terminal.need.call_count, 2)
 
     def test_explicit_denial_shortcut_from_pinned_official_keymap(self):
         self.assertEqual(m["DENY_KEY"],b"d")
