@@ -220,7 +220,8 @@ class ReleasePackageTests(unittest.TestCase):
                 release.require_ai_members(release.AI_REQUIRED | {rel})
 
     def test_package_rejects_personal_mcp_settings_even_if_tracked(self):
-        for rel in ("home/portable-extensions.toml", "antigravity/home/.gemini/config/mcp_config.json"):
+        for rel in ("home/portable-extensions.toml", "home/portable-extensions.legacy.toml",
+                    "antigravity/home/.gemini/config/mcp_config.json"):
             for path in (rel, rel.upper()):
                 with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Private (home|runtime) state cannot be released"):
                     release.require_ai_members(release.AI_REQUIRED | {path})

@@ -26,7 +26,8 @@ AUTH = {"data/codex/auth/auth-browser.json","data/codex/auth/auth-account-json.j
 GOOGLE_MENU = "antigravity/home/menu.json"
 GEMINI = "antigravity/home/.gemini/"
 # The legacy file may mix MCP and plugin settings. Never parse or split user data on reset.
-PERSISTENT_SETTINGS = {GOOGLE_MENU, "home/portable-extensions.toml", GEMINI + "config/mcp_config.json"}
+PERSISTENT_SETTINGS = {GOOGLE_MENU, "home/portable-extensions.toml",
+                       "home/portable-extensions.legacy.toml", GEMINI + "config/mcp_config.json"}
 AUTH.update(GEMINI + stem + suffix
             for stem in ("antigravity-cli/antigravity-oauth-token", "jetski-standalone-oauth-token")
             for suffix in ("", "-unified", "-unified-session"))

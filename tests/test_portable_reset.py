@@ -238,6 +238,7 @@ class TestReset(unittest.TestCase):
     def test_mcp_settings_survive_cancel_keep_and_repeated_reset(self):
         saved = {
             "home/portable-extensions.toml": b"# mixed plugin and MCP settings",
+            "home/portable-extensions.legacy.toml": b"# interrupted recovery",
             "antigravity/home/.gemini/config/mcp_config.json": b'{"mcpServers":{}}',
             "extensions/mcp/codex.toml": b"# current user config",
         }

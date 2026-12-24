@@ -1155,8 +1155,8 @@ SETTINGS_DELTA.update({
             "size": 35386
         },
         {
-            "sha256": "518c65d204ecb3fd821b829bd59610b9c33394d19263e23a5a586e5dba30f94e",
-            "size": 40464
+            "sha256": "8fd4c7c31952953810c173fb9fc15171685afcc8a9e9085e6e2cb2b6fae554ca",
+            "size": 40527
         }
     ]
 })
