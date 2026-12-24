@@ -284,6 +284,8 @@ class RealSourceCompatibility(unittest.TestCase):
                     outputs=fx.upgrade.compile_updates(fx.source,fx.archive,plan,changelog_date="2001-02-03")
             self.assertIn("2001-02-03".encode(), outputs["docs/development.md"])
         self.assertIn(("内置官方 **Codex "+new+"**").encode(),outputs["README.md"])
+        self.assertEqual(outputs["docs/usage.md"].count(new.encode()), 1)
+        self.assertNotIn(old.encode(), outputs["docs/usage.md"])
         # Exercise both independently verified overlays and their real packager lock.
         fake_google = bytearray(65536)
         fake_google[:2] = b"MZ"

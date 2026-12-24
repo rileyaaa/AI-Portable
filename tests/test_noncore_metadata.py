@@ -10,6 +10,13 @@ m=runpy.run_path(str(ROOT/"ci/ai-upgrade/noncore-metadata.py"))
 
 
 class Review(unittest.TestCase):
+    def test_summary_separates_candidates_from_unknowns(self):
+        note = m["wheel_summary"]({"one": {"state": "无需升级"}, "two": {"state": "无法验证"},
+                                   "three": {"state": "暂缓升级"}})
+        self.assertIn("无法验证 1 项（two）", note)
+        self.assertIn("暂缓升级 1 项（three）", note)
+        self.assertIn("没有安装候选", note)
+
     def test_current_ledger_covers_all_pins(self):
         record=m["validate"]()
         self.assertEqual(len(record["python_wheels"]),49)

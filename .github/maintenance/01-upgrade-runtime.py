@@ -617,8 +617,9 @@ def compile_updates(repo: Path, archive: Path, plan: dict, *, changelog_date=Non
         ("当前主客户端与 Code Mode Host 均为官方 **" + old_version + "**").encode("utf-8"),
         ("当前主客户端与 Code Mode Host 均为官方 **" + plan["version"] + "**").encode("utf-8"),
         "Usage current official runtime")
-    # Keep the current-version sentence repeatable across consecutive upgrades.
+    # Keep a single version marker. The verification note is independent of the release.
     prior_statuses = (
+        "发布前须核对运行组件的查找顺序",
         "已按 " + old_version + " 核对查找顺序",
         "当前为 " + old_version + "；运行组件的查找顺序须经 02 兼容检查确认",
         "当前为 " + old_version + "；运行组件的查找顺序须经发布前兼容检查确认",
@@ -627,7 +628,7 @@ def compile_updates(repo: Path, archive: Path, plan: dict, *, changelog_date=Non
     require(len(matches) == 1, "README runtime lookup status requires manual review")
     usage = replace_once(
         usage, matches[0].encode("utf-8"),
-        ("当前为 " + plan["version"] + "；运行组件的查找顺序须经发布前兼容检查确认").encode("utf-8"),
+        "发布前须核对运行组件的查找顺序".encode("utf-8"),
         "README runtime lookup status")
     result["docs/usage.md"] = usage
     development = read_safe(repo, "docs/development.md")

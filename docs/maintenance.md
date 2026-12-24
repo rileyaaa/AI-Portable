@@ -9,6 +9,12 @@
 | [03 · 补发已验收版本](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml) | 01 已入库但未发布，且 main 仍在对应提交，填写完整标签并勾选 authorized | 仅补发。已有同名草稿、标签或 Release 时停止 |
 | [04 · 更新 Cherry 模型目录](https://github.com/rileyaaa/AI-Portable/actions/workflows/update-cherry-models.yml) | 单独刷新模型查询 BAT | 有变化时更新 main，不发版 |
 
+## 日常核对
+
+- 运行 02 的 `versions` 后，摘要列出仓库锁定值、上游值、候选和未核实项。Python 同系列补丁与跨系列分开，浏览器和 Playwright 需配套验证。Python 依赖另列暂缓升级和无法验证的项目。查询失败的来源不会计入已核实。
+- 运行 02 的 `full` 后，按提交号和 ZIP 摘要核对各专项结果。单项通过不能代替整轮结论，检查步骤跳过时先确认选择的范围。
+- R3 过渡期的打包清单由[已入库运行库记录](../ci/ai-upgrade/r3-runtime-adoption.json)与[其余文件变更](../ci/ai-release/r3-package-delta.json)合并。前者保留原始记录，后者只列其余路径。两份记录都不进入 ZIP。变更需复核旧值和新值，打包器验证合并摘要，再核对整包基线。正式轮换整包锁后，后续构建使用新锁。
+
 ## 私有与公开发版
 
 - 私有仓库保持 `public_release` 关闭。仍检查所有者和其他读取者。

@@ -138,6 +138,7 @@ def mcp_reset_readback(root, host, recovery, harness, values):
         check(all((root/rel).read_bytes()==values[rel] for rel in personal),
               "MCP listing or repeat launch rewrote personal settings")
     print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled native readback; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or tool execution",flush=True)
+    return google_seen
 
 
 def reset(archive, recovery, harness):
@@ -145,9 +146,13 @@ def reset(archive, recovery, harness):
         lab = Path(d)
         host = lab / "empty-host"
         host.mkdir()
-        root = recovery["stage"](archive, lab / "中文 RESET")
-        recovery["backup_entry"](root, host, harness)
+        root = recovery["stage"](archive, lab / "中文 RESET", os.environ["AI_VERIFIED_ARCHIVE_SHA256"])
         r3_layout = (root/"config/codex.toml").is_file() and (root/"config/antigravity.toml").is_file()
+        if r3_layout:
+            menu = runpy.run_path(str(HERE.parents[1] / "tests/test_r3_menu.py"))
+            menu["exercise"](root, harness)
+            no_new_auth(root)
+        recovery["backup_entry"](root, host, harness)
         fixtures = recovery["witness"](root, candidate=True, r3_layout=r3_layout)
         if r3_layout:
             values = fixtures[0]
@@ -202,13 +207,26 @@ def reset(archive, recovery, harness):
             google_menu_readback(root, host, harness, values["antigravity/home/menu.json"])
             no_new_auth(root)
             for rel, value in values.items():
-                if rel.startswith(("extensions/","config/")):
+                if rel.startswith(("extensions/", "config/")) or rel in {
+                    "home/portable-extensions.toml", "home/portable-extensions.legacy.toml",
+                    "antigravity/home/.gemini/config/mcp_config.json",
+                }:
                     check(hashlib.sha256((root/rel).read_bytes()).digest()==hashlib.sha256(value).digest(),
                           "post-reset extension or configured workspace metadata changed")
             print("R3_RESET_CONFIGURED_WORKSPACE_RESTART=PASS both configured directories, data/auth and extensions hashes, no newly generated auth")
-            mcp_reset_readback(root,host,recovery,harness,values)
+            google_seen = mcp_reset_readback(root,host,recovery,harness,values)
         check(not list(host.iterdir()), "Unexpected write to the isolated host fixture")
     print("WINDOWS_RESET_YNN_CANCEL_CONFIRM_KEEP=PASS")
+    if r3_layout and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            google_result = "已从原生命令读回" if google_seen else "账号未登录，未能验证原生读取"
+            summary.write("### Windows 启动与清理专项\n\n"
+                          f"验证的 ZIP 摘要 `{os.environ['AI_VERIFIED_ARCHIVE_SHA256']}`\n\n"
+                          "- 通过启动 BAT 分别选择两个客户端，进入三种模式并在联网前返回。\n"
+                          "- 清理分别测试保留与还原工作区，包含取消、确认、隔离复查和重新打开。\n"
+                          "- 验证配置和模拟凭证的文件内容。未使用真实账号或付费服务。\n"
+                          "- Codex 用户 MCP 经关闭、开启、再次关闭三轮读取。\n"
+                          f"- Google 用户 MCP 配置{google_result}。\n")
 
 
 if __name__ == "__main__":

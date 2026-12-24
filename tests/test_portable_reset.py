@@ -286,6 +286,17 @@ class TestReset(unittest.TestCase):
                 self.assertEqual(before, self.snapshot())
         self.put("config/codex.toml", self.factory["config/codex.toml"])
 
+    def test_preview_counts_only_planned_changes_in_protected_groups(self):
+        before = self.snapshot()
+        kept = self.invoke([], {"--preview"}, tty=False)
+        self.assertIn("不会清理包外文件", kept)
+        self.assertNotIn("工作区中将删除或还原", kept)
+        self.assertNotIn("插件中将删除或还原", kept)
+        clear = self.invoke([], {"--preview", "--work"}, tty=False)
+        self.assertIn("工作区中将删除或还原 1 个文件", clear)
+        self.assertNotIn("插件中将删除或还原", clear)
+        self.assertEqual(self.snapshot(), before)
+
     def test_real_menu_all_eight(self):
         for bits in itertools.product((False, True), repeat=3):
             with self.subTest(bits=bits):

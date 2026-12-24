@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -143,6 +144,16 @@ def validate(root=ROOT):
     return data
 
 
+def wheel_summary(result):
+    lines = ["### Python 依赖版本查询", "",
+             f"核对 {len(result)} 项依赖的官方元数据与 Windows 兼容标记。没有安装候选。", ""]
+    for state in ("无需升级", "暂缓升级", "无法验证"):
+        names = sorted(name for name, row in result.items() if row["state"] == state)
+        detail = "（" + "、".join(names) + "）" if names and state != "无需升级" else ""
+        lines.append(f"- {state} {len(names)} 项{detail}")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     from collections import Counter
     p=argparse.ArgumentParser(description=__doc__)
@@ -151,6 +162,9 @@ def main():
     validate()
     if a.discover:
         result=review_wheels()
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                stream.write(wheel_summary(result))
         print(json.dumps(result,ensure_ascii=False,sort_keys=True))
         print("R3_NONCORE_WHEEL_DISCOVERY",dict(Counter(x["state"] for x in result.values())))
         if any(x["state"]=="无法验证" for x in result.values()):

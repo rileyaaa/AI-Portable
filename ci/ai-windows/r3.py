@@ -26,7 +26,7 @@ def main():
     # Compare extracted bytes to the checked-out source, including the
     # owner-specific README and the legacy presets retained for migration.
     package = runpy.run_path('tool/package-release.py')
-    members = set(package['SETTINGS_DELTA']) | {'run-ai.ps1', 'run-antigravity.ps1'}
+    members = set(package['settings_delta'](Path.cwd())) | {'run-ai.ps1', 'run-antigravity.ps1'}
     for member in sorted(members):
         source = Path(package['OWNER_MAP'].get(member,member))
         if (root / member).read_bytes() != source.read_bytes():

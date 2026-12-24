@@ -229,7 +229,9 @@ def native_names(root, scratch, *, help_contracts=None):
                     result[cli + "." + (command or "main")] = []
                     continue
                 text = (proc.stdout + proc.stderr).decode("utf-8", "replace")
-                options = sorted(set(re.findall(r"(?m)^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b",text)))
+                options = sorted(set(re.findall(r"(?m)^\s*(?:-\w,\s+)?(--[a-z][a-z0-9-]*)\b", text)))
+                if cli == "google":
+                    options += sorted(set(re.findall(r"(?m)^\s*(-[a-zA-Z])(?=[,\s]|$)", text)))
                 if proc.returncode or not options:
                     print("::warning::Cannot enumerate help for " + cli + " " + command)
                     options = []
@@ -251,12 +253,14 @@ def native_delta(previous, current):
 MANAGED_HELP = {
     "google.main": {"--no-server","--settings","--sandbox","--model","--effort","--mode","--project",
                     "--add-dir","--log-file","--input-format","--output-format","--continue","--conversation",
+                    "--resume","-r","-c","--agent","--prompt","--prompt-interactive","--print-timeout","-p","-i",
                     "--dangerously-skip-permissions","--remote-control","--server","--json-schema","--print"},
     "codex.main": {"--no-daemon","--sandbox","--config","--model","--ask-for-approval","--no-alt-screen","--cd"},
     "codex.exec": {"--output-last-message","--output-schema","--json","--skip-git-repo-check","--config",
                    "--model","--sandbox","--effort","--verbosity","--reasoning-summary","--no-read-memories"},
     "codex.resume": {"--last","--no-daemon","--model","--config"},
     "codex.fork": {"--last","--no-daemon","--model","--config"},
+    "codex.mcp": {"--config"},
     "codex.login": {"--device-auth","--with-api-key","--with-access-token","--config"},
 }
 

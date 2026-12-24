@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import re
 from urllib.error import HTTPError, URLError
@@ -150,13 +151,67 @@ def fetch(name):
     return raw
 
 
+def installed_versions(root):
+    cli = json.loads((root / "tool/cli-versions.json").read_bytes())
+    pins = cli["runtime_versions"]
+    web = json.loads((root / "tool/automation/versions.json").read_bytes())
+    ocr = json.loads((root / "tool/automation/course/ocr-native-lock.json").read_bytes())
+    if web["playwrightMcp"] != web["playwright"] or not ocr["engine"].startswith("tesseract-"):
+        raise ValueError("Review browser MCP or OCR identity")
+    versions = {"node_lts": pins["node"], "python_next_patch": pins["python"],
+                "python_latest_line": pins["python"], "chrome": web["browser"]["version"],
+                "playwright": web["playwright"], "adb": pins["platform_tools"],
+                "tesseract": ocr["engine"].removeprefix("tesseract-"),
+                **{name: pins[name] for name in ("7zip", "npm", "corepack")},
+                **{tool["name"]: tool["version"] for tool in cli["tools"]}}
+    for value in versions.values():
+        numeric(value)
+    return versions
+
+
+def comparison(pins, stable):
+    rows = {}
+    for key in sorted(pins.keys() | stable.keys() | {"git", "uv"}):
+        current = pins.get(key)
+        upstream = stable.get(key, {}).get("version")
+        if upstream is None:
+            state = "未核实"
+        elif current is None:
+            state = "未随包提供"
+        elif numeric(upstream) == numeric(current):
+            state = "版本一致"
+        elif numeric(upstream) < numeric(current):
+            state = "上游较旧，人工复核"
+        elif key == "python_latest_line":
+            state = "跨版本候选，需复核依赖"
+        elif key in ("chrome", "playwright"):
+            state = "候选，需联测浏览器与 MCP"
+        else:
+            state = "候选，尚未验收"
+        rows[key] = {"bundled": current, "upstream": upstream, "status": state}
+    return rows
+
+
+def summary(rows, offline):
+    source = "离线回放" if offline else "上游版本查询"
+    lines = [f"### 工具版本对照（{source}）", "",
+             "本步骤只比较版本，未下载或采用候选，也未执行兼容性验收。", "",
+             "| 组件 | 仓库锁定 | 上游 | 状态 |", "|---|---|---|---|"]
+    labels = {"python_next_patch": "Python 同系列", "python_latest_line": "Python 最新系列",
+              "node_lts": "Node LTS", "adb": "Android Platform Tools"}
+    for key, row in rows.items():
+        lines.append(f"| {labels.get(key, key)} | {row['bundled'] or '—'} | "
+                     f"{row['upstream'] or '—'} | {row['status']} |")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--metadata", type=Path, help="Offline replay of reviewed provider metadata")
     args = ap.parse_args()
     root = Path(__file__).resolve().parents[2]
-    pins = json.loads((root / "tool/cli-versions.json").read_bytes())["runtime_versions"]
-    abi = ".".join(pins["python"].split(".")[:2])
+    pins = installed_versions(root)
+    abi = ".".join(pins["python_next_patch"].split(".")[:2])
     errors = {}
     if args.metadata:
         output = inspect(lambda name: (args.metadata / (name + ".raw")).read_bytes(), abi, errors)
@@ -166,7 +221,11 @@ def main():
         with ThreadPoolExecutor(max_workers=3) as pool:
             pending = {name: pool.submit(fetch, name) for name in META}
             output = inspect(lambda name: pending[name].result(), abi, errors)
-    print(json.dumps({"evidence": "offline-metadata" if args.metadata else "official-live-metadata",
+    rows = comparison(pins, output)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+            stream.write(summary(rows, bool(args.metadata)))
+    print(json.dumps({"comparison": rows, "evidence": "offline-metadata" if args.metadata else "official-live-metadata",
                       "policy": "Review only; no source, candidate or release is changed.",
                       "stable": output, "unverified": errors}, indent=2))
     if errors:

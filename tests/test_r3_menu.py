@@ -11,6 +11,14 @@ def main():
             root != Path(os.environ['GITHUB_WORKSPACE']).resolve()):
         raise RuntimeError('Disposable Windows checkout required')
     harness = runpy.run_path(str(root/'ci/ai-windows/public-launchers.py'))
+    exercise(root, harness)
+
+
+def exercise(root, harness):
+    # Called on a fresh, disposable checkout or freshly verified ZIP only.
+    if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("Windows CI fixture required")
+    profiles = {p: p.read_bytes() for p in (root / "config").glob("*.toml")}
     prefs = root/'antigravity/home/menu.json'
     if prefs.exists():
         raise AssertionError('Unexpected persistent settings')
@@ -18,7 +26,7 @@ def main():
         env = harness['fixture_environment'](Path(tmp))
         with harness['Console'](root, env, columns=220, codepage=950) as terminal:
             terminal.need('AI Portable')
-            for visit in range(2):
+            for visit, mode in enumerate(("1", "2", "3")):
                 terminal.send('２')
                 terminal.need('历史与账号管理')
                 snapshot = (prefs.read_bytes(),prefs.stat().st_mtime_ns)
@@ -27,7 +35,7 @@ def main():
                 saved = snapshot
                 terminal.send('1')
                 terminal.need('YOLO')
-                terminal.send('2')
+                terminal.send(mode)
                 terminal.need('启用代理')
                 terminal.send('0')
                 terminal.need('AI Portable')
@@ -44,7 +52,9 @@ def main():
             terminal.finish()
         if list(Path(tmp).iterdir()):
             raise AssertionError('Unexpected host writes')
-    print('PASS ConPTY: Google first/repeat, Codex three modes, cancel before network, restore code page')
+    if any(p.read_bytes() != data for p, data in profiles.items()):
+        raise AssertionError("Cancelled startup modified a launch profile")
+    print("R3_MENU_CANCEL=PASS both providers, all three modes, profile preservation, no login")
 
 
 if __name__ == '__main__':

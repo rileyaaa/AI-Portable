@@ -13,17 +13,17 @@
       "chromium": "158.0.8127.88"
     },
     "boundary": "Fixed official declarations and product policy; the final Windows run is needed for exact native effects. Unpublished internal controls, authenticated provider effects and physical devices are not asserted.",
-    "last_local_tests": {
-      "profiles": "15/15 real loopback and profile tests, including actual selected target/port and Google real subprocess environment",
-      "tls": "actual Node26 Linux before/after, positive local trust fixture, no real registry",
-      "mcp": "Actual official Node26 Linux real pinned Playwright API through portable policy transport: 20/20 advertised schemas matched (no missing/extra); six additional independent reader tools reviewed; no Linux Chromium claimed",
-      "cleanup": "31/31 disposable reset tests, including configured directory preservation and auth/extensions hashes; exact Windows BAT remains pending"
-    },
     "prior_windows": {
       "source": "df4bd8fdfbae7940532ad736101d5d4b46dc6fcc",
       "run": 51534557573,
       "inventory": "f9a7a356b8134c3ed66ace2f875c100f18d0c6c4cdd6a73effc3896bc1cd7e9c",
       "boundary": "All accepted pre-self-check product bytes passed Windows 15/15 and adoption 7/7; the later Corepack proxy correction requires its own Windows regression."
+    },
+    "historical_local_tests": {
+      "profiles": "15/15 real loopback and profile tests, including actual selected target/port and Google real subprocess environment",
+      "tls": "actual Node26 Linux before/after, positive local trust fixture, no real registry",
+      "mcp": "Actual official Node26 Linux real pinned Playwright API through portable policy transport: 20/20 advertised schemas matched (no missing/extra); six additional independent reader tools reviewed; no Linux Chromium claimed",
+      "cleanup": "31/31 disposable reset tests, including configured directory preservation and auth/extensions hashes; exact Windows BAT remains pending"
     }
   },
   "sources": {
@@ -42,139 +42,232 @@
         "v": "smart",
         "decision": "retain",
         "why": "smart: normal workspace flow, safe selectable; explicit YOLO only",
-        "proof_boundary": "profile handoff/real local CLI; native permission support separate"
+        "proof_boundary": "profile handoff/real local CLI; native permission support separate",
+        "rule": {
+          "choices": [
+            "safe",
+            "smart"
+          ]
+        }
       },
       "start.login": {
         "v": "menu",
         "decision": "retain",
         "why": "menu lets each sign-in type retain separate credentials",
-        "proof_boundary": "real signed-out route and synthetic local requests; real official sign-in pending"
+        "proof_boundary": "real signed-out route and synthetic local requests; real official sign-in pending",
+        "rule": {
+          "choices": [
+            "menu",
+            "browser",
+            "account_json",
+            "api"
+          ]
+        }
       },
       "start.workspace": {
         "v": ".",
         "decision": "retain",
         "why": "one work root prevents unintended absolute scope",
-        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows."
+        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows.",
+        "rule": "str"
       },
       "browser.model": {
         "v": "ask",
         "decision": "retain",
         "why": "official catalogue selection; no fabricated model default",
-        "proof_boundary": "signed-out catalogue selector tests; actual account eligibility pending"
+        "proof_boundary": "signed-out catalogue selector tests; actual account eligibility pending",
+        "rule": "str"
       },
       "browser.effort": {
         "v": "ask",
         "decision": "retain",
         "why": "selected model's declared range; no fixed generic overrides",
-        "proof_boundary": "model selector fixture; provider-side consumption pending"
+        "proof_boundary": "model selector fixture; provider-side consumption pending",
+        "rule": "str"
       },
       "api.model": {
         "v": "legacy",
         "decision": "retain",
         "why": "use existing configured API model unless explicitly chosen",
-        "proof_boundary": "native local Responses test verified field"
+        "proof_boundary": "native local Responses test verified field",
+        "rule": "str"
       },
       "api.models": {
         "v": [],
         "decision": "retain",
         "why": "empty list avoids inventing third-party models",
-        "proof_boundary": "picker tests and valid list typed"
+        "proof_boundary": "picker tests and valid list typed",
+        "rule": "list"
       },
       "api.effort": {
         "v": "",
         "decision": "retain",
         "why": "unset honors API/model default",
-        "proof_boundary": "native local Responses verified explicit effort; unset behavior separate"
+        "proof_boundary": "native local Responses verified explicit effort; unset behavior separate",
+        "rule": "str"
       },
       "api.base_url": {
         "v": "",
         "decision": "retain",
         "why": "empty uses explicit configured API route, not random host",
-        "proof_boundary": "Actual local proxy fixture received selected third-party host and nondefault port; typed malformed endpoint check passed. Real provider TLS/authentication not inferred."
+        "proof_boundary": "Actual local proxy fixture received selected third-party host and nondefault port; typed malformed endpoint check passed. Real provider TLS/authentication not inferred.",
+        "rule": "str"
       },
       "account_json.model": {
         "v": "",
         "decision": "retain",
         "why": "keep each imported account independent",
-        "proof_boundary": "handoff only; native official auth pending"
+        "proof_boundary": "handoff only; native official auth pending",
+        "rule": "str"
       },
       "account_json.models": {
         "v": [],
         "decision": "retain",
         "why": "explicit configured list only",
-        "proof_boundary": "picker fixture, not model eligibility"
+        "proof_boundary": "picker fixture, not model eligibility",
+        "rule": "list"
       },
       "account_json.effort": {
         "v": "",
         "decision": "retain",
         "why": "empty leaves original model default",
-        "proof_boundary": "initial config generation, actual cloud effect pending"
+        "proof_boundary": "initial config generation, actual cloud effect pending",
+        "rule": "str"
       },
       "tools.web_search": {
         "v": "live",
         "decision": "retain",
         "why": "safe mode forces disabled, ordinary intelligent maintains existing live choice",
-        "proof_boundary": "native recognized configuration; real online search not proved"
+        "proof_boundary": "native recognized configuration; real online search not proved",
+        "rule": {
+          "choices": [
+            "disabled",
+            "cached",
+            "indexed",
+            "live"
+          ]
+        }
       },
       "tools.image_storage": {
         "v": "workspace",
         "decision": "retain",
         "why": "workspace default matches task data placement",
-        "proof_boundary": "schema/config path only; cloud generated image test not run"
+        "proof_boundary": "schema/config path only; cloud generated image test not run",
+        "rule": {
+          "choices": [
+            "workspace",
+            "codex_home"
+          ]
+        }
       },
       "tools.smart_browser": {
         "v": true,
         "decision": "retain",
         "why": "separate browser intended only for regular smart mode",
-        "proof_boundary": "native Windows real CDP/MCP and local page; safe mode boundary"
+        "proof_boundary": "native Windows real CDP/MCP and local page; safe mode boundary",
+        "rule": "bool"
       },
       "tools.proxy_children": {
         "v": true,
         "decision": "retain",
         "why": "only after explicit proxy selection; avoid repeated prompts",
-        "proof_boundary": "native local route and child proxy boundaries"
+        "proof_boundary": "native local route and child proxy boundaries",
+        "rule": "bool"
       },
       "advanced.verbosity": {
         "v": "",
         "decision": "retain",
         "why": "empty avoids imposing provider-specific value",
-        "proof_boundary": "schema formatting; response effect account/provider-dependent"
+        "proof_boundary": "schema formatting; response effect account/provider-dependent",
+        "rule": {
+          "choices": [
+            "",
+            "low",
+            "medium",
+            "high"
+          ]
+        }
       },
       "advanced.reasoning_summary": {
         "v": "",
         "decision": "retain",
         "why": "empty uses provider default",
-        "proof_boundary": "schema formatting; ordinary response effect needs official test"
+        "proof_boundary": "schema formatting; ordinary response effect needs official test",
+        "rule": {
+          "choices": [
+            "",
+            "auto",
+            "concise",
+            "detailed",
+            "none"
+          ]
+        }
       },
       "advanced.use_memories": {
         "v": "",
         "decision": "retain",
         "why": "empty avoids silently enabling or disabling memory",
-        "proof_boundary": "conditional config only; no real account memory test"
+        "proof_boundary": "conditional config only; no real account memory test",
+        "rule": {
+          "choices": [
+            "",
+            "true",
+            "false"
+          ]
+        }
       },
       "advanced.tui_animations": {
         "v": "",
         "decision": "retain",
         "why": "empty preserves user/native terminal behavior",
-        "proof_boundary": "boolean handoff; native visible effects not assumed"
+        "proof_boundary": "boolean handoff; native visible effects not assumed",
+        "rule": {
+          "choices": [
+            "",
+            "true",
+            "false"
+          ]
+        }
       },
       "advanced.tui_copy_on_select": {
         "v": "",
         "decision": "retain",
         "why": "empty avoids changing user's terminal clipboard policy",
-        "proof_boundary": "schema/handoff only; no real host clipboard"
+        "proof_boundary": "schema/handoff only; no real host clipboard",
+        "rule": {
+          "choices": [
+            "",
+            "auto",
+            "always",
+            "never"
+          ]
+        }
       },
       "advanced.auto_compact_limit": {
         "v": 0,
         "decision": "retain",
         "why": "zero means no override; respect provider/model context size",
-        "proof_boundary": "actual config code uses context cap; real compaction not tested"
+        "proof_boundary": "actual config code uses context cap; real compaction not tested",
+        "rule": {
+          "range": [
+            0,
+            2147483648,
+            1
+          ]
+        }
       },
       "advanced.max_agent_threads": {
         "v": 0,
         "decision": "retain",
         "why": "zero leaves native limit; avoid quota/concurrency expansion",
-        "proof_boundary": "bounded config conversion; actual concurrency not claimed"
+        "proof_boundary": "bounded config conversion; actual concurrency not claimed",
+        "rule": {
+          "range": [
+            0,
+            10001,
+            1
+          ]
+        }
       }
     },
     "antigravity": {
@@ -182,49 +275,62 @@
         "v": "smart",
         "decision": "retain",
         "why": "smart by default; safe requests review, YOLO explicit",
-        "proof_boundary": "native argv/handoff; OS sandbox availability conditional"
+        "proof_boundary": "native argv/handoff; OS sandbox availability conditional",
+        "rule": {
+          "choices": [
+            "safe",
+            "smart"
+          ]
+        }
       },
       "start.workspace": {
         "v": "",
         "decision": "retain",
         "why": "empty reuses saved G profile path; no absolute migration",
-        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows."
+        "proof_boundary": "Local cleaner 31/31 preserves exactly configured directory chain while emptying contents, and retained settings continue to validate. Native post-RESET restart and cross-volume checks scheduled in final Windows.",
+        "rule": "str"
       },
       "start.model": {
         "v": "",
         "decision": "retain",
         "why": "empty reuses native account choice",
-        "proof_boundary": "native signed-out route; official model effectiveness pending"
+        "proof_boundary": "native signed-out route; official model effectiveness pending",
+        "rule": "str"
       },
       "start.effort": {
         "v": "",
         "decision": "retain",
         "why": "empty uses selected model default",
-        "proof_boundary": "actual choice requires signed-in account"
+        "proof_boundary": "actual choice requires signed-in account",
+        "rule": "str"
       },
       "display.screen": {
         "v": "",
         "decision": "retain",
         "why": "preserve saved display, no unconditional renderer override",
-        "proof_boundary": "screen option wiring; real logged-in redraw pending in this candidate"
+        "proof_boundary": "screen option wiring; real logged-in redraw pending in this candidate",
+        "rule": "str"
       },
       "display.display": {
         "v": "",
         "decision": "retain",
         "why": "empty avoids dictating quota/indicator preferences",
-        "proof_boundary": "declared options; true quota display account-dependent"
+        "proof_boundary": "declared options; true quota display account-dependent",
+        "rule": "str"
       },
       "advanced.shared_server": {
         "v": false,
         "decision": "retain",
         "why": "false: native embedded/standalone; official --server attaches existing local only",
-        "proof_boundary": "verified official contract; no live server launched in test"
+        "proof_boundary": "verified official contract; no live server launched in test",
+        "rule": "bool"
       },
       "advanced.remote_control": {
         "v": false,
         "decision": "retain",
         "why": "false: avoid unwanted remote connection",
-        "proof_boundary": "argv check only; remote control not exercised"
+        "proof_boundary": "argv check only; remote control not exercised",
+        "rule": "bool"
       }
     },
     "network": {
@@ -232,25 +338,47 @@
         "v": "127.0.0.1",
         "decision": "retain",
         "why": "literal 127.0.0.1, no host proxy discovery",
-        "proof_boundary": "local fixture real both providers"
+        "proof_boundary": "local fixture real both providers",
+        "rule": "str"
       },
       "proxy.port": {
         "v": 0,
         "decision": "retain",
         "why": "0 requests on first enabled launch, only successful port saved",
-        "proof_boundary": "local fixture verifies save/failure"
+        "proof_boundary": "local fixture verifies save/failure",
+        "rule": {
+          "range": [
+            0,
+            65536,
+            1
+          ]
+        }
       },
       "proxy.protocol": {
         "v": "auto",
         "decision": "retain",
         "why": "auto existing priority; explicit selection preserved",
-        "proof_boundary": "Local HTTP/SOCKS/mixed fixture received selected actual third-party hostname/port (including IPv6 and nondefault ports); no direct fallback on failure. Existing loopback model remains intentionally direct with separate selected-proxy protocol identification."
+        "proof_boundary": "Local HTTP/SOCKS/mixed fixture received selected actual third-party hostname/port (including IPv6 and nondefault ports); no direct fallback on failure. Existing loopback model remains intentionally direct with separate selected-proxy protocol identification.",
+        "rule": {
+          "choices": [
+            "auto",
+            "http",
+            "socks5"
+          ]
+        }
       },
       "proxy.timeout": {
         "v": 4,
         "decision": "adopt bounded implementation",
         "why": "keep default 4 s; prevent each read renewing time and wrong HTTP prefix acceptance",
-        "proof_boundary": "Local tests prove finite cumulative deadline on HTTP and SOCKS, complete HTTP response and exact status; final Windows pending."
+        "proof_boundary": "Local tests prove finite cumulative deadline on HTTP and SOCKS, complete HTTP response and exact status; final Windows pending.",
+        "rule": {
+          "range": [
+            1,
+            16,
+            1
+          ]
+        }
       }
     }
   },
@@ -3500,6 +3628,11 @@
         "total": 4,
         "on": 1,
         "conditional": 0
+      },
+      "PlatformConditionalExperimental": {
+        "total": 1,
+        "on": 0,
+        "conditional": 0
       }
     }
   },
@@ -3612,7 +3745,9 @@
         "--remote-agent": 2,
         "--project": 1,
         "--new-project": 2,
-        "--log-file": 2
+        "--log-file": 2,
+        "--resume": 0,
+        "-r": 0
       }
     },
     "commands": {

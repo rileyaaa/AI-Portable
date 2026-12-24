@@ -109,7 +109,7 @@ class TestUpgradeSettings(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout=b"  -c, --continue\n  --settings=<demo>", stderr=b"")
             with patch("subprocess.run", side_effect=offline):
                 report = settings["native_names"](root, root)
-            self.assertEqual(report["google.main"], ["--continue", "--settings"])
+            self.assertEqual(report["google.main"], ["--continue", "--settings", "-c"])
             self.assertEqual(report["codex.exec"], ["--continue", "--settings"])
             self.assertEqual(report["codex.possible_env"], ["AGY_CLI_GRAPHICS", "CODEX_HOME"])
             self.assertNotIn("sample-value", str(report))
@@ -123,6 +123,16 @@ class TestUpgradeSettings(unittest.TestCase):
             settings["require_native_compatible"](before,after)
         with self.assertRaisesRegex(ValueError,"Cannot compare"):
             settings["require_native_compatible"](before,{**before,"codex.resume":[]})
+
+    def test_resume_alias_and_mcp_config_removal_require_review(self):
+        before = {name: sorted(flags) for name, flags in settings["MANAGED_HELP"].items()}
+        for group, key in (("google.main", "--resume"), ("google.main", "-r"), ("codex.mcp", "--config")):
+            with self.subTest(key=key):
+                after = deepcopy(before)
+                after[group].remove(key)
+                after[group].append("--unrelated")
+                with self.assertRaisesRegex(ValueError, "removed portable CLI options"):
+                    settings["require_native_compatible"](before, after)
 
     def test_lost_google_flag_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:

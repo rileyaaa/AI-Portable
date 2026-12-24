@@ -1,5 +1,6 @@
 """Offline negative and ordering tests; no real GitHub operations."""
 from copy import deepcopy
+import json
 import os
 from pathlib import Path
 import runpy
@@ -47,9 +48,9 @@ class R3RuntimeAdoption(unittest.TestCase):
         # historical before/after digest or adopted byte mapping.
         self.assertFalse((ROOT / ".github/workflows/r3-runtime-adoption.yml").exists())
         packager = runpy.run_path(str(ROOT / m["PACKAGER"]))
+        delta = packager["settings_delta"](ROOT)
         for name, row in PLAN["members"].items():
-            self.assertIn(name, packager["SETTINGS_DELTA"])
-            self.assertEqual(packager["SETTINGS_DELTA"][name], row)
+            self.assertEqual(delta[name], row)
         after = (ROOT / m["PACKAGER"]).read_bytes()
         self.assertEqual(len(PLAN["members"]), 75)
         self.assertIn("tool/node/node.exe", PLAN["members"])
@@ -58,6 +59,40 @@ class R3RuntimeAdoption(unittest.TestCase):
         self.assertTrue(all(n.startswith(("tool/node/", "tool/python/")) or n == m["RUNTIME"] for n in PLAN["members"]))
         with self.assertRaises(ValueError):
             m["packager_update"](after, PLAN["members"])
+
+    def test_exact_delta_round_trip_and_member_drift(self):
+        pkg = runpy.run_path(str(ROOT / m["PACKAGER"]))
+        delta = pkg["settings_delta"](ROOT)
+        self.assertEqual(len(delta), 102)
+        current = {k: v[1] for k, v in delta.items()}
+        previous = {k: v[0] for k, v in delta.items() if v[0] is not None}
+        baseline = pkg["reviewed_settings_baseline"]
+        self.assertEqual(baseline(ROOT, current, pkg["SETTINGS_BASE"]), previous)
+        self.assertIs(baseline(ROOT, current, "rotated"), current)
+        self.assertEqual(current, {k: v[1] for k, v in delta.items()})
+        for name in ("SKILLS.md", "tool/portable-reset.py", "tool/node/node.exe"):
+            changed = dict(current)
+            del changed[name]
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unreviewed"):
+                baseline(ROOT, changed, pkg["SETTINGS_BASE"])
+
+    def test_delta_rejects_duplicate_or_replaced_records(self):
+        pkg = runpy.run_path(str(ROOT / m["PACKAGER"]))
+        rel = "ci/ai-release/r3-package-delta.json"
+        self.assertEqual(pkg["customer_files"]([rel, m["PLAN"]])[0], [])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in (m["PLAN"], rel):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_bytes((ROOT / path).read_bytes())
+            settings = json.loads((root / rel).read_bytes())
+            settings["README.md"][0]["size"] += 1
+            for raw, message in ((json.dumps(settings), "Unreviewed"),
+                                 ('{"x":1,"x":2}', "Duplicate"),
+                                 ('{"tool/node/node.exe":[]}', "Overlapping")):
+                (root / rel).write_text(raw, encoding="utf8")
+                with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                    pkg["settings_delta"](root)
 
     def test_no_write_without_exact_windows_results(self):
         run = m["approve"]

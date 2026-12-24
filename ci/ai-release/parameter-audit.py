@@ -68,36 +68,75 @@ def check(value, message):
         raise ValueError(message)
 
 
+def profile_rule(kind):
+    if isinstance(kind, range):
+        return {"range": [kind.start, kind.stop, kind.step]}
+    if isinstance(kind, tuple):
+        return {"choices": list(kind)}
+    return kind.__name__
+
+
+def check_catalogues(plan):
+    for section, sizes in (
+        ("shared_runtime", {"node": 31, "python": 50, "corepack": 16, "npm": 181}),
+        ("google", {"settings": 41, "flags": 32, "commands": 17, "env": 2}),
+    ):
+        for name, count in sizes.items():
+            group = plan[section][name]
+            keys, policies = group["keys"], group["policies"]
+            check(len(keys) == count and all(type(i) is int and 0 <= i < len(policies)
+                                            and policies[i] and all(policies[i]) for i in keys.values()),
+                  "Incomplete " + section + "." + name + " decisions")
+    reference = plan["native_reference"]["names"]
+    check(set(reference) == set(NATIVE), "Incomplete accepted native names")
+    check(set(plan["shared_runtime"]["npm"]["keys"]) == set(reference["npm"]["default"]["config_keys"]),
+          "npm policy names differ from accepted native keys")
+    google = set(plan["google"]["flags"]["keys"])
+    check(google == set(reference["antigravity"]["default"]["flags"]),
+          "Google option names differ from reviewed native coverage")
+    mcp = plan["mcp"]
+    shown = set(mcp["advertised"])
+    hidden = {r["name"] for r in mcp["notAdvertised"]}
+    check(len(shown) == len(mcp["advertised"]) == 20 and len(hidden) == len(mcp["notAdvertised"]) == 7
+          and not shown & hidden and shown | hidden == set(mcp["browser"])
+          and set(mcp["reader"]) == {"open_tab", "read_tab", "list_tabs", "close_tab", "download", "screenshot"},
+          "Incorrect reviewed MCP capability boundary")
+    stages = {}
+    for row in plan["codex"]["feature_records"]:
+        counts = stages.setdefault(row["stage"], {"total": 0, "on": 0, "conditional": 0})
+        counts["total"] += 1
+        counts["on"] += row["default"] == "true"
+        counts["conditional"] += row["default"] not in ("true", "false")
+    check(stages == plan["codex"]["feature_stage_summary"], "Codex feature stage totals differ from records")
+
+
 def review():
     plan = json.loads(LEDGER.read_bytes())
-    typed = runpy.run_path(str(ROOT / "system/preferences.py"))["SCHEMAS"]
+    preferences = runpy.run_path(str(ROOT / "system/preferences.py"))
+    typed = preferences["SCHEMAS"]
+    check(set(plan["profiles"]) == set(typed), "Unexpected profile catalogue")
     for name, sections in typed.items():
         keys = {f"{group}.{key}" for group, values in sections.items() for key in values}
         actual = plan["profiles"][name]
         check(keys == set(actual), "Unclassified typed configuration: " + name)
         source = subprocess.check_output(["git", "-C", str(ROOT), "show", f"HEAD:config/{name}.toml"])
         stock = tomllib.loads(source.decode("utf-8-sig"))
+        preferences["validate"](name, stock)
         for field, row in actual.items():
             group, key = field.split(".")
             value = stock[group][key]
+            check(row["rule"] == profile_rule(sections[group][key]),
+                  "Changed profile type, choices or range: " + name + "." + field)
             check(type(value) is type(row["v"]) and value == row["v"], "Changed stock default: " + name + "." + field)
             check(all(row.get(k) for k in ("decision", "why", "proof_boundary")), "Missing reviewed decision")
     codex = plan["codex"]
-    check(len(codex["top"]) == 106 and len(codex["definitions"]) == 230 and
+    check(len(codex["top"]) == len(set(codex["top"])) == 106
+          and len(codex["definitions"]) == len(dict(codex["definitions"])) == 230
+          and len(codex["feature_records"]) == 255 and
           sum(bool(fields) for _, fields in codex["definitions"]) == 126
           and len({f["key"] for f in codex["feature_records"]}) == 255,
           "Incorrect version-locked Codex catalogue")
-    for name, count in (("node", 31), ("python", 50), ("corepack", 16), ("npm", 181)):
-        group = plan["shared_runtime"][name]
-        check(len(group["keys"]) == count and all(isinstance(i, int) and 0 <= i < len(group["policies"])
-                                                 for i in group["keys"].values()), "Incomplete " + name + " decisions")
-    for name, count in (("settings", 41), ("flags", 30), ("commands", 17), ("env", 2)):
-        check(len(plan["google"][name]["keys"]) == count, "Incomplete documented Google catalogue")
-    mcp = plan["mcp"]
-    check(len(mcp["browser"]) == 27 and len(mcp["advertised"]) == 20 and len(mcp["reader"]) == 6,
-          "Incorrect reviewed MCP capability boundary")
-    reference = plan["native_reference"]["names"]
-    check(set(reference) == set(NATIVE), "Incomplete accepted native names")
+    check_catalogues(plan)
     return plan
 
 
@@ -188,6 +227,11 @@ def package_help(root, manifest, plan, *, shared_only=False, semantic_details=No
     versions = json.loads(member(root, files, "tool/cli-versions.json").read_bytes())["runtime_versions"]
     for key in ("node", "python", "corepack", "npm"):
         check(versions[key] == plan["scope"]["versions"][key], "Native release version differs: " + key)
+    automation = json.loads(member(root, files, "tool/automation/versions.json").read_bytes())
+    check(automation["playwright"] == automation["playwrightMcp"] == plan["mcp"]["pinned"]
+          == plan["scope"]["versions"]["playwright"]
+          and automation["browser"]["version"] == plan["scope"]["versions"]["chromium"],
+          "Browser or Playwright changed without parameter review")
     actual_core_versions = {"codex":manifest["codex_version"],"antigravity":manifest["antigravity"]["version"]}
     changed_cores = {kind for kind,value in actual_core_versions.items()
                      if value != plan["scope"]["versions"][kind]} if not shared_only else set()
@@ -275,10 +319,19 @@ def main():
         report["native_help"] = package_help(args.native_root.resolve(), manifest, plan,
                                               shared_only=args.shared_only,semantic_details=report["native_semantics"])
     report["effect_boundary"] = "Native help recognises option names; independent loopback/real process tests and manual account limitations remain separate."
+    if args.native_root and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            fields = sum(len(profile) for profile in plan["profiles"].values())
+            summary.write("### 参数检查通过\n\n"
+                          f"提交 `{manifest['source_commit']}`\n\n"
+                          f"- 静态检查了 {fields} 项配置规则与默认值，"
+                          f"扫描到 {len(report['environment'])} 个环境变量名。\n"
+                          f"- 运行了 {len(report['native_help'])} 组原生帮助或配置枚举。"
+                          "这一步核对名称与兼容边界。代理、浏览器和清理效果见对应测试步骤。\n")
     if args.output:
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
     print("R3_PARAMETER_DECISIONS=PASS typed=35 codex_top=106 structured_defs=126 features=255 "
-          "google_settings=41 node_env=31 python_env=50 corepack_env=16 npm_keys=181 "
+          "google_settings=41 google_flags=32 node_env=31 python_env=50 corepack_env=16 npm_keys=181 "
           "playwright_allowlist=27 native_declared_help=" + str(len(report.get("native_help", {}))) +
           " static_env_names=" + str(len(report["environment"])))
 

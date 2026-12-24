@@ -834,11 +834,18 @@ def run(root, expected, options, startup=""):
             for name in names:
                 print(action, repr(name))
         total = len(restore) + len(remove) + len(dirs) + len(stale)
-        print("共", total, "项变更。不会清理包外文件。")
+        print(f"共 {total} 项变更。还原 {len(restore)} 个文件，删除 {len(remove)} 个文件、"
+              f"{len(dirs)} 个空目录和 {len(stale)} 个空闲锁。不会清理包外文件。")
+        if remove or restore:
+            affected = [n.casefold() for n in remove] + [n.casefold() for n, _ in restore]
+            for group, label in (("work", "工作区"), ("plugins", "插件"), ("skills", "技能")):
+                count = sum(in_group(key, {group}) for key in affected)
+                if count:
+                    print(f"{label}中将删除或还原 {count} 个文件。")
         if preview:
             return 0
         if total:
-            print("警告：包括上列会话、网页登录、设置、临时文件及其他新增内容。删除后不能撤销。")
+            print("请核对上方明细。删除和覆盖无法撤销，清除会话或网站数据后可能需要重新登录。")
             if input("输入 RESET 确认还原；直接回车取消：").strip() != "RESET":
                 print("CLEANUP_CANCELLED 未清理。")
                 return 0

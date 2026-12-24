@@ -32,7 +32,10 @@ $cfg = Get-R3Profile 'codex'
 foreach ($choice in 1,2,3) {
     Set-R3Policy $cfg $choice
     if ($env:CODEX_SANDBOX_MODE -ne @('read-only','workspace-write','danger-full-access')[$choice-1]) { throw 'sandbox' }
-    if (($env:CODEX_APPROVAL_POLICY -eq 'never') -ne ($choice -eq 3)) { throw 'approvals' }
+    if ($env:CODEX_APPROVAL_POLICY -cne @('on-request','on-request','never')[$choice-1]) { throw 'approvals' }
+    if ($env:CODEX_APPROVALS_REVIEWER -cne 'user') { throw 'unexpected reviewer' }
+    if ($env:CODEX_SANDBOX_NETWORK_ACCESS -cne @('false','false','true')[$choice-1]) { throw 'sandbox network' }
+    if ($choice -eq 1 -and $env:CODEX_WEB_SEARCH -cne 'disabled') { throw 'safe search' }
 }
 $cfg.api.model = 'example-A'
 $cfg.api.effort = 'low'

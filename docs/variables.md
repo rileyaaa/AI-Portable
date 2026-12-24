@@ -29,7 +29,7 @@ R3 [Windows 7f3e749 基线](https://github.com/rileyaaa/AI-Portable/actions/runs
 
 ## 版本固定的参数取舍与效果层级
 
-[机器可读决策表](../ci/ai-release/parameter-contract.json)覆盖 35 个启用的类型字段及原始默认值、官方 Codex 106 顶层键/230 schema 定义、255 FeatureSpec，Google 41 设置/30 启动选项/17 命令、Node 31/Python 50/Corepack 16 类变量和 npm 181 个配置键，以及受限工具的真实公开 MCP 参数。保留这些可审查的名字、采用理由和证据边界，而不是另开全部选项。
+[机器可读决策表](../ci/ai-release/parameter-contract.json)覆盖 35 个配置字段的类型、枚举或范围以及原始默认值、官方 Codex 106 顶层键/230 schema 定义、255 FeatureSpec，Google 41 项设置、32 个启动参数名（包含 `--resume` 与 `-r` 等别名）和 17 个命令、Node 31/Python 50/Corepack 16 类变量和 npm 181 个配置键，以及受限工具的真实公开 MCP 参数。保留这些可审查的名字、采用理由和证据边界，而不是另开全部选项。
 
 [最终参数审计器](../ci/ai-release/parameter-audit.py)核固定版本清单，并在最终 Windows 解包后采集实际原生帮助的参数名。帮助可证明识别、不能证明所有功能生效；环境注入与覆盖顺序另验子程序，实际代理 TCP/SOCKS5/HTTP、有界超时、原生网络工具的 HTTPS 校验证据及实际浏览器页面另验。真人账号、云端模型和物理设备依然明确未验。
 
