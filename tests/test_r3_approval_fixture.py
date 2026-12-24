@@ -72,6 +72,58 @@ class Fixture(unittest.TestCase):
             self.assertEqual([c.args[1] for c in write.call_args_list], [b"d", b"y"])
             self.assertEqual(terminal.need.call_count, 2)
 
+    def test_windows_shell_schema_and_missing_escalation(self):
+        fields = {"command": {}, "sandbox_permissions": {}, "justification": {}}
+        tool = {"type":"function","name":"shell_command","parameters":{"properties":fields}}
+        args = dict(cmd="synthetic", workdir="dummy", sandbox_permissions="require_escalated",
+                    justification="fixture", yield_time_ms=10000)
+        result = m["tool_item"](self.model(), {"tools":[tool]}, "owned", args)
+        self.assertEqual(json.loads(result["arguments"]),
+                         dict(command="synthetic", sandbox_permissions="require_escalated", justification="fixture"))
+        del fields["sandbox_permissions"]
+        with self.assertRaisesRegex(AssertionError, "controlled approval"):
+            m["tool_item"](self.model(), {"tools":[tool]}, "owned", args)
+
+    def test_approval_failure_reports_phase_without_transcript(self):
+        provider = self.model()
+        provider.MODEL_ERRORS = ["private response"]
+        terminal = SimpleNamespace(cv=threading.Condition(), text=b"private error", mark=0, closed=False)
+        turn = SimpleNamespace(issued=[Mock()], m=provider)
+        turn.issued[0].wait.return_value = False
+        with self.assertRaisesRegex(AssertionError, "mode=1 step=1 requests=0 errors=1") as exc:
+            m["await_command"](turn, 0, terminal, 1)
+        self.assertNotIn("private", str(exc.exception))
+
+    def test_reset_readback_uses_filtered_config_and_fixed_native_list(self):
+        win = runpy.run_path(str(ROOT / "ci/ai-upgrade/windows.py"))
+        with TemporaryDirectory() as tmp, patch("subprocess.run") as native:
+            root = Path(tmp)
+            values = {key:b"preserve" for key in (
+                "home/portable-extensions.toml", "home/portable-extensions.legacy.toml",
+                "extensions/mcp/codex.toml", "antigravity/home/.gemini/config/mcp_config.json")}
+            for key, raw in values.items():
+                (root/key).parent.mkdir(parents=True, exist_ok=True)
+                (root/key).write_bytes(raw)
+            seen = []
+            def launch(_, host, harness, command):
+                if command[1] == "--antigravity":
+                    return 1, b"not logged in"
+                self.assertEqual(command[-2:], ("completion","powershell"))
+                seen.append("--portable-extensions" in command)
+                names = ["r3_retained_codex","r3_retained_extension"] if seen[-1] else []
+                (root/"home/config.toml").write_text("".join("[mcp_servers."+n+"]\n" for n in names))
+                native.return_value = SimpleNamespace(returncode=0, stdout=json.dumps([{"name":n} for n in names]))
+                return 0, b""
+            harness = {"fixture_environment": lambda host: {"OPENAI_API_KEY":"fixture"}}
+            with patch("builtins.print"):
+                self.assertFalse(win["mcp_reset_readback"](root, root, {"call":launch}, harness, values))
+            self.assertEqual(seen, [False,True,False])
+            self.assertEqual(native.call_count, 3)
+            for call in native.call_args_list:
+                self.assertEqual(call.args[0], [str(root/"cores/codex/codex.exe"),"mcp","list","--json"])
+                self.assertEqual(call.kwargs["env"]["CODEX_HOME"], str(root/"home"))
+                self.assertNotIn("OPENAI_API_KEY", call.kwargs["env"])
+
     def test_explicit_denial_shortcut_from_pinned_official_keymap(self):
         self.assertEqual(m["DENY_KEY"],b"d")
         self.assertEqual(m["APPROVE_KEY"],b"y")

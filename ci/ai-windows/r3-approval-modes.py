@@ -35,25 +35,34 @@ def command_for(path):
 
 def tool_item(m,body,call_id,args):
     entries=list(m.tool_entries(body.get("tools",[])))
-    direct=next(((ns,t) for ns,t in entries if t.get("type")=="function"
-                 and t.get("name","").endswith("exec_command")),None)
+    direct=next(((ns,t) for name in ("exec_command","shell_command") for ns,t in entries
+                 if ns in (None,"functions") and t.get("type")=="function"
+                 and t.get("name")==name),None)
     if direct:
         ns,t=direct
         fields=t.get("parameters",{}).get("properties",{})
-        check("cmd" in fields,"Unexpected direct shell schema")
+        key="command" if t["name"]=="shell_command" else "cmd"
+        check(key in fields,"Unexpected direct shell schema")
         if args.get("sandbox_permissions")=="require_escalated":
             check("sandbox_permissions" in fields,"Native shell did not offer controlled approval requests")
+        selected={key:args["cmd"], **{k:v for k,v in args.items() if k!="cmd" and k in fields}}
         item={"type":"function_call","call_id":call_id,"name":t["name"],
-              "arguments":json.dumps(args)}
+              "arguments":json.dumps(selected)}
     else:
-        custom=next(((ns,t) for ns,t in entries if t.get("type")=="custom" and t.get("name")=="exec"),None)
+        custom=next(((ns,t) for ns,t in entries if ns in (None,"functions") and t.get("type")=="custom" and t.get("name")=="exec"),None)
         check(custom is not None,"Native model exposed neither direct nor code-mode shell")
         ns,t=custom
         # Exactly one bounded command; no shell session polling or additional
         # permissions. The native tool, not this model fixture, asks approval.
-        code=('const e=ALL_TOOLS.find(x=>x.name.endsWith("exec_command"));'
-              'if(!e) throw new Error("shell tool absent");'
-              'const result=await tools[e.name]('+json.dumps(args)+');text(JSON.stringify(result));')
+        shell={"command":args["cmd"],"workdir":args["workdir"],"login":False}
+        for field in ("sandbox_permissions","justification"):
+            if field in args:
+                shell[field]=args[field]
+        code=('const find=n=>ALL_TOOLS.find(t=>t.name===n||t.name==="functions."+n);'
+              'const e=find("exec_command"),s=find("shell_command");'
+              'if(!e&&!s) throw new Error("shell tool absent");'
+              'const result=e?await tools[e.name]('+json.dumps(args)+'):'
+              'await tools[s.name]('+json.dumps(shell)+');text(JSON.stringify(result));')
         item={"type":"custom_tool_call","call_id":call_id,"name":t["name"],"input":code}
     if ns is not None:
         item["namespace"]=ns
@@ -124,6 +133,23 @@ def handle_decision(terminal, target, decision, next_event):
     check(not target.exists() or target.read_bytes() != DATA, "Default sandbox permitted an unsafe write")
 
 
+def await_command(turn, index, terminal, choice):
+    # Emit only bounded categories, never terminal text, headers or model bodies.
+    end=time.monotonic()+100
+    while not turn.issued[index].wait(.25):
+        if turn.m.MODEL_ERRORS or terminal.closed or time.monotonic()>=end:
+            with terminal.cv:
+                data=bytes(terminal.text[terminal.mark:]).lower()
+            flags=[s for s in ("restricted","trust","approval","paste","retry","error",
+                               "sandbox","sign in","failed","reconnecting") if s.encode() in data]
+            names={t.get("name") for body in turn.m.MODEL_REQUESTS
+                   for _,t in turn.m.tool_entries(body.get("tools",[]))}
+            known=sorted(names & {"exec_command","shell_command","shell","exec"})
+            raise AssertionError(f"Approval fixture mode={choice} step={index+1} "
+                                 f"requests={len(turn.m.MODEL_REQUESTS)} errors={len(turn.m.MODEL_ERRORS)} "
+                                 f"closed={terminal.closed} shell={known} markers={flags}")
+
+
 def run_mode(root,host,m,helpers,choice,steps):
     m.MODEL_REQUESTS.clear()
     m.MODEL_ERRORS.clear()
@@ -173,11 +199,14 @@ def run_mode(root,host,m,helpers,choice,steps):
                 terminal.mark=len(terminal.text)
             os.write(terminal.keys,prompt.encode("ascii"))
             terminal.need(prompt,timeout=20)
+            # ConPTY sends the text as a paste burst. Allow the native paste
+            # detector to settle so Enter submits rather than adds a newline.
+            time.sleep(.5)
             with terminal.cv:
                 terminal.mark=len(terminal.text)
             os.write(terminal.keys,b"\r")
             for i,(target,decision) in enumerate(steps):
-                check(turn.issued[i].wait(100),"Native model did not issue the expected owned command")
+                await_command(turn, i, terminal, choice)
                 next_event=turn.issued[i+1] if i+1<len(steps) else turn.completed
                 handle_decision(terminal, target, decision, next_event)
             check(turn.completed.wait(110),"Native model did not receive all actual tool decisions")

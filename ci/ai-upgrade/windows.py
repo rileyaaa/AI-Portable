@@ -76,6 +76,24 @@ def google_menu_readback(root, host, harness, expected):
     print("R3_GOOGLE_REAL_BAT_MENU_REOPEN=PASS saved model, saved workspace, screen and display; no native account launch")
 
 
+def native_mcp_names(root, host, harness):
+    """Fixed, read-only inspection of a disposable, locally seeded package."""
+    env=harness["fixture_environment"](host)
+    env.pop("OPENAI_API_KEY",None)
+    env.update(CODEX_HOME=str(root/"home"), CODEX_INSTALL_DIR=str(root), CODEX_SQLITE_HOME=str(root/"sqlite"),
+               HOME=str(root/"home"), USERPROFILE=str(root/"home"),
+               LOCALAPPDATA=str(root/"tmp"), APPDATA=str(root/"tmp"),
+               TEMP=str(root/"tmp"), TMP=str(root/"tmp"))
+    result=subprocess.run([str(root/"cores/codex/codex.exe"),"mcp","list","--json"],
+                          cwd=root/"work",env=env,stdin=subprocess.DEVNULL,
+                          capture_output=True,timeout=60)
+    check(result.returncode==0,f"Native MCP readback failed rc={result.returncode}")
+    rows=json.loads(result.stdout)
+    check(isinstance(rows,list) and all(isinstance(row,dict) and
+          isinstance(row.get("name"),str) for row in rows),"Native Codex MCP list JSON absent")
+    return {row["name"] for row in rows}
+
+
 def mcp_reset_readback(root, host, recovery, harness, values):
     """The actual packaged launchers and native MCP listing, no real account."""
     import tomllib
@@ -112,31 +130,23 @@ def mcp_reset_readback(root, host, recovery, harness, values):
     import json
     names={"r3_retained_codex","r3_retained_extension"}
     for enabled in (False,True,False):
+        # The public launcher intentionally rejects *all* mcp subcommands.
+        # completion generates no task or credentials and still runs the normal
+        # configuration writer (unlike --version or --help).
         command=("启动AI.bat","--codex","--portable-auth=api",
-                 *(("--portable-extensions",) if enabled else ()),"mcp","list","--json")
-        code,out=recovery["call"](root,host,harness,command)
-        check(code==0,"Codex native read-only MCP listing failed")
-        decoded=out.decode("utf-8","replace")
-        # The BAT also writes explanatory text; identify the native JSON
-        # array rather than accepting names in a wrapper diagnostic.
-        listings=[]
-        decoder=json.JSONDecoder()
-        for hit in re.finditer(r"(?m)^\s*\[",decoded):
-            try:
-                value,_=decoder.raw_decode(decoded[hit.start():].lstrip())
-            except ValueError:
-                continue
-            if isinstance(value,list) and all(isinstance(row,dict) and "name" in row for row in value):
-                listings.append({row["name"] for row in value})
-        check(bool(listings),"Native Codex MCP list JSON absent")
-        listed=listings[-1]
+                 *(("--portable-extensions",) if enabled else ()),"completion","powershell")
+        code,_=recovery["call"](root,host,harness,command)
+        check(code==0,f"Codex configuration launch failed enabled={enabled} rc={code}")
+        no_new_auth(root)
+        listed=native_mcp_names(root,host,harness)
         cfg=tomllib.loads((root/"home/config.toml").read_text(encoding="utf-8-sig"))
         actual=set(cfg.get("mcp_servers",{}))
         check((names<=listed and names<=actual) if enabled else (not names&listed and not names&actual),
               "User MCP must consume retained settings only with the explicit task opt-in")
-        check("r3_pending_recovery" not in listed,"Pending original must not override active configuration")
+        check("r3_pending_recovery" not in listed | actual,"Pending original must not override active configuration")
         check(all((root/rel).read_bytes()==values[rel] for rel in personal),
               "MCP listing or repeat launch rewrote personal settings")
+    no_new_auth(root)
     print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled native readback; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or tool execution",flush=True)
     return google_seen
 
