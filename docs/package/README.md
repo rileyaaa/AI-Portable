@@ -1,6 +1,6 @@
 # AI Portable R3 · Windows x64
 
-将 ZIP 完整解压到新的本机 NTFS 目录，使用 Windows PowerShell 5.1。包内包含 Codex 0.180.0、Antigravity CLI 1.6.3 和自动化浏览器。两种 AI 可同时运行，每种限开一个实例。避免在两个窗口同时修改同一项目。技能见 [SKILLS.md](SKILLS.md)。
+将 ZIP 完整解压到新的本机 NTFS 目录，使用 Windows PowerShell 5.1。包内包含 Codex 0.180.0、Antigravity CLI 1.6.4 和自动化浏览器。两种 AI 可同时运行，每种限开一个实例。避免在两个窗口同时修改同一项目。技能见 [SKILLS.md](SKILLS.md)。
 
 ## R3 日常使用
 

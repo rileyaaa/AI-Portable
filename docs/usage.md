@@ -6,7 +6,7 @@
 
 当前主客户端与 Code Mode Host 均为官方 **0.180.0**。发布前须核对运行组件的查找顺序。官方来源与固定内容见[清单](../cores/codex/runtime-manifest.json)。
 
-### Google Antigravity 1.6.3
+### Google Antigravity 1.6.4
 
 优先从统一入口启动；不要直接替换包内 EXE。Google 的官方来源及摘要见[清单](../cores/antigravity/antigravity-core.json)。
 
