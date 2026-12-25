@@ -1,14 +1,9 @@
 {
   "archive_members": 8732,
   "archive_members_sha256": "c2455a34f7b7bfa3665010d27102867eaf7d8608fdb58021a258b9f85be55948",
-  "base": "a627a2c55cf667ade50419db2fe8dd4a2e232562",
-  "candidate_commit": "550a2c7daeeffe76c8f4fb9446c281ea1420150c",
-  "catalog": {
-    "revision": "7e2f62670df133ad78d77a78fa7ab7fa1bc2b73e",
-    "sha256": "3052706dc08248b1a01e1580a15a660d2bb20299bf81d219405607b82f79c5dd",
-    "state": "updated"
-  },
-  "classification": "upgrade",
+  "base": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
+  "candidate_commit": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
+  "classification": "revalidate",
   "env_contract_pin_only": {},
   "manual_not_tested": [
     "google_oauth_success_and_second_2",
@@ -18,17 +13,17 @@
     "interactive_approval_counts_on_authenticated_web_tasks"
   ],
   "package": {
-    "AI-Portable-candidate-codex-0.180.0-agy-1.6.4-windows-x64.zip": {
-      "sha256": "eb8374bff90abb55fd1c29e234ffd2178a260f55a4e6244db642dc726d1e8407",
+    "AI-Portable-v0.180.0-portable.3-rc.1-windows-x64.zip": {
+      "sha256": "b538a5f7f4d4f4f01dd32c38e6962355def476a1971b87f7fc8af2833453688e",
       "size": 641334974
     },
     "SHA256SUMS": {
-      "sha256": "9e89ace8d846da711021a3f2ea4aa79960e30196dad42b3c0db9068328de1439",
-      "size": 216
+      "sha256": "ab95106930a7f88b4e104a1fe347bfa30fd50d0ac7916fe52daed9579b10c12b",
+      "size": 207
     },
     "release-manifest.json": {
-      "sha256": "76c69fec5c7badf5e72ce13b199198b3e07581eb80baacea04f4aee64e51b409",
-      "size": 1603172
+      "sha256": "5174f330935a008bdfefc911e8cb35e149ff2630f0c224dd6f5ebe995610cfd6",
+      "size": 1603071
     }
   },
   "platform": "windows-2022/x64/Windows PowerShell",
@@ -186,7 +181,7 @@
     ]
   },
   "sources": {
-    "base": "a627a2c55cf667ade50419db2fe8dd4a2e232562",
+    "base": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
     "codex": {
       "archive": {
         "sha256": "d2a45511115ca306fe7827d55e202af3ac25a200962a6ac4cdbb35a621dcfa8b",
@@ -198,7 +193,7 @@
     },
     "google": {
       "metadata": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json",
-      "old_version": "1.6.3",
+      "old_version": "1.6.4",
       "sha512": "23a63ac81eac53b55b62f41638b684a38c80a961a875999e71a14279e6e338582264a270c1fa09871006522839c3af8dd1e22a980f14e6e6728c90fced14bb2c",
       "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-x64/cli_windows_x64.exe",
       "version": "1.6.4"
@@ -215,43 +210,14 @@
     "host-isolation": "PASS",
     "launchers": "PASS",
     "parallel-and-consumption": "PASS",
-    "r3-settings": "PASS"
+    "r3-settings": "PASS",
+    "remaining-native": "PASS"
   },
   "toolchain": {
     "python": "3.12.10",
     "zlib": "1.3.1"
   },
-  "tracked_changes": {
-    "README.md": {
-      "sha256": "3f569d3364e7aa24c109ce20e321bcb03f046eb5d62db8c9f35236daa363a8ab",
-      "size": 1414
-    },
-    "cores/antigravity/agy.exe": {
-      "lfs": true,
-      "sha256": "a96005a611213c9136a0d54c3b842076c2ee93ee7fd40455e24bd84da1203018",
-      "size": 335365632
-    },
-    "cores/antigravity/antigravity-core.json": {
-      "sha256": "f21355df14feb0fdef97be1062c4507fadf91a03de1d58c5000e4b420fd434c8",
-      "size": 302
-    },
-    "docs/package/README.md": {
-      "sha256": "9d6048441639035b0a1281fee251223e186cebd7b12a3c00a71b9841f1f800c6",
-      "size": 5334
-    },
-    "docs/usage.md": {
-      "sha256": "396f5e4228379e56df60b85b73a94534192d142c5f739d6980196b37366f2db9",
-      "size": 6357
-    },
-    "tool/antigravity/backup.py": {
-      "sha256": "97c6421b03d79705625502ef47d6cb79ed66723b23ba154e020b948716001c72",
-      "size": 15006
-    },
-    "tool/package-release.py": {
-      "sha256": "e2f70ee62ff8e7a81ed3f2275f7de59df7008a0e8a918c64fbd37628e4633f10",
-      "size": 70825
-    }
-  },
+  "tracked_changes": {},
   "upstream_settings": {
     "codex_constraint_and_meaning_changes": {},
     "codex_schema_fields": 70,
@@ -311,9 +277,7 @@
         "removed": []
       },
       "google.possible_env": {
-        "added": [
-          "ANTIGRAVITY_PLUGIN_CLI_CONFIG_DIR"
-        ],
+        "added": [],
         "changed": [],
         "removed": []
       }
