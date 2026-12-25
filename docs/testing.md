@@ -13,9 +13,11 @@
 
 ### 本机补验与待跑 Windows 专项
 
-已用同版本 Linux PyMuPDF 1.26.6、已核验包内纯 Python pymupdf4llm 0.2.9／PySocks 1.7.1 及现有原版 PowerShell 验证先前跳过的 PDF 21、启动器 9、IPv4/IPv6 SOCKS 3，33/33 通过，零跳过。PDF 合成文件及回环代理是真执行，OCR/启动器下游账号使用受控测试替身；不将 Linux 结果当 Windows 验收。另有 Windows PyInstaller 版本命令仍待原生执行。
+已用同版本 Linux PyMuPDF 1.26.6、已核验包内纯 Python pymupdf4llm 0.2.9／PySocks 1.7.1 及现有原版 PowerShell 验证先前跳过的 PDF 21、启动器 9、IPv4/IPv6 SOCKS 3，33/33 通过，零跳过。PDF 合成文件及回环代理是真执行，OCR/启动器下游账号使用受控测试替身；不将 Linux 结果当 Windows 验收。随后 Windows PyInstaller 版本命令也已原生通过（见下方记录）。
 
-02 的 `remaining` 专项只执行原 34 项固定选择，使用包内 Windows Python 和 WinPS 5.1；正常结果应为 33 项通过、1 项非 Windows 专属全形输入测试按原条件跳过。任何额外跳过或失败均阻止通过。本次入口准备不意味着真实 Windows 专项已执行。
+02 的 `remaining` 专项只执行原 34 项固定选择，使用包内 Windows Python 和 WinPS 5.1；正常结果应为 33 项通过、1 项非 Windows 专属全形输入测试按原条件跳过。任何额外跳过或失败均阻止通过。在 01 的整包模式中，此专项紧接真实候选构建，尽早暴露测试问题。
+
+[01 revalidate #51728156773](https://github.com/rileyaaa/AI-Portable/actions/runs/51728156773)（源码 `c2d0cbf9`）真实 Windows 第 4–17 步全部通过。34 项专项实测结果：32 项通过、1 项预期跳过、1 项错误（PDF 测试治具关闭前直接清除 SQLite 文件，WinError 32）。原测例的 OCR 迁移、保留索引和搜索断言均完成，但临时清理失败，严格门槛阻止收据、入库及发布。测试现显式结束 SQLite 事务并关闭句柄，新增关闭后查询必须失败的断言；不改变产品或降低任何专项门槛，仍需以新一轮原生结果确认。
 
 ### 前一轮完整验收
 

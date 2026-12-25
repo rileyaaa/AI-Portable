@@ -36,6 +36,11 @@ class Boundaries(unittest.TestCase):
         self.assertIn("needs.discover.outputs.lane == 'revalidate'", jobs["promote"]["if"])
         self.assertIn("r3-remaining-regression.py", str(jobs["candidate"]["steps"]))
         self.assertIn("--case remaining-native", str(jobs["candidate"]["steps"]))
+        # A quick native fixture failure must not waste the long TUI/network matrix.
+        commands = [str(step.get("run", "")) for step in jobs["candidate"]["steps"]]
+        remaining = next(i for i, v in enumerate(commands) if "r3-remaining-regression.py" in v)
+        build = next(i for i, v in enumerate(commands) if "upgrade.py candidate" in v)
+        self.assertEqual(remaining, build + 1)
         self.assertIn("needs.candidate.result == 'success'", jobs["promote"]["if"])
         self.assertIn("needs.inventory.result == 'success'", jobs["promote"]["if"])
         self.assertIn("github.event.repository.visibility == 'public' && inputs.public_release",

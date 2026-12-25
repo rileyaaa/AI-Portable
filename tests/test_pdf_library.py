@@ -353,10 +353,15 @@ class PdfLibraryTests(unittest.TestCase):
         self.assertTrue(prior["strict_ok"])
         db = self.library / "_index.sqlite3"
         out = self.library / "manuals/scanned.md"
-        with sqlite3.connect(db) as con:
+        # sqlite3.Connection's context commits/rolls back but does not close
+        # the file handle. Close the fixture explicitly before byte comparisons
+        # or Windows can reject subsequent TemporaryDirectory cleanup.
+        with contextlib.closing(sqlite3.connect(db)) as con, con:
             value = con.execute("SELECT signature FROM documents").fetchone()[0]
             previous = json.loads(value)[:-1]
             con.execute("UPDATE documents SET signature=?", (json.dumps(previous),))
+        with self.assertRaises(sqlite3.ProgrammingError):
+            con.execute("SELECT 1")  # The fixture handle must actually be closed.
         originals = (out.read_bytes(), db.read_bytes())
         strict = self.module.verify_library(self.library)
         self.assertFalse(strict["strict_ok"])

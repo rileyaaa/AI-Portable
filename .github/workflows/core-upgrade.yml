@@ -139,6 +139,12 @@ jobs:
           New-Item -Path $lab -ItemType Directory -ErrorAction Stop | Out-Null
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py candidate --scratch $lab
           if ($LASTEXITCODE) { throw 'Candidate preparation or three-file verification failed.' }
+      - name: 逐项补验 PDF、入口、IPv4/IPv6 与 PyInstaller
+        run: |
+          .\tool\python\python.exe -I -B -X utf8 ci/ai-windows/r3-remaining-regression.py
+          if ($LASTEXITCODE) { throw 'Remaining native Windows regression incomplete.' }
+          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case remaining-native
+          if ($LASTEXITCODE) { throw 'Missing remaining native evidence.' }
       - name: 检查默认值、可覆盖项和三份预设
         run: |
           powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/test_environment_contract.ps1 -Package "$env:AI_ROOT"
@@ -251,12 +257,6 @@ jobs:
           }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case r3-settings
           if ($LASTEXITCODE) { throw 'Missing R3 evidence.' }
-      - name: 逐项补验 PDF、入口、IPv4/IPv6 与 PyInstaller
-        run: |
-          .\tool\python\python.exe -I -B -X utf8 ci/ai-windows/r3-remaining-regression.py
-          if ($LASTEXITCODE) { throw 'Remaining native Windows regression incomplete.' }
-          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case remaining-native
-          if ($LASTEXITCODE) { throw 'Missing remaining native evidence.' }
       - name: 核对全部结果并生成去敏收据
         id: seal
         run: |
