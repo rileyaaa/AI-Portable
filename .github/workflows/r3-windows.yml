@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "full：整包验收；profiles：配置、模型及原生审批／清理专项；tools：官方工具候选；extensions：技能及扩展；versions：只查官方版本；relocation：只验跨磁盘"
+        description: "full：整包验收；profiles：配置、模型及原生审批／清理专项；tools：官方工具候选；extensions：技能及扩展；remaining：未逐项验证的 Windows 专项；versions：只查官方版本；relocation：只验跨磁盘"
         type: choice
         required: true
         default: full
-        options: [full, profiles, tools, extensions, versions, relocation]
+        options: [full, profiles, tools, extensions, remaining, versions, relocation]
 permissions:
   contents: read
 concurrency:
@@ -130,6 +130,11 @@ jobs:
           }
           & $python -I -B -X utf8 tests/test_google_backup_original_gone.py "$env:AI_ROOT"
           if ($LASTEXITCODE) { throw 'Google encrypted backup recovery.' }
+      - name: Run the remaining native Windows regression cases
+        if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
+        run: |
+          .\tool\python\python.exe -I -B -X utf8 ci/ai-windows/r3-remaining-regression.py
+          if ($LASTEXITCODE) { throw 'Remaining native Windows regression incomplete.' }
       - name: Real reset and restore
         if: inputs.scope == 'full' && !cancelled() && steps.package.outcome == 'success'
         run: python -I -B -X utf8 ci/ai-upgrade/windows.py reset
@@ -140,9 +145,9 @@ jobs:
         if: always() && !cancelled()
         run: python -I -B -X utf8 .github/maintenance/02-compatibility.py --repo . --native
   extensions:
-    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'extensions'
+    if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && (inputs.scope == 'extensions' || inputs.scope == 'remaining')
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 20
     defaults:
       run:
         shell: powershell
@@ -153,6 +158,7 @@ jobs:
           persist-credentials: false
           lfs: true
       - name: Verify shipped skills, adapters and local MCP schema without live accounts
+        if: inputs.scope == 'extensions'
         run: |
           .\tool\python\python.exe -I -B -X utf8 ci/ai-upgrade/noncore-metadata.py
           if ($LASTEXITCODE) { throw 'Selected extension/skill inventory' }
@@ -160,6 +166,14 @@ jobs:
             .\tool\python\python.exe -I -B -X utf8 "tests/$test.py"
             if ($LASTEXITCODE) { throw $test }
           }
+
+      - name: Run the remaining native Windows regression cases once
+        if: inputs.scope == 'remaining'
+        run: |
+          git lfs fsck --objects HEAD
+          if ($LASTEXITCODE) { throw 'Damaged LFS objects' }
+          .\tool\python\python.exe -I -B -X utf8 ci/ai-windows/r3-remaining-regression.py
+          if ($LASTEXITCODE) { throw 'Remaining native Windows regression incomplete.' }
 
   stable-tools:
     if: github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' && github.ref == 'refs/heads/main' && inputs.scope == 'versions'

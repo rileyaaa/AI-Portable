@@ -11,12 +11,13 @@
 | 平时更新，暂不发包 | [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) → `maintain` | 查双核心、刷新 Cherry、查工具与 Python 依赖、验 Windows 整包。必测项通过后自动写回已核准的变更。没有变化就不提交 |
 | 先看能否升级 | 01 → `check`（默认） | 有新版或已审核的适配变更才构建和验证候选。只留摘要收据 |
 | 本次升级就要发包 | 01 → `release` | 自动验双核心候选、入库、调用 03、核对并发布 RC。沿用仓库内的 Cherry 目录。没有待升级项时结束 |
+| 同版本重新验收并保留可发母本 | 01 → `revalidate` | 不更新核心或 Cherry，不改库存锁；完整 Windows 整包及33项专项都通过才写单独的新收据。未创建 Release。 |
 | 核对当前锁定核心与上游接口 | 01 → `baseline-test` | 只验原版本。若发现核心升级则停止。上游已有新版时，想单验仓库现状请用 02 |
 | 改过启动器、配置、清理或打包代码 | [02 · Windows 验证与工具检查](https://github.com/rileyaaa/AI-Portable/actions/workflows/r3-windows.yml) → `full` | 从选定提交重新打包、测试，不写主线，不上传 ZIP |
 | 已有 01 入库收据，现在要发包 | [03 · 补发已验收版本](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml) | 填入 01 摘要给出的完整标签并勾选 `authorized`。要求 main 仍是那次入库提交，且没有同名草稿、标签或发布 |
 | 只想更新模型查询 BAT | [04 · 更新 Cherry 模型目录](https://github.com/rileyaaa/AI-Portable/actions/workflows/update-cherry-models.yml) | 单独校验模型目录、别名与脚本语法。有变化只提交该 BAT |
 
-**不需要先后跑 01、02、03、04。** 02 的专项适合缩小问题范围。需要核对模型、三种权限和清理保留时用 `profiles`，验证技能与扩展用 `extensions`，跨两个真实 NTFS 卷用 `relocation`，仅查询工具和依赖版本用 `versions`，在临时目录试验已审核的 ADB、浏览器与 Playwright 配对用 `tools`。专项通过只证明该范围。
+**不需要先后跑 01、02、03、04。** 02 的专项适合缩小问题范围。需要核对模型、三种权限和清理保留时用 `profiles`，验证技能与扩展用 `extensions`；只补 PDF、AI 入口、IPv4/IPv6 SOCKS 和 PyInstaller 未逐项验收场景用 `remaining`（33 项必须通过，1 项仅非 Windows 的全形重定向案例允许跳过；其他跳过判失败）。跨两个真实 NTFS 卷用 `relocation`，仅查询工具和依赖版本用 `versions`，在临时目录试验已审核的 ADB、浏览器与 Playwright 配对用 `tools`。专项通过只证明该范围。
 
 ## 一次维护会做什么
 

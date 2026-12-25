@@ -1,6 +1,6 @@
 # 双核心自动升级的校验与入库
 
-日常操作和故障处理见 [Actions 使用指南](maintenance.md)。01 的 `check`、`maintain` 和 `release` 共用同一套核心来源核对、候选构建与验收规则。只有后两者允许写主线。`maintain` 额外检查工具、依赖和 Cherry 目录，`release` 在核心或已审核适配成功入库后调用 03。
+日常操作和故障处理见 [Actions 使用指南](maintenance.md)。01 的 `check`、`maintain` 和 `release` 共用同一套核心来源核对、候选构建与验收规则。只有 `maintain`、`release` 和明确选择的 `revalidate` 允许写主线；后者只在同版本完整原生验收成功后写新收据。`maintain` 额外检查工具、依赖和 Cherry 目录，`release` 在核心或已审核适配成功入库后调用 03。
 
 ## 固定来源
 
@@ -28,5 +28,6 @@
 ## 入库和发布
 
 - 仅在 Windows 全部通过后，独立任务重新下载固定来源，逐文件核对并重建同一候选提交。确认 LFS 字节、源码和基线一致后，一次快进提交核心、适配器、库存摘要及 `ci/ai-upgrade/accepted.json`。若 main 前进则停止，从最新提交新开一轮。只有目录有变更时不轮换库存锁或发布收据。
-- 03 从新提交全量检出，按 R3 规格重建。按 Codex 和 Google 版本定位验收收据中的候选 ZIP，正式 ZIP 文件名不同，内容必须与验收时逐字节一致，清单记录正式来源。仅上传 Windows x64 ZIP、`release-manifest.json`、`SHA256SUMS`，在草稿中回读三件资产，通过后才公布为预发布，不标 Latest。
+- 将不影响包内容的维护、测试或文件提交写入 main 后，如需保持待发 RC 的精确来源，应选 01 的 `revalidate`。固定核心和原包锁不变，不刷新 Cherry；完整 Windows 验完且33项专项通过后，仅提交对应的 `accepted.json`。若官方版本已变化或包锁不符，必须停止，不套用旧收据。
+- 03 从新提交全量检出，按 R3 规格重建。升级收据按 Codex 和 Google 版本定位候选 ZIP；同版本复验收据直接使用正式 ZIP 文件名。正式 ZIP 内容均必须与对应验收时逐字节一致，清单记录正式来源。仅上传 Windows x64 ZIP、`release-manifest.json`、`SHA256SUMS`，在草稿中回读三件资产，通过后才公布为预发布，不标 Latest。
 - Codex 更新时新标签为 `v<版本>-portable.3-rc.1`，只有 Google 更新时递增 RC 序号。已有同名草稿、标签或发布一律停止。入库后如发布失败，先查看错误和草稿。若 main 仍为原入库提交且没有同名记录，可手动在 03 填写完整标签并确认授权补发。旧版本原样保留。

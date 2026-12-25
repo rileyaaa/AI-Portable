@@ -9,7 +9,7 @@
 | 组件/包内位置 | 基线 | 已查官方稳定版及处理 |
 |---|---|---|
 | Codex 与 Host、搜索、沙箱辅助 / cores/codex | 0.180.0，Windows x64 | [官方 Release](https://github.com/openai/codex/releases/latest)仍 0.180.0。用 runtime-manifest 逐项核对，不混合旧 Host。 |
-| Antigravity / cores/antigravity | 1.6.3，Windows x64 | [Google Windows 稳定通道](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json)仍 1.6.3。验证源 SHA-512；不要以别站下载代替。 |
+| Antigravity / cores/antigravity | 1.6.3，Windows x64 | [Google Windows 稳定通道](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json)现已验证并入库 1.6.4（2026-12-25）。验证源 SHA-512；不要以别站下载代替。 |
 | 浏览器、Playwright Core、内部浏览器 MCP / b01、tool/automation | 158.0.8127.88、1.65.1 | [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) 159.0.8154.112；[Playwright Core](https://www.npmjs.com/package/playwright-core) 1.66.1。新配对已有真实 CDP/MCP 结果，但不推定可再分发 Chrome 159，也未验证 1.66.1 搭配当前 158。R3 保留已经通过整包的 158／1.65.1 配对；不另加浏览器。 |
 | Node、npm、Corepack / tool/node | Node 26.15.1 / npm 11.21.3 / Corepack 0.37.0 | [Node](https://nodejs.org/dist/index.json) 26 LTS 26.15.1。拒绝 27 alpha；Node 26.15.1 官方仍带 npm 11.21.3。Corepack 官方稳定版 0.37.0 已用 Linux 真 Node 验现有入口的本地缓存及外部合成数据保护。已采用 26.15.1／0.37.0；原 npm 的 1,927 个文件与新 Node 官方包逐一比对不变。另有 npm 12.2.3 新主版本，不拆开 Node 官方配对贸然升级。 |
 | CPython 与 Python 直接／间接库 / tool/python | 3.14.11；49 个顶层已装分发另有其自带组件 | [Python Windows](https://www.python.org/downloads/windows/) 同 ABI 稳定修补 3.14.11；3.15.3 系列另验所有原生 wheel，不直接替。按 [PyPI](https://pypi.org/) 查齐 49 个已安装分发，28 个有较新稳定的 3.14 x64 wheel。已采用 3.14.11 的原版嵌入运行时，包的隔离路径、Microsoft DLL 以及现用 wheel 保持不变。存在 wheel 不代表 OCR、文档或间接依赖相容。 |
@@ -30,6 +30,8 @@
 单独核查的 Python 49 项固定轮子报告通过 Windows amd64 / CPython 3.14.11 版本与公开哈希检查；按 Windows 生效的 44 条依赖元数据无缺口。22 个更新候选（约 42.3 MB）读回封装、摘要与许可证文件；不等于真 Windows 导入、处理文档、SSH 或分发资格。保持现用版本，不能用候选锁覆盖当前依赖。
 
 ## R3 已入库版本
+
+[01 maintain #51699525165](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 已正式入库 Codex 0.180.0／Antigravity 1.6.4，提交 [d6ec902](https://github.com/rileyaaa/AI-Portable/commit/d6ec9023dea70474d1a82386c35ae80f3f4fa8fd)。本轮工具来源全部取得；发行实际 50 个 Python 分发中，22 个同版、28 个暂缓升级。新核心及模型目录的整包真实 Windows 验收通过，未创建 R3 Release。新 ZIP 8,732 件，641,334,974 字节；独立同摘要重建见[验收](testing.md)。
 
 只采用已审原件的 Node 26.15.1、CPython 3.14.11、Corepack 0.37.0。数字摘要、旧／新文件映射与构建条件见 [审核表](../ci/ai-upgrade/r3-runtime-adoption.json)；完整第三方通知保留 Node 上游 LICENSE、Python PSF LICENSE、Corepack MIT LICENSE。Node 继续使用 Git LFS，本方案不会改发布标签、旧资产或权限。[维护入口](maintenance.md#已完成的-r3-工具接纳) 记录实际 Windows 15/15 和入库 7/7。后续适配修复须用新候选重验。
 

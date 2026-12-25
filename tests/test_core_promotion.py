@@ -1,6 +1,7 @@
 """Offline acceptance, local Git LFS round trip and release refusal tests."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -167,6 +168,94 @@ class TestPromotion(unittest.TestCase):
             self.assertEqual(git(root, "show", sha+":"+P["LOCK"]), "a"*64)
             with self.assertRaisesRegex(ValueError, "main advanced"):
                 P["promote"](root, receipt, raw, paths, Path(tmp)/"retry")
+
+    def test_strict_same_version_reseal_and_exact_manual_release_context(self):
+        # Entirely local synthetic bare repository; never run a release or
+        # claim the dummy receipt is real Windows evidence.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            root = folder / "source"
+            root.mkdir()
+            git(root, "init", "-q", "-b", "main")
+            git(root, "config", "user.name", "test")
+            git(root, "config", "user.email", "test@example.invalid")
+            remote = folder / "remote.git"
+            git(root, "init", "--bare", "-q", "-b", "main", str(remote))
+            git(root, "remote", "add", "origin", str(remote))
+            approved = "b"*64
+            tag = "v0.180.0-portable.3-rc.1"
+            for rel, data in (
+                    (P["LOCK"], (approved + "\n").encode()),
+                    (P["RECORD"], b'{"previous":true}\n'),
+                    (up["PACKAGER"], ("OWNER_TAGS = {'r3': " + repr(tag) + "}\n").encode()),
+                    ("product.txt", b"unchanged fixture")):
+                f = root / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(data)
+            git(root, "add", ".")
+            git(root, "commit", "-qm", "base")
+            git(root, "push", "-q", "origin", "main")
+            git(root, "checkout", "--detach", "-q")
+            base = up["head"](root)
+            plan = {"base": base,
+                    "codex": {"version": "0.180.0", "old_version": "0.180.0"},
+                    "google": {"version": "1.6.4", "old_version": "1.6.4"}}
+            info = {"sha256": "1"*64, "size": 9000}
+            receipt = {"schema": 1, "classification": "revalidate",
+                       "base": base, "candidate_commit": base, "sources": plan,
+                       "tracked_changes": {}, "env_contract_pin_only": {},
+                       "archive_members": 8732, "archive_members_sha256": "2"*64,
+                       "proposed_owner_inventory_sha256": approved,
+                       "manual_not_tested": list(up["SYNTHETIC"]),
+                       "tests": dict.fromkeys(up["TESTS"], "PASS"),
+                       "package": {"AI-Portable-" + tag + "-windows-x64.zip": info,
+                                   "release-manifest.json": info, "SHA256SUMS": info}}
+            raw = (json.dumps(receipt) + "\n").encode()
+            P["validate_revalidation"](receipt, plan, base, approved, tag)
+            for delta in (
+                    {"tests": {k:v for k,v in receipt["tests"].items() if k != "remaining-native"}},
+                    {"tests": {**receipt["tests"], "remaining-native": "FAIL"}},
+                    {"classification": "baseline"}, {"candidate_commit": "a"*40},
+                    {"proposed_owner_inventory_sha256": "c"*64}, {"tracked_changes": {"product.txt": info}},
+                    {"env_contract_pin_only": {"product.txt": "changed"}},
+                    {"catalog": {"state":"updated"}}, {"archive_members_sha256": "bad"},
+                    {"package": {"wrong.zip": info}}, {"manual_not_tested":[]},
+                    {"sources": {**plan, "google": {"version":"1.6.5","old_version":"1.6.4"}}}):
+                with self.assertRaises((ValueError, KeyError)):
+                    P["validate_revalidation"]({**receipt, **delta}, plan, base, approved, tag)
+            with self.assertRaises(ValueError):
+                P["validate_revalidation"](receipt, plan, base, approved, "v0.180.1-portable.3-rc.1")
+            with self.assertRaisesRegex(ValueError, "receipt bytes"):
+                P["reseal"](root, receipt, b'{}', plan, base, tag)
+            self.assertEqual(P["remote"](root), base)
+            with patch.dict(P["reseal"].__globals__, {"upload": lambda *_: self.fail("No native upload")}):
+                sha = P["reseal"](root, receipt, raw, plan, base, tag)
+            self.assertEqual(P["remote"](root), sha)
+            self.assertEqual(git(root, "rev-parse", sha + "^"), base)
+            self.assertEqual(git(root, "diff", "--name-only", base, sha), P["RECORD"])
+            self.assertEqual(git(root, "show", "-s", "--format=%ct", sha),
+                             git(root, "show", "-s", "--format=%ct", base))
+            self.assertEqual(git(root, "show", sha + ":" + P["LOCK"]), approved)
+            self.assertEqual(git(root, "show", sha + ":" + P["RECORD"], raw=True), raw)
+            with self.assertRaises(ValueError):
+                P["reseal"](root, receipt, raw, plan, base, tag)  # stale base
+            git(root, "checkout", "--detach", "-fq", sha)
+            env = dict(RELEASE_VISIBILITY="private", PUBLIC_RELEASE="false", ACCEPTED_SHA=sha,
+                       DISPATCH_SHA=sha, REQUESTED_TAG=tag, GITHUB_REPOSITORY="rileyaaa/AI-Portable",
+                       GITHUB_ACTOR="rileyaaa", GITHUB_REF="refs/heads/main",
+                       GITHUB_EVENT_NAME="workflow_dispatch")
+            with patch.dict(R["context"].__globals__, {"ROOT":root}), patch.dict(os.environ, env), \
+                    patch.object(R["owner"], "TAG", tag), patch.object(R["owner"], "LABEL", "fixture"):
+                actual, accepted, _ = R["context"]()
+                self.assertEqual(actual, sha)
+                self.assertEqual(accepted, receipt)
+                self.assertEqual(R["tested_archive"](accepted), info)
+                (root / "product.txt").write_text("unreviewed")
+                git(root, "add", "product.txt")
+                git(root, "commit", "-qm", "unexpected descendant")
+                os.environ["ACCEPTED_SHA"] = up["head"](root)
+                with self.assertRaises(ValueError):
+                    R["context"]()
 
     def test_existing_draft_or_tag_is_never_reused(self):
         owner = R["owner"]

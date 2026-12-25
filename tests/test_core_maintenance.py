@@ -25,12 +25,17 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
         control = workflow["on"]["workflow_dispatch"]["inputs"]["profile"]
         self.assertEqual(control["default"], "check")
-        self.assertEqual(set(control["options"]), {"check","maintain","release","baseline-test"})
+        self.assertEqual(set(control["options"]), {"check","maintain","release","baseline-test","revalidate"})
         self.assertEqual(workflow["permissions"], {"contents":"read"})
         self.assertEqual({k for k,v in jobs.items() if v.get("permissions",{}).get("contents")=="write"},
                          {"promote","release"})
         self.assertIn("inputs.profile == 'release'", jobs["release"]["if"])
         self.assertNotIn("maintain", jobs["release"]["if"])
+        self.assertNotIn("revalidate", jobs["release"]["if"])
+        self.assertIn("inputs.profile == 'revalidate'", jobs["promote"]["if"])
+        self.assertIn("needs.discover.outputs.lane == 'revalidate'", jobs["promote"]["if"])
+        self.assertIn("r3-remaining-regression.py", str(jobs["candidate"]["steps"]))
+        self.assertIn("--case remaining-native", str(jobs["candidate"]["steps"]))
         self.assertIn("needs.candidate.result == 'success'", jobs["promote"]["if"])
         self.assertIn("needs.inventory.result == 'success'", jobs["promote"]["if"])
         self.assertIn("github.event.repository.visibility == 'public' && inputs.public_release",
@@ -48,6 +53,10 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(lane("baseline-test", False, True), "baseline")
         with self.assertRaises(ValueError):
             lane("baseline-test", True, True)
+        self.assertEqual(lane("revalidate", False, False), "revalidate")
+        for update, adapter in ((True, False), (False, True), (True, True)):
+            with self.assertRaises(ValueError):
+                lane("revalidate", update, adapter)
 
     @patch("time.sleep")
     def test_transient_only_and_bounded(self, sleep):
@@ -80,6 +89,8 @@ class Boundaries(unittest.TestCase):
                 ({}, 0, "无需提交"), ({"CHECKED":"failure"}, 1, "未入库"),
                 ({"WRITTEN":"skipped"}, 1, "未确认入库"), ({"LANE":"noop"}, 0, "没有待升级"),
                 ({"MODE":"check"}, 0, "只读运行"),
+                ({"MODE":"revalidate","LANE":"revalidate","TAG":"rc","SOURCE":"b"*40},0,"完整复验及新收据"),
+                ({"MODE":"revalidate","LANE":"revalidate","CHECKED":"failure"},1,"未入库"),
                 ({"MODE":"release","PUBLISHED":"failure","TAG":"rc"}, 1, "先检查"),
                 ({"MODE":"release","PUBLISHED":"success","TAG":"rc"}, 0, "已发布")]:
                 path.write_bytes(b"")

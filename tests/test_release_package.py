@@ -243,7 +243,7 @@ class ReleasePackageTests(unittest.TestCase):
         (directory / "release.yml").unlink()
         maintenance = directory.parent / "maintenance"
         maintenance.mkdir(exist_ok=True)
-        for name in ("owner-preview.py", "update-cherry-models.mjs"):
+        for name in ("owner-preview.py", "check-cherry.ps1", "update-cherry-models.mjs"):
             (maintenance / name).write_bytes((ROOT / ".github/maintenance" / name).read_bytes())
         check(self.root)
         for script in sorted(list(directory.glob("*.yml")) + list(maintenance.iterdir())):
@@ -282,13 +282,20 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(windows["permissions"],{"contents":"read"})
         scope=windows["on"]["workflow_dispatch"]["inputs"]["scope"]
         self.assertEqual(scope["default"],"full")
-        self.assertEqual(set(scope["options"]),{"full","profiles","extensions","tools","versions","relocation"})
+        self.assertEqual(set(scope["options"]),{"full","profiles","extensions","remaining","tools","versions","relocation"})
+        extensions = windows["jobs"]["extensions"]
+        self.assertIn("inputs.scope == 'remaining'", extensions["if"])
+        remaining = [step for step in extensions["steps"] if step.get("if") == "inputs.scope == 'remaining'"]
+        self.assertEqual(len(remaining), 1)
+        self.assertIn("git lfs fsck --objects HEAD", remaining[0]["run"])
+        self.assertIn("ci/ai-windows/r3-remaining-regression.py", remaining[0]["run"])
+        self.assertEqual(sum(step.get("if") == "inputs.scope == 'extensions'" for step in extensions["steps"]), 1)
         self.assertNotIn("contents: write",paths["r3-windows.yml"].read_text())
         self.assertNotIn("upload-artifact",paths["r3-windows.yml"].read_text())
         verify=windows["jobs"]["verify"]
         self.assertIn("inputs.scope == 'full'",verify["if"])
         for required in ("test_environment_contract.ps1","host-writes.ps1","r3-approval-modes.py","noncore-native.py","noncore-metadata.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","test_npm_transport.py","parameter-audit.py",
-                         "test_mcp_parameter_contract.py","windows.py reset","portable-cross-volume.py"):
+                         "test_mcp_parameter_contract.py","windows.py reset","portable-cross-volume.py","r3-remaining-regression.py"):
             self.assertIn(required,str(verify["steps"]))
         for job in windows["jobs"].values():
             self.assertIn("github.repository_id == '1426337408'",job["if"])
@@ -317,7 +324,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertIn("needs.candidate.result == 'success'",core["jobs"]["promote"]["if"])
         self.assertIn("inputs.profile == 'release'",core["jobs"]["promote"]["if"])
         self.assertIn("needs.promote.result == 'success'",core["jobs"]["release"]["if"])
-        for marker in ("portable-cross-volume.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","test_npm_transport.py","parameter-audit.py","r3-approval-modes.py","noncore-native.py"):
+        for marker in ("portable-cross-volume.py","test_tool_tls_boundary.py","test_tool_proxy_boundary.py","test_npm_transport.py","parameter-audit.py","r3-approval-modes.py","noncore-native.py","r3-remaining-regression.py"):
             self.assertIn(marker,str(core["jobs"]["candidate"]["steps"]))
         for retired in (".github/maintenance/archive-action-runs.py",".github/scripts/release-draft.ps1",
                         "tests/test_archive_action_runs.py","tests/test_refresh_rc1.py"):

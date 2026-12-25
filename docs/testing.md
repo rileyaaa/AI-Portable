@@ -4,6 +4,21 @@
 
 ## 最近的 Windows 验收
 
+**[01 maintain #51699525165](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 已通过并入库。** 2026-12-25（UTC+8），原启动源码 `325dc8c`，入库提交 [d6ec902](https://github.com/rileyaaa/AI-Portable/commit/d6ec9023dea70474d1a82386c35ae80f3f4fa8fd)。Windows 第 4–19 步全部通过；入库远端 LFS 与 main 已读回，release 作业为 skipped。
+
+- Codex 0.180.0 / Antigravity 1.6.4，8,732 个成员，发布候选 641,334,974 bytes，ZIP SHA-256 `eb8374bff90abb55fd1c29e234ffd2178a260f55a4e6244db642dc726d1e8407`，成员映射 `c2455a34f7b7bfa3665010d27102867eaf7d8608fdb58021a258b9f85be55948`。独立本地按相同源与 zlib 1.3.1 重建，逐字节同 Windows 候选；正式 03 的本机非发布 context/verify 亦通过。
+- 两套真实 Windows 目录的 Codex 原生审批 18/18，普通权限路径的冷启动及安全转智能内写实证均 exit 0、规范 CWD 相符；外部哨兵不变、旧 0700 管理员专属目录由官方原版再证拒绝。未更改产品沙箱。
+- 真实清理后 MCP 配置保留、G 复开、跨两个 NTFS 卷、50 个 Python 分发/46 依赖边/24 实际导入、Corepack 代理 24/24、TLS 6/6、npm 15/15、Chromium MCP 页面均通过。云端真人账号、Google 登录后二次打开、模型/思考服务、输入重影与线上任务审批次数仍未验证。
+- [02 full #51689084800](https://github.com/rileyaaa/AI-Portable/actions/runs/51689084800) 已以 `325dc8c` 完成上一整包（AGY 1.6.3）全部步骤；不能替代本轮新核心 Windows 证据。
+
+### 本机补验与待跑 Windows 专项
+
+已用同版本 Linux PyMuPDF 1.26.6、已核验包内纯 Python pymupdf4llm 0.2.9／PySocks 1.7.1 及现有原版 PowerShell 验证先前跳过的 PDF 21、启动器 9、IPv4/IPv6 SOCKS 3，33/33 通过，零跳过。PDF 合成文件及回环代理是真执行，OCR/启动器下游账号使用受控测试替身；不将 Linux 结果当 Windows 验收。另有 Windows PyInstaller 版本命令仍待原生执行。
+
+02 的 `remaining` 专项只执行原 34 项固定选择，使用包内 Windows Python 和 WinPS 5.1；正常结果应为 33 项通过、1 项非 Windows 专属全形输入测试按原条件跳过。任何额外跳过或失败均阻止通过。本次入口准备不意味着真实 Windows 专项已执行。
+
+### 前一轮完整验收
+
 **[02 full #51638928020](https://github.com/rileyaaa/AI-Portable/actions/runs/51638928020) 已通过。** 2026-12-25（UTC+8），提交 [cfa45e4](https://github.com/rileyaaa/AI-Portable/commit/cfa45e495b2d308182185846bcc55c713c1a53b6)，verify 作业 16 步全部成功，包含准备和收尾步骤。
 
 - 整包 8,732 件。移动到另一真实 NTFS 卷后，运行前逐件核对一致。
@@ -12,7 +27,7 @@
 - 第 7 步的两套目录共 18 项原生审批动作通过。第 11 步中带有 `FAIL` 的冷启动行来自故意注入错误的单元测试，后续已改为在测试内核对该行。真实冷启动结果均为 PASS。
 - 第 11 步参数与工具网络检查通过。清理后四份用户配置保持原样，Codex 的关闭、开启、再关闭三轮实际任务通过。Google 原生 MCP 列表需要真人登录，记录为 `NOT_RUN_AUTH`。
 
-本轮只验上述提交的 Windows 产品。没有发布 ZIP，也不证明后续 01 的入库或 03 的发版已在 GitHub 运行。
+这是前一轮的实际 Windows 验收，未发布 ZIP。当前已入库状态见本节最上方，本轮无需重跑同一旧包。
 
 ## 当前验收范围
 

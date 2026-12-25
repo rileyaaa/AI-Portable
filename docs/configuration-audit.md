@@ -1,6 +1,6 @@
 # AI Portable 配置取舍与覆盖清单
 
-基准为 2026-12-23 的 Codex CLI 0.180.0 与 Google Antigravity CLI 1.6.3。适用 Windows x64。实际用法见[随包说明](package/README.md#本版追加的設定)，测试与发版见[升级流程](core-upgrade.md)。
+基准为 2026-12-23 的 Codex CLI 0.180.0 与 Google Antigravity CLI 1.6.3。适用 Windows x64。实际用法见[随包说明](package/README.md#r3-日常使用)，测试与发版见[升级流程](core-upgrade.md)。1.6.4 的真实 Windows 候选未发现受管原生帮助声明增删或变化。二进制字符串增加 `ANTIGRAVITY_PLUGIN_CLI_CONFIG_DIR`，公开契约与真人插件消费未证，不新增或透传；入口已通过白名单重建环境。见[最新收据](../ci/ai-upgrade/accepted.json)。
 
 ## 这次补什么
 

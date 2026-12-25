@@ -2,6 +2,18 @@
 
 本目录保存各版本随仓库维护的说明，不代替 [GitHub Releases](https://github.com/rileyaaa/AI-Portable/releases) 上的正式 ZIP、`release-manifest.json` 或 `SHA256SUMS`。
 
+## 0.180.0 R2 RC1
+
+2026-12-23 已发布 [v0.180.0-portable.2-rc.1](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.180.0-portable.2-rc.1)，Release ID 494625951、8,726 个 ZIP 成员。以当前已发布三件为准：
+
+| 标准文件 | 资产 ID | 字节 | SHA-256 |
+| --- | ---: | ---: | --- |
+| `AI-Portable-v0.180.0-portable.2-rc.1-windows-x64.zip` | 928178621 | 640,098,687 | `0160005f713b06269b6bed490ef4bbc9e568cda8560ce1b36ad5216d2b70a8f9` |
+| `release-manifest.json` | 928182905 | 1,602,234 | `2736ecf1e4afa2e4e4ab5f8f0bb99cab69fb9bb119b8c37dafe147b79a05162d` |
+| `SHA256SUMS` | 928183093 | 207 | `446784bc755d124bd442bee2e7617fc6e49ed62e8770eabc50dfdf0a0204440a` |
+
+2026-12-25 最终复核时，R3 的 [01 maintain](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 只入库、未发布；不得把候选 SHA 或源码 ZIP 当正式发行。实际发版状态仍以 GitHub 版本列表为准。
+
 ## 0.179.0 r2 RC1
 
 2026-12-18 发布并在同一 Tag 更新的私有 Windows x64 测试版，内置 Codex **0.179.0**、Google Antigravity CLI **1.6.0**。[发布与下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.179.0-portable.2-rc.1) · [Windows 只读预检](https://github.com/rileyaaa/AI-Portable/actions/runs/50259553416) · [换包与三件回读](https://github.com/rileyaaa/AI-Portable/actions/runs/50260520112) · [环境核验](../environment-audit.md)
@@ -16,7 +28,7 @@
 
 更换后的产品来源为 [`bdd2b0e6`](https://github.com/rileyaaa/AI-Portable/commit/bdd2b0e685f4caac5d25f821d8877d13ba0641de)，完整文件 **8,726**，实际文件映射 SHA-256 `404dc2664e2df811b7fb160cb43c400c2e49d9246cd91d0e7c33b91d968cbd72`；清洁包库存规则 pin 和实际文件映射是不同摘要。Release ID `487513976` 与原 [Tag 提交 `ef5c9a4a`](https://github.com/rileyaaa/AI-Portable/commit/ef5c9a4ac61e630b03c69add299993efc2192e55) 不变。Tag 对应历史确认入口，实际包源以当前清单的 `source_commit` 为准。
 
-原发版 [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 以 [`5072c018`](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec) 打包 8,725 文件，[当时的发版模板](v0.179.0-portable.2-rc.1.md) 留存作历史。原三件按同 ID 和原内容保留，只改成以下备份名。需要恢复时参见[第 5 项的 owner-only 手动回退](../maintenance.md#同-tag-换包与回退)。
+原发版 [#50244979907](https://github.com/rileyaaa/AI-Portable/actions/runs/50244979907) 以 [`5072c018`](https://github.com/rileyaaa/AI-Portable/commit/5072c01879bb18cd3301c51a718e03d15c4a87ec) 打包 8,725 文件，[当时的发版模板](v0.179.0-portable.2-rc.1.md) 留存作历史。原三件按同 ID 和原内容保留，只改成以下备份名。旧第 5 项换包与回退入口已退役，保留以下备份和原始证据。若以后需要恢复历史资产，应另行核对并由所有者授权；现行 03 只创建未存在的新 RC，不自动替换或回退。
 
 | 原版回退文件 | 原资产 ID | 字节 | SHA-256 |
 |---|---:|---:|---|

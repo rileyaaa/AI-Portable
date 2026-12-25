@@ -54,6 +54,7 @@ TESTS = {
     "compatibility": "native Codex schema and package-bound runtime options",
     "r3-settings": "TOML, mixed proxy, account migration, isolated Chromium tabs, native MCP settings",
     "environment-wiring": "synthetic environment load/child delivery; separate from actual consumption",
+    "remaining-native": "33 strict native Windows PDF, dispatcher, SOCKS and PyInstaller regressions; one platform-specific case",
 }
 
 
@@ -441,7 +442,9 @@ def candidate(root, scratch, plan, profile):
     require(rechecked == plan, "Official upstream metadata changed between discovery and Windows")
     new_core = any(changed(plan, x) for x in ("codex", "google"))
     require((profile == "upgrade" and (new_core or pending_adapter(root))) or
-            (profile == "baseline" and not new_core), "Windows lane does not match the plan")
+            (profile == "baseline" and not new_core) or
+            (profile == "revalidate" and not new_core and not pending_adapter(root)
+             and os.environ.get("INPUT_PROFILE") == "revalidate"), "Windows lane does not match the plan")
     codex = module(root / ".github/maintenance/01-upgrade-runtime.py", "locked_codex")
     updates = make_updates(root, scratch, plan, codex) if profile == "upgrade" else {}
     settings = module(root / "ci/ai-upgrade/settings.py", "settings_contract")
@@ -503,6 +506,15 @@ def candidate(root, scratch, plan, profile):
         "tests": {case: "NOT_RUN" for case in TESTS},
         "manual_not_tested": list(SYNTHETIC),
     }
+    if profile == "revalidate":
+        # The standard owner build above has already checked all existing
+        # approved members, including the generated cleaner. A same-version
+        # reacceptance cannot change or approve a different inventory lock.
+        require(not touched and result["source_commit"] == plan["base"]
+                and meta["package_kind"] == "owner-local" and not cherry,
+                "Revalidation must use the unchanged reviewed owner package.")
+        receipt["proposed_owner_inventory_sha256"] = (
+            root / "ci/ai-release/inventory.sha256").read_text(encoding="ascii").strip()
     if cherry:
         receipt["catalog"] = cherry
     (scratch / "result.json").write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
@@ -575,6 +587,9 @@ def finish(scratch):
 
 
 def lane(profile, updates, adapter):
+    if profile == "revalidate":
+        require(not updates and not adapter, "Revalidation needs the already locked same-version package; use normal maintain for an upgrade")
+        return "revalidate"
     if profile == "baseline-test":
         require(not updates, "Run normal check for real upgrades; fixture cannot suppress one")
         return "baseline"
@@ -593,7 +608,7 @@ def main():
     if opt.command == "discover":
         versions = [os.environ.get(k, "") for k in ("INPUT_CODEX", "INPUT_GOOGLE")]
         profile = os.environ.get("INPUT_PROFILE")
-        require(profile in ("check", "maintain", "release", "baseline-test"), "Unknown profile")
+        require(profile in ("check", "maintain", "release", "baseline-test", "revalidate"), "Unknown profile")
         plan = discover(ROOT, *versions)
         require(os.environ["GITHUB_SHA"] == plan["base"], "Wrong checkout")
         updates = any(changed(plan, x) for x in ("codex", "google"))
@@ -609,6 +624,8 @@ def main():
                 out.write("\n双核心和已审核的适配均无变更，跳过 Windows、入库和发版。\n")
             elif profile == "maintain":
                 out.write("\n手动维护会刷新 Cherry、验整包，全部必测项通过且有变更才写回 main。不会创建 Release。\n")
+            elif profile == "revalidate":
+                out.write("\n同版本重新验收：不更新核心或 Cherry、不改库存锁；全部 Windows 门槛通过才写新收据。不会发版。\n")
     else:
         scratch = opt.scratch.resolve(strict=True)
         require(scratch.parent == Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)

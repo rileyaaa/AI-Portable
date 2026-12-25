@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "maintain 全自动维护并写入 main（公开库可见，不发版），check 只检查，release 升级并发 RC，baseline-test 验现版"
+        description: "maintain 全自动维护并写入 main（公开库可见，不发版），check 只检查，release 升级并发 RC，baseline-test 验现版，revalidate 同版本完整复验并更新收据（不发版）"
         type: choice
         required: true
         default: check
@@ -13,6 +13,7 @@ on:
           - maintain
           - release
           - baseline-test
+          - revalidate
       codex_version:
         description: "留空查最新，或指定官方稳定版 X.Y.Z（不可降级）"
         type: string
@@ -115,7 +116,7 @@ jobs:
       github.actor_id == '122988789' &&
       github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
-      (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')
+      (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline' || needs.discover.outputs.lane == 'revalidate')
     runs-on: windows-2022
     timeout-minutes: 95
     defaults:
@@ -250,6 +251,12 @@ jobs:
           }
           python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case r3-settings
           if ($LASTEXITCODE) { throw 'Missing R3 evidence.' }
+      - name: 逐项补验 PDF、入口、IPv4/IPv6 与 PyInstaller
+        run: |
+          .\tool\python\python.exe -I -B -X utf8 ci/ai-windows/r3-remaining-regression.py
+          if ($LASTEXITCODE) { throw 'Remaining native Windows regression incomplete.' }
+          python -I -B -X utf8 ci/ai-upgrade/upgrade.py mark --scratch "$env:RUNNER_TEMP/ai-core-upgrade" --case remaining-native
+          if ($LASTEXITCODE) { throw 'Missing remaining native evidence.' }
       - name: 核对全部结果并生成去敏收据
         id: seal
         run: |
@@ -283,6 +290,8 @@ jobs:
       ((inputs.profile == 'maintain' && needs.inventory.result == 'success' &&
         (github.event.repository.private == true || github.event.repository.visibility == 'public') &&
         (needs.discover.outputs.lane == 'upgrade' || needs.discover.outputs.lane == 'baseline')) ||
+       (inputs.profile == 'revalidate' && needs.discover.outputs.lane == 'revalidate' &&
+        (github.event.repository.private == true || github.event.repository.visibility == 'public')) ||
        (inputs.profile == 'release' && needs.discover.outputs.lane == 'upgrade' &&
         (github.event.repository.private == true ||
          (github.event.repository.visibility == 'public' && inputs.public_release))))
@@ -374,7 +383,10 @@ jobs:
             else
               echo "已更新 [main]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE)。"
             fi
-            if [[ "$MODE" == maintain ]]; then
+            if [[ "$MODE" == revalidate ]]; then
+              echo "完整复验及新收据已入库，未改变包锁、核心或 Cherry，未创建标签或 Release。"
+              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，可选 03，完整标签为 $TAG。"; fi
+            elif [[ "$MODE" == maintain ]]; then
               echo "未创建标签或 Release。Cherry 状态为 $CATALOG。"
               if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，可选 03，完整标签为 $TAG。"; fi
               if [[ "$TOOLS" != success || "$WHEELS" != success || "$CATALOG" == held ]]; then

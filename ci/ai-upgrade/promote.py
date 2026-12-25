@@ -55,7 +55,7 @@ def replay_catalog(root, plan, receipt, mode):
             require(up["SHA"].fullmatch(row["revision"]) and
                     up["catalog"](root, plan, row["revision"]) == row, "Catalog replay differs")
     else:
-        require(mode == "release" and row is None, "Unexpected write mode or catalog")
+        require(mode in {"release", "revalidate"} and row is None, "Unexpected write mode or catalog")
     return {**plan, "base": head(root)}
 
 
@@ -139,6 +139,59 @@ def catalog_only(root, receipt, plan, dispatch, visibility):
     return push_verified(root, dispatch, sha, visibility)
 
 
+def validate_revalidation(receipt, plan, base, approved, tag):
+    # A new full native Windows receipt, not an old acceptance copied to a
+    # different revision. The ordinary owner build must have accepted the
+    # existing locked inventory before this receipt could be sealed.
+    require(receipt["schema"] == 1 and receipt["classification"] == "revalidate"
+            and re.fullmatch("[a-f0-9]{40}", base)
+            and receipt["base"] == plan["base"] == receipt["candidate_commit"] == base
+            and receipt["sources"] == plan and receipt["tests"] == dict.fromkeys(up["TESTS"], "PASS")
+            and receipt["manual_not_tested"] == list(up["SYNTHETIC"])
+            and receipt["tracked_changes"] == {} and receipt["env_contract_pin_only"] == {}
+            and "catalog" not in receipt
+            and not any(up["changed"](plan, k) for k in ("codex", "google"))
+            and re.fullmatch("[a-f0-9]{64}", approved)
+            and receipt["proposed_owner_inventory_sha256"] == approved
+            and type(receipt["archive_members"]) is int and receipt["archive_members"] > 0
+            and re.fullmatch("[a-f0-9]{64}", receipt["archive_members_sha256"]),
+            "Missing or mismatched same-version Windows acceptance")
+    require(re.fullmatch(r"v" + re.escape(plan["codex"]["version"]) + r"-portable\.3-rc\.[1-9][0-9]*", tag),
+            "Unexpected revalidation tag")
+    expected = {"AI-Portable-" + tag + "-windows-x64.zip", "release-manifest.json", "SHA256SUMS"}
+    require(set(receipt["package"]) == expected and all(
+        isinstance(row, dict) and set(row) == {"size", "sha256"}
+        and type(row["size"]) is int and row["size"] > 0
+        and isinstance(row["sha256"], str) and re.fullmatch("[a-f0-9]{64}", row["sha256"])
+        for row in receipt["package"].values()), "Missing or invalid standard ZIP receipt")
+
+
+def reseal(root, receipt, raw, plan, dispatch, tag, visibility=None):
+    approved = (root / LOCK).read_text(encoding="ascii").strip()
+    validate_revalidation(receipt, plan, dispatch, approved, tag)
+    require(not up["pending_adapter"](root) and head(root) == dispatch
+            and remote(root) == dispatch and not git(root, "status", "--porcelain=v1")
+            and git(root, "rev-parse", "--symbolic-full-name", "HEAD") == "HEAD",
+            "Expected the pristine, exact reviewed main checkout")
+    require(receipt == up["obj"](raw), "Windows receipt bytes differ")
+    # The new commit is a single receipt-only child of the Windows-tested
+    # revision. Keep timestamp and all package inputs byte-identical to
+    # that tested revision. Never rotate the lock or upload native objects.
+    (root / RECORD).write_bytes(raw.replace(b"\r\n", b"\n"))
+    git(root, "add", "--", RECORD)
+    require(git(root, "diff", "--cached", "--name-only") == RECORD,
+            "Same-version acceptance can change only its receipt")
+    stamp = git(root, "show", "-s", "--format=%ct", dispatch) + " +0000"
+    sha = git(root, "-c", "user.name=github-actions[bot]",
+              "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+              "commit-tree", git(root, "write-tree"), "-p", dispatch,
+              "-m", "Revalidate locked AI Portable after complete Windows regression",
+              env={**os.environ, "GIT_COMMITTER_DATE": stamp})
+    require(git(root, "diff", "--name-only", dispatch, sha) == RECORD,
+            "Unexpected revalidation commit")
+    return push_verified(root, dispatch, sha, visibility)
+
+
 def main():
     base = os.environ["GITHUB_SHA"]
     require(os.environ["GITHUB_REPOSITORY"] == up["SCOPE"] and os.environ["GITHUB_REF"] == "refs/heads/main"
@@ -150,7 +203,7 @@ def main():
     receipt, plan = up["obj"](raw), up["obj"](os.environ["UPGRADE_PLAN"])
     mode, visibility = os.environ["INPUT_PROFILE"], os.environ["EXPECTED_VISIBILITY"]
     require(visibility in {"private", "public"} and
-            (visibility == "private" or mode == "maintain" or os.environ.get("PUBLIC_RELEASE") == "true"),
+            (visibility == "private" or mode in {"maintain", "revalidate"} or os.environ.get("PUBLIC_RELEASE") == "true"),
             "Invalid visibility or missing public release confirmation")
     visibility = (visibility, os.environ.pop("GH_TOKEN"))
     up["verify_evidence"](receipt["settings_evidence"])
@@ -160,6 +213,9 @@ def main():
     tag = ""
     if mode == "maintain" and receipt["classification"] == "baseline":
         sha = catalog_only(ROOT, receipt, plan, base, visibility)
+    elif mode == "revalidate":
+        tag = up["module"](ROOT / up["PACKAGER"], "packager").OWNER_TAGS["r3"]
+        sha = reseal(ROOT, receipt, raw, plan, base, tag, visibility)
     else:
         validate(receipt, plan, plan["base"])
         codex = up["module"](ROOT / ".github/maintenance/01-upgrade-runtime.py", "codex")

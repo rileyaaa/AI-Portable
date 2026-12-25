@@ -29,17 +29,21 @@ def context():
     base = git(ROOT, "rev-parse", "HEAD^")
     receipt = up["obj"]((ROOT / policy["RECORD"]).read_bytes())
     plan = receipt["sources"]
-    policy["validate"](receipt, plan, base)
-    require((ROOT / policy["LOCK"]).read_text().strip() == receipt["proposed_owner_inventory_sha256"],
-            "Package acceptance pin changed")
+    approved = (ROOT / policy["LOCK"]).read_text().strip()
+    require(approved == receipt["proposed_owner_inventory_sha256"], "Package acceptance pin changed")
     changed = set(git(ROOT, "-c", "core.quotepath=false", "diff", "--name-only", base, sha).splitlines())
-    require(changed == set(receipt["tracked_changes"]) | {policy["RECORD"], policy["LOCK"]},
-            "Unreviewed change in promoted revision")
+    pkg = up["module"](ROOT / up["PACKAGER"], "packager")
+    tag = pkg.OWNER_TAGS["r3"]
+    if receipt["classification"] == "revalidate":
+        policy["validate_revalidation"](receipt, plan, base, approved, tag)
+        require(changed == {policy["RECORD"]}, "Unreviewed change in revalidated revision")
+    else:
+        policy["validate"](receipt, plan, base)
+        require(changed == set(receipt["tracked_changes"]) | {policy["RECORD"], policy["LOCK"]},
+                "Unreviewed change in promoted revision")
     for name, row in receipt["tracked_changes"].items():
         require(owner.digest(ROOT / name) == row["sha256"], "Changed accepted file: " + name)
     os.environ["GITHUB_SHA"] = sha  # reusable job context otherwise refers to the pre-upgrade base
-    pkg = up["module"](ROOT / up["PACKAGER"], "packager")
-    tag = pkg.OWNER_TAGS["r3"]
     version = plan["codex"]["version"]
     up["stable"](version)
     require(re.fullmatch("v" + re.escape(version) + r"-portable\.3-rc\.[1-9][0-9]*", tag), "Unexpected tag")
@@ -51,8 +55,11 @@ def context():
 
 def tested_archive(receipt):
     plan = receipt["sources"]
-    name = "AI-Portable-candidate-codex-{}-agy-{}-windows-x64.zip".format(
-        plan["codex"]["version"], plan["google"]["version"])
+    if receipt.get("classification") == "revalidate":
+        name = "AI-Portable-" + owner.TAG + "-windows-x64.zip"
+    else:
+        name = "AI-Portable-candidate-codex-{}-agy-{}-windows-x64.zip".format(
+            plan["codex"]["version"], plan["google"]["version"])
     require(set(receipt["package"]) == {name, owner.MANIFEST, owner.SUMS},
             "Candidate receipt is missing the exact tested asset set")
     return receipt["package"][name]
