@@ -39,15 +39,35 @@ def exercise(root, harness):
                 terminal.need('启用代理')
                 terminal.send('0')
                 terminal.need('AI Portable')
-            for mode in ('1','2','3'):
-                terminal.send('１')
-                terminal.need('请选择登录方式')
-                terminal.send('1')
-                terminal.need('YOLO（全权限）')
-                terminal.send(mode)
-                terminal.need('使用代理')
-                terminal.send('0')
-                terminal.need('AI Portable')
+            # A fresh install must explain the missing API key before asking
+            # for permissions. Cancel subsequent sessions before any connection.
+            terminal.send('１')
+            terminal.need('请选择登录方式')
+            terminal.send('1')
+            terminal.need('CODEX-API-KEY')
+            terminal.need('AI Portable')
+            api = root / 'config/api.env'
+            original = api.read_bytes() if api.exists() else None
+            fixture = (b"base_url = https://menu.invalid/v1\n"
+                       b"api_key = inert-menu-fixture\nmodel = menu-fixture\n")
+            try:
+                api.write_bytes(fixture)
+                for mode in ('1','2','3'):
+                    terminal.send('１')
+                    terminal.need('请选择登录方式')
+                    terminal.send('1')
+                    terminal.need('YOLO（全权限）')
+                    terminal.send(mode)
+                    terminal.need('使用代理')
+                    terminal.send('0')
+                    terminal.need('AI Portable')
+                if api.read_bytes() != fixture:
+                    raise AssertionError("Cancelled startup modified API settings")
+            finally:
+                if original is None:
+                    api.unlink(missing_ok=True)
+                else:
+                    api.write_bytes(original)
             terminal.send('0')
             terminal.finish()
         if list(Path(tmp).iterdir()):
