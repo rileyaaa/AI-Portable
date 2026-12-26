@@ -39,10 +39,29 @@ def stage(archive, selected, expected=None):
 
 
 def call(root, host, harness, command):
-    out = subprocess.run([str(harness["CMD"]), "/d", "/v:off", "/c", *command],
-                         cwd=root, env=harness["fixture_environment"](host),
-                         stdin=subprocess.DEVNULL, capture_output=True, timeout=110)
-    return out.returncode, out.stdout + out.stderr
+    # On Windows subprocess.run(..., capture_output=True) can wait forever
+    # after a timeout if a grandchild inherited the output pipe. Avoid pipes
+    # and terminate the whole BAT tree while its parent PID is still alive.
+    cmd = Path(harness["CMD"])
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        child = subprocess.Popen([str(cmd), "/d", "/v:off", "/c", *command],
+                                 cwd=root, env=harness["fixture_environment"](host),
+                                 stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr)
+        try:
+            rc = child.wait(timeout=110)
+        except subprocess.TimeoutExpired:
+            print("Windows BAT exceeded 110s, stopping process tree", flush=True)
+            try:
+                subprocess.run([str(cmd.with_name("taskkill.exe")), "/PID", str(child.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=5)
+            raise TimeoutError("Windows BAT exceeded 110s") from None
+        stdout.seek(0)
+        stderr.seek(0)
+        return rc, stdout.read() + stderr.read()
 
 
 def observe(root, host, harness, *, after):

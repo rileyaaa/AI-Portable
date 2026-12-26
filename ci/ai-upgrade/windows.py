@@ -188,8 +188,11 @@ def mcp_reset_readback(root, host, recovery, harness, values):
           "Signed-out Google MCP list created credentials")
     fixture=root/"env.local.ps1"
     check(not fixture.exists(),"No pre-existing private local settings in the test ZIP")
-    # Only synthetic local API state. The command is a read-only native MCP
-    # list; no real remote request or previously saved account is used.
+    # The reset witness wins over env.local.ps1. Point that same file at
+    # the disposable loopback provider, then restore its exact original bytes.
+    api = root / "config/api.env"
+    witness = values["config/api.env"]
+    check(api.read_bytes() == witness, "Unexpected API state before MCP readback")
     model = load_model_helper()
     native_model = "gpt-6-sol"  # Same pinned loopback model fixture used in the passing dual-CLI gate.
     names=set(RetainedMcpTurn.names)
@@ -199,19 +202,20 @@ def mcp_reset_readback(root, host, recovery, harness, values):
     rc, denied = recovery["call"](root,host,harness,("启动AI.bat","--codex","--portable-auth=api","mcp","list","--json"))
     check(rc != 0 and b"MCP" in denied and b"Plugin" in denied,
           "Expected existing MCP management boundary was not observed")
-    print("R3_RESET_MCP_MANAGEMENT_GUARD=PASS")
+    print("R3_RESET_MCP_MANAGEMENT_GUARD=PASS", flush=True)
     try:
         for enabled in (False,True,False):
             model.MODEL_REQUESTS.clear()
             model.MODEL_ERRORS.clear()
             turn = RetainedMcpTurn(model,enabled)
             with model.serving(model.provider("",model=native_model,handler=turn.handle,max_requests=4)) as port:
+                print("R3_RESET_MCP_LOOPBACK_START enabled="+str(enabled), flush=True)
+                api.write_bytes((f"base_url = http://127.0.0.1:{port}/v1\n"
+                                 "api_key = synthetic-reset-mcp-test-only\n"
+                                 f"model = {native_model}\n").encode("ascii"))
                 fixture.write_text(
                     '$env:CODEX_AUTH_MODE = "api"\n'
                     '$env:CODEX_PROVIDER_MODE = "custom_provider"\n'
-                    f'$env:CODEX_BASE_URL = "http://127.0.0.1:{port}/v1"\n'
-                    '$env:OPENAI_API_KEY = "synthetic-reset-mcp-test-only"\n'
-                    f'$env:CODEX_MODEL = "{native_model}"\n'
                     '$env:CODEX_DISABLE_WEBSOCKET = "true"\n'
                     '$env:CODEX_PROXY_ENABLED = "false"\n'
                     '$env:CODEX_PORTABLE_ALLOW_USER_MCP = "true"\n',encoding="utf-8")
@@ -232,6 +236,7 @@ def mcp_reset_readback(root, host, recovery, harness, values):
                   "Native task or repeat launch rewrote personal settings")
             print("R3_RESET_MCP_NATIVE_TASK=PASS enabled="+str(enabled)+" real loopback native tool catalogue",flush=True)
     finally:
+        api.write_bytes(witness)
         if fixture.is_file():
             fixture.unlink()
     print("R3_RESET_NATIVE_MCP_SETTINGS=PASS four personal slots unchanged, Codex disabled/enabled/disabled actual native normal task; Google native listing="+("PASS" if google_seen else "NOT_RUN_AUTH")+"; no live account or external action",flush=True)

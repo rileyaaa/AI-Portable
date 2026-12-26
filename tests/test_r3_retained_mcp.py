@@ -71,6 +71,7 @@ class ResetNativeFixture(unittest.TestCase):
             values = {key:b"preserve" for key in (
                 "home/portable-extensions.toml", "home/portable-extensions.legacy.toml",
                 "extensions/mcp/codex.toml", "antigravity/home/.gemini/config/mcp_config.json")}
+            values["config/api.env"] = b"base_url = https://fixture.invalid/v1\napi_key = inert-fixture\nmodel = fixture\n"
             for key, raw in values.items():
                 (root/key).parent.mkdir(parents=True,exist_ok=True)
                 (root/key).write_bytes(raw)
@@ -87,7 +88,10 @@ class ResetNativeFixture(unittest.TestCase):
                 seen.append(enabled)
                 local = (root/"env.local.ps1").read_text()
                 self.assertIn('CODEX_PORTABLE_ALLOW_USER_MCP = "true"',local)
-                self.assertIn('127.0.0.1:32123',local)
+                self.assertNotIn("CODEX_BASE_URL", local)
+                api = (root/"config/api.env").read_text().splitlines()
+                self.assertEqual(api, ["base_url = http://127.0.0.1:32123/v1",
+                                       "api_key = synthetic-reset-mcp-test-only", "model = gpt-6-sol"])
                 names = Turn.names if enabled else ()
                 tools = [direct(name) for name in names]
                 handler = callbacks[-1]
@@ -107,6 +111,32 @@ class ResetNativeFixture(unittest.TestCase):
             self.assertFalse((root/"env.local.ps1").exists())
             for key,raw in values.items():
                 self.assertEqual((root/key).read_bytes(),raw)
+
+            def timeout(root, host, harness, command):
+                if "exec" in command:
+                    raise TimeoutError("simulated timeout")
+                return launch(root, host, harness, command)
+            with patch.dict(readback.__globals__,{"load_model_helper":lambda:fixture_model}),patch("builtins.print"):
+                with self.assertRaisesRegex(TimeoutError, "simulated timeout"):
+                    readback(root,root,{"call":timeout},{},values)
+            self.assertFalse((root/"env.local.ps1").exists())
+            self.assertEqual((root/"config/api.env").read_bytes(),values["config/api.env"])
+
+    def test_windows_timeout_stops_bat_tree_without_pipe_drain(self):
+        import subprocess
+        call = runpy.run_path(str(ROOT / "ci/ai-windows/google-account-recovery.py"))["call"]
+        with patch("subprocess.Popen") as spawn, patch("subprocess.run") as stop:
+            child = spawn.return_value
+            child.pid = 123
+            child.wait.side_effect = [subprocess.TimeoutExpired("cmd",110), -1]
+            child.poll.return_value = None
+            with self.assertRaises(TimeoutError):
+                call(ROOT, ROOT, {"CMD":"cmd.exe","fixture_environment":lambda _:{}}, ("fixture.bat",))
+            self.assertEqual(stop.call_args.args[0], ["taskkill.exe","/PID","123","/T","/F"])
+            self.assertEqual(stop.call_args.kwargs["timeout"], 10)
+            self.assertEqual([c.kwargs["timeout"] for c in child.wait.call_args_list], [110,5])
+            child.kill.assert_called_once()
+            child.communicate.assert_not_called()
 
     def test_code_mode_requires_actual_discovery_and_read_result(self):
         tools = [{"type": "custom", "name": "exec"}]
