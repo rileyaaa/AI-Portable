@@ -83,8 +83,11 @@ def request(path, *, method="GET", body=None, upload=None, absent=False):
             if re.fullmatch(r"[0-9a-fA-F:]{8,64}", request_id):
                 hint += " [request " + request_id + "]"
             raise ValueError(f"GitHub {method} {path}: HTTP {response.status}{hint}")
-        require('rel="next"' not in response.getheader("Link", ""), "Incomplete paginated result")
-        return json.loads(response.read())
+        result = json.loads(response.read())
+        if 'rel="next"' in response.getheader("Link", ""):
+            require(re.fullmatch(r"/releases[?]per_page=100(?:&page=[0-9]+)?", path)
+                    and isinstance(result, list) and len(result) == 100, "Incomplete paginated result")
+        return result
     finally:
         conn.close()
 
@@ -156,11 +159,19 @@ def verify_control_source(sha):
 
 def fresh():
     # Include drafts not visible at /tags/{tag}. Never reuse an old or partial release.
-    history = request("/releases?per_page=100")
-    require(isinstance(history, list) and all(r["tag_name"] != TAG and r["name"] != LABEL for r in history),
-            "Previous release or draft exists")
+    history = []
+    for page in range(1, 101):
+        batch = request("/releases?per_page=100" + (f"&page={page}" if page > 1 else ""))
+        require(isinstance(batch, list) and all(r["tag_name"] != TAG and r["name"] != LABEL for r in batch),
+                "Previous release or draft exists")
+        history.extend(batch)
+        if len(batch) < 100:
+            break
+    else:
+        raise ValueError("Release history exceeded review limit")
     require(request("/git/ref/tags/" + TAG, absent=True) is None
             and request("/releases/tags/" + TAG, absent=True) is None, "Tag or release exists")
+    return history
 
 
 def digest(path):

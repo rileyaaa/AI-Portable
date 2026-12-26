@@ -1,6 +1,8 @@
 # R3 组件清单与升级证据
 
-基线：源码 **7f3e749**、已发布 ZIP **v0.180.0-portable.2-rc.1**。在 2026-12-24 重新从发布页读回 640,098,687 字节的 ZIP，核对资产 SHA-256 **0160005f713b06269b6bed490ef4bbc9e568cda8560ce1b36ad5216d2b70a8f9**，并逐一读取 **8,726** 个文件、重算清单中的大小和 SHA-256。源码共有 **9,446** 个跟踪文件，**313** 个 LFS 载荷均与旧发布包同名文件的大小、SHA-256 一致。源码与旧包的配置和内部脚本并非相同版本。2026-12-24 复查 14 个正常官方工具元数据来源均有结果；双核心稳定版本再次从 [Codex 官方最新发行](https://github.com/openai/codex/releases/latest) 与 [Google 官方更新记录](https://antigravity.google/docs/changelog/?tab=cli) 确认仍为 0.180.0／1.6.3；本机直接重读下载元数据遇 DNS 失败，真正 01 候选仍须重新核对官方资产摘要。
+下表记录比对时的版本，后续入库见[下方记录](#r3-已入库版本)。当前核心以 [Codex 清单](../cores/codex/runtime-manifest.json)和 [Antigravity 清单](../cores/antigravity/antigravity-core.json)为准。
+
+比对基线为源码 **7f3e749**、已发布 ZIP **v0.180.0-portable.2-rc.1**。在 2026-12-24 重新从发布页读回 640,098,687 字节的 ZIP，核对资产 SHA-256 **0160005f713b06269b6bed490ef4bbc9e568cda8560ce1b36ad5216d2b70a8f9**，并逐一读取 **8,726** 个文件、重算清单中的大小和 SHA-256。源码共有 **9,446** 个跟踪文件，**313** 个 LFS 载荷均与旧发布包同名文件的大小、SHA-256 一致。源码与旧包的配置和内部脚本并非相同版本。2026-12-24 复查 14 个正常官方工具元数据来源均有结果；双核心稳定版本再次从 [Codex 官方最新发行](https://github.com/openai/codex/releases/latest) 与 [Google 官方更新记录](https://antigravity.google/docs/changelog/?tab=cli) 确认仍为 0.180.0／1.6.3；本机直接重读下载元数据遇 DNS 失败，真正 01 候选仍须重新核对官方资产摘要。
 
 - 清单程序：[asset-audit.py](../ci/ai-release/asset-audit.py)。它读 Git 提交和已取得的发布资产，不扫描本地用户目录，也不运行包内程序。用系统 Python 3.11+ 运行：python -I -B -X utf8 ci/ai-release/asset-audit.py --members。比较已有发布时传 --manifest，读回 ZIP 时同时加 --archive 与发布页的 --archive-sha256。
 - 原生与模拟证据分开：[Windows 开发基线 #51406141304](https://github.com/rileyaaa/AI-Portable/actions/runs/51406141304)通过本地开发 ZIP、中文目录、原生 BAT、Loopback、双开、部分环境实效及清理。它不是下面尚未装入的新版工具验收，也不是用户真账号测试。
@@ -33,7 +35,7 @@
 
 [01 maintain #51699525165](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 已正式入库 Codex 0.180.0／Antigravity 1.6.4，提交 [d6ec902](https://github.com/rileyaaa/AI-Portable/commit/d6ec9023dea70474d1a82386c35ae80f3f4fa8fd)。本轮工具来源全部取得；发行实际 50 个 Python 分发中，22 个同版、28 个暂缓升级。新核心及模型目录的整包真实 Windows 验收通过，未创建 R3 Release。新 ZIP 8,732 件，641,334,974 字节；独立同摘要重建见[验收](testing.md)。
 
-只采用已审原件的 Node 26.15.1、CPython 3.14.11、Corepack 0.37.0。数字摘要、旧／新文件映射与构建条件见 [审核表](../ci/ai-upgrade/r3-runtime-adoption.json)；完整第三方通知保留 Node 上游 LICENSE、Python PSF LICENSE、Corepack MIT LICENSE。Node 继续使用 Git LFS，本方案不会改发布标签、旧资产或权限。[维护入口](maintenance.md#已完成的-r3-工具接纳) 记录实际 Windows 15/15 和入库 7/7。后续适配修复须用新候选重验。
+只采用已审原件的 Node 26.15.1、CPython 3.14.11、Corepack 0.37.0。数字摘要、旧／新文件映射与构建条件见 [审核表](../ci/ai-upgrade/r3-runtime-adoption.json)；完整第三方通知保留 Node 上游 LICENSE、Python PSF LICENSE、Corepack MIT LICENSE。Node 继续使用 Git LFS，本方案不会改发布标签、旧资产或权限。[入库归档](actions-history.md) 记录实际 Windows 15/15 和入库 7/7。后续适配修复须用新候选重验。
 
 新版工具与扩展可分别通过 02 检查；现行双核心允许 01 自动发现和候选验证。共享运行库、浏览器配对、原生 wheel、技能或插件的大改与再分发权不能自动批准，应按官方来源、兼容和许可另审固定输入后重新走整包验证。02 不暗中入库或发版。
 

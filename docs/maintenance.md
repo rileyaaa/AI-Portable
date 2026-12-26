@@ -1,50 +1,74 @@
-# GitHub Actions 使用指南
+# GitHub Actions 升级与发版指南
 
-**日常更新只开一次 [01 · 自动维护与发版](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)。** 选择 **Run workflow → main → maintain**，两个版本框留空，保持 `public_release` 关闭，点击运行。公开库和私库的操作相同。结束后到本次运行的 **Summary** 查看结果。
+日常维护只运行一次 [01 · 自动维护与发版](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)。点 **Run workflow**，选 `main`，把默认的 `check` 改为 **`maintain`**，两个版本框留空，公开发布框不勾。结束后点开这次运行的 **Summary**，看有没有入库提交和待发标签。
 
-四个入口均由人手动启动。没有定时、推送或合并触发器。只有 01 的 `release` 能在同轮调用 03。维护只更新仓库，已解压到个人电脑的程序和账号不受影响。
+四个入口都由人手动启动。没有定时任务，也不会因提交代码、合并或推送标签而启动。写入只影响仓库，不会升级电脑上已经解压的程序。
 
-## 按目的选入口
+## 按目标选流程
 
-| 目的 | 选择 | 结果 |
-|---|---|---|
-| 平时更新，暂不发包 | [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) → `maintain` | 查双核心、刷新 Cherry、查工具与 Python 依赖、验 Windows 整包。必测项通过后自动写回已核准的变更。没有变化就不提交 |
-| 先看能否升级 | 01 → `check`（默认） | 有新版或已审核的适配变更才构建和验证候选。只留摘要收据 |
-| 本次升级就要发包 | 01 → `release` | 自动验双核心候选、入库、调用 03、核对并发布 RC。沿用仓库内的 Cherry 目录。没有待升级项时结束 |
-| 同版本重新验收并保留可发母本 | 01 → `revalidate` | 不更新核心或 Cherry，不改库存锁；完整 Windows 整包及33项专项都通过才写单独的新收据。未创建 Release。 |
-| 核对当前锁定核心与上游接口 | 01 → `baseline-test` | 只验原版本。若发现核心升级则停止。上游已有新版时，想单验仓库现状请用 02 |
-| 改过启动器、配置、清理或打包代码 | [02 · Windows 验证与工具检查](https://github.com/rileyaaa/AI-Portable/actions/workflows/r3-windows.yml) → `full` | 从选定提交重新打包、测试，不写主线，不上传 ZIP |
-| 已有 01 入库收据，现在要发包 | [03 · 补发已验收版本](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml) | 填入 01 摘要给出的完整标签并勾选 `authorized`。要求 main 仍是那次入库提交，且没有同名草稿、标签或发布 |
-| 只想更新模型查询 BAT | [04 · 更新 Cherry 模型目录](https://github.com/rileyaaa/AI-Portable/actions/workflows/update-cherry-models.yml) | 单独校验模型目录、别名与脚本语法。有变化只提交该 BAT |
+| 想做什么 | 入口与选项 | 成功后会发生什么 |
+| --- | --- | --- |
+| 只查双核心有没有新版 | [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml) → `check` | 有升级或已审核适配时才验候选，不写库 |
+| 更新仓库，先不发包 | 01 → `maintain` | 查双核心、刷新 Cherry、查工具与依赖、验 Windows 整包，有变化才提交 |
+| 发现新版就升级并发包 | 01 → `release` | 核心或已审核适配有变化才验收、入库并自动调用 03。沿用现有 Cherry 目录 |
+| 版本不变，改了文档、测试或 AC，准备发包 | 01 → `revalidate` | 复验当前锁定包，只提交新收据。成功后用 03 |
+| 只核对当前版本与上游 | 01 → `baseline-test` | 只读验原版，发现待升级核心会停止 |
+| 排查 Windows、工具或技能问题 | [02 · Windows 验证与工具检查](https://github.com/rileyaaa/AI-Portable/actions/workflows/r3-windows.yml) | 默认 `full`，其他范围见下表。不写库，不产生发版收据 |
+| 已经有可发布的入库提交 | [03 · 发布已验收版本](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml) | 从该提交重建并发布 RC，首次发布和中断后重试共用此入口 |
+| 只更新模型查询脚本 | [04 · 更新 Cherry 模型目录](https://github.com/rileyaaa/AI-Portable/actions/workflows/update-cherry-models.yml) | 没有选项。校验模型目录、别名及脚本语法，有变化只提交该 BAT |
 
-**不需要先后跑 01、02、03、04。** 02 的专项适合缩小问题范围。需要核对模型、三种权限和清理保留时用 `profiles`，验证技能与扩展用 `extensions`；只补 PDF、AI 入口、IPv4/IPv6 SOCKS 和 PyInstaller 未逐项验收场景用 `remaining`（33 项必须通过，1 项仅非 Windows 的全形重定向案例允许跳过；其他跳过判失败）。跨两个真实 NTFS 卷用 `relocation`，仅查询工具和依赖版本用 `versions`，在临时目录试验已审核的 ADB、浏览器与 Playwright 配对用 `tools`。专项通过只证明该范围。
+**不用按编号跑一遍。** `release` 遇到没有升级的情况会正常结束。已验收的包要发布，直接用 03。元数据或维护文件改动导致主线前进时，按下面的同版本流程操作。
 
-## 一次维护会做什么
+## 同版本发布示例 · R3 RC1
 
-1. 固定启动时的 main 提交，查询 Codex 和 Antigravity 的官方 Windows 稳定版。任一核心可单独更新。指定版本时用 X.Y.Z，Google 必须与当前稳定通道一致。拒绝预览版、降级以及同版本换包。
-2. 在独立临时目录生成 Cherry 目录。仅更新数据和别名，保留人工审核的家族规则。并行查询工具与发包用的 Python wheel。来源缺失会在摘要标出，保留对应原件。
-3. 在 Windows 重新核对来源，比较配置与命令行差异，验证干净 ZIP、首次隔离、三种权限、双开、代理、账号备份恢复、清理、MCP 和跨盘移动。即使核心没更新，`maintain` 也验整包。测试用模拟凭证，不登录真人账号。
-4. 独立任务按固定上游版本重建变更，核对收据、文件和所需的 LFS 远端读回。若目录和核心都有变化，先生成独立的目录提交，再生成核心验收提交，最后一次快进 main。不会强推。没有变更不会产生空提交。
-5. 查看摘要中的主线链接、待发标签和未核实项。只有双核心或已审核适配成功入库才会生成待发标签名。仅刷新目录不会产生可补发的新版本。
+适用于 [R3 首版说明](releases/v0.180.0-portable.3-rc.1.md) 对应的 Codex 0.180.0 和 Antigravity 1.6.4。先在 [Releases](https://github.com/rileyaaa/AI-Portable/releases) 和 [Tags](https://github.com/rileyaaa/AI-Portable/tags) 确认没有同名草稿、发行或标签。以后以当次摘要为准，不复用示例标签。
 
-## 公开库和私库
+1. 由仓库所有者打开 [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)，点 **Run workflow**，分支选 `main`。设 `profile = revalidate`，`codex_version` 和 `google_version` 留空，`public_release` 关闭。
+2. 等 **Windows 整包验收**、**复核并按需入库** 和 **本轮结果** 全部成功。Summary 应明确显示新收据已入库，并列出完整标签 `v0.180.0-portable.3-rc.1`。复制标签，核对摘要中的入库提交仍为 [main 顶端](https://github.com/rileyaaa/AI-Portable/commits/main)。验收运行启动时的 SHA 是它的父提交。
+3. 中间不要再修改文档、跑 04 或推送其他提交。打开 [03](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml)，分支选 `main`，`release_tag` 粘贴完整标签，勾选 `authorized`。按下表决定 `public_release`，然后运行。
+4. 查看 03 的 Summary 中的发布链接、说明和 ZIP 摘要。打开对应的 **Pre-release**，应有 Windows x64 ZIP、`release-manifest.json` 和 `SHA256SUMS` 三件上传资产。GitHub 自动生成的 Source code 不算在内。RC 不设为 Latest。
 
-- 写入由原仓库所有者在 main 手动启动。仓库需允许 Actions、相应运行器和 LFS，写入模式还需允许工作流令牌更新 main。分支保护、额度和权限仍然生效。工作流不会修改仓库可见性。
-- **公开库的 main 变更对所有人可见**，包括入库的核心文件。仅做评估用 `check`。选择 `maintain` 允许写回 main，不会上传发行包。
-- 公开库执行 01 的 `release` 或 03 时，需要确认有权公开分发完整 ZIP 及随附组件，并勾选 `public_release`。私库保持关闭，发布还要求只有所有者可读取仓库。发布路径不会覆盖旧标签或资产。
+如果第 1 步检测到上游新版本，复验会停止。想采用新版就改用 `maintain`，按新摘要决定何时发布。若只是想测仓库原样，选 02 的 `full`。不要用旧收据强发，也不要拿一次 `check` 或 02 的成功记录替代入库。
 
-## 失败后怎么处理
+## 仓库和参数怎么设
 
-| 看到的结果 | 下一步 |
-|---|---|
-| `noop` 或部分作业灰色跳过 | 对照所选模式。没有待升级项时 `check` 和 `release` 不启动 Windows。已维护入库、只差发布时用 03 |
-| 上游暂时不可用 | 核心读取遇超时或指定的临时 HTTP 错误最多重试两次。独立查询出现警告时查对应摘要，可用 02 的 `versions` 或 04 复核 |
-| 摘要、接口、配置语义或 Windows 验收不通过 | 查看第一个失败步骤。核对[参数取舍](configuration-audit.md)和[测试证据](testing.md)，修正后从最新 main 重新 **Run workflow**。重跑旧任务仍使用旧提交 |
-| 无法确认入库 | 先核对 main、写入权限、LFS 和可见性。主线已前进时从新 main 启动，避免覆盖别人的提交 |
-| 已入库，发布中断 | 先检查草稿、标签和三件资产。仅在 03 条件满足时补发。已有同名记录就保留现场核对，不自动删除或替换 |
+| 仓库与操作 | `public_release` | 还要满足什么 |
+| --- | --- | --- |
+| 任意仓库的检查、维护或复验 | 关闭 | 公开库的主线和写入的文件也公开可见 |
+| 私库执行 01 的 `release` 或手动 03 | 关闭 | 只允许所有者可读的私库，手动 03 还要勾 `authorized` |
+| 公开库执行 01 的 `release` 或手动 03 | 有完整 ZIP 和随附组件的公开再分发权才勾 | 手动 03 还要勾 `authorized`。只供自己使用时应先确认仓库已为私有 |
 
-## 已完成的 R3 工具接纳
+- 在 **Settings → Actions → General** 确认启用 Actions，允许工作流引用的 GitHub 官方 checkout、upload-artifact 和 download-artifact。确认 Windows、Ubuntu 运行器及 Git LFS 存储和流量可用。
+- 作业使用 GitHub 自动签发的令牌。无需配置个人令牌、Google 登录或模型密钥，也不必把全仓库的默认权限调成可写。入库时规则需允许指定作业写 `main`，发布时需允许创建标签和 Release。工作流不会绕过分支保护或自动切换可见性。
+- 写入流程限原仓库所有者从 `main` 新开运行。版本一般留空，指定时只填 `X.Y.Z`，不加 `v`。Codex 可指定不低于现版的官方稳定版本，Google 必须匹配实时 Windows 稳定通道。拒绝同版本换包。
+- `maintain` 即使核心未更新也验整包。工具、浏览器配对、Python 依赖和技能的新版进入报告，涉及兼容性或分发权的替换仍需审核。Cherry 保留已审核的家族规则。只有目录变化时不会生成新的待发标签。
 
-[Windows #51534557573](https://github.com/rileyaaa/AI-Portable/actions/runs/51534557573) 已完成 Node、CPython、Corepack 的一次性入库。Windows 验证 15/15，入库 7/7，源码 `df4bd8f`。该临时入口已退役。[运行库记录](../ci/ai-upgrade/r3-runtime-adoption.json)与[其余变更](../ci/ai-release/r3-package-delta.json)共同约束首次 R3 过渡。后续按新库存锁校验。
+## 02 的 scope 怎么选
 
-共享运行库、浏览器配对、原生 wheel、技能及权限变更仍需审核来源、兼容性和再分发权。新版本只列入报告，不会自行替换。独立候选可用 [noncore-transaction.py](../ci/ai-upgrade/noncore-transaction.py) 比较变更前后 ZIP、清单和摘要，在测试目录恢复原件并执行 02 的 `full`。详见[组件清单](tools.md)、[升级校验细节](core-upgrade.md)和[已退役流程记录](actions-history.md)。
+| scope | 检查内容 |
+| --- | --- |
+| `full` | 仓库整包、真实 BAT、双开、代理、三种审批、清理、浏览器、工具和跨盘 |
+| `profiles` | 模型、配置、三种审批模式和清理后 MCP 保留 |
+| `remaining` | PDF 21 项、启动入口 8 项、IPv4/IPv6 SOCKS 3 项、PyInstaller 1 项。另 1 项只适用非 Windows，其他跳过判失败 |
+| `versions` | 只读查询工具和 Python 依赖版本，不换包 |
+| `tools` | 在临时目录试验受审的 ADB、浏览器与 Playwright 配对 |
+| `extensions` | 随包技能、扩展适配器、指令安装和本地 MCP 配置 |
+| `relocation` | 在两个真实 NTFS 卷之间搬移并校验整包 |
+
+## 发布说明怎么维护
+
+- **普通软件升级不用写文案。** 03 比较上一次已发布 RC 标签下的核心清单，只列发生变化的 Codex 或 Antigravity 版本。两者没变就如实说明。无法读取上一版时只报告收据能证明的本次入库变化。
+- **重构、修复或迁移有变化时**，在复验前提交 `docs/releases/<完整标签>.md`。参考 [R3 示例](releases/v0.180.0-portable.3-rc.1.md)，第一行写 `<!-- codex=0.180.0 google=1.6.4 -->`，替换成目标版本，正文写用户能感知的改动和操作。只读取与标签同名的文件，版本不符或正文空白会在建草稿前停止。
+- 脚本自动附下载文件名、版本、文件数、摘要、源码与运行链接。无需手填哈希。若同一版本已发布，改说明文件或重新验收都不能覆盖它。
+
+## 看懂结果与恢复
+
+| 现象 | 处理 |
+| --- | --- |
+| 显示 `noop` 或很多灰色步骤 | `check` 和 `release` 没有升级时跳过构建。02 仅跑所选范围。03 整个作业跳过时核对所有者、分支和两个确认框，未见发布链接要检查 Releases |
+| 工具查询有警告或 Cherry 为 `held` | 对应原件保留，查看具体来源。用 02 的 `versions` 或 04 单独复核，后者可能写主线 |
+| 来源、参数、包锁或 Windows 测试失败 | 找第一个红色步骤，对照[参数取舍](configuration-audit.md)和[测试记录](testing.md)。修好后从最新 main 点 **Run workflow**，旧任务的 **Re-run** 仍用旧提交 |
+| 入库失败、主线已变化 | 先查主线、LFS、可见性和仓库规则。确认实际已写入哪些内容，再从新 main 启动。改变包内容时需要正常升级与审核 |
+| 上传中断或摘要不符 | 查同名草稿、标签和三件资产。都不存在且 main 仍指向验收提交，才可重试 03。有任何同名记录先保留现场核对，禁止盲目覆盖 |
+
+[升级校验细节](core-upgrade.md) · [组件与审核范围](tools.md) · [历史流程与保留依据](actions-history.md) · [版本及回退记录](releases/README.md)

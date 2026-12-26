@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "maintain 全自动维护并写入 main（公开库可见，不发版），check 只检查，release 升级并发 RC，baseline-test 验现版，revalidate 同版本完整复验并更新收据（不发版）"
+        description: "check 只读检查，maintain 自动维护并写入 main（公开库可见），release 有升级才入库并发 RC，revalidate 同版复验并写收据，baseline-test 只验原版"
         type: choice
         required: true
         default: check
@@ -129,6 +129,8 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           lfs: true
+      - name: 离线验证发布说明、重复标签和资产回读逻辑
+        run: python -I -B -X utf8 tests/test_core_release_notes.py
       - name: 复核来源、构建候选包、校验清单与首次隔离
         env:
           UPGRADE_PLAN: ${{ needs.discover.outputs.plan }}
@@ -305,7 +307,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           lfs: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.candidate.outputs.artifact }}
           path: ${{ runner.temp }}/verified-core
@@ -385,10 +387,10 @@ jobs:
             fi
             if [[ "$MODE" == revalidate ]]; then
               echo "完整复验及新收据已入库，未改变包锁、核心或 Cherry，未创建标签或 Release。"
-              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，可选 03，完整标签为 $TAG。"; fi
+              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，打开 [03]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/owner-preview.yml)，填写完整标签 $TAG。"; fi
             elif [[ "$MODE" == maintain ]]; then
               echo "未创建标签或 Release。Cherry 状态为 $CATALOG。"
-              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，可选 03，完整标签为 $TAG。"; fi
+              if [[ -n "$TAG" ]]; then echo "如需发布且 main 未变，打开 [03]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/owner-preview.yml)，填写完整标签 $TAG。"; fi
               if [[ "$TOOLS" != success || "$WHEELS" != success || "$CATALOG" == held ]]; then
                 echo "部分来源未核实，保留对应原件。工具查询 $TOOLS，Python 查询 $WHEELS。详见对应步骤。"
                 echo "::warning::部分独立来源未核实，详见维护摘要。" >&2

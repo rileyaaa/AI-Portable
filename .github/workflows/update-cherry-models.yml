@@ -1,4 +1,5 @@
 name: "04 · 更新 Cherry 模型目录"
+run-name: "04 · Cherry 模型目录 · ${{ github.ref_name }}"
 on:
   workflow_dispatch:
 
@@ -9,6 +10,7 @@ concurrency:
 
 jobs:
   refresh:
+    name: 刷新并校验模型目录
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'rileyaaa/AI-Portable' &&
@@ -22,7 +24,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: git config --global core.autocrlf false
-      - name: Checkout updater and BAT
+      - name: 检出模型查询脚本和校验工具
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -34,23 +36,23 @@ jobs:
             Version_History/AI_API_Get_Models_Cherry_Rules.bat
           sparse-checkout-cone-mode: false
 
-      - name: Refresh embedded model catalog and aliases
+      - name: 刷新模型目录和别名
         shell: pwsh
         run: node .github/maintenance/update-cherry-models.mjs
 
-      - name: Validate embedded Windows PowerShell syntax
+      - name: 验证内嵌脚本的 Windows PowerShell 语法
         shell: powershell
         run: |
           .\.github\maintenance\check-cherry.ps1
 
-      - name: Commit only the updated BAT
+      - name: 仅在有变化时提交模型查询 BAT
         shell: pwsh
         run: |
           $target = 'Version_History/AI_API_Get_Models_Cherry_Rules.bat'
           $changes = @(git diff --name-only)
           if ($LASTEXITCODE -ne 0) { throw 'git diff failed' }
           if ($changes.Count -eq 0) {
-            Write-Host 'Cherry model catalog already up to date.'
+            Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY '模型目录没有变化，未提交。'
             exit 0
           }
           if ($changes.Count -ne 1 -or $changes[0] -ne $target) { throw 'Unexpected changed files' }
@@ -64,3 +66,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'git commit failed' }
           git push origin HEAD:refs/heads/main
           if ($LASTEXITCODE -ne 0) { throw 'git push failed; check main and re-run' }
+          Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY '已更新模型查询 BAT，未发布。发包前需在新 main 重新验收。'

@@ -2,7 +2,19 @@
 
 操作入口见 [Actions 使用指南](maintenance.md)。核对一次验收时，先比对源码提交、ZIP SHA-256 和包内成员摘要，再看这轮实际运行的步骤。版本号相同或部分作业通过，都不能替代完整收据。
 
-## 最近的 Windows 验收
+## 发布前先看哪份证据
+
+以 [main 的验收收据](../ci/ai-upgrade/accepted.json) 为准。对照 [main 提交记录](https://github.com/rileyaaa/AI-Portable/commits/main) 与[运行列表](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)。03 只接受符合条件的入库提交，后续提交即使仅改维护文档也需要重新核对。以下是固定时间的测试记录，发行包摘要以发布页的 `SHA256SUMS` 为准。
+
+### 2026-12-25 同版本复验
+
+[01 revalidate #51742354768](https://github.com/rileyaaa/AI-Portable/actions/runs/51742354768) 由 `95a73278` 启动，Windows 作业 22/22 步成功（含准备和收尾），收据 11/11 类必测项通过。[15f0a81](https://github.com/rileyaaa/AI-Portable/commit/15f0a81d2d480d021f98d14744454f2e1e210968) 只提交新收据，未发布。
+
+- PDF 21、启动入口 8、IPv4/IPv6 SOCKS 3、PyInstaller 1，共 33/33 通过。另有一项仅适用于非 Windows 的全形输入重定向测试按条件跳过。可用 02 的 `remaining` 单独复核。
+- [前次 #51728156773](https://github.com/rileyaaa/AI-Portable/actions/runs/51728156773) 因 PDF 测试清理时 SQLite 文件仍被占用而失败。已显式关闭连接并验证关闭后的查询会失败，上述 Windows 复验已覆盖。
+- 两套目录的 Codex 原生审批动作 18/18 通过。跨 NTFS 卷核对 8,732 个成员。该轮 ZIP 的 SHA-256 为 `b538a5f7f4d4f4f01dd32c38e6962355def476a1971b87f7fc8af2833453688e`，成员摘要与下一节的维护候选相同。
+
+### 2026-12-25 核心与 Cherry 入库
 
 **[01 maintain #51699525165](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 已通过并入库。** 2026-12-25（UTC+8），原启动源码 `325dc8c`，入库提交 [d6ec902](https://github.com/rileyaaa/AI-Portable/commit/d6ec9023dea70474d1a82386c35ae80f3f4fa8fd)。Windows 第 4–19 步全部通过；入库远端 LFS 与 main 已读回，release 作业为 skipped。
 
@@ -11,15 +23,7 @@
 - 真实清理后 MCP 配置保留、G 复开、跨两个 NTFS 卷、50 个 Python 分发/46 依赖边/24 实际导入、Corepack 代理 24/24、TLS 6/6、npm 15/15、Chromium MCP 页面均通过。云端真人账号、Google 登录后二次打开、模型/思考服务、输入重影与线上任务审批次数仍未验证。
 - [02 full #51689084800](https://github.com/rileyaaa/AI-Portable/actions/runs/51689084800) 已以 `325dc8c` 完成上一整包（AGY 1.6.3）全部步骤；不能替代本轮新核心 Windows 证据。
 
-### 本机补验与待跑 Windows 专项
-
-已用同版本 Linux PyMuPDF 1.26.6、已核验包内纯 Python pymupdf4llm 0.2.9／PySocks 1.7.1 及现有原版 PowerShell 验证先前跳过的 PDF 21、启动器 9、IPv4/IPv6 SOCKS 3，33/33 通过，零跳过。PDF 合成文件及回环代理是真执行，OCR/启动器下游账号使用受控测试替身；不将 Linux 结果当 Windows 验收。随后 Windows PyInstaller 版本命令也已原生通过（见下方记录）。
-
-02 的 `remaining` 专项只执行原 34 项固定选择，使用包内 Windows Python 和 WinPS 5.1；正常结果应为 33 项通过、1 项非 Windows 专属全形输入测试按原条件跳过。任何额外跳过或失败均阻止通过。在 01 的整包模式中，此专项紧接真实候选构建，尽早暴露测试问题。
-
-[01 revalidate #51728156773](https://github.com/rileyaaa/AI-Portable/actions/runs/51728156773)（源码 `c2d0cbf9`）真实 Windows 第 4–17 步全部通过。34 项专项实测结果：32 项通过、1 项预期跳过、1 项错误（PDF 测试治具关闭前直接清除 SQLite 文件，WinError 32）。原测例的 OCR 迁移、保留索引和搜索断言均完成，但临时清理失败，严格门槛阻止收据、入库及发布。测试现显式结束 SQLite 事务并关闭句柄，新增关闭后查询必须失败的断言；不改变产品或降低任何专项门槛，仍需以新一轮原生结果确认。
-
-### 前一轮完整验收
+### 早期 02 整包验证
 
 **[02 full #51638928020](https://github.com/rileyaaa/AI-Portable/actions/runs/51638928020) 已通过。** 2026-12-25（UTC+8），提交 [cfa45e4](https://github.com/rileyaaa/AI-Portable/commit/cfa45e495b2d308182185846bcc55c713c1a53b6)，verify 作业 16 步全部成功，包含准备和收尾步骤。
 
@@ -28,8 +32,6 @@
 - 成员清单 SHA-256 为 `592b7f0e5d54b82f12a6329c1dc7aa33d597cf16d2c13bccc366f3ac01594d40`。
 - 第 7 步的两套目录共 18 项原生审批动作通过。第 11 步中带有 `FAIL` 的冷启动行来自故意注入错误的单元测试，后续已改为在测试内核对该行。真实冷启动结果均为 PASS。
 - 第 11 步参数与工具网络检查通过。清理后四份用户配置保持原样，Codex 的关闭、开启、再关闭三轮实际任务通过。Google 原生 MCP 列表需要真人登录，记录为 `NOT_RUN_AUTH`。
-
-这是前一轮的实际 Windows 验收，未发布 ZIP。当前已入库状态见本节最上方，本轮无需重跑同一旧包。
 
 ## 当前验收范围
 
@@ -57,7 +59,7 @@
 | 8–9 隔离和清理 | 真冷启动只读、包内状态及拒绝危险链接、NNN/YNN 取消/确认、保留工作目录和菜单偏好、单文件加密恢复；清理不解除安全守门。 |
 | 10 工具共用 | 原生 Node/Python/CLI、真实 Chromium、MCP 和 TLS，另验本次 Corepack 代理修正；物理 Android 设备和部分外部服务另验。 |
 | 11–12 文档和纯净 ZIP | 根 README + docs，包内用户说明和许可保留；仓库开发文件、缓存和用户认证数据不得入 ZIP；逐成员哈希。 |
-| 13 维护 | 4 个常设纯手动入口，覆盖核心、工具/功能验收、补发和模型更新。日常选 01 的 maintain，见[使用指南](maintenance.md)。 |
+| 13 维护 | 4 个常设纯手动入口，覆盖核心、工具/功能验收、发布和模型更新。日常选 01 的 maintain，见[使用指南](maintenance.md)。 |
 | 14–16 实测、顺序和授权 | 已入库基线是实际 Windows，新改动需同一最新候选 Windows 回归。不加未确认选项/迁移器，不自动发布。 |
 
 ## R3 回归记录

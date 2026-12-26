@@ -1,4 +1,5 @@
-name: "03 · 补发已验收版本"
+name: "03 · 发布已验收版本"
+run-name: "03 · ${{ inputs.release_tag || inputs.source }} · ${{ github.ref_name }}"
 on:
   workflow_call:
     inputs:
@@ -11,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "仅补发已入库且未发布的版本，填写完整 Tag"
+        description: "复制 01 摘要的完整标签，main 必须仍是该次验收入库提交"
         type: string
         required: true
       authorized:
-        description: "确认补发此 RC"
+        description: "确认创建此预发布版本（不覆盖已有版本）"
         type: boolean
         default: false
         required: true
@@ -31,6 +32,7 @@ concurrency:
 
 jobs:
   publish:
+    name: 核验并发布预发布版本
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.repository == 'rileyaaa/AI-Portable' && github.repository_id == '1426337408' &&
@@ -60,10 +62,10 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
           lfs: true
-      - name: Clean R3 rebuild and compare ZIP and inventory with Windows acceptance
+      - name: 从验收提交重建，逐字节核对 ZIP 和成员清单
         id: build
         run: python -I -B -X utf8 ci/ai-upgrade/release.py build
-      - name: Publish three verified assets without replacing any previous release
+      - name: 生成本版说明，上传并回读三件资产后发布 RC
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_FOLDER: ${{ steps.build.outputs.folder }}

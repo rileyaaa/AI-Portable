@@ -2,6 +2,10 @@
 
 本目录保存各版本随仓库维护的说明，不代替 [GitHub Releases](https://github.com/rileyaaa/AI-Portable/releases) 上的正式 ZIP、`release-manifest.json` 或 `SHA256SUMS`。
 
+## R3 发布说明
+
+[0.180.0 R3 RC1 说明](v0.180.0-portable.3-rc.1.md) 供 03 按标签读取。说明文件可以先于发布提交。是否已经发行、可下载哪些资产，以 [Releases](https://github.com/rileyaaa/AI-Portable/releases) 为准。生成规则及发布步骤见 [AC 指南](../maintenance.md)。
+
 ## 0.180.0 R2 RC1
 
 2026-12-23 已发布 [v0.180.0-portable.2-rc.1](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.180.0-portable.2-rc.1)，Release ID 494625951、8,726 个 ZIP 成员。以当前已发布三件为准：
@@ -12,13 +16,11 @@
 | `release-manifest.json` | 928182905 | 1,602,234 | `2736ecf1e4afa2e4e4ab5f8f0bb99cab69fb9bb119b8c37dafe147b79a05162d` |
 | `SHA256SUMS` | 928183093 | 207 | `446784bc755d124bd442bee2e7617fc6e49ed62e8770eabc50dfdf0a0204440a` |
 
-2026-12-25 最终复核时，R3 的 [01 maintain](https://github.com/rileyaaa/AI-Portable/actions/runs/51699525165) 只入库、未发布；不得把候选 SHA 或源码 ZIP 当正式发行。实际发版状态仍以 GitHub 版本列表为准。
-
 ## 0.179.0 r2 RC1
 
 2026-12-18 发布并在同一 Tag 更新的私有 Windows x64 测试版，内置 Codex **0.179.0**、Google Antigravity CLI **1.6.0**。[发布与下载](https://github.com/rileyaaa/AI-Portable/releases/tag/v0.179.0-portable.2-rc.1) · [Windows 只读预检](https://github.com/rileyaaa/AI-Portable/actions/runs/50259553416) · [换包与三件回读](https://github.com/rileyaaa/AI-Portable/actions/runs/50260520112) · [环境核验](../environment-audit.md)
 
-当前下载为下列三件标准名称资产，**不要混用 `.previous-91638db1`**。使用 `Get-FileHash -Algorithm SHA256` 与本次 `SHA256SUMS` 核对。GitHub 自动生成的源码 ZIP 不是便携发行包。
+该版本下载时选下列三件标准名称资产，**不要混用 `.previous-91638db1`**。使用 `Get-FileHash -Algorithm SHA256` 与本次 `SHA256SUMS` 核对。GitHub 自动生成的源码 ZIP 不是便携发行包。
 
 | 当前标准文件 | 资产 ID | 字节 | SHA-256 |
 |---|---:|---:|---|

@@ -1,4 +1,6 @@
 """Clean R3 release from the one promoted main revision. Never publish candidate artifacts."""
+import base64
+import http.client
 import os
 from pathlib import Path
 import re
@@ -89,21 +91,89 @@ def verify(folder, sha, receipt, pkg):
     return files, hashes, m
 
 
-def publish(sha, files, hashes, m):
+def previous_cores(history):
+    """Compare against the published tag, even after a receipt-only revalidation."""
+    prior = max((r for r in history if not r["draft"] and r.get("published_at")
+                 and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-portable\.[23]-rc\.[1-9][0-9]*", r["tag_name"])),
+                key=lambda r: r["published_at"], default=None)
+    if not prior:
+        return None
+    tag = prior["tag_name"]
+    try:
+        versions = {}
+        for key, path in (("codex", "cores/codex/runtime-manifest.json"),
+                          ("google", "cores/antigravity/antigravity-core.json")):
+            data = owner.request(f"/contents/{path}?ref={tag}")
+            require(data["type"] == "file" and data["encoding"] == "base64"
+                    and len(data["content"]) <= 131072, "Invalid previous core metadata")
+            raw = base64.b64decode("".join(data["content"].split()), validate=True)
+            versions[key] = up["obj"](raw)["version"]
+            up["stable"](versions[key])
+        require(tag.startswith("v" + versions["codex"] + "-"), "Previous version mismatch")
+        return tag, versions
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AttributeError):
+        print("::warning::无法核实上版核心清单，说明仅使用本次验收数据。")
+        return None
+
+
+def changes(tag, receipt, history):
+    plan = receipt["sources"]
+    versions = {k: plan[k]["version"] for k in ("codex", "google")}
+    for value in versions.values():
+        up["stable"](value)
+    require(re.fullmatch("v" + re.escape(versions["codex"]) + r"-portable\.3-rc\.[1-9][0-9]*", tag),
+            "Invalid release note tag")
+    note = ROOT / "docs/releases" / (tag + ".md")
+    if note.exists():
+        require(note.is_file() and not note.is_symlink() and note.stat().st_size <= 60000,
+                "Invalid release note file")
+        marker, _, text = note.read_text(encoding="utf-8").partition("\n")
+        require(marker == "<!-- codex={codex} google={google} -->".format(**versions)
+                and text.strip(), "Release note versions or text do not match this build")
+        return text.strip()
+
+    prior = previous_cores(history)
+    if prior:
+        ref, old = prior
+        title = f"## 相比 [{ref}](https://github.com/{owner.REPO}/releases/tag/{ref})"
+    else:
+        old = {k: plan[k]["old_version"] for k in versions}
+        title = "## 本次入库的核心变更"
+    rows = []
+    for key, label in (("codex", "Codex"), ("google", "Google Antigravity CLI")):
+        up["stable"](old[key])
+        if old[key] != versions[key]:
+            rows.append(f"- {label} 从 {old[key]} 更新至 {versions[key]}。")
+    if rows:
+        return title + "\n\n" + "\n".join(rows)
+    if prior:
+        return title + "\n\n两个核心版本均未变化。本次发布已通过 Windows 验收的便携包。"
+    return "## 本版内容\n\n本次发布已通过 Windows 验收的便携包，组件版本见下方清单。"
+
+
+def release_body(sha, hashes, m, receipt, history):
+    tag, archive = owner.TAG, m["archive"]
+    repo = "https://github.com/" + owner.REPO
+    body = f"""{changes(tag, receipt, history)}
+
+## Windows x64 下载与校验
+
+- 下载 `{archive}`，对照 `SHA256SUMS` 核对摘要。GitHub 自动生成的源码压缩包不能直接运行。
+- 完整解压到新的本地 NTFS 目录，用 Windows PowerShell 5.1 环境运行 `启动AI.bat`。[使用与迁移说明]({repo}/blob/{sha}/docs/usage.md)
+- Codex {m['codex_version']} · Google Antigravity CLI {m['antigravity']['version']} · Chromium {m['browser_version']} · {m['file_count']:,} 个文件。逐项清单见 `release-manifest.json`。
+
+ZIP SHA-256　`{hashes[archive]}`
+
+[源码 {sha[:8]}]({repo}/commit/{sha}) · [发布核验]({repo}/actions/runs/{os.environ['GITHUB_RUN_ID']})"""
+    require(len(body) <= 125000, "Release notes too long")
+    return body
+
+
+def publish(sha, files, hashes, m, receipt):
     tag, request = owner.TAG, owner.request
-    archive = m["archive"]
-    body = f"""## AI Portable · Windows x64
-- Codex {m['codex_version']}、Google Antigravity CLI {m['antigravity']['version']}、Chromium {m['browser_version']}。
-- R3 純淨包共 {m['file_count']:,} 個檔案，不含個人登入、工作區、日誌或快取。沿用便攜隔離、雙開與清理保留規則。
-- Windows 驗證涵蓋啟動、設定傳遞、原生解析、代理握手、本機模型請求與清理。未驗真人登入、雲端模型及登入後終端重影。
-
-## 使用與校驗
-下載 `{archive}`，核對 SHA256SUMS，完整解壓至新的本機 NTFS 目錄，執行 `启动AI.bat`。按 1 啟動 Codex，按 2 啟動 Google。首次使用自動儲存預設設定。
-
-ZIP SHA-256 `{hashes[archive]}`
-來源 `{sha}` · [Actions](https://github.com/{owner.REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']})"""
     owner.guard(sha, visibility=release_visibility(os.environ))
-    owner.fresh()
+    history = owner.fresh()
+    body = release_body(sha, hashes, m, receipt, history)
     draft = request("/releases", method="POST", body=dict(tag_name=tag, target_commitish=sha,
                     name=owner.LABEL, body=body, draft=True, prerelease=True, make_latest="false"))
     ident = int(draft["id"])
@@ -124,9 +194,12 @@ ZIP SHA-256 `{hashes[archive]}`
     request(path, method="PATCH", body=dict(draft=False, prerelease=True, make_latest="false"))
     actual = request("/releases/tags/" + tag)
     owner.assets(actual, ident, sha, files, hashes, False)
+    require(actual["body"].replace("\r\n", "\n").strip() == body.strip(), "Published notes changed")
     ref = request("/git/ref/tags/" + tag)["object"]
     require(ref["type"] == "commit" and ref["sha"] == sha, "Release tag differs")
     print("Verified RC: " + actual["html_url"])
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+        print(f"## 已发布 [{tag}]({actual['html_url']})\n\n三件资产及发布说明已回读核对。\n\n" + body, file=report)
 
 
 def main():
@@ -142,7 +215,7 @@ def main():
         require(sys.argv[1:] == ["publish"], "Unrecognized operation")
         files, hashes, meta = verify(Path(os.environ["BUILD_FOLDER"]), sha, receipt, pkg)
         require(hashes[owner.SUMS] == os.environ["SUMS_DIGEST"], "Build handoff changed")
-        publish(sha, files, hashes, meta)
+        publish(sha, files, hashes, meta, receipt)
 
 
 if __name__ == "__main__":
