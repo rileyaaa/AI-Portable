@@ -10,16 +10,21 @@ import sys
 
 def pristine(root, temp, manifest):
     """Check the same factory state on 01 candidates and 02 packages before first launch."""
-    if any(name.split('/')[0] in {'work','cache','tmp','logs','data','extensions'} for name in manifest['files']):
+    package = runpy.run_path('tool/package-release.py')
+    if any(name.split('/')[0] in {'work','cache','tmp','logs','data','extensions','login_json'}
+           and name not in package['FACTORY'] and name != 'login_json/.gitkeep' for name in manifest['files']):
         raise RuntimeError('Unexpected R3 package state')
     # Compare extracted bytes to the checked-out source, including the
     # owner-specific README and the legacy presets retained for migration.
-    package = runpy.run_path('tool/package-release.py')
-    members = set(package['settings_delta'](Path.cwd())) | {'run-ai.ps1', 'run-antigravity.ps1'}
+    members = set(package['settings_delta'](Path.cwd())) | set(package['usability_delta'](Path.cwd())) | {'run-ai.ps1', 'run-antigravity.ps1'}
     for member in sorted(members):
         source = Path(package['OWNER_MAP'].get(member,member))
         if (root / member).read_bytes() != source.read_bytes():
             raise ValueError('R3 package mismatch ' + member)
+    api = (root / "config/api.env").read_text(encoding="utf-8-sig")
+    if [s.strip() for s in api.splitlines() if s.strip() and not s.lstrip().startswith("#")] != [
+            "base_url =", "api_key =", "model ="]:
+        raise ValueError("API template must be blank")
     # The actual BAT must inspect a clean extraction without creating work,
     # HOME/state/cache, or scanning the Windows runner's real profile.
     win_cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"

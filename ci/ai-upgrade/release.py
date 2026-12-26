@@ -124,14 +124,23 @@ def changes(tag, receipt, history):
     require(re.fullmatch("v" + re.escape(versions["codex"]) + r"-portable\.3-rc\.[1-9][0-9]*", tag),
             "Invalid release note tag")
     note = ROOT / "docs/releases" / (tag + ".md")
+    if not history and not note.exists():
+        note = ROOT / "docs/releases/v0.180.0-portable.3-rc.2.md"
     if note.exists():
         require(note.is_file() and not note.is_symlink() and note.stat().st_size <= 60000,
                 "Invalid release note file")
         marker, _, text = note.read_text(encoding="utf-8").partition("\n")
+        if marker == "<!-- append-auto -->":
+            require(text.strip(), "Empty supplemental release notes")
+            return core_changes(plan, versions, history) + "\n\n" + text.strip()
         require(marker == "<!-- codex={codex} google={google} -->".format(**versions)
                 and text.strip(), "Release note versions or text do not match this build")
         return text.strip()
 
+    return core_changes(plan, versions, history)
+
+
+def core_changes(plan, versions, history):
     prior = previous_cores(history)
     if prior:
         ref, old = prior

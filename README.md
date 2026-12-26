@@ -6,6 +6,8 @@
 
 在 [Releases](https://github.com/rileyaaa/AI-Portable/releases) 选择对应版本的 Windows x64 ZIP，用同版 `SHA256SUMS` 核对。不要选 GitHub 自动生成的源码包或带 `.previous-` 的历史备份。完整解压到新目录，运行 `启动AI.bat`。按 **1** 进 Codex，按 **2** 进 Antigravity，按 **G** 管理 Google 账号、偏好与历史。R3 首次进入 Google 自动保存默认值，R2 首次需先按 G 保存。
 
+**第一次配置**　新版 Windows 包里，API 地址、密钥和模型统一填在 `config/api.env`。官方账号不用改文件，待导入的账号 JSON 放在 `login_json/`。手上有旧包的用户，详见[换包说明](docs/usage.md)。
+
 - [使用与换包](docs/usage.md) · [配置与优先级](docs/variables.md) · [版本说明与回退](docs/releases/README.md)
 
 ## 维护和发布

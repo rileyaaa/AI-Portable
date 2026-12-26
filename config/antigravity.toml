@@ -1,14 +1,28 @@
-# 只影响 Google 交互会话。G 菜单用于账号、历史及维护。
+# Google Antigravity | 启动AI.bat → 2。首次使用可全部保持默认。G 菜单管理账号和历史。
+# 保存后重新进入生效。文字保留英文双引号，开关直接填 true 或 false。
+
 [start]
-mode = "smart"             # 回车默认 safe 或 smart。YOLO 必须手选
-workspace = ""             # 留空使用已保存的目录，. 表示 work
-model = ""                 # 留空使用 G 保存的官方模型
-effort = ""                # 留空使用模型默认
+# 回车选用的权限。smart 可自动编辑工作区，safe 先规划，写入和命令需审核。
+# YOLO 跳过常规确认，只能在菜单手动选择。
+mode = "smart"
+# "" 沿用 G 菜单保存的目录，"." 打开整个 work。只打开 work/报表 时填 "报表"，
+# 子目录要先建好。这里填了值会覆盖菜单偏好，改回 "" 即可继续用菜单切换。
+workspace = ""
+# "" 沿用 G 菜单的模型。要固定模型，填 Google 支持的模型 ID，别填界面显示的昵称。
+model = ""
+# 思考强度。"" 不在这里指定。none 不额外思考，low 快，medium 均衡，high 深入，
+# xhigh 和 max 更高，耗时可能更长。不同模型支持的档位不同，报不支持就改回 ""。
+effort = ""
 
 [display]
-screen = ""                # 空串保留菜单设置，always 使用全屏缓冲
-display = ""               # 空串保留已保存的显示选项
+# 终端全屏缓冲。"" 沿用菜单，default 使用程序默认，always 总是开启，
+# never 不用全屏缓冲。希望在终端回滚查看输出时可试 "never"。
+screen = ""
+# 信息显示。"" 沿用菜单，context 显示上下文，all 显示全部，quiet 精简，off 关闭。
+display = ""
 
 [advanced]
-shared_server = false      # 默认独立运行。开启后仅连接已启动的本机服务
-remote_control = false     # 默认关闭，true 显式请求 Google 远程控制
+# 是否复用已启动的本机服务。false 独立启动。true 需要已有服务，否则可能连不上。
+shared_server = false
+# 是否请求 Google 远程控制。只在本机使用就保持 false，确实需要远程控制才填 true。
+remote_control = false

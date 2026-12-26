@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 R = runpy.run_path(str(ROOT / "ci/ai-upgrade/release.py"))
 owner = R["owner"]
 TAG = "v0.180.0-portable.3-rc.1"
-NEXT = "v0.180.0-portable.3-rc.2"
+NEXT = "v0.180.0-portable.3-rc.99"
 HISTORY = [dict(tag_name=TAG, published_at="2026-01-01", draft=False),
            dict(tag_name=NEXT, published_at="2026-02-01", draft=True),
            dict(tag_name="other", published_at="2026-03-01", draft=False)]
@@ -43,11 +43,24 @@ class Notes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 R["changes"]("../invalid", receipt(), [])
 
+    def test_empty_release_history_on_new_core(self):
+        notes = R["changes"]("v0.181.0-portable.3-rc.1", receipt("0.181.0"), [])
+        self.assertIn("config/api.env", notes)
+        self.assertNotIn("0.180.0", notes)
+
+    def test_rc2_supplement_preserves_actual_versions(self):
+        with patch.object(owner, "request", side_effect=previous):
+            for g, phrase in (("1.6.4","均未变化"), ("1.6.5","从 1.6.4 更新至 1.6.5")):
+                body = R["changes"]("v0.180.0-portable.3-rc.2", receipt(g=g), HISTORY)
+                self.assertIn(phrase, body)
+                self.assertIn("config/api.env", body)
+                self.assertNotIn("<!--", body)
+
     def test_revalidation_compares_with_previous_release_not_draft_or_receipt(self):
         with patch.object(owner, "request", side_effect=previous):
             for c, g in (("0.180.0", "1.6.5"), ("0.181.0", "1.6.4"), ("0.181.0", "1.6.5"),
                          ("0.180.0", "1.6.4")):
-                text = R["changes"](f"v{c}-portable.3-rc.2", receipt(c, g), HISTORY)
+                text = R["changes"](f"v{c}-portable.3-rc.99", receipt(c, g), HISTORY)
                 self.assertEqual("Codex 从" in text, c != "0.180.0")
                 self.assertEqual("Google Antigravity CLI 从" in text, g != "1.6.4")
                 self.assertEqual("均未变化" in text, (c, g) == ("0.180.0", "1.6.4"))

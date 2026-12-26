@@ -55,6 +55,71 @@ function Get-CodexConfiguredProviderMode {
     return $mode.Trim().ToLowerInvariant()
 }
 
+function Resolve-HttpBaseUrl {
+    param([string]$Name, [string]$Value, [switch]$RequireSecureTransport)
+    try {
+        if ([string]::IsNullOrWhiteSpace($Value)) { throw "empty" }
+        $uri = [System.Uri]$Value.Trim()
+        if (-not $uri.IsAbsoluteUri -or $uri.Scheme -notin @("http","https") -or
+            [string]::IsNullOrWhiteSpace($uri.Host) -or $uri.UserInfo -or
+            $Value.Contains('?') -or $Value.Contains('#')) { throw "invalid" }
+    } catch {
+        throw "$Name 需要合法的 http/https 絕對 URL，不可內嵌帳密、查詢參數或片段。"
+    }
+    if ($RequireSecureTransport -and $uri.Scheme -eq "http") {
+        # Keep the allowlist identical to the literal IPs always in NO_PROXY.
+        # .NET Framework may expand the parsed IPv6 name. Compare only the
+        # allowed literal authority at the original URL boundary instead.
+        if ($Value.Trim() -notmatch '\Ahttp://(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)') {
+            throw "$Name 使用 API Key 時必須是 HTTPS；只有本機迴路 IP 可使用 HTTP。"
+        }
+    }
+    return $uri.AbsoluteUri.TrimEnd('/')
+}
+
+function Import-PortableApiSettings {
+    param($Profile)
+    if ((Get-CodexConfiguredProviderMode) -ne 'custom_provider') { return }
+    $path = Join-Path $Root 'config\api.env'
+    Assert-PortablePath 'config/api.env' $path
+    if (-not (Test-Path -LiteralPath $path -ErrorAction Stop)) { return }
+    Assert-PortableRegularInputFile 'config/api.env' $path
+    try {
+        if ((Get-Item -LiteralPath $path -Force -ErrorAction Stop).Length -gt 65536) { throw 'size' }
+        $lines = [IO.File]::ReadAllLines($path, [Text.UTF8Encoding]::new($false,$true))
+    } catch { throw '请把 config/api.env 保存为 UTF-8 文本，大小不要超过 64 KiB。' }
+    $fields = @{}
+    $number = 0
+    foreach ($line in $lines) {
+        $number++
+        if ($line -match '^\s*(#|$)') { continue }
+        if ($line -cnotmatch '^\s*(base_url|api_key|model)\s*=\s*(.*?)\s*$' -or $fields.ContainsKey($Matches[1])) {
+            throw "config/api.env 第 $number 行格式有误。只允许 base_url、api_key、model 各写一行。"
+        }
+        $fields[$Matches[1]] = $Matches[2]
+    }
+    if (-not ($fields.base_url -or $fields.api_key -or $fields.model)) { return }
+    foreach ($key in 'base_url','api_key','model') {
+        if (-not $fields[$key] -or $fields[$key] -match '[\s\p{Cc}"'']') {
+            throw "请检查 config/api.env 的 $key 项。三项都要填，不加引号、空格或行尾注释。"
+        }
+    }
+    if ($fields.model -in @('ask','legacy','example-model') -or $fields.model.StartsWith('-') -or $fields.api_key -eq 'sk-example-only') {
+        throw '请在 config/api.env 填写实际的模型 ID 和密钥，不能使用示例值。'
+    }
+    $url = Resolve-HttpBaseUrl -Name 'config/api.env 的 base_url' -Value $fields.base_url -RequireSecureTransport
+    if ($url -match '^https?://api\.example\.com([:/]|$)') { throw '请将 config/api.env 里的示例地址改为实际接口地址。' }
+    # Apply a complete bundle only. Never send the new key to a legacy URL.
+    if ($null -ne $Profile) {
+        $Profile.api.base_url = $url
+        $Profile.api.model = $fields.model
+    }
+    $env:CODEX_BASE_URL = $url
+    $env:OPENAI_BASE_URL = $url
+    $env:CODEX_MODEL = $fields.model
+    $env:OPENAI_API_KEY = $fields.api_key
+}
+
 function Test-IsBlankOrPlaceholder {
     param([string]$Value, [string[]]$Placeholders)
     if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
@@ -2472,7 +2537,7 @@ if ($script:CodexRootCommand -eq 'login') {
         $valid = switch ($statusMode) {
             'browser' { Test-CodexSavedAccountStatus -Mode 'browser' -Snapshot $BrowserAuthPath }
             'account_json' { Test-CodexSavedAccountStatus -Mode 'account_json' -Snapshot $AccountJsonAuthPath }
-            'api' { -not (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders) }
+            'api' { Import-PortableApiSettings; -not (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders) }
             default { $false }
         }
         if ($valid) { Write-Host "本地已配置认证 ($statusMode)。"; exit 0 }
@@ -2919,32 +2984,34 @@ if ($ShowStartupMenu) {
         'account_json' { '2' }
         'api' { '1' }
         default {
+            Write-Host 'API 地址、密钥和模型填在 config/api.env。账号 JSON 放在 login_json 文件夹。' -ForegroundColor Gray
             Write-Host '1 API    2 账号 JSON    3 官方账号    4 官方设备码    0 返回' -ForegroundColor Cyan
             Read-CodexLoginChoice
         }
     }
     if ($LoginChoice -eq '0') { exit 80 }
     $r3Kind = if ($LoginChoice -eq '2') { 'account_json' } elseif ($LoginChoice -in @('3','4')) { 'browser' } else { 'api' }
+    if ($r3Kind -eq 'api') { Import-PortableApiSettings -Profile $r3Profile }
     Select-R3Model $r3Profile $r3Kind
     $UseNativeDefaultModel = [string]::IsNullOrWhiteSpace($env:CODEX_MODEL)
     $ReasoningSettingSource = 'config/codex.toml'
-    $r3Default = if ($r3Profile.start.mode -eq 'safe') { 1 } else { 2 }
-    $r3Mode = Read-R3Choice '1 安全（只读）   2 智能（工作区可写）   3 YOLO（全权限）' 3 $r3Default
-    Set-R3Policy $r3Profile $r3Mode
-    Set-R3Network $r3Kind
     if ($LoginChoice -notin @('2','3','4')) {
         # API uses only the configured model. Don't pose setup questions for
         # a session that can't start, or require an API key for local Ollama.
         if ($env:CODEX_MODEL -eq "你的模型名称") {
-            Write-Host '请先在便携设置 env.ps1 或 env.local.ps1 填写 CODEX_MODEL，再选择 API。[CODEX-API-MODEL]' -ForegroundColor Yellow
+            Write-Host '请在 config/api.env 填写服务地址、密钥和模型，再选择 API。[CODEX-API-MODEL]' -ForegroundColor Yellow
             exit 80
         }
         if ((Get-CodexConfiguredProviderMode) -eq 'custom_provider' -and
             (Test-IsBlankOrPlaceholder $env:OPENAI_API_KEY $CodexApiKeyPlaceholders)) {
-            Write-Host '请先在便携设置 env.ps1 或 env.local.ps1 填写 OPENAI_API_KEY，再选择 API。[CODEX-API-KEY]' -ForegroundColor Yellow
+            Write-Host '请用记事本打开 config/api.env，填好 base_url、api_key 和 model，保存后再选 API。[CODEX-API-KEY]' -ForegroundColor Yellow
             exit 80
         }
     }
+    $r3Default = if ($r3Profile.start.mode -eq 'safe') { 1 } else { 2 }
+    $r3Mode = Read-R3Choice '1 安全（只读）   2 智能（工作区可写）   3 YOLO（全权限）' 3 $r3Default
+    Set-R3Policy $r3Profile $r3Mode
+    Set-R3Network $r3Kind
     if ($LoginChoice -eq "2") {
         $UseAccountJsonLogin = $true
         $env:CODEX_ACCOUNT_JSON_AUTH = "true"
@@ -3121,7 +3188,7 @@ if (-not $ShowStartupMenu) {
                 }
             }
         }
-        "api" { }
+        "api" { Import-PortableApiSettings }
     }
     # menu 在带参数时临时使用 API，但不覆盖用户上次明确选择的模式。
     if ($ConfiguredAuthMode -ne "menu" -and -not $BrowserLoginRequired) { Write-CodexAuthMode $EffectiveAuthMode }
@@ -3179,28 +3246,6 @@ function Assert-EnvValue {
         Write-Host "请先编辑 env.ps1，填写 $Name。" -ForegroundColor Red
         exit 1
     }
-}
-
-function Resolve-HttpBaseUrl {
-    param([string]$Name, [string]$Value, [switch]$RequireSecureTransport)
-    try {
-        if ([string]::IsNullOrWhiteSpace($Value)) { throw "empty" }
-        $uri = [System.Uri]$Value.Trim()
-        if (-not $uri.IsAbsoluteUri -or $uri.Scheme -notin @("http","https") -or
-            [string]::IsNullOrWhiteSpace($uri.Host) -or $uri.UserInfo -or
-            $Value.Contains('?') -or $Value.Contains('#')) { throw "invalid" }
-    } catch {
-        throw "$Name 需要合法的 http/https 絕對 URL，不可內嵌帳密、查詢參數或片段。"
-    }
-    if ($RequireSecureTransport -and $uri.Scheme -eq "http") {
-        # Keep the allowlist identical to the literal IPs always in NO_PROXY.
-        # .NET Framework may expand the parsed IPv6 name. Compare only the
-        # allowed literal authority at the original URL boundary instead.
-        if ($Value.Trim() -notmatch '\Ahttp://(?:127\.0\.0\.1|\[::1\])(?=[:/]|$)') {
-            throw "$Name 使用 API Key 時必須是 HTTPS；只有本機迴路 IP 可使用 HTTP。"
-        }
-    }
-    return $uri.AbsoluteUri.TrimEnd('/')
 }
 
 function Assert-TomlInlineTable {

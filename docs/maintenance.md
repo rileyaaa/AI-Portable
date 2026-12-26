@@ -19,16 +19,16 @@
 
 **不用按编号跑一遍。** `release` 遇到没有升级的情况会正常结束。已验收的包要发布，直接用 03。元数据或维护文件改动导致主线前进时，按下面的同版本流程操作。
 
-## 同版本发布示例 · R3 RC1
+## R3 配置改版如何发包
 
-适用于 [R3 首版说明](releases/v0.180.0-portable.3-rc.1.md) 对应的 Codex 0.180.0 和 Antigravity 1.6.4。先在 [Releases](https://github.com/rileyaaa/AI-Portable/releases) 和 [Tags](https://github.com/rileyaaa/AI-Portable/tags) 确认没有同名草稿、发行或标签。以后以当次摘要为准，不复用示例标签。
+历史发行和标签已清理。此轮涉及启动器、配置和随包目录，需重新验收并生成新标签。
 
-1. 由仓库所有者打开 [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)，点 **Run workflow**，分支选 `main`。设 `profile = revalidate`，`codex_version` 和 `google_version` 留空，`public_release` 关闭。
-2. 等 **Windows 整包验收**、**复核并按需入库** 和 **本轮结果** 全部成功。Summary 应明确显示新收据已入库，并列出完整标签 `v0.180.0-portable.3-rc.1`。复制标签，核对摘要中的入库提交仍为 [main 顶端](https://github.com/rileyaaa/AI-Portable/commits/main)。验收运行启动时的 SHA 是它的父提交。
+1. 打开 [01](https://github.com/rileyaaa/AI-Portable/actions/workflows/core-upgrade.yml)，分支选 `main`，设 `profile = maintain`。两个版本框留空，`public_release` 关闭。
+2. 等 Windows 整包验收、复核入库及本轮结果全部成功。若双核心版本不变，预计为 [v0.180.0-portable.3-rc.2](releases/v0.180.0-portable.3-rc.2.md)。始终复制 Summary 的实际标签，核对入库提交仍为 [main 顶端](https://github.com/rileyaaa/AI-Portable/commits/main)，且没有同名标签、草稿或发行。
 3. 中间不要再修改文档、跑 04 或推送其他提交。打开 [03](https://github.com/rileyaaa/AI-Portable/actions/workflows/owner-preview.yml)，分支选 `main`，`release_tag` 粘贴完整标签，勾选 `authorized`。按下表决定 `public_release`，然后运行。
 4. 查看 03 的 Summary 中的发布链接、说明和 ZIP 摘要。打开对应的 **Pre-release**，应有 Windows x64 ZIP、`release-manifest.json` 和 `SHA256SUMS` 三件上传资产。GitHub 自动生成的 Source code 不算在内。RC 不设为 Latest。
 
-如果第 1 步检测到上游新版本，复验会停止。想采用新版就改用 `maintain`，按新摘要决定何时发布。若只是想测仓库原样，选 02 的 `full`。不要用旧收据强发，也不要拿一次 `check` 或 02 的成功记录替代入库。
+只有已入库版本需要刷新验收收据且尚未发版时才选 `revalidate`。若只是想测仓库原样，选 02 的 `full`。不要用旧收据强发，也不要拿一次 `check` 或 02 的成功记录替代入库。
 
 ## 仓库和参数怎么设
 
@@ -58,6 +58,7 @@
 ## 发布说明怎么维护
 
 - **普通软件升级不用写文案。** 03 比较上一次已发布 RC 标签下的核心清单，只列发生变化的 Codex 或 Antigravity 版本。两者没变就如实说明。无法读取上一版时只报告收据能证明的本次入库变化。
+- **本次 RC2** 的说明首行写 `<!-- append-auto -->`。工作流先按实际版本生成核心变化，再附加同名文件正文。适合核心版本尚未确定、便携包改动已经明确的情况。
 - **重构、修复或迁移有变化时**，在复验前提交 `docs/releases/<完整标签>.md`。参考 [R3 示例](releases/v0.180.0-portable.3-rc.1.md)，第一行写 `<!-- codex=0.180.0 google=1.6.4 -->`，替换成目标版本，正文写用户能感知的改动和操作。只读取与标签同名的文件，版本不符或正文空白会在建草稿前停止。
 - 脚本自动附下载文件名、版本、文件数、摘要、源码与运行链接。无需手填哈希。若同一版本已发布，改说明文件或重新验收都不能覆盖它。
 

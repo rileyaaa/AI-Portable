@@ -578,7 +578,7 @@ def configured_workspaces(root, files, snapshot, names):
 
 def plan(root, files, preserve, startup):
     verify = {n.casefold(): None for n in files
-              if not n.casefold().endswith(".ps1") and not in_group(n.casefold(), preserve)}
+              if n.casefold() != "config/api.env" and not n.casefold().endswith(".ps1") and not in_group(n.casefold(), preserve)}
     snapshot = walk(root, startup, verify, preserve)
     required_dirs = set()
     restore = []
@@ -606,7 +606,7 @@ def plan(root, files, preserve, startup):
         item = snapshot.get(actual)
         if item and item[0]:
             raise Stop("发布文件被同名目录占用：" + name)
-        if item and key in {"config/codex.toml", "config/antigravity.toml", "config/network.toml"}:
+        if item and key in {"config/api.env", "config/codex.toml", "config/antigravity.toml", "config/network.toml"}:
             continue  # User-owned settings survive cache cleanup.
         if key.endswith(".ps1"):
             if not actual:

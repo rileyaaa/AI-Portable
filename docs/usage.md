@@ -2,6 +2,32 @@
 
 适用 Windows x64、Windows PowerShell 5.1、本地 NTFS。使用发布页的完整 Windows ZIP 和同版 SHA256SUMS，不用源码 ZIP；解压到新目录，不覆盖原包。日常操作以[随包说明](package/README.md)为准；旧发行见[版本记录](releases/README.md)。
 
+## 第一次使用，按手里的东西选一行
+
+以下路径都从解压目录开始。打开 `启动AI.bat`，先选客户端，再选登录方式。第一次使用不需要手建凭证目录。
+
+| 我手里有 | 先做什么 | 按什么 |
+| --- | --- | --- |
+| 官方 ChatGPT 账号 | 不用填文件 | 1 → 3 网页登录，或 1 → 4 设备码 |
+| API 地址和密钥 | 用记事本打开 `config/api.env`，填最下面三行并保存 | 1 → 1 |
+| 待导入的账号 JSON | 将原始 .json 文件放在 `login_json/`，不放子目录 | 1 → 2 |
+| 旧版 Codex 登录快照 | 将 `auth-browser.json` 或 `auth-account-json.json` 原名复制到 `data/codex/auth/` | 网页用 1 → 3，JSON 快照供命令行 `--portable-auth=account_json` 复用。菜单 1 → 2 仍需原始 JSON |
+| Google 账号 | 首次使用按提示登录。还原同机同用户备份时，把 `auth-google-antigravity.dat` 放在 `data/antigravity/auth/` | 2 登录，G → 4 → B 还原 |
+
+**只用 API 时，不需要改其他文件。** `base_url` 填服务商给的接口根地址（例如 `https://api.example.com/v1`），`api_key` 填完整密钥，`model` 填平台的模型 ID。不要加引号、Bearer 前缀或行尾备注。三行一起生效，全空才沿用旧设置。使用支持 Responses 接口的服务。地址不通先核对接口根路径，提示未授权核对密钥，提示模型不存在核对模型 ID 和账号权限。
+
+`api.env` 保存的是明文密钥。换包时复制到新包同一位置即可。不要分享填过的文件、账号目录或使用过的整包。旧版用 `env.local.ps1` 的用户可继续沿用，迁移后三项以新文件为准。
+
+### 如果你下载的是 R3 RC1
+
+RC1 没有 `config/api.env`。沿用默认偏好时，用记事本在 `启动AI.bat` 旁创建 `env.local.ps1`，以 UTF-8 保存。把下面三行的示例换成服务商给你的值，保留英文双引号。RC1 导入账号时若没有 `login_json`，在启动脚本旁建同名文件夹即可。
+
+```powershell
+$env:CODEX_BASE_URL = "https://api.example.com/v1"
+$env:OPENAI_API_KEY = "替换为自己的密钥"
+$env:CODEX_MODEL = "替换为实际模型ID"
+```
+
 ## 当前集成
 
 当前主客户端与 Code Mode Host 均为官方 **0.180.0**。发布前须核对运行组件的查找顺序。官方来源与固定内容见[清单](../cores/codex/runtime-manifest.json)。
@@ -21,7 +47,7 @@
 ## 登录凭证和换目录
 
 1. 两个客户端及自动化工具正常退出后，再搬工作项目或非私密设置。不要把旧 `cores/`、`tool/`、脚本、缓存或整个个人目录盖到新版。
-2. **Codex**：官方网页和账号 JSON 使用分开的快照 `data/codex/auth/auth-browser.json`、`data/codex/auth/auth-account-json.json`；旧版快照在 `home/`。只保留实际用到的快照，别单搬或编辑活动 `home/auth.json`。API 模式在本机私下配置原 Provider 密钥。
+2. **Codex**：官方网页和账号 JSON 使用分开的快照 `data/codex/auth/auth-browser.json`、`data/codex/auth/auth-account-json.json`；旧版快照在 `home/`。只保留实际用到的快照，别单搬或编辑活动 `home/auth.json`。API 模式迁移 `config/api.env`。
 3. **Google**：G → 4 → B 可备份或还原单文件 `data/antigravity/auth/auth-google-antigravity.dat`。同机同 Windows 用户的新包可从这一个加密文件还原，无需保留原包，但不会覆盖新包已有效的登录。换机器或 Windows 用户通常重新登录。不要共享这个文件、真实凭证、私密配置、浏览器 Cookie 或会话。
 4. 重新打开后用套餐自己的登录状态和一个普通任务确认。命令返回成功不保证云端模型权限、额度、聊天显示或跨机器恢复。
 

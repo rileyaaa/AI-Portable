@@ -1,0 +1,4 @@
+首次使用可直接从 启动AI.bat → 2 登录 Google。
+换包前在旧包的 启动AI.bat → G → 4 → B 备份。
+把 auth-google-antigravity.dat 原名复制到这里，在新包同一菜单选择还原。
+加密备份适用于同一台电脑的同一 Windows 用户。换电脑或换用户请重新登录。

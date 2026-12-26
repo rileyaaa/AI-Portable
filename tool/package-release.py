@@ -214,7 +214,7 @@ def safe_name(name: str) -> None:
                 or re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part)):
             raise ValueError("Path is not portable to Windows: " + name)
     lowered = [part.lower() for part in parts]
-    if (lowered[0] in {"data", "extensions", "env.local.ps1", ".codex-portable.instance.lock", ".codex-browser.instance.lock",
+    if (name.casefold() == "config/api.env" or lowered[0] in {"data", "extensions", "env.local.ps1", ".codex-portable.instance.lock", ".codex-browser.instance.lock",
                         ".antigravity.instance.lock", "antigravity", "home-api", ".gemini",
                         "gp.local.json", "antigravity.local.json"}
             or lowered[-1] == "agy.exe" or lowered[-1].startswith(".agy-")):
@@ -419,7 +419,8 @@ def browser_identity(root: Path, names: list[str]) -> dict:
 def reject_development_archive_member(name: str, *, codex_version: str | None = None) -> None:
     # Independent archive boundary: never trust the selection/manifest to
     # exclude first-party automation, test controls or the .175 legacy helper.
-    safe_name(name)
+    if name not in FACTORY:
+        safe_name(name)
     if excludes_cherry_for_version(name, codex_version):
         raise ValueError("Legacy Cherry helper cannot be archived in the 0.175 customer cohort: " + name)
     folded = name.casefold()
@@ -462,10 +463,11 @@ def require_ai_members(names) -> None:
     if missing:
         raise ValueError("Missing AI Portable inputs: " + ", ".join(sorted(missing)))
     for name in members:
-        safe_name(name)
+        if name not in FACTORY:
+            safe_name(name)
         if name.casefold() in {"启动codex-维护模式.bat", "启动codex.bat", "启动antigravity.bat", "antigravity.exe"}:
             raise ValueError("Unexpected separate launcher in AI Portable: " + name)
-    _, excluded = customer_files(list(members))
+    _, excluded = customer_files(list(members - FACTORY.keys()))
     if excluded:
         raise ValueError("Development control cannot be archived: " + min(excluded))
 
@@ -753,7 +755,8 @@ def checked_overlay_names(names, additions, old_paths):
     new = sorted((source - old_paths) | additions.keys())
     unique_windows_names(new)
     for name in new:
-        safe_name(name)
+        if name not in FACTORY:
+            safe_name(name)
     return new
 
 
@@ -828,7 +831,14 @@ OWNER_PROJECT = {
     "home/skills/course-assistant/references/usage.md",
     "home/skills/pdf-library/scripts/pdf_library.py",
 }
-OWNER_MAP = {
+# Archive paths only. Their sources must always be the reviewed templates, never live state.
+FACTORY = {
+    "config/api.env": "docs/package/api.env.example",
+    "login_json/README.txt": "docs/package/import-account.txt",
+    "data/codex/auth/README.txt": "docs/package/codex-auth.txt",
+    "data/antigravity/auth/README.txt": "docs/package/google-auth.txt",
+}
+OWNER_MAP = FACTORY | {
     f"home/skills/{name}/SKILL.md": f"docs/package/skills/{name}/SKILL.md"
     for name in ("docx", "pdf", "pptx", "xlsx")
 } | {"README.md": "docs/package/README.md", "SKILLS.md": "docs/package/sources.md"}
@@ -921,11 +931,23 @@ def settings_delta(root):
     return rows
 
 
+UX_BASE = "f47f7ac663f67888347959ca93a634465cb4ac36d5f93aa8e0e3cf823ea3c0df"
+UX_DIGEST = "d2580e77b1d25c4131f4736623fc30930460fa24f16fe51448442acf61b7fc34"
+
+
+def usability_delta(root):
+    raw = package_file(root, "ci/ai-release/r3-usability-delta.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != UX_DIGEST:
+        raise ValueError("Unreviewed usability delta")
+    return json.loads(raw)
+
+
 def reviewed_settings_baseline(root, files, approved):
-    if approved != SETTINGS_BASE:
+    if approved not in (SETTINGS_BASE, UX_BASE):
         return files
     prior = files.copy()
-    for name, (previous, expected) in settings_delta(root).items():
+    delta = usability_delta(root) if approved == UX_BASE else settings_delta(root)
+    for name, (previous, expected) in delta.items():
         if files.get(name) != expected:
             raise ValueError("Unreviewed portable settings change: " + name)
         if previous is None:
@@ -954,11 +976,11 @@ def candidate_baseline_inventory(root, files, base, current):
     if CHERRY_LEGACY in touched or CLEANER in touched:
         raise ValueError("Candidate cannot change the pinned Cherry file or cleaner source.")
     if not ({AGY_MEMBER, "cores/codex/codex.exe"} & touched):
-        if touched != {"tool/package-release.py"} or old_pin.strip() != SETTINGS_BASE.encode():
+        if touched != {"tool/package-release.py"} or old_pin.strip() != UX_BASE.encode():
             raise ValueError("Candidate does not change a core.")
         before = git(root, "cat-file", "blob", base + ":tool/package-release.py")
         after = git(root, "cat-file", "blob", current + ":tool/package-release.py")
-        expected = before.replace(b"-portable.3-rc.0" + bytes([34]), b"-portable.3-rc.1" + bytes([34]), 1)
+        expected = before.replace(b"-portable.3-rc.1" + bytes([34]), b"-portable.3-rc.2" + bytes([34]), 1)
         if expected == before or expected != after:
             raise ValueError("Adapter-only candidate must only advance the R3 tag")
     baseline = files.copy()
@@ -1045,7 +1067,7 @@ def render_cleaner(files, read):
             raise ValueError("Invalid cleanup inventory member")
         seen.add(key)
         record = [entry["size"], entry["sha256"]]
-        if (name.startswith("home/skills/") or name in
+        if (name in FACTORY or name.startswith("home/skills/") or name in
                 ("Version_History/AI_API_Get_Models_Cherry_Rules.bat", "README.md", "SKILLS.md",
                  "config/codex.toml", "config/antigravity.toml", "config/network.toml")):
             data = read(name)

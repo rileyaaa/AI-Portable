@@ -52,6 +52,8 @@ class TestReset(unittest.TestCase):
         for name in ("codex", "antigravity", "network"):
             path = "config/" + name + ".toml"
             self.factory[path] = (ROOT / path).read_bytes()
+        for dest, src in load("package-release").FACTORY.items():
+            self.factory[dest] = (ROOT / src).read_bytes()
         self.factory["tool/portable-reset.py"] = Path(clean.__file__).read_bytes()
         self.factory["system/preferences.py"] = (ROOT / "system/preferences.py").read_bytes()
         self.files = {n: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
@@ -87,6 +89,19 @@ class TestReset(unittest.TestCase):
     def snapshot(self):
         return {str(p.relative_to(self.root)): p.read_bytes() if p.is_file() else None
                 for p in self.root.rglob("*")}
+
+    def test_api_and_import_folders(self):
+        path = "config/api.env"
+        fixture = b"api_key = private-fixture"
+        self.put(path, fixture)
+        for _ in range(2):
+            self.assertNotIn("private-fixture", self.invoke(["RESET"]))
+            self.assertEqual((self.root/path).read_bytes(),fixture)
+        for name in load("package-release").FACTORY:
+            (self.root/name).unlink()
+        self.invoke(["RESET"])
+        for name in load("package-release").FACTORY:
+            self.assertEqual((self.root/name).read_bytes(),self.factory[name])
 
     def test_missing_stock_profile_is_restored_but_user_values_are_kept(self):
         missing = "config/network.toml"
@@ -396,7 +411,7 @@ class TestReset(unittest.TestCase):
         out = self.invoke(["RESET"])
         self.assertNotIn("dummy", out)
         self.assertNotIn("login_json/one.json", out)
-        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "login_json").iterdir()}, keep)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "login_json").iterdir()}, {**keep, "README.txt": self.factory["login_json/README.txt"]})
         for damaged in (b'{"access_token":', b'{"credentials":{"unrecognized":"dummy"}}'):
             self.put("login_json/unknown.json", damaged)
             before = self.snapshot()

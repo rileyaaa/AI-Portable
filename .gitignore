@@ -71,6 +71,7 @@ __pycache__/
 
 # R3 local account snapshots and user extensions
 /data/
+/config/api.env
 /extensions/
 
 # Generated Codex skill guides and sync metadata

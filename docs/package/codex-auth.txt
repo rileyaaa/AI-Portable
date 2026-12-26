@@ -1,0 +1,6 @@
+这里保存 Codex 登录成功后的快照。首次登录不用准备文件。
+从旧包迁移时，先关闭 Codex，把需要的文件原名复制到这里。
+auth-browser.json 对应官方账号，启动AI.bat → 1 → 3。
+auth-account-json.json 供命令行 --portable-auth=account_json 复用。菜单 1 → 2 仍需原始 JSON。
+新导入的账号文件放在整包根目录的 login_json，不要改名冒充快照。
+不要分享快照，也不要手动改写 home/auth.json。

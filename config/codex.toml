@@ -1,39 +1,71 @@
-# 只影响 Codex。更改后下次从启动菜单进入时生效。
-[start]
-mode = "smart"             # 回车默认值，safe 或 smart。YOLO 必须手选
-login = "menu"             # menu / browser / api / account_json
-workspace = "."            # work 下的已有子目录，. 表示 work 本身
+# Codex 启动偏好 | 从「启动AI.bat → 1」进入时读取。保存后重新进入即可。
+# 第一次用官方账号？不用改，登录时选 3（浏览器）或 4（设备码）。
+# 用中转 API？只填同目录 api.env 里的地址、密钥和模型，登录时选 1。
+# 有账号 JSON？把文件放在整包根目录的 login_json 里，登录时选 2。
+# 改等号右边即可。文字用英文双引号，数字和开关不用引号。不要删除不使用的行。
 
-# 三种登录分别保存模型和思考强度。留空时不发送对应参数，填固定值则跳过选择。
-# 官方登录的 model 和 effort 都可填 ask，启动时再选。
+[start]
+# 运行权限。smart 可修改工作区文件，safe 只读并关闭内置搜索。
+# 看陌生项目建议填 "safe"。直接回车使用这里的值。YOLO 全权限只能在菜单手选。
+mode = "smart"
+# 每次选登录方式用 "menu"。固定用官方网页填 "browser"，用 API 填 "api"，
+# 用账号文件填 "account_json"。要改用设备码或切换账号类型，恢复 "menu"。
+login = "menu"
+# AI 打开哪个文件夹？"." 表示整个 work。只想让它处理 work/报表，
+# 先在 work 里建好报表文件夹，再填 "报表"。多级目录示例 "项目/报表"。
+workspace = "."
+
 [browser]
+# 官方网页、设备码共用。 "ask" 每次选模型，"" 交给官方默认，也可填模型 ID 跳过选择。
 model = "ask"
+# 思考强度。"ask" 每次选，"" 用默认。模型支持时可固定为 "low"（快）、
+# "medium"（均衡）或 "high"（复杂任务，通常更慢）。模型不同，支持的档位也不同。
 effort = "ask"
 
-# API 和账号 JSON 的 model 填 ask 时，须在各自的 models 列出可选模型。
-# 这两种登录的 effort 只接受固定值或留空，不支持 ask。模型不支持时请留空。
 [api]
-model = "legacy"           # legacy 兼容已有 API 配置，自定义时填模型名
-models = []                # 例如 ["模型A", "模型B"]
+# 普通 API 用户保持以下四项原样。只要 api.env 已填，地址和模型都以它为准。
+# 以下模型和地址仅供沿用旧配置的用户使用，密钥不要写进这份偏好文件。
+# "legacy" 沿用旧 CODEX_MODEL。也可直接填模型 ID、填 "" 省略模型或填 "ask" 每次选。
+model = "legacy"
+# 仅在上面填 "ask" 时必填。例 ["模型A", "模型B"]，请换成服务商实际支持的 ID。
+models = []
+# 思考强度仍对 api.env 生效。"" 不发送。确认支持后可填 "high" 等固定档，不能填 "ask"。
 effort = ""
-base_url = ""              # 留空沿用已有私有设置，密钥不写在本文件
+# 旧配置专用。"" 沿用原来的 CODEX_BASE_URL。示例 "https://api.example.com/v1"。
+base_url = ""
 
 [account_json]
+# 仅对登录方式 2 生效。"" 不指定模型。可填固定模型 ID，或填 "ask" 从下一行选择。
 model = ""
+# 仅在上面填 "ask" 时必填。例 ["模型A", "模型B"]，换成该账号能用的模型 ID。
 models = []
+# "" 使用默认思考强度。确认支持后可填 "low"、"medium"、"high" 等固定档，不能填 "ask"。
 effort = ""
 
 [tools]
-web_search = "live"        # disabled / cached / indexed / live
-image_storage = "workspace" # workspace / codex_home
-smart_browser = true       # 智能模式提供独立的公开网页和下载工具
-proxy_children = true      # 代理开启时让命令也继承代理
+# 内置网页搜索。live 实时搜索，cached 用缓存，indexed 用索引，disabled 关闭。
+# 安全模式强制关闭。智能模式的独立浏览工具由下方 smart_browser 单独控制。
+web_search = "live"
+# 图片放哪里？workspace 放当前项目内，codex_home 放 Codex 自己的目录，避免混入项目。
+image_storage = "workspace"
+# 智能模式是否提供独立的公开网页读取和下载工具。true 提供，false 关闭。
+smart_browser = true
+# 启用代理后，AI 调用的命令是否也继承代理？true 跟随，false 不由启动器传给命令。
+proxy_children = true
 
 [advanced]
-verbosity = ""             # low / medium / high
-reasoning_summary = ""     # auto / concise / detailed / none
-use_memories = ""          # true / false 或空字符串
+# 以下都是可选项。"" 或数字 0 表示不覆盖 Codex 默认。开关在本节要加双引号。
+# 回复详细程度。low 精简，medium 适中，high 详细。需要模型支持。
+verbosity = ""
+# 思考摘要。auto 自动，concise 简短，detailed 详细，none 不显示。需要模型支持。
+reasoning_summary = ""
+# 记忆功能。"true" 开启，"false" 关闭。关闭不会代替删除历史记录。
+use_memories = ""
+# 终端动画。"true" 开启，远程桌面卡顿时可试 "false"。
 tui_animations = ""
-tui_copy_on_select = ""    # auto / always / never
-auto_compact_limit = 0     # 0 不指定
+# 鼠标选中文字时自动复制。auto 自动判断，always 总是复制，never 不自动复制。
+tui_copy_on_select = ""
+# 对话累计到多少 token 时自动压缩上下文。单位是 token，非字数。不了解模型窗口保持 0。
+auto_compact_limit = 0
+# 并行代理线程数上限。需要限制并发时可填 2，非负整数，最大 10000。
 max_agent_threads = 0

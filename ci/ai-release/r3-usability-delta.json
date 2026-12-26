@@ -1,0 +1,120 @@
+{
+  "README.md": [
+    {
+      "sha256": "9d6048441639035b0a1281fee251223e186cebd7b12a3c00a71b9841f1f800c6",
+      "size": 5334
+    },
+    {
+      "sha256": "30109524752cef767aab59d1b102cf1cd9aa40df4f44e1fd5a565e2de6e65764",
+      "size": 6937
+    }
+  ],
+  "Version_History/YOLO mode专用包-env.ps1": [
+    {
+      "sha256": "66d9709068b7fb3e796177b1a9c46f69607fab6c7bf946b5654d7de021327001",
+      "size": 29785
+    },
+    {
+      "sha256": "9acea07a7a0055a976bf5b0dbee6768c6d40c46aaf5fd71aa0d668d681ffa760",
+      "size": 29828
+    }
+  ],
+  "Version_History/常用模式专用包-env.ps1": [
+    {
+      "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa",
+      "size": 29788
+    },
+    {
+      "sha256": "10e1064f48ec941a9b58986c2415d42d29e2ebe1f70b1a3ffbacaa7eedd4f34f",
+      "size": 29831
+    }
+  ],
+  "config/antigravity.toml": [
+    {
+      "sha256": "4ffc714e367d8aebe85975a150f332bcd0568774e3ce0d7edf41f0f035629801",
+      "size": 703
+    },
+    {
+      "sha256": "073b4dde3557bcd7146a67afc6e10c141e0e5e19b3448d24838f6f9b543f66f6",
+      "size": 1574
+    }
+  ],
+  "config/api.env": [
+    null,
+    {
+      "sha256": "01b4a87bf1e43ab43abd4ea5cff77d8a5f5fa9bdadaa25091dc47941d5bcfab5",
+      "size": 1222
+    }
+  ],
+  "config/codex.toml": [
+    {
+      "sha256": "1ee62b5704fe6bead4d245d11c0b820114493b45061d09578c69e9fbfbc6e082",
+      "size": 1619
+    },
+    {
+      "sha256": "75dfe538974952705412df2dd833f22ef40b45471825eebf1edfd90c3a800721",
+      "size": 4115
+    }
+  ],
+  "config/network.toml": [
+    {
+      "sha256": "7c39085f00d7c1036b0d470760afac743b920c6c2dc035ea0879346753fe0ccb",
+      "size": 314
+    },
+    {
+      "sha256": "e547946eecd8e6a8d833ef10e09aa6e582adcf501fdcb6f3943cc8615faea11a",
+      "size": 871
+    }
+  ],
+  "data/antigravity/auth/README.txt": [
+    null,
+    {
+      "sha256": "3e4838dc07cab22ebfdb0c6a59622f58b3507aa0415fda76cf59cf609696caea",
+      "size": 320
+    }
+  ],
+  "data/codex/auth/README.txt": [
+    null,
+    {
+      "sha256": "38927ee7a7cc3589ee3145a9cba9aa681b847684c76e22bd7b33fa9483090e5e",
+      "size": 490
+    }
+  ],
+  "env.ps1": [
+    {
+      "sha256": "1e75fee57ef67de3e1e4f5798ebd63a79100965e9b5ede827093ea9f649840aa",
+      "size": 29788
+    },
+    {
+      "sha256": "10e1064f48ec941a9b58986c2415d42d29e2ebe1f70b1a3ffbacaa7eedd4f34f",
+      "size": 29831
+    }
+  ],
+  "login_json/README.txt": [
+    null,
+    {
+      "sha256": "1347316745bcb52ee95552d2888f1c0e088a93d4b7987561a59be16ceb83645b",
+      "size": 357
+    }
+  ],
+  "run-codex.ps1": [
+    {
+      "sha256": "7034ee5b10b23a56c57cabd7a67737aec3cd08bfe8229b08ab77c1021cf20b26",
+      "size": 246911
+    },
+    {
+      "sha256": "a7c56342dd24e44380afb816be5e77805ece19bff0b3c9980e420fdceec2a1fd",
+      "size": 249501
+    }
+  ],
+  "tool/portable-reset.py": [
+    {
+      "sha256": "2e6690df88d493e46759714c7c70efe138ce0930b613b45f26cb7cbb7215bc5d",
+      "size": 41065
+    },
+    {
+      "sha256": "d9a4edcdda76ce8773489af6b9cfd04a08a8a1653c80ca1718f6d838fa4b1075",
+      "size": 41120
+    }
+  ]
+}

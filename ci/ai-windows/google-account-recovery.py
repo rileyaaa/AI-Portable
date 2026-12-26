@@ -111,6 +111,8 @@ def witness(root, *, candidate, r3_layout=False):
         check(not any((root/rel).exists() for rel in personal),
               "Personal MCP configuration must not be present in the original release ZIP")
         values.update(personal)
+        if (root / "config/api.env").is_file():
+            values["config/api.env"] = b"base_url = https://fixture.invalid/v1\napi_key = inert-fixture\nmodel = fixture\n"
         rel = "config/codex.toml"
         data = (root / rel).read_bytes()
         replacement, n = re.subn(rb'(?m)^workspace\s*=\s*"[^"]*"', b'workspace = "demo_codex/child"', data)

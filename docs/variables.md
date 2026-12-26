@@ -1,12 +1,13 @@
 # 配置、变量与实际生效
 
-只使用已有入口，没有新增前端开关。参考[完整上游配置分类](configuration-audit.md)及[旧版逐项回执](environment-audit.md)。闭源内部项不能以字符串猜测，兼容变量也不等于默认启用。
+第三方 API 只需填写随包的 `config/api.env`，长期偏好在同目录的三个 TOML 文件里。参考[完整上游配置分类](configuration-audit.md)及[旧版逐项回执](environment-audit.md)。闭源内部项不能以字符串猜测，兼容变量也不等于默认启用。
 
 | 入口或范围 | 优先级与实际作用 |
 | --- | --- |
 | `config/codex.toml` | `start` 分认证和工作目录；`browser`、`api`、`account_json` 不共用快照和模型；`tools` 与 `advanced` 按类型和合法值验证。明确命令或菜单选择优先于长期预设，非空覆盖才发给客户端。模型名、思考强度和 API 端点分别核对。 |
 | `config/antigravity.toml` | `start`、`display`、`advanced` 属于 Google 自己。空值沿用官方或已存的 G 偏好；明确允许的单次显示设置更优先。清理缓存不会丢失长期 G 偏好，明确还原工作区时保留这两处配置所指定的既有合法目录为空。不从另一客户端或宿主继承账号。 |
 | `config/network.toml` | 两家只共享已验证的代理端口和协议，不共享本次是否启用。自动模式分别测试 SOCKS5 和 HTTP，混合端口选 SOCKS5；每种协议使用绝对期限并核完整成功响应。Codex 按所选认证和生效 API 地址探测，Google 按官方地址；不送 token，不降级远程 API 为直连。已明确豁免的本机 API 另核本机连通。明确直连不读取系统代理。没有把 API 代理偷偷传给无关子程序。 |
+| `config/api.env` | 仅 Codex 自定义 API 登录读取，含 `base_url`、`api_key`、`model`。三项全空回退旧设置，部分填写停止。完整值优先于旧地址、密钥和模型，显式命令行模型参数最后生效。官方登录与 Google 不读该文件。 |
 | `env.ps1`、`env.local.ps1` | 前者是已审查的包内兼容默认。后者只用来解析允许的本地数据，后写同键为准；被保护的路径、账号命名空间、审批和网络边界不可覆写。不要把密钥写入 TOML、核心目录、版本控制或诊断日志。 |
 | Windows HOME、APPDATA、TEMP、PATH、Python/Node/Android 等 | 独立两家、固定包内路径。工具自己没有使用的选配环境变量与安装阶段设置不算生效。未安装的 SDK/JDK、Go、外部 Git、uv 和 PS7 不算随包功能。 |
 
@@ -15,7 +16,7 @@
 | 登录方式 | 每次选模型 | 思考强度 `effort` |
 |---|---|---|
 | 官方账号或设备码 `browser` | `model = "ask"` 使用官方模型列表 | 可用 `"ask"` 逐次选择 |
-| 第三方 `api` | `model = "ask"` 从本节的 `models` 选择，`"legacy"` 沿用兼容设置 | 固定值或留空 |
+| 第三方 `api` | 默认用 `api.env` 的模型。仅当三项全空时，`model = "ask"` 从本节的 `models` 选择，`"legacy"` 沿用兼容设置 | 固定值或留空 |
 | 账号文件 `account_json` | `model = "ask"` 从本节自己的 `models` 选择 | 固定值或留空 |
 
 三种方式都能填写固定模型名。模型或思考强度留空时，启动器省略对应字段。API 或 JSON 的模型列表为空时不能选 `ask`。不确定模型是否支持思考强度时，保持空字符串。

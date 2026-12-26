@@ -224,7 +224,7 @@ def discover(root, codex_version, google_version, *, codex=None, feed=None):
 def pending_adapter(root):
     # One reviewed R3 delta. A successful promotion rotates this inventory.
     lock = root / "ci/ai-release/inventory.sha256"
-    return lock.is_file() and lock.read_text(encoding="ascii").strip() == "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
+    return lock.is_file() and lock.read_text(encoding="ascii").strip() == "f47f7ac663f67888347959ca93a634465cb4ac36d5f93aa8e0e3cf823ea3c0df"
 
 
 def changed(plan, name):

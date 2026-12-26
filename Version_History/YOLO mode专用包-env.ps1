@@ -207,7 +207,7 @@ $env:CODEX_PROVIDER_MODE = "custom_provider"
 # ------------------------------------------------------------
 # custom_provider 使用 OPENAI_API_KEY；local_ollama 不需要 Key。
 # official_chatgpt 使用 auth.json/账号 JSON，不读取中转站 Key。
-# 私密 Key 放在真实包根目录 env.local.ps1；该文件已加入 .gitignore。
+# 新用户只填 config/api.env 的三行即可。下方为兼容默认值，旧 env.local.ps1 在新文件全空时仍有效。
 $env:OPENAI_API_KEY = ""
 
 # API 地址：custom_provider 一般以 /v1 结尾；local_ollama 留空时默认 http://127.0.0.1:11434/v1。

@@ -94,7 +94,7 @@ class TestPromotion(unittest.TestCase):
                 path.write_bytes((ROOT / rel).read_bytes())
             if not up["pending_adapter"](root):
                 # A later release already consumed this one-time transition.
-                self.assertNotEqual((root / P["LOCK"]).read_text().strip(), pack["SETTINGS_BASE"])
+                self.assertNotEqual((root / P["LOCK"]).read_text().strip(), pack["UX_BASE"])
                 return
             git(root, "add", ".")
             git(root, "commit", "-qm", "base")
@@ -107,19 +107,19 @@ class TestPromotion(unittest.TestCase):
             updates = up["make_updates"](root, Path(tmp), plan, None)
             self.assertEqual(list(updates), [up["PACKAGER"]])
             data = updates[up["PACKAGER"]]
-            self.assertIn(b"-portable.3-rc.1", data)
+            self.assertIn(b"-portable.3-rc.2", data)
             paths = up["stage"](root, plan, updates)
             # Fixture for the reviewed transition. The native pristine check separately
             # compares every real ZIP member here against its source (including LFS).
-            delta = pack["settings_delta"](ROOT)
+            delta = pack["usability_delta"](ROOT)
             files = {name: row[1] for name, row in delta.items()}
             baseline = pack["candidate_baseline_inventory"](root, files, base, up["head"](root))
-            old = pack["reviewed_settings_baseline"](ROOT, baseline, pack["SETTINGS_BASE"])
+            old = pack["reviewed_settings_baseline"](ROOT, baseline, pack["UX_BASE"])
             self.assertEqual(old, {k:v[0] for k,v in delta.items() if v[0] is not None})
             self.assertGreater(len(files), len(old))
             for key in files:
                 with self.assertRaises(ValueError):
-                    pack["reviewed_settings_baseline"](ROOT, {**files, key:{}}, pack["SETTINGS_BASE"])
+                    pack["reviewed_settings_baseline"](ROOT, {**files, key:{}}, pack["UX_BASE"])
             row = {"size":len(data), "sha256":hashlib.sha256(data).hexdigest()}
             receipt = {"sources":plan, "tracked_changes":{up["PACKAGER"]:row},
                        "base":base, "candidate_commit":up["head"](root),

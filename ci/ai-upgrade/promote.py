@@ -114,7 +114,7 @@ def promote(root, receipt, raw, paths, cache, *, dispatch=None, visibility=None)
               env={**os.environ, "GIT_COMMITTER_DATE": stamp})
     if paths == [up["PACKAGER"]]:
         require(not any(up["changed"](plan, k) for k in ("google", "codex"))
-                and git(root, "show", base + ":" + LOCK) == "c7598ce3010df8f65178953b538b32394de946c6034db3f550f9add2eb8c2ba0"
+                and git(root, "show", base + ":" + LOCK) == "f47f7ac663f67888347959ca93a634465cb4ac36d5f93aa8e0e3cf823ea3c0df"
                 and not receipt["tracked_changes"][up["PACKAGER"]].get("lfs"),
                 "Unexpected adapter-only promotion")
     else:

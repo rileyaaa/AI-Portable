@@ -7,11 +7,48 @@ $workspace = Join-Path $Root 'work'
 $errors = $null
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'run-codex.ps1'),[ref]$null,[ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
-foreach ($name in @('ConvertTo-WindowsCommandLineArgument','Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots','Get-CodexConfiguredProviderMode')) {
+foreach ($name in @('ConvertTo-WindowsCommandLineArgument','Convert-ToTomlString','ConvertTo-CodexNumericMenuInput','Test-IsUnderDirectory','Assert-PortablePath','Assert-PortableRegularInputFile','Move-PortableSnapshots','Get-CodexConfiguredProviderMode','Import-PortableApiSettings','Resolve-HttpBaseUrl')) {
     $fn = $tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
     Set-Item "Function:$name" -Value $fn.Body.GetScriptBlock()
 }
 . (Join-Path $Root 'system/codex.ps1')
+# Disposable extraction only. Never contact an API or display values.
+$apiFile = Join-Path $Root 'config\api.env'
+$stock = [IO.File]::ReadAllBytes($apiFile)
+$saved = @{}
+foreach ($n in 'CODEX_BASE_URL','OPENAI_BASE_URL','OPENAI_API_KEY','CODEX_MODEL','CODEX_PROVIDER_MODE') {
+    $saved[$n] = [Environment]::GetEnvironmentVariable($n,'Process')
+}
+try {
+    $env:CODEX_PROVIDER_MODE = 'custom_provider'
+    $env:OPENAI_API_KEY = 'legacy-fixture'
+    Import-PortableApiSettings
+    if ($env:OPENAI_API_KEY -cne 'legacy-fixture') { throw 'Empty template must preserve legacy settings' }
+    $bundle = @('base_url = https://fixture.invalid:8443/v1','api_key = fixture-secret=$x#','model = fixture-model')
+    foreach ($bad in @('api_key = fixture-secret', ($bundle + 'api_key = duplicate' -join [Environment]::NewLine),
+                        ($bundle -join [Environment]::NewLine).Replace('https://','http://'),
+                        ($bundle -join [Environment]::NewLine).Replace('https://','https://user@'))) {
+        [IO.File]::WriteAllText($apiFile,$bad)
+        $blocked = $false
+        try { Import-PortableApiSettings } catch { $blocked = $_.Exception.Message -notmatch 'fixture-secret' }
+        if (!$blocked -or $env:OPENAI_API_KEY -cne 'legacy-fixture') { throw 'Unsafe or partial API import' }
+    }
+    [IO.File]::WriteAllLines($apiFile,[string[]]$bundle)
+    $env:CODEX_PROVIDER_MODE = 'local_ollama'
+    Import-PortableApiSettings
+    if ($env:OPENAI_API_KEY -cne 'legacy-fixture') { throw 'Unexpected Ollama import' }
+    $env:CODEX_PROVIDER_MODE = 'custom_provider'
+    $fixture = Get-R3Profile 'codex'
+    $fixture.api.base_url = 'https://legacy.invalid/v1'
+    Import-PortableApiSettings -Profile $fixture
+    Select-R3Model $fixture 'api'
+    if ($env:OPENAI_API_KEY -cne 'fixture-secret=$x#' -or $env:CODEX_MODEL -cne 'fixture-model' -or
+        $env:CODEX_BASE_URL -cne 'https://fixture.invalid:8443/v1' -or $env:OPENAI_BASE_URL -cne $env:CODEX_BASE_URL -or
+        (Get-R3ProxyTarget 'api').Host -cne 'fixture.invalid') { throw 'API bundle precedence or routing' }
+} finally {
+    [IO.File]::WriteAllBytes($apiFile,$stock)
+    foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n,$saved[$n],'Process') }
+}
 $old = Join-Path $workspace '旧版'
 $new = Join-Path $workspace '新版'
 [void][IO.Directory]::CreateDirectory($old)

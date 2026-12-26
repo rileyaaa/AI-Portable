@@ -28,6 +28,20 @@ SHA = "a" * 40
 
 
 class OwnerTest(unittest.TestCase):
+    def test_factory_paths_never_read_live_files(self):
+        for name, src in pkg.FACTORY.items():
+            with self.assertRaises(ValueError):
+                pkg.package_file(ROOT, name)
+            pkg.reject_development_archive_member(name)
+            self.assertTrue(pkg.package_file(ROOT, src).is_file())
+        for name in ["config/API.ENV", "login_json/me.json", "data/codex/auth/auth-browser.json",
+                     "data/antigravity/auth/auth-google-antigravity.dat"]:
+            with self.assertRaises(ValueError):
+                pkg.reject_development_archive_member(name)
+        template = (ROOT / pkg.FACTORY["config/api.env"]).read_text(encoding="utf8")
+        self.assertEqual([s.strip() for s in template.splitlines() if s.strip() and not s.startswith("#")],
+                         ["base_url =", "api_key =", "model ="])
+
     def test_only_reviewed_home_sources(self):
         dirty = {"home/rules/default.rules", "home/.agents/plugins/marketplace.json",
                  "home/plugins/cache/old/SKILL.md", "home/skills/.system/other/SKILL.md",
