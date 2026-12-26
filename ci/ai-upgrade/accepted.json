@@ -1,8 +1,8 @@
 {
   "archive_members": 8732,
   "archive_members_sha256": "c2455a34f7b7bfa3665010d27102867eaf7d8608fdb58021a258b9f85be55948",
-  "base": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
-  "candidate_commit": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
+  "base": "5e4d373ed382de97cdf61faa8231cdc1492dbeb6",
+  "candidate_commit": "5e4d373ed382de97cdf61faa8231cdc1492dbeb6",
   "classification": "revalidate",
   "env_contract_pin_only": {},
   "manual_not_tested": [
@@ -14,15 +14,15 @@
   ],
   "package": {
     "AI-Portable-v0.180.0-portable.3-rc.1-windows-x64.zip": {
-      "sha256": "b538a5f7f4d4f4f01dd32c38e6962355def476a1971b87f7fc8af2833453688e",
+      "sha256": "e909ffc86fcc8a7b30a0593cfcfd11f4e4e24e0ac5098b898218226a8ae46ace",
       "size": 641334974
     },
     "SHA256SUMS": {
-      "sha256": "ab95106930a7f88b4e104a1fe347bfa30fd50d0ac7916fe52daed9579b10c12b",
+      "sha256": "00094986098cbcacf05010e719d7757d177a1cf3e2880a6e6210d4a45521380b",
       "size": 207
     },
     "release-manifest.json": {
-      "sha256": "5174f330935a008bdfefc911e8cb35e149ff2630f0c224dd6f5ebe995610cfd6",
+      "sha256": "6aa62a2a811287d6f00cc046b7de7e1cc10ff4b6b17b380051a35e23fe6fa59c",
       "size": 1603071
     }
   },
@@ -181,7 +181,7 @@
     ]
   },
   "sources": {
-    "base": "95a73278b1ea4c94969587fc870f9f6a9c51ea69",
+    "base": "5e4d373ed382de97cdf61faa8231cdc1492dbeb6",
     "codex": {
       "archive": {
         "sha256": "d2a45511115ca306fe7827d55e202af3ac25a200962a6ac4cdbb35a621dcfa8b",
